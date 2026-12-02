@@ -1,0 +1,52 @@
+// Procedural names. Theme-neutral on purpose (science vs magic is undecided).
+import type { Rng } from '../core/rng';
+
+const ON = ['v', 'k', 'th', 'm', 'r', 's', 'dr', 'l', 'n', 'z', 'br', 'g', 'h', 'c', 'sh', 'qu', 't', 'f'];
+const NU = ['a', 'e', 'i', 'o', 'u', 'ae', 'y', 'ei', 'ou'];
+const CO = ['l', 'r', 'n', 'st', 'th', 'm', 'rk', 'x', 'nd', 'sh', 's', 'v'];
+const SUFFIX = ['ite', 'um', 'ar', 'en', 'ash', 'ine', 'or', 'is', 'eth', 'yl'];
+
+function cap(s: string) { return s[0].toUpperCase() + s.slice(1); }
+
+export function root(rng: Rng, syll = 2): string {
+  let s = '';
+  for (let i = 0; i < syll; i++) s += rng.pick(ON) + rng.pick(NU) + (i === syll - 1 ? rng.pick(CO) : '');
+  return s;
+}
+
+export function resourceName(rng: Rng, used: Set<string>): string {
+  for (let i = 0; i < 50; i++) {
+    const n = cap(root(rng, 1) + rng.pick(SUFFIX));
+    if (!used.has(n) && n.length <= 9) { used.add(n); return n; }
+  }
+  const n = cap(root(rng, 2));
+  used.add(n);
+  return n;
+}
+
+export const ADJ = ['Ashen', 'Cinder', 'Hollow', 'Iron', 'Pale', 'Silent', 'Thorn', 'Vesper', 'Grey', 'Amber', 'Briar', 'Storm', 'Moth', 'Salt', 'Ember', 'Gloam', 'Rook', 'Tallow', 'Umber', 'Willow', 'Frost', 'Copper', 'Lantern', 'Hearth', 'Bramble', 'Dusk', 'Marrow', 'Glass'];
+export const ROLE_NOUNS: Record<string, string[]> = {
+  striker: ['Reaver', 'Lancer', 'Raider', 'Blade', 'Hunter', 'Spear'],
+  guard: ['Warden', 'Bulwark', 'Keeper', 'Shield', 'Sentinel', 'Wall'],
+  runner: ['Outrider', 'Courier', 'Strider', 'Scout', 'Runner', 'Rider'],
+  thinker: ['Seer', 'Scholar', 'Augur', 'Listener', 'Reader', 'Witness'],
+  hybrid: ['Host', 'Band', 'Company', 'Vanguard', 'Cohort', 'Order'],
+};
+export const BUILDING_NOUNS: Record<string, string[]> = {
+  producer: ['Works', 'Pit', 'Yard', 'Mill', 'Kiln', 'Delve'],
+  study: ['Archive', 'Hall of Echoes', 'Reading Room', 'Spire', 'Cloister', 'Lens'],
+  defense: ['Wall', 'Bastion', 'Rampart', 'Ward', 'Palisade', 'Keep'],
+  growth: ['Beacon', 'Market', 'Road House', 'Granary', 'Commons', 'Harbor'],
+  drill: ['Barracks', 'Training Ground', 'Muster', 'Lodge', 'Armory', 'Drill Yard'],
+};
+export const CONCEPTS = ['Insight', 'Doctrine', 'Pact', 'Tide', 'Omen', 'Rite', 'Method', 'Accord', 'Measure', 'Reckoning', 'Custom', 'Habit', 'Principle', 'Canon'];
+
+export function uniqueName(rng: Rng, used: Set<string>, make: () => string): string {
+  for (let i = 0; i < 80; i++) {
+    const n = make();
+    if (!used.has(n)) { used.add(n); return n; }
+  }
+  const n = make() + ' ' + cap(root(rng, 1));
+  used.add(n);
+  return n;
+}
