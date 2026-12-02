@@ -1,0 +1,110 @@
+# Black Swan 4X: mechanics notes (working draft)
+
+## Design pillar
+"Black swan" here means **unknowability and unlearnability**: players can't know what exists to be discovered, and knowledge from past games shouldn't let them solve the game. It does NOT mean rare high-impact events.
+
+## Mechanic 1: Hidden knowledge ("tech tree")
+- Not a Civilization-style visible tree. The tree is hidden from all players; nobody knows what can be known.
+- Players **ponder** on topics, either directly or by assigning units/buildings to ponder.
+- Ponderable topics:
+  - Land tiles: yields knowledge related to that terrain.
+  - Enemy units: yields knowledge related to them or counters to them.
+  - Enemy buildings (and likely other game objects).
+  - Knowledge you already own: yields related or derived knowledge.
+- After pondering long enough, the result is one of two kinds:
+  - **Discovery** (a new "Science", "Magic", etc.) that unlocks a new unit, a general bonus, or a new mechanic.
+  - **Tech**, an upgrade to the thing you pondered on.
+- Everyone starts with zero knowledge, so the world itself (tiles, enemies) is the starting source of ideas.
+
+### Decisions so far
+- **Generated each match.** The knowledge tree is procedurally generated for every game. Ideally even new *mechanics* are generatable (big topic, to be discussed separately).
+- **Shared tree, random rolls.** Within a match the tree is the same for all players, but which result a ponder yields (a Tech, or which of the possible Discoveries) is random.
+- **Hidden, deterministic ponder time.** Ponder time is not random but is hidden from the player. Bigger or more significant knowledge takes longer.
+- **Weighted odds.** The roll's odds are weighted by what the player already knows (related knowledge is more likely).
+- **Theme undecided.** "Science"/"Magic" are placeholders for the same thing; the theme isn't chosen yet.
+- **Exclusivity, trading, stealing:** deferred.
+
+### Open questions
+- Does ponder time scale with the size of the *result* (what you'll get), the *topic* (what you pondered on), or both?
+- Procedural generation of the tree and of new mechanics (dedicated discussion later).
+
+## Generation ambition
+**Decision: level 3 only (composable effect grammar). No LLM.** Names and descriptions must also come from procedural rules (e.g. built from the effect's parts).
+
+Levels considered:
+1. Handmade pool, shuffled each match: easy, but players memorize the pool.
+2. Templates with random numbers: easy, risks feeling samey.
+3. Composable effect grammar (trigger + condition + action + target, built from engine primitives): genuinely new mechanics from combinations. Needs a fully data-driven engine from day one, plus automated simulation to filter broken or useless results. **Claude's recommendation for the core.**
+4. LLM at runtime: good for names, flavor and theme. Can also propose compositions in level 3's grammar, validated by the engine. Writing new code at runtime is not reliable.
+
+## Core loop and map
+- **Turn-based, simultaneous turns.** All players give orders, then everything resolves together. Needs clear conflict rules (two units entering the same tile, attacking a unit that moved away, etc.).
+- **Target length: about 60 turns per match.** Tuned via map size, ponder times, production costs and how deep the generated tree goes; automated AI-vs-AI simulations check the average. **Soft target**: no turn limit; the game still ends only when capitals fall. Add late-game pressure only if sims show games dragging.
+- **Victory: destroy the enemy capital.** A player is out as soon as their capital falls; last one standing wins.
+- **Terrain types: fixed set** (only the map layout and grid shape vary).
+- **Grid shape is random per match:** triangles, hexes or squares. The engine must treat the grid abstractly (neighbors, distance), and the effect grammar must never assume a shape (e.g. "adjacent", not "6 neighbors").
+- **Single-player vs AI and multiplayer: both.** The AI must evaluate knowledge it has never seen, so it has to reason about effects generically (e.g. by scoring the grammar parts or by simulating), not by hardcoded strategies.
+
+### Open questions
+- Conflict-resolution rules for simultaneous turns.
+- Can a capital be moved or rebuilt?
+
+## Economy and cities
+- **Pondering is not a pooled currency.** Each unit/building that ponders pushes progress on *its own* topic each turn; points can't be banked or moved between topics. Several pondering units can work on different topics in parallel.
+- **Cities are the only structures on the map.** No tile improvements. Buildings exist only inside cities, and each city has a maximum number of building slots.
+- **New cities can be founded.**
+- **Production is Civ-style:** each city builds one thing at a time.
+- **Start:** each player has only a capital and zero knowledge. The capital can ponder on **"Everything"** (random knowledge) or on a nearby tile.
+
+- **Resources are generated per match** and are strictly specific: each resource builds particular units/buildings. Resources are produced by cities and the buildings inside them.
+- **New cities are founded by a settler-type unit.** A city owns the tiles around it.
+- **Pondering stacks:** more units on the same topic means faster progress.
+- **Progress is kept** per topic when a unit switches away and back.
+- Confirmed: no structures on the map besides cities.
+
+- **Terrain drives resources:** a city's owned tiles determine which resources it can produce (mapping generated per match).
+- **Resources are hidden** until discovered through pondering.
+- **Base content: only the settler.** At the start, settlers are the only buildable thing; everything else comes from knowledge.
+
+### Open questions
+- What does a settler cost, given that resources start hidden? (Proposal: a base cost in turns/city growth with no resource.)
+- Can settlers (and other units) ponder while on the map?
+
+## Units and combat
+- **Unit stats: Attack Die, Defense Die, Movement.**
+- **One unit per tile.**
+- **Combat happens when two units end up on the same tile:**
+  - Both moved there this turn: both roll their **Attack Die**; the higher roll kills the other.
+  - One was already there the turn before: the defender rolls its **Defense Die** against the mover's **Attack Die**; the higher roll wins and the loser dies.
+  - **Ties: the defender wins.**
+  - **Units that swap tiles (cross paths) in the same turn fight.**
+- **Every city has a Defense Die**, the capital included. Beating the capital's die destroys it and eliminates the player.
+- **Dice have custom faces**, and faces can carry "black swan" style effects, not just numbers. Faces are a prime target for generated knowledge.
+- **Pondering:** only some unit types can ponder; every city can ponder.
+
+### Dice faces (approved)
+- **Hidden faces:** you don't know an enemy's faces until you see them rolled or ponder that unit type.
+- **Effect faces:** a face can trigger an effect instead of / besides a number (retreat, heal, wound instead of kill, ponder progress on the enemy...).
+- Rejected: mutating faces, wild faces.
+
+- **Attack-vs-attack tie (both moved in): both units return to where they started.**
+- **Non-capital cities are captured** when they lose (the capital is destroyed).
+
+### Open questions
+- 3+ units entering the same tile at once.
+- Default unless Ivan objects: 3+ units entering one tile fight in pairs, highest attack rolls first, winner faces the next.
+
+## Diplomacy
+- **None by default.** Diplomacy exists only if a generated mechanic grants it (e.g. a knowledge that enables truces or trade).
+
+## Scope and tech
+- **Platforms: PC and mobile. Language: TypeScript.**
+- Claude's working assumptions (to confirm): runs in the browser (installable PWA; can be wrapped for app stores later), simple 2D rendering to start, seeded RNG so a match is reproducible from its seed. Simultaneous turns suit online play well: players submit orders, the server resolves them.
+
+## Effect grammar (v1, approved by Ivan for the first version)
+Generated content types: **resources** (mapped to terrain), **unit types** (dice faces, movement, can-ponder, cost), **buildings** (slot in a city; produce resources, ponder, or unlock units), **effects** (built from the parts below), **techs** (upgrades to an existing thing).
+
+- **Triggers:** start of turn; unit moves / enters a tile; combat starts; a specific die face is rolled; win / lose / tie a combat; ponder completes; city founded / captured; building built.
+- **Conditions:** terrain of tile; adjacent to enemy / friendly / city; unit type or tag; owner knows a given knowledge; resource amount >= N; unit moved / stayed this turn.
+- **Actions:** add / replace / remove a die face; change movement; produce or consume a resource; add ponder progress; reveal hidden faces / tiles / resources; push / retreat / return a unit; survive one lost combat; capture instead of kill; unlock a unit / building; grant a diplomacy option (e.g. truce).
+- **Targets:** this unit; units on / adjacent to a tile; all units of a type; this city; all owned cities; the enemy in this combat.

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Black Swan: ink map sample</title>
+<style>
+ body{margin:0;background:#2b241b;font-family:Georgia,'Times New Roman',serif}
+ #wrap{width:1280px;height:820px;position:relative}
+</style></head>
+<body><div id="wrap"><svg id="s" width="1280" height="820" viewBox="0 0 1280 820" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<script>
+// Seeded RNG so the sample is reproducible
+let seed=7;function r(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+const S=document.getElementById('s');const NS='http://www.w3.org/2000/svg';
+function el(t,a,p=S){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+const INK='#2a1d12', SEPIA='#6b4a2b', RED='#8c2b1e', BLUE='#24406b';
+// defs: paper texture, rough ink filter
+const defs=el('defs',{});
+defs.innerHTML=`
+<filter id="paper" x="0" y="0" width="100%" height="100%">
+ <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" seed="3" result="n"/>
+ <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.45  0 0 0 0 0.33  0 0 0 0 0.18  0 0 0 0.10 0" result="speck"/>
+ <feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="2" seed="9" result="m"/>
+ <feColorMatrix in="m" type="matrix" values="0 0 0 0 0.55  0 0 0 0 0.40  0 0 0 0 0.20  0 0 0 0.16 0" result="blot"/>
+ <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="blot"/><feMergeNode in="speck"/></feMerge>
+</filter>
+<filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="2"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter>
+<radialGradient id="vig" cx="50%" cy="50%" r="70%"><stop offset="60%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#3a2410" stop-opacity="0.45"/></radialGradient>
+<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><line x1="0" y1="0" x2="0" y2="6" stroke="${INK}" stroke-width="0.7" opacity="0.5"/></pattern>
+`;
+el('rect',{x:0,y:0,width:1280,height:820,fill:'#eadcb8',filter:'url(#paper)'});
+
+// ---------- hex map ----------
+const R=46, W=Math.sqrt(3)*R, ox=70, oy=95, COLS=9, ROWS=7;
+const terr=[
+ 'w','w','p','p','f','f','h','m','m',
+ 'w','p','p','f','f','h','h','m','?',
+ 'p','p','p','p','f','p','h','?','?',
+ 'd','p','p','p','p','f','?','?','?',
+ 'd','d','p','h','p','f','f','?','?',
+ 'd','d','h','h','p','p','f','f','?',
+ 'w','d','d','h','p','w','w','?','?'];
+function center(c,row){return [ox+c*W+(row%2?W/2:0)+W/2, oy+row*R*1.5+R]}
+function hexPts(cx,cy,j=1.6){const p=[];for(let i=0;i<6;i++){const a=Math.PI/180*(60*i-30);p.push([cx+R*Math.cos(a)+(r()-.5)*j,cy+R*Math.sin(a)+(r()-.5)*j])}return p}
+const gMap=el('g',{filter:'url(#rough)'});
+function wobblyLine(x1,y1,x2,y2,attrs,p){const mx=(x1+x2)/2+(r()-.5)*3,my=(y1+y2)/2+(r()-.5)*3;return el('path',Object.assign({d:`M${x1},${y1} Q${mx},${my} ${x2},${y2}`,fill:'none'},attrs),p)}
+const glyph={
+ f(cx,cy,g){for(let i=0;i<5;i++){const x=cx+(r()-.5)*50,y=cy+(r()-.5)*38;el('path',{d:`M${x},${y+9} L${x},${y+2}`,stroke:INK,'stroke-width':1.2},g);el('path',{d:`M${x-6},${y+3} Q${x-7},${y-8} ${x},${y-10} Q${x+7},${y-8} ${x+6},${y+3} Z`,fill:'#a9b08a',stroke:INK,'stroke-width':1.1},g)}},
+ h(cx,cy,g){for(let i=0;i<3;i++){const x=cx+(i-1)*20+(r()-.5)*6,y=cy+(r()-.5)*16;el('path',{d:`M${x-12},${y+6} Q${x},${y-10} ${x+12},${y+6}`,fill:'none',stroke:INK,'stroke-width':1.3},g);el('path',{d:`M${x-4},${y+2} L${x+2},${y+5} M${x},${y-1} L${x+6},${y+3}`,stroke:INK,'stroke-width':.7},g)}},
+ m(cx,cy,g){for(let i=0;i<2;i++){const x=cx+(i?14:-12),y=cy+(i?6:-2),h=i?22:30;el('path',{d:`M${x-16},${y+12} L${x},${y-h+10} L${x+16},${y+12}`,fill:'#d8c9a3',stroke:INK,'stroke-width':1.4},g);el('path',{d:`M${x},${y-h+10} L${x+16},${y+12} L${x+2},${y+12} Z`,fill:'url(#hatch)'},g)}},
+ w(cx,cy,g){for(let i=0;i<3;i++){const y=cy-12+i*12,x=cx-18+(r()-.5)*6;el('path',{d:`M${x},${y} q6,-5 12,0 t12,0 t12,0`,fill:'none',stroke:BLUE,'stroke-width':1.1,opacity:.75},g)}},
+ p(cx,cy,g){for(let i=0;i<6;i++){const x=cx+(r()-.5)*56,y=cy+(r()-.5)*44;el('path',{d:`M${x-3},${y} l2,-5 M${x},${y} l0,-6 M${x+3},${y} l-1,-5`,stroke:SEPIA,'stroke-width':.9},g)}},
+ d(cx,cy,g){for(let i=0;i<28;i++){el('circle',{cx:cx+(r()-.5)*58,cy:cy+(r()-.5)*48,r:.9+r()*.6,fill:SEPIA,opacity:.7},g)}}
+};
+const fill={w:'#c9d3c6',p:'#e6d8b0',f:'#d9d4ab',h:'#e0cfa2',m:'#dccaa0',d:'#efdcab'};
+for(let row=0;row<ROWS;row++)for(let c=0;c<COLS;c++){
+ const t=terr[row*COLS+c],[cx,cy]=center(c,row),pts=hexPts(cx,cy);
+ const d='M'+pts.map(p=>p.join(',')).join(' L')+' Z';
+ if(t==='?'){el('path',{d,fill:'none',stroke:SEPIA,'stroke-width':.8,'stroke-dasharray':'2 5',opacity:.45},gMap);continue}
+ el('path',{d,fill:fill[t],stroke:INK,'stroke-width':1.1,opacity:.95},gMap);
+ glyph[t](cx,cy,gMap);
+}
+// terra incognita label
+el('text',{x:745,y:420,'font-style':'italic','font-size':24,fill:SEPIA,opacity:.8,'text-anchor':'middle',transform:'rotate(-60 745 420)'},S).textContent='Terra Incognita';
+
+// ---------- territory border (player red) ----------
+function edge(c,row,k){const [cx,cy]=center(c,row);const a1=Math.PI/180*(60*k-30),a2=Math.PI/180*(60*(k+1)-30);const s=R-5;return [[cx+s*Math.cos(a1),cy+s*Math.sin(a1)],[cx+s*Math.cos(a2),cy+s*Math.sin(a2)]]}
+const owned=[[2,2],[3,2],[1,2],[2,1],[3,1],[2,3],[3,3]];
+const key=(c,row)=>c+','+row;const ownedSet=new Set(owned.map(o=>key(...o)));
+function nb(c,row,k){const odd=row%2;const dirs=odd?[[1,1],[0,1],[-1,0],[0,-1],[1,-1],[1,0]]:[[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,0]];const d=dirs[k];return [c+d[0],row+d[1]]}
+const gB=el('g',{filter:'url(#rough)'});
+for(const [c,row] of owned)for(let k=0;k<6;k++){const n=nb(c,row,k);if(!ownedSet.has(key(...n))){const [[x1,y1],[x2,y2]]=edge(c,row,k);el('line',{x1,y1,x2,y2,stroke:RED,'stroke-width':2.4,'stroke-dasharray':'7 4',opacity:.85},gB)}}
+
+// ---------- city ----------
+function city(cx,cy,color,name,capital){
+ const g=el('g',{filter:'url(#rough)'});
+ // walls: ring with crenellations
+ el('circle',{cx,cy,r:22,fill:'#efe4c6',stroke:INK,'stroke-width':2},g);
+ for(let i=0;i<12;i++){const a=i/12*Math.PI*2;el('rect',{x:cx+Math.cos(a)*22-3,y:cy+Math.sin(a)*22-3,width:6,height:6,fill:'#efe4c6',stroke:INK,'stroke-width':1.2,transform:`rotate(${a*180/Math.PI} ${cx+Math.cos(a)*22} ${cy+Math.sin(a)*22})`},g)}
+ // towers / roofs inside
+ const roofs=[[-9,4],[0,-6],[9,5],[2,8]];
+ for(const [dx,dy] of roofs){const x=cx+dx,y=cy+dy;el('rect',{x:x-4,y:y-2,width:8,height:7,fill:'#e3d3aa',stroke:INK,'stroke-width':1},g);el('path',{d:`M${x-5},${y-2} L${x},${y-8} L${x+5},${y-2} Z`,fill:color,stroke:INK,'stroke-width':1},g)}
+ if(capital){el('path',{d:`M${cx},${cy-12} L${cx},${cy-38}`,stroke:INK,'stroke-width':1.5},g);el('path',{d:`M${cx},${cy-38} L${cx+16},${cy-33} L${cx},${cy-28} Z`,fill:color,stroke:INK,'stroke-width':1},g)}
+ // name scroll
+ const w=name.length*9+30;
+ el('path',{d:`M${cx-w/2},${cy+32} h${w} l-6,9 l6,9 h-${w} l6,-9 Z`,fill:'#f3e9cf',stroke:INK,'stroke-width':1.2},g);
+ el('text',{x:cx,y:cy+45.5,'text-anchor':'middle','font-size':14,'font-style':'italic',fill:INK},S).textContent=name;
+}
+const [ccx,ccy]=center(2,2);city(ccx,ccy,RED,'Ostravel',true);
+
+// ---------- unit sigils ----------
+// A unit's sigil is generated from its stats: outer ring = defense, blades = attack, chevrons = movement.
+function sigil(cx,cy,color,u,hidden){
+ const g=el('g',{});
+ el('circle',{cx,cy,r:19,fill:'#f4ead0',stroke:color,'stroke-width':2.2},g);
+ // defense rings
+ for(let i=0;i<u.defRings;i++)el('circle',{cx,cy,r:15-i*3.2,fill:'none',stroke:color,'stroke-width':1,opacity:.8},g);
+ // attack blades
+ for(let i=0;i<u.blades;i++){const a=-Math.PI/2+i/u.blades*Math.PI*2;const x1=cx+Math.cos(a)*19,y1=cy+Math.sin(a)*19,x2=cx+Math.cos(a)*29,y2=cy+Math.sin(a)*29;const px=Math.cos(a+Math.PI/2)*3.5,py=Math.sin(a+Math.PI/2)*3.5;el('path',{d:`M${x1+px},${y1+py} L${x2},${y2} L${x1-px},${y1-py} Z`,fill:color,stroke:INK,'stroke-width':.8},g)}
+ // core mark: generated glyph
+ el('path',{d:u.core(cx,cy),fill:'none',stroke:INK,'stroke-width':1.6,'stroke-linecap':'round'},g);
+ // movement chevrons under
+ for(let i=0;i<u.move;i++){const y=cy+33+i*5;el('path',{d:`M${cx-6},${y} L${cx},${y+4} L${cx+6},${y}`,fill:'none',stroke:INK,'stroke-width':1.2},g)}
+ if(hidden){el('text',{x:cx+20,y:cy-18,'font-size':15,'font-weight':'bold',fill:color},g).textContent='?'}
+ return g;
+}
+const warden={blades:3,defRings:2,move:2,core:(x,y)=>`M${x-6},${y+5} L${x},${y-7} L${x+6},${y+5} M${x-4},${y+1} L${x+4},${y+1}`};
+const stranger={blades:5,defRings:1,move:1,core:(x,y)=>`M${x-6},${y} A6,6 0 1,1 ${x+6},${y} M${x},${y-6} L${x},${y+6}`};
+const [ux,uy]=center(4,2);sigil(ux,uy,RED,warden);
+const [ex,ey]=center(5,3);sigil(ex,ey,BLUE,stranger,true);
+// planned move: dotted ink path with arrow
+{const [ax,ay]=center(4,2),[bx,by]=center(5,3);const mx=(ax+bx)/2+14,my=(ay+by)/2-6;
+ el('path',{d:`M${ax+14},${ay+16} Q${mx},${my} ${bx-12},${by-20}`,fill:'none',stroke:RED,'stroke-width':1.6,'stroke-dasharray':'2 4','stroke-linecap':'round'});
+ el('path',{d:`M${bx-12},${by-20} l-9,-2 m9,2 l-2,-9`,stroke:RED,'stroke-width':1.6,fill:'none'});}
+// labels near map items
+function note(x,y,txt,anchor='start'){el('text',{x,y,'font-size':13,'font-style':'italic',fill:INK,'text-anchor':anchor,stroke:'#f1e6c9','stroke-width':4,'paint-order':'stroke'}).textContent=txt}
+note(ccx,ccy-50,'your capital','middle');
+note(ux,uy-38,'your unit','middle');
+note(ex+24,ey+64,'enemy unit','middle');
+
+// ---------- compass rose ----------
+{const cx=95,cy=745;const g=el('g',{});
+ el('circle',{cx,cy,r:30,fill:'none',stroke:INK,'stroke-width':1},g);el('circle',{cx,cy,r:24,fill:'none',stroke:INK,'stroke-width':.6},g);
+ for(let i=0;i<8;i++){const a=i/8*Math.PI*2-Math.PI/2,l=i%2?18:36;const x=cx+Math.cos(a)*l,y=cy+Math.sin(a)*l;const px=Math.cos(a+Math.PI/2)*5,py=Math.sin(a+Math.PI/2)*5;el('path',{d:`M${cx+px},${cy+py} L${x},${y} L${cx-px},${cy-py} Z`,fill:i%2?'#e6d6b0':INK,stroke:INK,'stroke-width':.8},g)}
+ el('text',{x:cx,y:cy-40,'text-anchor':'middle','font-size':13,fill:INK},g).textContent='N';}
+
+// ---------- title cartouche ----------
+{const g=el('g',{});el('rect',{x:60,y:18,width:560,height:52,fill:'#f2e7ca',stroke:INK,'stroke-width':1.4},g);el('rect',{x:65,y:23,width:550,height:42,fill:'none',stroke:INK,'stroke-width':.6},g);
+ el('text',{x:340,y:52,'text-anchor':'middle','font-size':24,'letter-spacing':4,fill:INK},g).textContent='BLACK SWAN';
+ el('text',{x:340,y:66,'text-anchor':'middle','font-size':10,'font-style':'italic',fill:SEPIA},g).textContent='a chart of what is known, turn 14';}
+
+// ---------- unit card (right side) ----------
+const PX=900,PY=40;
+el('rect',{x:PX,y:PY,width:350,height:330,fill:'#f3e9cf',stroke:INK,'stroke-width':1.4,filter:'url(#rough)'});
+el('text',{x:PX+20,y:PY+34,'font-size':21,fill:INK}).textContent='Cinder Warden';
+el('text',{x:PX+20,y:PY+54,'font-size':12,'font-style':'italic',fill:SEPIA}).textContent='discovered by pondering Hills · movement 2';
+sigil(PX+300,PY+48,RED,warden);
+function die(x,y,label,faces){
+ el('text',{x,y:y-8,'font-size':12.5,'letter-spacing':1.5,fill:SEPIA}).textContent=label;
+ faces.forEach((f,i)=>{const fx=x+i*48;el('rect',{x:fx,y,width:40,height:40,rx:5,fill:'#faf3e0',stroke:INK,'stroke-width':1.3,filter:'url(#rough)'});
+  if(f==='?'){el('text',{x:fx+20,y:y+27,'text-anchor':'middle','font-size':20,fill:SEPIA}).textContent='?';return}
+  if(typeof f==='number'){el('text',{x:fx+20,y:y+28,'text-anchor':'middle','font-size':21,fill:INK}).textContent=f;return}
+  // effect face: number + small glyph
+  el('text',{x:fx+14,y:y+26,'text-anchor':'middle','font-size':17,fill:INK}).textContent=f.v;
+  el('path',{d:f.g(fx+29,y+20),fill:'none',stroke:RED,'stroke-width':1.6,'stroke-linecap':'round'});
+ });}
+const retreat=(x,y)=>`M${x+5},${y-6} L${x-4},${y} L${x+5},${y+6} M${x-4},${y} L${x+7},${y}`;
+const eye=(x,y)=>`M${x-7},${y} Q${x},${y-7} ${x+7},${y} Q${x},${y+7} ${x-7},${y} M${x},${y} m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0`;
+die(PX+20,PY+95,'ATTACK DIE',[1,2,3,4,{v:5,g:eye},6]);
+die(PX+20,PY+165,'DEFENSE DIE',[1,{v:2,g:retreat},2,3,4,5]);
+el('text',{x:PX+20,y:PY+235,'font-size':12.5,'letter-spacing':1.5,fill:SEPIA}).textContent='ABILITIES';
+el('text',{x:PX+20,y:PY+256,'font-size':13.5,fill:INK}).textContent='• Retreat face: falls back instead of dying.';
+el('text',{x:PX+20,y:PY+276,'font-size':13.5,fill:INK}).textContent='• Eye face: reveals the foe\'s die faces.';
+el('text',{x:PX+20,y:PY+296,'font-size':13.5,fill:INK}).textContent='• On entering Forest: +1 to lowest Defense face.';
+el('text',{x:PX+20,y:PY+318,'font-size':11.5,'font-style':'italic',fill:SEPIA}).textContent='Name, sigil and description all generated from its parts.';
+
+// enemy card (small)
+const QY=395;
+el('rect',{x:PX,y:QY,width:350,height:150,fill:'#f3e9cf',stroke:INK,'stroke-width':1.4,filter:'url(#rough)'});
+el('text',{x:PX+20,y:QY+32,'font-size':19,fill:BLUE}).textContent='Unknown stranger';
+el('text',{x:PX+20,y:QY+50,'font-size':12,'font-style':'italic',fill:SEPIA}).textContent='ponder on it to learn more';
+die(PX+20,QY+85,'ATTACK DIE (2 of 6 seen)',[4,6,'?','?','?','?']);
+
+// vignette on top
+el('rect',{x:0,y:0,width:1280,height:820,fill:'url(#vig)','pointer-events':'none'});
+</script></body></html>

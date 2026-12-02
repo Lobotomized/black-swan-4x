@@ -1,0 +1,299 @@
+// Cartographer's ink drawing primitives (canvas + SVG). Everything is seeded, so it looks hand-drawn
+// but never flickers between frames.
+import { Rng } from '../core/rng';
+import type { Terrain } from '../core/types';
+
+export const INK = '#2a1d12';
+export const SEPIA = '#6b4a2b';
+export const PAPER = '#eadcb8';
+export const PAPER_LIGHT = '#f3e9cf';
+export const WATER_INK = '#24406b';
+
+export const TERRAIN_FILL: Record<Terrain, string> = {
+  water: '#c9d3c6', plains: '#e6d8b0', forest: '#d9d4ab', hills: '#e0cfa2', mountains: '#dccaa0', desert: '#efdcab',
+};
+
+type P = { x: number; y: number };
+
+export function seeded(n: number): Rng { return new Rng((n * 2654435761) >>> 0); }
+
+/** Hand-drawn-looking polygon: each edge is a slightly bowed quadratic curve. */
+export function roughPolygon(ctx: CanvasRenderingContext2D, pts: P[], rng: Rng, wobble: number) {
+  ctx.beginPath();
+  const j = (v: number) => v + (rng.next() - 0.5) * wobble;
+  const first = { x: j(pts[0].x), y: j(pts[0].y) };
+  ctx.moveTo(first.x, first.y);
+  let prev = first;
+  for (let i = 1; i <= pts.length; i++) {
+    const q = i === pts.length ? first : { x: j(pts[i].x), y: j(pts[i].y) };
+    const mx = (prev.x + q.x) / 2 + (rng.next() - 0.5) * wobble * 1.5;
+    const my = (prev.y + q.y) / 2 + (rng.next() - 0.5) * wobble * 1.5;
+    ctx.quadraticCurveTo(mx, my, q.x, q.y);
+    prev = q;
+  }
+  ctx.closePath();
+}
+
+export function roughLine(ctx: CanvasRenderingContext2D, a: P, b: P, rng: Rng, wobble: number) {
+  ctx.moveTo(a.x, a.y);
+  ctx.quadraticCurveTo((a.x + b.x) / 2 + (rng.next() - 0.5) * wobble, (a.y + b.y) / 2 + (rng.next() - 0.5) * wobble, b.x, b.y);
+}
+
+/** Paper texture, generated once. */
+export function makePaper(w: number, h: number): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = PAPER;
+  ctx.fillRect(0, 0, w, h);
+  const rng = seeded(7);
+  // blotches
+  for (let i = 0; i < 60; i++) {
+    const x = rng.next() * w, y = rng.next() * h, r = 40 + rng.next() * 160;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(140,100,50,${0.03 + rng.next() * 0.05})`);
+    g.addColorStop(1, 'rgba(140,100,50,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // specks
+  const img = ctx.getImageData(0, 0, w, h);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = (rng.next() - 0.5) * 18;
+    img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n * 0.8;
+  }
+  ctx.putImageData(img, 0, 0);
+  // vignette
+  const v = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.75);
+  v.addColorStop(0, 'rgba(58,36,16,0)');
+  v.addColorStop(1, 'rgba(58,36,16,0.35)');
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, w, h);
+  return c;
+}
+
+/** Terrain glyphs at center c with tile scale s (px for a "radius 1" tile). */
+export function drawTerrainGlyph(ctx: CanvasRenderingContext2D, t: Terrain, c: P, s: number, rng: Rng) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const lw = Math.max(0.7, s * 0.028);
+  const spread = s * 0.55;
+  switch (t) {
+    case 'forest': {
+      const n = s > 25 ? 5 : 3;
+      for (let i = 0; i < n; i++) {
+        const x = c.x + (rng.next() - 0.5) * spread * 1.3, y = c.y + (rng.next() - 0.5) * spread;
+        const h = s * 0.22;
+        ctx.beginPath();
+        ctx.moveTo(x, y + h * 0.9); ctx.lineTo(x, y + h * 0.2);
+        ctx.strokeStyle = INK; ctx.lineWidth = lw; ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x - h * 0.55, y + h * 0.3);
+        ctx.quadraticCurveTo(x - h * 0.65, y - h * 0.7, x, y - h * 0.9);
+        ctx.quadraticCurveTo(x + h * 0.65, y - h * 0.7, x + h * 0.55, y + h * 0.3);
+        ctx.closePath();
+        ctx.fillStyle = '#a9b08a'; ctx.fill(); ctx.stroke();
+      }
+      break;
+    }
+    case 'hills': {
+      for (let i = 0; i < 3; i++) {
+        const x = c.x + (i - 1) * s * 0.4 + (rng.next() - 0.5) * s * 0.1, y = c.y + (rng.next() - 0.5) * s * 0.3;
+        const w = s * 0.25;
+        ctx.beginPath();
+        ctx.moveTo(x - w, y + w * 0.45);
+        ctx.quadraticCurveTo(x, y - w * 0.8, x + w, y + w * 0.45);
+        ctx.moveTo(x - w * 0.3, y + w * 0.1); ctx.lineTo(x + w * 0.1, y + w * 0.35);
+        ctx.strokeStyle = INK; ctx.lineWidth = lw * 1.1; ctx.stroke();
+      }
+      break;
+    }
+    case 'mountains': {
+      for (let i = 0; i < 2; i++) {
+        const x = c.x + (i ? s * 0.25 : -s * 0.2), y = c.y + (i ? s * 0.12 : -s * 0.05);
+        const h = s * (i ? 0.42 : 0.55), w = s * 0.3;
+        ctx.beginPath();
+        ctx.moveTo(x - w, y + h * 0.45); ctx.lineTo(x, y - h * 0.55); ctx.lineTo(x + w, y + h * 0.45);
+        ctx.fillStyle = '#d8c9a3'; ctx.fill();
+        ctx.strokeStyle = INK; ctx.lineWidth = lw * 1.2; ctx.stroke();
+        // hatching on the shadow side
+        ctx.beginPath();
+        for (let k = 1; k < 5; k++) {
+          const f = k / 5;
+          ctx.moveTo(x + w * f * 0.2, y - h * 0.55 + h * f * 0.9);
+          ctx.lineTo(x + w * f * 0.9, y + h * 0.4);
+        }
+        ctx.lineWidth = lw * 0.6; ctx.globalAlpha = 0.6; ctx.stroke(); ctx.globalAlpha = 1;
+      }
+      break;
+    }
+    case 'water': {
+      ctx.strokeStyle = WATER_INK; ctx.lineWidth = lw; ctx.globalAlpha = 0.7;
+      for (let i = 0; i < 3; i++) {
+        const y = c.y - s * 0.22 + i * s * 0.22, x = c.x - s * 0.36 + (rng.next() - 0.5) * s * 0.1;
+        const w = s * 0.12;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for (let k = 0; k < 3; k++) { ctx.quadraticCurveTo(x + w * (k * 2 + 0.5), y - w * 0.7, x + w * (k * 2 + 1), y); ctx.quadraticCurveTo(x + w * (k * 2 + 1.5), y + w * 0.7, x + w * (k * 2 + 2), y); }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      break;
+    }
+    case 'plains': {
+      ctx.strokeStyle = SEPIA; ctx.lineWidth = lw * 0.85;
+      ctx.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const x = c.x + (rng.next() - 0.5) * spread * 1.4, y = c.y + (rng.next() - 0.5) * spread * 1.1;
+        const h = s * 0.1;
+        ctx.moveTo(x - h * 0.3, y); ctx.lineTo(x - h * 0.6, y - h);
+        ctx.moveTo(x, y); ctx.lineTo(x, y - h * 1.1);
+        ctx.moveTo(x + h * 0.3, y); ctx.lineTo(x + h * 0.5, y - h);
+      }
+      ctx.stroke();
+      break;
+    }
+    case 'desert': {
+      ctx.fillStyle = SEPIA; ctx.globalAlpha = 0.7;
+      for (let i = 0; i < 22; i++) {
+        ctx.beginPath();
+        ctx.arc(c.x + (rng.next() - 0.5) * spread * 1.6, c.y + (rng.next() - 0.5) * spread * 1.3, Math.max(0.5, s * 0.018 * (1 + rng.next())), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      break;
+    }
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- sigils
+
+export interface SigilSpec { blades: number; rings: number; chevrons: number; core: number; ponder: boolean; settler: boolean }
+
+export function sigilSpec(t: { attack: ({ value: number } | null)[]; defense: ({ value: number } | null)[]; movement: number; sigil: number; canPonder: boolean; canFound: boolean }): SigilSpec {
+  const mean = (d: ({ value: number } | null)[]) => { const k = d.filter(Boolean) as { value: number }[]; return k.length ? k.reduce((s, f) => s + f.value, 0) / k.length : 3; };
+  return {
+    blades: Math.max(0, Math.min(7, Math.round(mean(t.attack) - 1))),
+    rings: Math.max(1, Math.min(3, Math.round(mean(t.defense) / 2))),
+    chevrons: Math.min(4, t.movement),
+    core: t.sigil,
+    ponder: t.canPonder,
+    settler: t.canFound,
+  };
+}
+
+/** Core mark: a small generated glyph from 2-3 strokes, in unit coords (-1..1). Returns SVG path data. */
+export function corePath(seed: number): string {
+  const rng = seeded(seed);
+  const parts: string[] = [];
+  const pick = rng.int(6);
+  const f = (v: number) => v.toFixed(2);
+  if (pick === 0) parts.push(`M-0.6,0.5 L0,-0.6 L0.6,0.5 M-0.35,0.1 L0.35,0.1`);
+  if (pick === 1) parts.push(`M-0.55,0 A0.55,0.55 0 1,1 0.55,0`, `M0,-0.6 L0,0.6`);
+  if (pick === 2) parts.push(`M-0.5,-0.5 L0.5,0.5 M0.5,-0.5 L-0.5,0.5`);
+  if (pick === 3) parts.push(`M-0.6,0.3 Q0,-0.8 0.6,0.3`, `M0,-0.25 L0,0.6`);
+  if (pick === 4) parts.push(`M0,-0.6 L0.55,0 L0,0.6 L-0.55,0 Z`);
+  if (pick === 5) parts.push(`M-0.6,-0.3 L0.6,-0.3 M-0.4,0.15 L0.4,0.15 M0,-0.6 L0,0.6`);
+  // a seeded flourish
+  const a = rng.next() * Math.PI * 2;
+  if (rng.chance(0.6)) parts.push(`M${f(Math.cos(a) * 0.2)},${f(Math.sin(a) * 0.2)} L${f(Math.cos(a) * 0.62)},${f(Math.sin(a) * 0.62)}`);
+  if (rng.chance(0.4)) parts.push(`M${f(-0.18)},${f(0.6)} A0.18,0.18 0 1,0 ${f(0.18)},${f(0.6)}`);
+  return parts.join(' ');
+}
+
+const pathCache = new Map<string, Path2D>();
+function path2d(d: string): Path2D {
+  let p = pathCache.get(d);
+  if (!p) { p = new Path2D(d); pathCache.set(d, p); }
+  return p;
+}
+
+export function drawSigil(ctx: CanvasRenderingContext2D, c: P, r: number, spec: SigilSpec, color: string, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(c.x, c.y);
+  // blades
+  for (let i = 0; i < spec.blades; i++) {
+    const a = -Math.PI / 2 + (i / Math.max(1, spec.blades)) * Math.PI * 2;
+    const x1 = Math.cos(a) * r, y1 = Math.sin(a) * r, x2 = Math.cos(a) * r * 1.5, y2 = Math.sin(a) * r * 1.5;
+    const px = Math.cos(a + Math.PI / 2) * r * 0.18, py = Math.sin(a + Math.PI / 2) * r * 0.18;
+    ctx.beginPath(); ctx.moveTo(x1 + px, y1 + py); ctx.lineTo(x2, y2); ctx.lineTo(x1 - px, y1 - py); ctx.closePath();
+    ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = r * 0.05; ctx.stroke();
+  }
+  // seal
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#f4ead0'; ctx.fill();
+  ctx.strokeStyle = color; ctx.lineWidth = r * 0.12; ctx.stroke();
+  for (let i = 0; i < spec.rings; i++) {
+    ctx.beginPath(); ctx.arc(0, 0, r * (0.8 - i * 0.16), 0, Math.PI * 2);
+    ctx.strokeStyle = color; ctx.lineWidth = r * 0.05; ctx.globalAlpha = alpha * 0.8; ctx.stroke(); ctx.globalAlpha = alpha;
+  }
+  // core
+  ctx.save();
+  const k = r * 0.48;
+  ctx.scale(k, k);
+  ctx.strokeStyle = INK; ctx.lineWidth = 0.22; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (spec.settler) {
+    ctx.stroke(path2d('M-0.6,0.5 L-0.6,-0.1 L0,-0.6 L0.6,-0.1 L0.6,0.5 Z M-0.15,0.5 L-0.15,0.1 L0.15,0.1 L0.15,0.5'));
+  } else ctx.stroke(path2d(corePath(spec.core)));
+  if (spec.ponder) { ctx.beginPath(); ctx.arc(0.62, -0.62, 0.16, 0, Math.PI * 2); ctx.fillStyle = INK; ctx.fill(); }
+  ctx.restore();
+  // chevrons (movement)
+  ctx.beginPath();
+  for (let i = 0; i < spec.chevrons; i++) {
+    const y = r * 1.22 + i * r * 0.22;
+    ctx.moveTo(-r * 0.28, y); ctx.lineTo(0, y + r * 0.18); ctx.lineTo(r * 0.28, y);
+  }
+  ctx.strokeStyle = INK; ctx.lineWidth = r * 0.08; ctx.stroke();
+  ctx.restore();
+}
+
+export function sigilSVG(spec: SigilSpec, color: string, size = 56): string {
+  const r = 12, cx = 28, cy = 24;
+  const out: string[] = [`<svg width="${size}" height="${size}" viewBox="0 0 56 56" xmlns="http://www.w3.org/2000/svg">`];
+  for (let i = 0; i < spec.blades; i++) {
+    const a = -Math.PI / 2 + (i / Math.max(1, spec.blades)) * Math.PI * 2;
+    const x1 = cx + Math.cos(a) * r, y1 = cy + Math.sin(a) * r, x2 = cx + Math.cos(a) * r * 1.5, y2 = cy + Math.sin(a) * r * 1.5;
+    const px = Math.cos(a + Math.PI / 2) * r * 0.18, py = Math.sin(a + Math.PI / 2) * r * 0.18;
+    out.push(`<path d="M${x1 + px},${y1 + py} L${x2},${y2} L${x1 - px},${y1 - py} Z" fill="${color}" stroke="${INK}" stroke-width="0.6"/>`);
+  }
+  out.push(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="#f4ead0" stroke="${color}" stroke-width="1.6"/>`);
+  for (let i = 0; i < spec.rings; i++) out.push(`<circle cx="${cx}" cy="${cy}" r="${r * (0.8 - i * 0.16)}" fill="none" stroke="${color}" stroke-width="0.7" opacity="0.8"/>`);
+  const d = spec.settler ? 'M-0.6,0.5 L-0.6,-0.1 L0,-0.6 L0.6,-0.1 L0.6,0.5 Z M-0.15,0.5 L-0.15,0.1 L0.15,0.1 L0.15,0.5' : corePath(spec.core);
+  out.push(`<g transform="translate(${cx},${cy}) scale(${r * 0.48})"><path d="${d}" fill="none" stroke="${INK}" stroke-width="${0.32}" stroke-linecap="round" stroke-linejoin="round"/>${spec.ponder ? '<circle cx="0.62" cy="-0.62" r="0.16" fill="' + INK + '"/>' : ''}</g>`);
+  for (let i = 0; i < spec.chevrons; i++) { const y = cy + r * 1.22 + i * r * 0.22; out.push(`<path d="M${cx - r * 0.28},${y} L${cx},${y + r * 0.18} L${cx + r * 0.28},${y}" fill="none" stroke="${INK}" stroke-width="1"/>`); }
+  out.push('</svg>');
+  return out.join('');
+}
+
+// ---------------------------------------------------------------- dice faces (DOM/SVG)
+
+const EFFECT_MARKS: Record<string, string> = {
+  retreat: 'M5,-6 L-4,0 L5,6 M-4,0 L7,0',
+  push: 'M-7,0 L7,0 M3,-4 L7,0 L3,4 M-3,-4 L-7,0 L-3,4',
+  shield: 'M0,-7 L6,-4 L5,3 L0,7 L-5,3 L-6,-4 Z',
+  captureInstead: 'M-6,-2 A3,3 0 1,1 0,-2 M0,2 A3,3 0 1,0 6,2 M-2,0 L2,0',
+  reveal: 'M-7,0 Q0,-7 7,0 Q0,7 -7,0 M0,0 m-1.6,0 a1.6,1.6 0 1,0 3.2,0 a1.6,1.6 0 1,0 -3.2,0',
+  ponderBoost: 'M0,0 m-1,0 a1,1 0 1,1 2,0 a3,3 0 1,1 -5,0 a5,5 0 1,1 9,0',
+  produce: 'M0,-6 L5,0 L0,6 L-5,0 Z',
+  improveFace: 'M-5,3 L0,-3 L5,3',
+  removeLowestFace: 'M-5,-3 L0,3 L5,-3',
+  truce: 'M-6,5 Q0,-8 6,5 M-3,1 L-6,-2 M3,1 L6,-2',
+  movement: 'M-6,4 L0,-2 L6,4 M-6,0 L0,-6 L6,0',
+  addFace: 'M-5,0 L5,0 M0,-5 L0,5',
+  cityRadius: 'M0,0 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0',
+  cityDefense: 'M-6,6 L-6,-3 L-3,-3 L-3,-6 L3,-6 L3,-3 L6,-3 L6,6 Z',
+};
+
+export function effectMark(kind: string): string { return EFFECT_MARKS[kind] ?? EFFECT_MARKS.addFace; }
+
+export function faceSVG(face: { value: number; effect?: string } | null, effectKind?: string, size = 34): string {
+  const body = `<rect x="1.5" y="1.5" width="37" height="37" rx="5" fill="#faf3e0" stroke="${INK}" stroke-width="1.3"/>`;
+  let inner: string;
+  if (!face) inner = `<text x="20" y="27" text-anchor="middle" font-size="19" fill="${SEPIA}" font-family="Georgia,serif">?</text>`;
+  else if (face.effect) inner = `<text x="14" y="26" text-anchor="middle" font-size="16" fill="${INK}" font-family="Georgia,serif">${face.value}</text><g transform="translate(29,20) scale(0.9)"><path d="${effectMark(effectKind ?? '')}" fill="none" stroke="#8c2b1e" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+  else inner = `<text x="20" y="27" text-anchor="middle" font-size="19" fill="${INK}" font-family="Georgia,serif">${face.value}</text>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">${body}${inner}</svg>`;
+}

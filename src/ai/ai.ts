@@ -45,7 +45,10 @@ export function decideOrders(state: GameState, pid: number): Orders {
   const settlerId = state.content.settler;
   const enemiesVisible = Object.values(state.units).filter(u => u.owner !== pid && vis.has(u.tile));
   const enemyCities = Object.values(state.cities).filter(c => c.owner !== pid && p.explored[c.tile]);
-  const military = myUnits.filter(u => u.type !== settlerId && !(state.content.units[u.type].canPonder && dieMean(u.attack) < 3));
+  // at most one dedicated thinker per city; every other unit fights
+  const thinkers = new Set(myUnits.filter(u => state.content.units[u.type].canPonder && dieMean(u.attack) < 3.5)
+    .sort((a, b) => dieMean(a.attack) - dieMean(b.attack) || a.id - b.id).slice(0, myCities.length).map(u => u.id));
+  const military = myUnits.filter(u => u.type !== settlerId && !thinkers.has(u.id));
   const settlers = myUnits.filter(u => u.type === settlerId);
   const nPlayers = state.players.filter(x => x.alive).length;
   const landTiles = state.terrain.filter(t => t !== 'water').length;
@@ -81,8 +84,7 @@ export function decideOrders(state: GameState, pid: number): Orders {
       orders.units.push(uo);
       continue;
     }
-    const isThinker = def.canPonder && dieMean(u.attack) < 3.5;
-    if (isThinker) {
+    if (thinkers.has(u.id)) {
       // stay home and think
       const home = nearestOwnCity(state, pid, u.tile);
       if (home && grid.distance(home.tile, u.tile) > 1) uo.path = pathTo(state, u, home.tile, pid, true);

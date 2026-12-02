@@ -1,0 +1,178 @@
+// Black Swan multiplayer server.
+// - Serves the built client (dist/) over HTTP, if it exists.
+// - WebSocket rooms: players submit orders, the server resolves each turn with the core engine
+//   once every living human has submitted. Clients only ever receive their own PlayerView.
+// Usage: npm run build && npm run server   (PORT env var, default 8787)
+import { createServer } from 'node:http';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { extname, join, normalize } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { decideOrders } from '../ai/ai';
+import { resolveTurn } from '../core/engine';
+import type { GridShape } from '../core/grid';
+import type { GameState, Orders } from '../core/types';
+import { viewFor } from '../core/view';
+import { createGame, PLAYER_NAMES } from '../gen/game';
+
+const PORT = Number(process.env.PORT ?? 8787);
+const ROOT = normalize(join(import.meta.dirname, '..', '..'));
+const DIST = join(ROOT, 'dist');
+const SAVES = join(ROOT, 'saves');
+
+interface Seat { name: string; isAI: boolean; token: string | null }
+interface Room {
+  code: string;
+  seats: Seat[];
+  seed: number;
+  shape?: GridShape;
+  state: GameState | null;
+  pending: Map<number, Orders>;
+}
+
+const rooms = new Map<string, Room>();
+const sockets = new Map<WebSocket, { room: string; seat: number }>();
+
+function saveRoom(r: Room) {
+  try {
+    if (!existsSync(SAVES)) mkdirSync(SAVES, { recursive: true });
+    writeFileSync(join(SAVES, `${r.code}.json`), JSON.stringify({ ...r, pending: [...r.pending.entries()] }));
+  } catch (e) { console.warn('save failed', e); }
+}
+function loadRooms() {
+  if (!existsSync(SAVES)) return;
+  for (const f of readdirSync(SAVES)) {
+    if (!f.endsWith('.json')) continue;
+    try {
+      const raw = JSON.parse(readFileSync(join(SAVES, f), 'utf8'));
+      rooms.set(raw.code, { ...raw, pending: new Map(raw.pending) });
+    } catch { /* skip broken save */ }
+  }
+  console.log(`loaded ${rooms.size} saved rooms`);
+}
+
+function newCode(): string {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let c = '';
+  do { c = Array.from(randomBytes(5), b => A[b % A.length]).join(''); } while (rooms.has(c));
+  return c;
+}
+
+function send(ws: WebSocket, msg: unknown) { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); }
+
+function socketsOf(room: Room) { return [...sockets].filter(([, s]) => s.room === room.code); }
+
+function broadcastLobby(room: Room) {
+  for (const [ws, s] of socketsOf(room)) {
+    send(ws, { t: 'lobby', code: room.code, you: s.seat, token: room.seats[s.seat].token, seats: room.seats.map(x => ({ name: x.name, isAI: x.isAI, taken: !!x.token })) });
+  }
+}
+
+function sendViews(room: Room) {
+  if (!room.state) return;
+  for (const [ws, s] of socketsOf(room)) send(ws, { t: 'view', view: viewFor(room.state, s.seat) });
+}
+
+function maybeStart(room: Room) {
+  if (room.state) return;
+  if (room.seats.some(s => !s.isAI && !s.token)) { broadcastLobby(room); return; }
+  room.state = createGame({ seed: room.seed, shape: room.shape, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
+  saveRoom(room);
+  sendViews(room);
+}
+
+function humansAlive(room: Room): number[] {
+  return room.state ? room.state.players.filter(p => p.alive && !p.isAI).map(p => p.id) : [];
+}
+
+function tryResolve(room: Room) {
+  const st = room.state!;
+  const missing = humansAlive(room).filter(h => !room.pending.has(h));
+  if (missing.length) {
+    const names = missing.map(m => st.players[m].name);
+    for (const [ws, s] of socketsOf(room)) if (room.pending.has(s.seat)) send(ws, { t: 'waiting', waitingFor: names });
+    return;
+  }
+  const orders = [...room.pending.values()];
+  for (const p of st.players) if (p.alive && p.isAI) orders.push(decideOrders(st, p.id));
+  resolveTurn(st, orders);
+  room.pending.clear();
+  // if no humans remain, let the AIs finish the game
+  while (st.winner === null && humansAlive(room).length === 0) resolveTurn(st, st.players.filter(p => p.alive).map(p => decideOrders(st, p.id)));
+  saveRoom(room);
+  sendViews(room);
+}
+
+function onMessage(ws: WebSocket, raw: string) {
+  let msg: Record<string, unknown>;
+  try { msg = JSON.parse(raw); } catch { return; }
+  const t = msg.t;
+  if (t === 'create') {
+    const players = (Array.isArray(msg.players) ? msg.players : []).slice(0, 6) as { name?: string; isAI?: boolean }[];
+    if (players.length < 2) return send(ws, { t: 'error', message: 'A match needs at least two players.' });
+    const room: Room = {
+      code: newCode(), seed: Number(msg.seed) >>> 0 || Math.floor(Math.random() * 2 ** 31),
+      shape: ['hex', 'square', 'tri'].includes(String(msg.shape)) ? (msg.shape as GridShape) : undefined,
+      seats: players.map((p, i) => ({ name: String(p.name || PLAYER_NAMES[i]).slice(0, 16), isAI: !!p.isAI, token: null })),
+      state: null, pending: new Map(),
+    };
+    if (!room.seats.some(s => !s.isAI)) room.seats[0].isAI = false;
+    const seat = room.seats.findIndex(s => !s.isAI);
+    room.seats[seat].token = randomBytes(12).toString('hex');
+    rooms.set(room.code, room);
+    sockets.set(ws, { room: room.code, seat });
+    return maybeStart(room);
+  }
+  if (t === 'join') {
+    const room = rooms.get(String(msg.code ?? '').toUpperCase());
+    if (!room) return send(ws, { t: 'error', message: 'No match with that code.' });
+    if (room.state) return send(ws, { t: 'error', message: 'That match has already started.' });
+    const seat = room.seats.findIndex(s => !s.isAI && !s.token);
+    if (seat < 0) return send(ws, { t: 'error', message: 'That match is full.' });
+    room.seats[seat].token = randomBytes(12).toString('hex');
+    if (msg.name) room.seats[seat].name = String(msg.name).slice(0, 16);
+    sockets.set(ws, { room: room.code, seat });
+    return maybeStart(room);
+  }
+  if (t === 'rejoin') {
+    const room = rooms.get(String(msg.code ?? '').toUpperCase());
+    const seat = room ? room.seats.findIndex(s => s.token && s.token === msg.token) : -1;
+    if (!room || seat < 0) return send(ws, { t: 'error', message: 'Could not rejoin that match.' });
+    sockets.set(ws, { room: room.code, seat });
+    if (!room.state) return broadcastLobby(room);
+    return send(ws, { t: 'view', view: viewFor(room.state, seat) });
+  }
+  if (t === 'orders') {
+    const s = sockets.get(ws);
+    const room = s && rooms.get(s.room);
+    if (!s || !room?.state || room.state.winner !== null) return;
+    const o = msg.orders as Orders;
+    if (!o || typeof o !== 'object') return;
+    room.pending.set(s.seat, { player: s.seat, units: Array.isArray(o.units) ? o.units : [], cities: Array.isArray(o.cities) ? o.cities : [] });
+    return tryResolve(room);
+  }
+}
+
+// ---------------------------------------------------------------- http (static client)
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
+};
+const http = createServer((req, res) => {
+  if (!existsSync(DIST)) { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('Black Swan server is running. Build the client with "npm run build" to serve it here.'); return; }
+  const url = decodeURIComponent((req.url ?? '/').split('?')[0]);
+  let file = normalize(join(DIST, url));
+  if (!file.startsWith(DIST)) { res.writeHead(403); res.end(); return; }
+  if (!existsSync(file) || statSync(file).isDirectory()) file = join(DIST, 'index.html');
+  res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' });
+  res.end(readFileSync(file));
+});
+
+const wss = new WebSocketServer({ server: http });
+wss.on('connection', ws => {
+  ws.on('message', d => onMessage(ws, String(d)));
+  ws.on('close', () => sockets.delete(ws));
+});
+
+loadRooms();
+http.listen(PORT, () => console.log(`Black Swan server on http://localhost:${PORT} (ws on the same port)`));

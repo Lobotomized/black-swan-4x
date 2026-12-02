@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#2b241b" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <title>Black Swan</title>
+  <link rel="stylesheet" href="/src/client/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="map"></canvas>
+    <header id="topbar" hidden>
+      <div class="cartouche"><span class="title">BLACK SWAN</span><span id="turn" class="sub"></span></div>
+      <div id="resources" class="resources"></div>
+      <div class="actions">
+        <button id="btn-book" class="ink-btn" title="Knowledge">Knowledge</button>
+        <button id="btn-log" class="ink-btn" title="Chronicle">Chronicle</button>
+        <button id="btn-end" class="ink-btn primary">End turn</button>
+      </div>
+    </header>
+    <aside id="panel" hidden></aside>
+    <div id="toast" class="toast" hidden></div>
+    <div id="overlay" hidden></div>
+  </div>
+  <script type="module" src="/src/client/main.ts"></script>
+</body>
+</html>
