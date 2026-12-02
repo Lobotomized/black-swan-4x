@@ -153,6 +153,9 @@ export function validateEffect(e: Effect, host: Host): string[] {
   // loops: movement-causing actions on enterTile
   if (e.trigger === 'enterTile' && (a.kind === 'push' || a.kind === 'retreat')) errs.push('enterTile loop');
   if (e.target === 'unitsOfType' && !e.unitType) errs.push('unitsOfType without type');
+  const COMBAT: Trigger[] = ['combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
+  if (a.kind === 'reveal' && a.what === 'faces' && !COMBAT.includes(e.trigger)) errs.push('revealing faces needs a foe');
+  if (a.kind === 'truce' && !COMBAT.includes(e.trigger)) errs.push('a truce needs a foe');
   if (e.chance <= 0 || e.chance > 1) errs.push('bad chance');
   return errs;
 }

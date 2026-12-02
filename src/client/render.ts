@@ -158,9 +158,12 @@ export class MapRenderer {
     // Terra incognita label over the biggest unexplored area
     const unknown = [...Array(g.size).keys()].filter(i => !v.terrain[i]);
     if (unknown.length > g.size * 0.15) {
-      let sx = 0, sy = 0;
-      for (const i of unknown) { const p = g.center(i); sx += p.x; sy += p.y; }
-      const cx = (sx / unknown.length) * S, cy = (sy / unknown.length) * S;
+      // place the label on the unknown tile farthest from anything explored
+      const known = [...Array(g.size).keys()].filter(i => v.terrain[i]);
+      let best = unknown[0], bd = -1;
+      for (const i of unknown) { const d = Math.min(...known.map(k => g.distance(i, k))); if (d > bd) { bd = d; best = i; } }
+      const bc = g.center(best);
+      const cx = bc.x * S, cy = bc.y * S;
       ctx.save();
       ctx.translate(cx, cy); ctx.rotate(-0.25);
       ctx.font = `italic ${Math.round(S * 0.7)}px Georgia, serif`;

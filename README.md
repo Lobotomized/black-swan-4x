@@ -69,12 +69,12 @@ These went beyond the agreed spec. Each one is easy to change.
 - **Settlers** cost 14 production. A city can't be founded within 2 tiles of another city.
 - **Map size** scales with the number of players. Triangle maps get slightly more tiles to keep travel distances similar.
 
-## Match length (AI vs AI, 40 seeds each)
+## Match length (AI vs AI, 80 seeds for 2 and 4 players, 40 for 3)
 
 | Players | Median turns | Middle half |
 | --- | --- | --- |
-| 2 | 55 | 41–79 |
-| 3 | 63 | 47–88 |
-| 4 | 72 | 55–111 |
+| 2 | about 55 | 38–67 |
+| 3 | about 55 | 45–96 |
+| 4 | about 86 | 60–115 |
 
-A few percent of AI-vs-AI matches still stall past 200 turns.
+Two-player matches hit the 60-turn target. Matches with 4 players run longer, because three capitals have to fall. About 3–8% of AI-vs-AI matches still stall past 200 turns.
