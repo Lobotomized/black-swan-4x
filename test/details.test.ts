@@ -33,7 +33,7 @@ function testState(units: UnitTypeDef[] = [], effects: Effect[] = []): GameState
   });
   const terrain = Array.from({ length: w * h }, (_, i) => (i % w >= 5 ? 'water' : 'plains') as Terrain);
   return {
-    version: 2, deposits: new Array(w * h).fill(null), seed: 1, turn: 1, rng: 12345, grid: { shape: 'square', width: w, height: h }, terrain,
+    version: 2, deposits: new Array(w * h).fill(null), foodDeposits: new Array(w * h).fill(0), seed: 1, turn: 1, rng: 12345, grid: { shape: 'square', width: w, height: h }, terrain,
     content, players: [mk(0), mk(1)], units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS },
   };
 }

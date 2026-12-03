@@ -37,7 +37,7 @@ function world(units: UnitTypeDef[] = [], effects: Effect[] = [], rng = 12345): 
   });
   const terrain = Array.from({ length: w * h }, (_, i) => (i % w >= 7 ? 'water' : 'plains') as Terrain);
   return {
-    version: 3, deposits: new Array(w * h).fill(null), seed: 1, turn: 1, rng, grid: { shape: 'square', width: w, height: h }, terrain,
+    version: 3, deposits: new Array(w * h).fill(null), foodDeposits: new Array(w * h).fill(0), seed: 1, turn: 1, rng, grid: { shape: 'square', width: w, height: h }, terrain,
     content, players: [mk(0), mk(1)], units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS },
   };
 }

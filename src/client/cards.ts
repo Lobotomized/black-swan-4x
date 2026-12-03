@@ -33,7 +33,9 @@ export function foodCard(v: PlayerView): string {
   h += `<p>Food is a limit, not a store. Your realm feeds <b>${f.cap}</b> and eats <b>${f.used}</b>${f.used > f.cap ? ': <b class="warn">too much, a unit starves each turn until it fits</b>' : f.used === f.cap ? ': full, no new units until the limit grows' : `: ${f.cap - f.used} to spare`}.</p>`;
   h += `<h3>Where it comes from</h3><ul class="abilities">${f.parts.map(x => `<li>${esc(x.label)}: ${x.amount > 0 ? '+' : '−'}${Math.abs(x.amount)}</li>`).join('') || '<li class="muted">Nothing.</li>'}</ul>`;
   h += `<h3>Who eats it</h3><ul class="abilities">${f.eaters.map(x => `<li>${esc(x.label)}: ${x.amount}</li>`).join('') || '<li class="muted">No one.</li>'}</ul>`;
-  h += `<p class="muted">Each city gives 3 Food, plus 1 for every 3 land tiles and every 4 water tiles it holds, and eats 1. Most units eat 1, heavy ones 2. Granaries and some discoveries add more.</p>`;
+  const worked = v.foodDeposits.map((f, i) => ({ f, i })).filter(x => x.f > 0 && v.cities.find(c => c.id === v.owner[x.i])?.mine).sort((a, b) => a.f - b.f);
+  if (worked.length) h += `<h3>Food deposits you work</h3><p>${worked.length}, with ${worked.map(x => x.f).join(', ')} turns of harvest left.</p>`;
+  h += `<p class="muted">Each city gives its own Food and eats 1. Each Food deposit inside a city's land adds ${v.foodPerDeposit} until it is exhausted: a worked deposit loses a turn of harvest every turn. Most units eat 1, heavy ones 2. Granaries and some discoveries add more. If you eat more than your limit, a random unit (or a city that eats more than it gives, never your capital) starves each turn.</p>`;
   return h;
 }
 

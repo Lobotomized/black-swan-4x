@@ -126,5 +126,7 @@ Generated content types: **resources** (mapped to terrain), **unit types** (dice
 
 ## Food variant (branch `food-economy`, Dec 2026)
 - Ivan asked for one universal resource called **Food**, on top of the generated resources, that limits how many cities + units a realm can have at once, plus grammar verbs for it.
-- Limit = 3 per city + 1 per 3 land / 4 water tiles in territory + granaries + techs/effects. Each city eats 1, each unit 1 (some tier-3+ units 2). Over the limit: the newest unit starves each turn. Replaces the supply limit.
+- Limit = 2 per city + 2 per Food deposit in territory + granaries + techs/effects. Each city eats 1, each unit 1 (some tier-3+ units 2). Replaces the supply limit.
+- Food deposits are exhausted with time: 25-45 turns of harvest, one used per turn a city works it.
+- Over the limit: each turn a random eater starves: a unit that eats Food, or a non-capital city that eats more than it gives (abandoned).
 - Verbs: harvest, spoil, forage, siege. Conditions: hungry, foodSpare N. Generated resources and their verbs are unchanged.

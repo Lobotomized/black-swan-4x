@@ -4,15 +4,16 @@
 
 ## Food
 
-- **Food is a limit, not a stockpile.** Your Food limit: 3 per city, +1 for every 3 land tiles and every 4 water tiles your cities hold, granaries, Food techs and effects. Every city eats 1, every unit eats 1 (some heavy units eat 2). It replaces the old supply limit.
+- **Food is a limit, not a stockpile.** Your Food limit: 2 per city, +2 for each Food deposit inside a city's land, granaries, Food techs and effects. Every city eats 1, every unit eats 1 (some heavy units eat 2). It replaces the old supply limit.
+- **Food deposits run out.** Each holds 25-45 turns of harvest and loses one every turn a city works it (unworked ones keep). You get a warning at 5 turns left (the sheaf gets a red rim); spent ones vanish. Every capital starts with three in its first ring. Hover a deposit to see how many turns it has left.
 - **Known from the start**, unlike the generated resources. The top bar shows `Food used/limit`; tap it for where it comes from and who eats it.
 - **Units wait for Food.** A unit that has its production and resources still waits in the city until there is Food to feed it.
-- **Hunger.** If you eat more than your limit (a lost city, a spoiled harvest), your newest unit starves each turn until you fit again. Settlers go last; cities never starve.
+- **Hunger.** If you eat more than your limit (an exhausted deposit, a lost city, a spoiled harvest), one random eater starves each turn until you fit again: any unit that eats Food, or a city that eats more Food than it gives (it is abandoned). Your capital never starves, and neither does a city that feeds you, since losing it would only deepen the famine. Foragers outside your land and summoned units eat nothing, so they never starve.
 - **Granaries** are a new building family (every match has at least one). **Food techs** come from pondering land (+1 each, two per terrain).
 - **Food verbs in the grammar:** *harvest* (+Food, always or for a few turns), *spoil* (the foe loses Food for a few turns), *forage* (eats no Food outside your land), *siege* (enemy cities next to it give less Food), and the conditions *while hungry* (at your limit) and *with N Food to spare*. The resource verbs (produce, tribute, upkeep, "if you hold N of a resource") are unchanged.
-- **The AI** keeps Food free for settlers, builds granaries when it runs out, values units per Food when it's tight, and drops units it can't feed.
+- **The AI** keeps Food free for settlers, settles near fresh Food deposits, builds granaries when Food runs low, values units per Food when it's tight, and drops units it can't feed.
 
-In AI-vs-AI simulations on the same seeds: 2 players, 20/20 matches finished (median 54 turns) against 16/20 (median 49) on `master`; 4 players, 7/10 finished (median 61) against 7/10 (median 51). Starvation is rare (4 units across the 20 two-player matches).
+In AI-vs-AI simulations on the same seeds: 2 players, 20/20 matches finished (median 54 turns) against 16/20 (median 49) on `master`; 4 players, 10/10 finished (median 104) against 7/10 (median 51). With deposits running out, starvation happens about once or twice per match (25 deaths across 20 two-player matches).
 
 
 A turn-based 4X strategy game where **nothing can be known in advance**. Every match generates a new world *and* a new body of knowledge: resources, units, buildings and even game mechanics are composed from an effect grammar, hidden from every player, and discovered only by **pondering** things in the world.
@@ -81,7 +82,7 @@ npm run sim -- 10 4 tri      # 4 players on triangle grids
 
 These went beyond the agreed spec. Each one is easy to change.
 
-- **Food replaces the supply limit** of `master` (4 units per city + 2). Tunable: `foodPerCity`, `foodPerLand`, `foodPerWater` in `src/gen/game.ts`.
+- **Food replaces the supply limit** of `master` (4 units per city + 2). Tunable: `foodPerCity` and `foodPerDeposit` in `src/gen/game.ts`; deposit sizes in `placeFoodDeposits`.
 - **Wall erosion (late-game pressure):** from turn 70, every 6 turns each city loses its strongest wall face. The simulations showed some games dragging, so this follows the agreed "add pressure only if games drag". Settings: `erosionStart` and `erosionEvery`.
 - **Truces** (a generated mechanic) can't be renewed back to back. After one ends there is a 12-turn cooldown. Without it, two players could stay locked in a truce forever.
 - **Generated effects that stack permanently** (for example "add a wall face") may only fire on one-time triggers such as "when built", so they can't grow every turn.

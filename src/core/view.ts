@@ -69,6 +69,8 @@ export interface PlayerView {
   terrain: (Terrain | null)[]; visible: boolean[]; owner: number[]; // owner: city id per tile (-1) for explored tiles
   /** known resource deposit per explored tile */
   deposits: (string | null)[];
+  /** Food deposits per explored tile: turns of harvest left as last seen (0 = none) */
+  foodDeposits: number[];
   players: { id: number; name: string; color: string; alive: boolean; isAI: boolean; truceUntil?: number; ponders?: string }[];
   /** turn your foresight runs out (0 = none) */
   foresight: number;
@@ -87,6 +89,8 @@ export interface PlayerView {
   events: GameEvent[];
   winner: number | null;
   /** the Food limit: what you have, what eats it, and where it comes from */
+  /** Food limit each worked Food deposit gives */
+  foodPerDeposit: number;
   food: { used: number; cap: number; parts: { label: string; amount: number }[]; eaters: { label: string; amount: number }[] };
 }
 
@@ -303,10 +307,11 @@ export function viewFor(state: GameState, pid: number): PlayerView {
   const visible = Array.from({ length: grid.size }, (_, i) => vis.has(i));
   const owner = Array.from(terr, (cid, i) => (explored(i) && cid >= 0 ? cid : -1));
   const deposits = state.deposits.map((d, i) => (d && explored(i) && known.has(d) ? d : null));
+  const foodDeposits = (state.foodDeposits ?? []).map((f, i) => (explored(i) ? f : 0));
   const pb = ponderBreakdown(state, p);
 
   return {
-    turn: state.turn, me: pid, seed: state.seed, grid: state.grid, terrain, visible, owner, deposits,
+    turn: state.turn, me: pid, seed: state.seed, grid: state.grid, terrain, visible, owner, deposits, foodDeposits,
     players: state.players.map(x => ({
       id: x.id, name: x.name, color: x.color, alive: x.alive, isAI: x.isAI, truceUntil: p.truces[x.id],
       ponders: x.id !== pid && (p.foresightUntil ?? 0) >= state.turn && x.ponderTopic ? topicLabel(state, x.ponderTopic) : undefined,
@@ -320,6 +325,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     barren: p.barren.map(t => ({ topic: t, label: topicLabel(state, t) })),
     events: state.events.filter(e => !e.players.length || e.players.includes(pid)),
     winner: state.winner,
+    foodPerDeposit: state.settings.foodPerDeposit,
     food: { used, cap: fb.cap, parts: fb.parts, eaters },
   };
 }

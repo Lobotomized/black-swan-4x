@@ -328,6 +328,8 @@ export interface GameState {
   terrain: Terrain[];
   /** resource deposit per tile (null = none) */
   deposits: (string | null)[];
+  /** Food deposit per tile: turns of harvest left (0 = none). A city working one uses up a turn each turn. */
+  foodDeposits: number[];
   content: Content;
   players: PlayerState[];
   units: Record<number, Unit>;
@@ -348,12 +350,10 @@ export interface GameSettings {
   cityPonderPower: number;
   vision: number;
   cityVision: number;
-  /** Food each city gives its realm (on top of Food deposits in its territory) */
+  /** Food each city gives its realm by itself (deposits, granaries and effects come on top) */
   foodPerCity: number;
-  /** Food per this many land tiles in a city's territory */
-  foodPerLand: number;
-  /** Food per this many water tiles in a city's territory */
-  foodPerWater: number;
+  /** Food each worked Food deposit gives while it lasts */
+  foodPerDeposit: number;
   /** late-game pressure: from this turn on, every `erosionEvery` turns each city's walls lose their highest face */
   erosionStart: number;
   erosionEvery: number;

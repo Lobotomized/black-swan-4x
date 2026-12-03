@@ -277,15 +277,25 @@ function showDepositTip(tile: number | null, x: number, y: number) {
   const v = view;
   const d = v && tile !== null ? v.deposits[tile] : null;
   const r = v && d ? v.resources[d] : undefined;
-  if (!v || tile === null || !r) { depositTip.hidden = true; return; }
+  const food = v && tile !== null ? v.foodDeposits[tile] : 0;
+  if (!v || tile === null || (!r && !food)) { depositTip.hidden = true; return; }
   const city = v.cities.find(c => c.id === v.owner[tile]);
-  const who = city?.mine ? `${esc(city.name)} gathers it: +2 each turn` : city ? `held by ${esc(v.players[city.owner].name)}` : 'no city works it';
-  const need = r.neededBy.length ? `<br><span class="muted">Needed by ${r.neededBy.map(n => esc(n.name)).join(', ')}</span>` : '';
-  depositTip.innerHTML = `${resourceSVG(r.glyph, 16)} <b>${esc(r.name)}</b> deposit<br><span class="muted">${who}. You have ${r.amount}.</span>${need}`;
+  let html = '';
+  if (r) {
+    const who = city?.mine ? `${esc(city.name)} gathers it: +2 each turn` : city ? `held by ${esc(v.players[city.owner].name)}` : 'no city works it';
+    const need = r.neededBy.length ? `<br><span class="muted">Needed by ${r.neededBy.map(n => esc(n.name)).join(', ')}</span>` : '';
+    html += `${resourceSVG(r.glyph, 16)} <b>${esc(r.name)}</b> deposit<br><span class="muted">${who}. You have ${r.amount}.</span>${need}`;
+  }
+  if (food) {
+    const who = city?.mine ? `${esc(city.name)} works it: +${v.foodPerDeposit} Food limit` : city ? `held by ${esc(v.players[city.owner].name)}` : 'no city works it yet';
+    const left = city ? `${food} turn${food === 1 ? '' : 's'} of harvest left${v.visible[tile] ? '' : ' when last seen'}` : `${food} turns of harvest; it runs down only while a city works it`;
+    html += `${r ? '<hr>' : ''}${foodSVG(16, food <= 5)} <b>Food</b> deposit<br><span class="muted">${who}. ${left}.</span>`;
+  }
+  depositTip.innerHTML = html;
   depositTip.hidden = false;
-  const w = depositTip.offsetWidth, h = depositTip.offsetHeight;
+  const w = depositTip.offsetWidth, ht = depositTip.offsetHeight;
   depositTip.style.left = `${Math.min(x + 14, window.innerWidth - w - 8)}px`;
-  depositTip.style.top = `${Math.min(y + 14, window.innerHeight - h - 8)}px`;
+  depositTip.style.top = `${Math.min(y + 14, window.innerHeight - ht - 8)}px`;
 }
 const up = (e: PointerEvent) => {
   const had = pointers.has(e.pointerId);

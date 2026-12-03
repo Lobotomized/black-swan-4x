@@ -337,6 +337,22 @@ export function resourcePath(glyph: number): string {
 const RES_COLORS = ['#7a3b16', '#3e5a2a', '#2c4a6e', '#6b3d74', '#8a6a12', '#2f6e6a'];
 export const resourceColor = (glyph: number) => RES_COLORS[(glyph >> 3) % RES_COLORS.length];
 
+/** Food deposit mark: a sheaf on a pale disc (spent ones are not drawn). */
+export function drawFood(ctx: CanvasRenderingContext2D, c: P, r: number, low: boolean) {
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  ctx.beginPath(); ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2); ctx.fillStyle = PAPER_LIGHT; ctx.fill();
+  ctx.lineWidth = r * 0.12; ctx.strokeStyle = low ? '#b02a1a' : INK; ctx.stroke();
+  ctx.scale(r, r);
+  ctx.strokeStyle = '#9a6a12'; ctx.lineWidth = 0.2; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 0.8); ctx.lineTo(0, -0.6);
+  ctx.moveTo(0, 0.1); ctx.lineTo(-0.45, -0.45); ctx.moveTo(0, 0.1); ctx.lineTo(0.45, -0.45);
+  ctx.moveTo(0, -0.2); ctx.lineTo(-0.35, -0.75); ctx.moveTo(0, -0.2); ctx.lineTo(0.35, -0.75);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function drawResource(ctx: CanvasRenderingContext2D, c: P, r: number, glyph: number) {
   ctx.save();
   ctx.translate(c.x, c.y);

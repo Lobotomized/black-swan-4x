@@ -14,7 +14,7 @@ function unitDef(id: string, extra: Partial<UnitTypeDef> = {}): UnitTypeDef {
 }
 const eff = (id: string, trigger: Trigger, target: Target, action: Action, conditions: Condition[] = []): Effect => ({ id, trigger, conditions, action, target, chance: 1, cost: 0, text: id, name: id });
 
-/** 10x10 plains. Players 0 and 1 have one city each, eating 1. Food from land is switched off so each city gives exactly 3. */
+/** 10x10 plains. Players 0 and 1 have one capital each, eating 1 and giving 3. No Food deposits unless a test adds them. */
 function world(units: UnitTypeDef[] = [], effects: Effect[] = [], buildings: BuildingDef[] = []): GameState {
   const content: Content = {
     resources: { r0: { id: 'r0', name: 'Ore', terrains: ['plains'], glyph: 1 } },
@@ -33,8 +33,8 @@ function world(units: UnitTypeDef[] = [], effects: Effect[] = [], buildings: Bui
     explored: new Array(w * h).fill(true), truces: {}, truceCooldown: {}, barren: [],
   });
   const s: GameState = {
-    version: 4, deposits: new Array(w * h).fill(null), seed: 1, turn: 1, rng: 777, grid: { shape: 'square', width: w, height: h }, terrain: new Array<Terrain>(w * h).fill('plains'),
-    content, players: [mk(0), mk(1)], units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS, foodPerLand: 99, foodPerWater: 99 },
+    version: 4, deposits: new Array(w * h).fill(null), foodDeposits: new Array(w * h).fill(0), seed: 1, turn: 1, rng: 777, grid: { shape: 'square', width: w, height: h }, terrain: new Array<Terrain>(w * h).fill('plains'),
+    content, players: [mk(0), mk(1)], units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS, foodPerCity: 3 },
   };
   foundCity(s, 0, at(1, 1), true);
   foundCity(s, 1, at(8, 8), true);
@@ -57,19 +57,34 @@ describe('Food: one universal resource', () => {
       expect(validateContent(c)).toEqual([]);
     }
   });
-  it('a city gives Food for itself and the land it holds, and eats 1', () => {
+  it('a city gives Food for itself and each Food deposit it works, and eats 1', () => {
     const s = world();
     expect(foodCap(s, 0)).toBe(3);
     expect(foodUsed(s, 0)).toBe(1);
-    s.settings.foodPerLand = 3;
-    const city = Object.values(s.cities).find(x => x.owner === 0)!;
-    expect(cityFood(s, city).land).toBeGreaterThan(0);
-    expect(foodCap(s, 0)).toBe(3 + cityFood(s, city).land);
+    s.foodDeposits[at(1, 2)] = 10; s.foodDeposits[at(2, 1)] = 10; s.foodDeposits[at(5, 5)] = 10;
+    expect(foodCap(s, 0)).toBe(3 + 2 * s.settings.foodPerDeposit); // the far one lies outside the territory
+  });
+  it('worked Food deposits run out; unworked ones keep', () => {
+    const s = world();
+    s.foodDeposits[at(1, 2)] = 2; s.foodDeposits[at(5, 5)] = 2;
+    resolveTurn(s, [none(0), none(1)]);
+    expect(s.foodDeposits[at(1, 2)]).toBe(1);
+    resolveTurn(s, [none(0), none(1)]);
+    expect(s.foodDeposits[at(1, 2)]).toBe(0);
+    expect(s.foodDeposits[at(5, 5)]).toBe(2);
+    expect(s.events.some(e => e.kind === 'exhausted')).toBe(true);
+    expect(foodCap(s, 0)).toBe(3);
+  });
+  it('new matches have Food deposits, three by each capital', () => {
+    const s = createGame({ seed: 5, players: [{ isAI: true }, { isAI: true }] });
+    for (const c of Object.values(s.cities)) expect(cityFood(s, c).land).toBeGreaterThanOrEqual(3 * s.settings.foodPerDeposit);
+    s.foodDeposits.forEach(f => { if (f) expect(f).toBeGreaterThanOrEqual(25); });
+    expect(s.foodDeposits.filter(f => f).length).toBeGreaterThan(10);
   });
   it('units eat Food; a capital starts with room for a few', () => {
     const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }] });
     const spare = foodSpare(s, 0);
-    expect(spare).toBeGreaterThanOrEqual(3);
+    expect(spare).toBeGreaterThanOrEqual(5);
     expect(viewFor(s, 0).food).toMatchObject({ used: 1, cap: spare + 1 });
   });
   it('a unit waits in the city until there is Food to feed it', () => {
@@ -86,18 +101,39 @@ describe('Food: one universal resource', () => {
     resolveTurn(s, [none(0), none(1)]);
     expect(Object.values(s.units).filter(u => u.owner === 0).length).toBe(3);
   });
-  it('a realm over its limit loses its newest unit each turn until it fits', () => {
+  it('a realm over its limit loses a random eater each turn until it fits', () => {
+    const victims = new Set<number>();
+    for (let r = 0; r < 12; r++) {
+      const s = world();
+      s.rng = 1000 + r * 31;
+      const us = [1, 2, 3, 4].map(y => spawnUnit(s, 0, 'foot', at(4, y)));
+      expect(foodSpare(s, 0)).toBe(-2);
+      resolveTurn(s, [none(0), none(1)]);
+      expect(us.filter(u => s.units[u.id]).length).toBe(3);
+      victims.add(us.findIndex(u => !s.units[u.id]));
+      resolveTurn(s, [none(0), none(1)]);
+      resolveTurn(s, [none(0), none(1)]);
+      expect(us.filter(u => s.units[u.id]).length).toBe(2);
+      expect(Object.keys(s.cities).length).toBe(2); // capitals never starve
+    }
+    expect(victims.size).toBeGreaterThan(1); // not always the same one
+  });
+  it('a hungry realm can lose a city that eats more than it gives, never one that feeds it', () => {
     const s = world();
-    const a = spawnUnit(s, 0, 'foot', at(4, 1)), b = spawnUnit(s, 0, 'foot', at(4, 2)), c = spawnUnit(s, 0, 'foot', at(4, 3)), d = spawnUnit(s, 0, 'foot', at(4, 4));
-    expect(foodSpare(s, 0)).toBe(-2);
-    resolveTurn(s, [none(0), none(1)]);
-    expect(s.units[d.id]).toBeUndefined();
-    expect(s.units[c.id]).toBeDefined();
-    resolveTurn(s, [none(0), none(1)]);
-    expect(s.units[c.id]).toBeUndefined();
-    resolveTurn(s, [none(0), none(1)]);
-    expect([a, b].every(u => s.units[u.id])).toBe(true);
-    expect(Object.keys(s.cities).length).toBe(2); // cities never starve
+    s.settings.foodPerCity = 0;
+    const capital = Object.values(s.cities).find(x => x.owner === 0)!;
+    s.foodDeposits[at(1, 2)] = 30; // the capital gives 2
+    const town = foundCity(s, 0, at(1, 6), false); // gives 0, eats 1
+    const fed = foundCity(s, 0, at(5, 1), false);
+    s.foodDeposits[at(5, 2)] = 30; // gives 2, eats 1
+    const units = [1, 2, 3].map(y => spawnUnit(s, 0, 'foot', at(7, y)));
+    // cap 4, used 3 cities + 3 units = 6
+    for (let i = 0; i < 6 && foodSpare(s, 0) < 0; i++) resolveTurn(s, [none(0), none(1)]);
+    expect(foodSpare(s, 0)).toBeGreaterThanOrEqual(0);
+    expect(s.cities[capital.id]).toBeDefined();
+    expect(s.cities[fed.id]).toBeDefined();
+    const lost = (s.cities[town.id] ? 0 : 1) + units.filter(u => !s.units[u.id]).length;
+    expect(lost).toBe(2);
   });
   it('granaries raise the limit', () => {
     const s = world([], [], [building('granary', { produces: { food: 2 } })]);

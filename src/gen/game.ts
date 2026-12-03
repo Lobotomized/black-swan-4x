@@ -20,9 +20,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   cityPonderPower: 2,
   vision: 2,
   cityVision: 2,
-  foodPerCity: 3,
-  foodPerLand: 3,
-  foodPerWater: 4,
+  foodPerCity: 2,
+  foodPerDeposit: 2,
   erosionStart: 70,
   erosionEvery: 6,
 };
@@ -40,8 +39,9 @@ export function createGame(opts: NewGameOptions): GameState {
     seenUnitTypes: ['settler'], explored: new Array(map.spec.width * map.spec.height).fill(false), truces: {}, truceCooldown: {}, barren: [],
   }));
   const deposits = placeDeposits(seed, new Grid(map.spec), map.terrain, content, map.starts);
+  const foodDeposits = placeFoodDeposits(seed, new Grid(map.spec), map.terrain, deposits, map.starts);
   const state: GameState = {
-    version: STATE_VERSION, deposits, seed, turn: 1, rng: Rng.derive(seed, 'play').state, grid: map.spec, terrain: map.terrain, content, players,
+    version: STATE_VERSION, deposits, foodDeposits, seed, turn: 1, rng: Rng.derive(seed, 'play').state, grid: map.spec, terrain: map.terrain, content, players,
     units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS },
   };
   gridOf(state);
@@ -50,6 +50,23 @@ export function createGame(opts: NewGameOptions): GameState {
   for (const p of state.players) p.ponderTopic = p.isAI ? defaultTopic(state, p) : '';
   for (const p of players) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
   return state;
+}
+
+/**
+ * Food deposits: mostly on tiles without a resource deposit, each holding 25-45 turns of harvest.
+ * Every capital gets three in its first ring (sharing a tile with a resource if it must), so it can feed a few units at first.
+ */
+export function placeFoodDeposits(seed: number, grid: Grid, terrain: Terrain[], deposits: (string | null)[], starts: number[]): number[] {
+  const rng = Rng.derive(seed, 'food');
+  const life = () => rng.range(25, 45);
+  const out = terrain.map((t, i) => (!deposits[i] && rng.chance(t === 'water' ? 0.1 : 0.16) ? life() : 0));
+  for (const s of starts) {
+    const near = grid.within(s, 1).filter(t => t !== s);
+    const have = near.filter(t => out[t]).length;
+    const empty = [...rng.shuffle(near.filter(t => !out[t] && !deposits[t])), ...rng.shuffle(near.filter(t => !out[t] && deposits[t]))];
+    for (let k = 0; k < 3 - have && k < empty.length; k++) out[empty[k]] = life();
+  }
+  return out;
 }
 
 /**

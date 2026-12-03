@@ -29,7 +29,7 @@ function testState(units: UnitTypeDef[] = []): GameState {
     foodMods: [{ amount: 99, until: 0, source: "test" }],
   });
   return {
-    version: 2, deposits: new Array(w * h).fill(null), seed: 1, turn: 1, rng: 12345, grid: { shape: 'square', width: w, height: h }, terrain: new Array<Terrain>(w * h).fill('plains'),
+    version: 2, deposits: new Array(w * h).fill(null), foodDeposits: new Array(w * h).fill(0), seed: 1, turn: 1, rng: 12345, grid: { shape: 'square', width: w, height: h }, terrain: new Array<Terrain>(w * h).fill('plains'),
     content, players: [mk(0), mk(1)], units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS },
   };
 }

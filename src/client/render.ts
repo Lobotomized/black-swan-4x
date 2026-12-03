@@ -2,7 +2,7 @@
 import { Grid, type Point } from '../core/grid';
 import type { PlayerView, ViewUnit } from '../core/view';
 import {
-  INK, PAPER_LIGHT, SEPIA, TERRAIN_FILL, drawResource, drawSigil, drawTerrainGlyph, makePaper, roughLine, roughPolygon, seeded, sigilSpec,
+  INK, PAPER_LIGHT, SEPIA, TERRAIN_FILL, drawFood, drawResource, drawSigil, drawTerrainGlyph, makePaper, roughLine, roughPolygon, seeded, sigilSpec,
 } from './ink';
 
 export interface Camera { x: number; y: number; scale: number } // screen = (world - cam) * scale
@@ -125,7 +125,7 @@ export class MapRenderer {
 
   private buildTerrainLayer() {
     const v = this.view!, g = this.grid!;
-    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',');
+    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',') + '|' + v.foodDeposits.map(f => (f ? (f <= 5 ? 1 : 2) : 0)).join('');
     if (key === this.layerKey && this.terrainLayer) return;
     this.layerKey = key;
     const b = g.bounds();
@@ -158,6 +158,14 @@ export class MapRenderer {
         const k = g.shape === 'tri' ? 0.5 : 0.45;
         const at = { x: cc.x * S + (corner.x - cc.x * S) * k + S * 0.06, y: cc.y * S + (corner.y - cc.y * S) * k + S * 0.04 };
         drawResource(ctx, at, ts * 0.16, v.resources[dep].glyph);
+      }
+      const fd = v.foodDeposits[i];
+      if (fd > 0) {
+        // a Food deposit: sheaf toward the opposite (lower) corner; red rim when nearly spent
+        const corner = poly.reduce((best, q) => (q.y + q.x * 0.3 > best.y + best.x * 0.3 ? q : best), poly[0]);
+        const k = g.shape === 'tri' ? 0.5 : 0.45;
+        const at = { x: cc.x * S + (corner.x - cc.x * S) * k - S * 0.06, y: cc.y * S + (corner.y - cc.y * S) * k - S * 0.04 };
+        drawFood(ctx, at, ts * 0.15, fd <= 5);
       }
       if (!v.visible[i]) {
         // remembered but not currently seen: sepia wash with hatching

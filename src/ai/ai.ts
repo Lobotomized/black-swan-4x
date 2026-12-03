@@ -302,8 +302,9 @@ function siteScore(state: GameState, tile: number): number {
   const land = around.filter(t => state.terrain[t] !== 'water');
   const kinds = new Set(land.map(t => state.terrain[t]));
   const deposits = around.filter(t => state.deposits[t]).length;
+  const food = around.reduce((s, t) => s + Math.min(1, (state.foodDeposits?.[t] ?? 0) / 20), 0); // fresh Food counts most
   const coast = around.length - land.length > 0 ? 2.5 : 0;
-  return land.length + kinds.size * 1.5 + deposits * 0.8 + coast - (state.terrain[tile] === 'mountains' ? 4 : 0);
+  return land.length + kinds.size * 1.5 + deposits * 0.8 + food * 2.5 + coast - (state.terrain[tile] === 'mountains' ? 4 : 0);
 }
 
 function bestSite(state: GameState, p: PlayerState, u: Unit, claimed: Set<number>): number | undefined {
@@ -335,7 +336,7 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   const feeds = (id: string) => typeFood(state, id) <= o.spare;
   if (o.wantSettler && feeds(content.settler)) return `unit:${content.settler}`;
   // out of Food: grow the limit (a granary) before anything else that eats
-  if (o.spare <= 0 && !o.threatened) {
+  if (o.spare <= 1 && !o.threatened) {
     const gr = Object.values(content.buildings).filter(b => canBuildBuilding(state, p, b.id) && buildBlocker(state, p, c, `building:${b.id}`) === null && buildingFood(state, b.id) > 0 && res(b.resources));
     if (gr.length) return `building:${gr.sort((a, b) => buildingFood(state, b.id) - buildingFood(state, a.id) || a.cost - b.cost || a.id.localeCompare(b.id))[0].id}`;
   }
