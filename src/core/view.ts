@@ -1,14 +1,15 @@
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import {
-  openTreeOn, scienceOn, researchable, researchStep, researchPath, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
+  spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
-import type { Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog } from './types';
+import type { Action, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog } from './types';
 import { PEACE_TURNS, TERRAINS } from './types';
+import { actionText } from '../gen/effects';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
@@ -54,6 +55,17 @@ export interface ViewKnowledge {
   id: string; name: string; kind: string; text: string; tier: number;
   unlocks: { unit?: string; building?: string; resource?: string; effects?: string[] };
   from: Topic; fromLabel: string; turn: number;
+}
+export interface ViewSpell {
+  id: string; name: string; tier: number; target: SpellTarget; text: string;
+  cost: Record<string, number>; cooldown: number; radius: number;
+  /** the cost in words (names every resource, known or not) */
+  costText: string;
+  /** turns until it can be cast again (0 = ready) */
+  wait: number;
+  /** why it can't be cast now (not counting the target), '' if it can */
+  problem: string;
+  refined: SpellMods;
 }
 export interface AtlasNode {
   id: string; name: string; kind: string; tier: number; text: string; detail: string;
@@ -137,6 +149,8 @@ export interface PlayerView {
   turnOrder: null | { active: number; step: number };
   /** every way to win in play, with each living realm's progress (public from the first turn) */
   victory: VictoryCondition[];
+  /** Global Effects: the spells you know (null when spells are off) */
+  spells: null | ViewSpell[];
   /** Visible knowledge tree: every discovery in the match (null when the tree is hidden) */
   atlas: null | AtlasNode[];
   /** Science: the goal, the step at hand, and what can be refined (null when pondering) */
@@ -396,6 +410,15 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     turnOrder: sequentialOn(state) ? { active: activePlayer(state), step: state.step ?? 0 } : null,
     victory: victoryConditions(state),
     atlas: openTreeOn(state) ? atlasView(state, p) : null,
+    spells: spellsOn(state) ? knownSpells(state, p).map(id => {
+      const sp = c.spells![id], f = spellFor(state, p, id);
+      const wait = Math.max(0, (p.spellReady?.[id] ?? 0) - state.turn);
+      const short = Object.entries(f.cost).find(([r, n]) => (p.resources[r] ?? 0) < n);
+      return { id, name: sp.name, tier: sp.tier, target: sp.target, text: describeSpell(state, sp.target, f.action, sp.text), cost: f.cost, cooldown: f.cooldown, radius: f.radius, wait,
+        costText: Object.entries(f.cost).map(([r, n]) => `${n} ${c.resources[r]?.name ?? r}${p.known.some(k => c.knowledge[k].unlocks.resource === r) ? '' : ' (not yet known to you)'}`).join(' and '),
+        problem: wait ? `ready in ${wait} ${wait === 1 ? 'turn' : 'turns'}` : short ? `needs ${short[1]} ${c.resources[short[0]]?.name ?? short[0]}` : '',
+        refined: p.spellMods?.[id] ?? { power: 0, cheaper: 0, radius: 0, quicker: 0 } };
+    }) : null,
     research: scienceOn(state) ? researchView(state, p) : null,
     centreTile: state.centreTile,
     winReason: state.winReason,
@@ -418,9 +441,17 @@ export function topicsFor(state: GameState, pid: number): { topic: Topic; label:
 
 export { citiesOf };
 
+/** A spell's text with its refined numbers. */
+function describeSpell(state: GameState, target: SpellTarget, a: Action, base: string): string {
+  const aim = base.split(':')[0];
+  const n = { resource: (id: string) => state.content.resources[id]?.name ?? id, unit: (id: string) => state.content.units[id]?.name ?? id, knowledge: (id: string) => state.content.knowledge[id]?.name ?? id };
+  const tgt = { foeUnit: "the foe's unit", ownUnit: 'your unit', army: 'every unit of yours', tile: 'there', foeCity: 'you', realm: 'you' }[target];
+  const body = a.kind === 'summon' ? `a unit answers your call there for ${a.turns} turns` : a.kind === 'fog' ? `fog covers the land there for ${a.turns} turns` : a.kind === 'reveal' ? 'the land around it is revealed' : a.kind === 'razeTerrain' ? `the land there becomes ${a.to}` : actionText(a, tgt, n);
+  return `${aim}: ${body}.`;
+}
 function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
   const c = state.content;
-  const by = (key: 'unit' | 'building', id: string) => Object.values(c.knowledge).find(k => k.unlocks[key] === id)?.id;
+  const by = (key: 'unit' | 'building' | 'spell', id: string) => Object.values(c.knowledge).find(k => k.unlocks[key] === id)?.id;
   const faces = (d: { value: number }[]) => d.map(f => f.value).join('·');
   return Object.values(c.knowledge).map(k => {
     const u = k.unlocks.unit ? c.units[k.unlocks.unit] : undefined, b = k.unlocks.building ? c.buildings[k.unlocks.building] : undefined;
@@ -430,7 +461,7 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
       : k.unlocks.resource ? `Found in ${c.resources[k.unlocks.resource].terrains.join(' and ')} land.` : '';
     const sources = k.sources.map(t => {
       const [kind, id] = t.split(':');
-      const via = kind === 'knowledge' ? id : kind === 'unit' ? by('unit', id) : kind === 'building' ? by('building', id) : undefined;
+      const via = kind === 'knowledge' ? id : kind === 'unit' ? by('unit', id) : kind === 'building' ? by('building', id) : kind === 'spell' ? by('spell', id) : undefined;
       return { topic: t, label: topicLabel(state, t), ...(via ? { via } : {}) };
     });
     const open = scienceOn(state) ? researchable(state, p, k.id)

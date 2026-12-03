@@ -33,6 +33,15 @@ export const ROLE_NOUNS: Record<string, string[]> = {
   hybrid: ['Host', 'Band', 'Company', 'Vanguard', 'Cohort', 'Order'],
   ship: ['Galley', 'Skiff', 'Cog', 'Barque', 'Corsair', 'Ketch', 'Longship', 'Raft'],
 };
+/** Spells: a word for the working, by what it targets. */
+export const SPELL_NOUNS: Record<string, string[]> = {
+  foeUnit: ['Bolt', 'Hex', 'Blight', 'Curse', 'Lance', 'Sting'],
+  ownUnit: ['Blessing', 'Ward', 'Mending', 'Boon', 'Vigour', 'Grace'],
+  army: ['Chorus', 'Banner', 'Hymn', 'Rally', 'Tide'],
+  tile: ['Calling', 'Summons', 'Veil', 'Rending', 'Gate'],
+  foeCity: ['Rot', 'Famine', 'Leech', 'Pall', 'Withering'],
+  realm: ['Bounty', 'Harvest', 'Reverie', 'Windfall', 'Wellspring'],
+};
 /** Roaming monsters, by where they roam. */
 export const MONSTER_NOUNS: Record<'land' | 'water' | 'amphibious', string[]> = {
   land: ['Howler', 'Gorehorn', 'Stalker', 'Barrow-thing', 'Ravener', 'Tusker', 'Gloomhound', 'Cairn-troll'],

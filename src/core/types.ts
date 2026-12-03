@@ -106,6 +106,12 @@ export type Action =
   | { kind: 'toughness'; amount: number } // passive: this much more health
   | { kind: 'pierce'; amount: number } // passive: every blow it lands does this much more damage
   | { kind: 'regenerate'; amount: number } // passive: mends this much every round, wherever it stands
+  // ---- Global Effects (spells)
+  | { kind: 'smite'; power: number } // a bolt: rolls a die of 1..power against the unit's defense; a hit destroys it (or wounds it, with health)
+  | { kind: 'blight'; amount: number } // the foe loses this much of every resource it holds
+  | { kind: 'attune'; amount: number } // passive: every spell costs this many fewer resources of each kind
+  | { kind: 'channel' } // every spell of yours is ready to cast again
+  | { kind: 'empower'; what: 'power' | 'cheaper' | 'radius' | 'quicker' } // a spell refinement (techs only)
   // ---- Science
   | { kind: 'eureka'; tier: number } // the current research step is learned at once if it is this tier or lower (otherwise it gains that tier's cost)
   | { kind: 'mentor'; amount: number } // passive: discoveries related to ones you know cost this much less research
@@ -201,26 +207,47 @@ export interface BuildingDef {
   navalDiscount?: number;
 }
 
-export type KnowledgeKind = 'unit' | 'building' | 'resource' | 'bonus';
+export type KnowledgeKind = 'unit' | 'building' | 'resource' | 'bonus' | 'spell';
 
 export interface KnowledgeDef {
   id: string;
   name: string;
   tier: number;
   kind: KnowledgeKind;
-  unlocks: { unit?: string; building?: string; resource?: string; effects?: string[] };
+  unlocks: { unit?: string; building?: string; resource?: string; effects?: string[]; spell?: string };
   related: string[]; // other knowledge ids
   sources: string[]; // topic keys that can lead here
   text: string;
 }
 
+/**
+ * Global Effects: a spell in the spellbook. Learned like any discovery, refined like any tech.
+ * target: what you click when casting. foeUnit / ownUnit / tile / foeCity need a tile you can see;
+ * realm and army need nothing (a mass effect).
+ */
+export type SpellTarget = 'foeUnit' | 'ownUnit' | 'tile' | 'foeCity' | 'realm' | 'army';
+export interface SpellDef {
+  id: string; name: string; tier: number; target: SpellTarget;
+  /** what it does, from the effect grammar */
+  action: Action;
+  /** resources spent on each cast */
+  cost: Record<string, number>;
+  /** turns before it can be cast again */
+  cooldown: number;
+  /** foeUnit / ownUnit: also strikes every such unit this many tiles around the target */
+  radius: number;
+  text: string;
+}
+/** A realm's refinements of one spell. */
+export interface SpellMods { power: number; cheaper: number; radius: number; quicker: number }
+export interface SpellCast { spell: string; tile?: number }
 export type TechTarget = { unit: string } | { building: string } | { knowledge: string };
 export interface TechDef {
   id: string;
   name: string;
   topic: string; // topic key it upgrades
   level: number;
-  subject: { unit?: string; building?: string; resource?: string };
+  subject: { unit?: string; building?: string; resource?: string; spell?: string };
   /** unit subjects: action on the unit's dice/movement. building subjects: produce/ponder/cityDefense/cityRadius. resource: produce. */
   action: Action;
   text: string;
@@ -298,6 +325,8 @@ export interface Mechanics {
   openTree: boolean;
   /** Science (only with the visible tree): instead of pondering topics, pick any discovery as a goal; research works toward it step by step */
   science: boolean;
+  /** Global Effects: spells learned like discoveries; cast from the spellbook for resources, on a tile or on the whole realm */
+  spells: boolean;
   /** Victory: Hold the centre. Hold the marked centre tile for a number of rounds */
   winCentre: boolean;
   /** Victory: Food surplus. Keep this much spare Food for a number of rounds (needs Food) */
@@ -309,7 +338,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false,
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
-  openTree: false, science: false,
+  openTree: false, science: false, spells: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -360,6 +389,8 @@ export interface Content {
   effects: Record<string, Effect>;
   knowledge: Record<string, KnowledgeDef>;
   techs: Record<string, TechDef[]>; // by topic key
+  /** Global Effects: every spell in the match */
+  spells?: Record<string, SpellDef>;
   /** terrain → resources that terrain can yield */
   terrainResources: Record<Terrain, string[]>;
   settler: string; // unit id of the base settler
@@ -375,7 +406,7 @@ export interface UpgradeLog {
   name: string;
   text: string;
   turn: number;
-  subject: { unit?: string; building?: string; resource?: string };
+  subject: { unit?: string; building?: string; resource?: string; spell?: string };
   /** concrete changes, e.g. "Attack face 3 → 5" */
   changes: string[];
 }
@@ -422,6 +453,9 @@ export interface PlayerState {
   acclaim?: number;
   /** Science: the discovery (or refinement) the realm works toward, and the research gathered for the current step */
   research?: { target: string; progress: number };
+  /** Global Effects: refinements per spell, and the turn each spell is ready again */
+  spellMods?: Record<string, SpellMods>;
+  spellReady?: Record<string, number>;
   /** the Wilds: the neutral owner of roaming monsters (never alive, never plays) */
   wild?: boolean;
   truces: Record<number, number>; // other player id → turn truce ends
@@ -573,4 +607,4 @@ export interface GameSettings {
 // ---------------- orders ----------------
 export interface UnitOrder { unit: number; path?: number[]; found?: boolean }
 export interface CityOrder { city: number; build?: string | null }
-export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string }
+export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[] }

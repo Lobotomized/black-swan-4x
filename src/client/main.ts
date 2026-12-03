@@ -1,7 +1,7 @@
 // Black Swan client: menus, input, orders and panels on top of the ink map.
 import { Grid } from '../core/grid';
 import type { GridShape } from '../core/grid';
-import type { DealTerms, DiploOrder, Orders, SettingChoice, Topic } from '../core/types';
+import type { SpellCast, DealTerms, DiploOrder, Orders, SettingChoice, Topic } from '../core/types';
 import { BREADTH_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
@@ -32,6 +32,9 @@ const cityBuild = new Map<number, string | null>();
 let ponderChoice: Topic | null = null;
 /** Science: the goal picked this turn (sent with the orders) */
 let researchChoice: string | null = null;
+/** Global Effects: spells to cast when the turn ends, and the spell waiting for a target */
+let pendingCasts: SpellCast[] = [];
+let aiming: string | null = null;
 let submitted = false;
 // diplomacy this turn: answers to offers, and new offers drafted
 const diploAnswers = new Map<number, 'accept' | 'decline'>();
@@ -40,7 +43,7 @@ let offerTo: number | null = null;
 
 type Selection =
   | { kind: 'unit'; id: number } | { kind: 'city'; id: number } | { kind: 'tile'; tile: number }
-  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'card'; key: string; back: Selection }
+  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'spells' } | { kind: 'card'; key: string; back: Selection }
   | null;
 let selection: Selection = null;
 let openScreen: 'tree' | 'tech' | 'diplo' | null = null;
@@ -61,7 +64,7 @@ requestAnimationFrame(frame);
 function startSession(s: Session) {
   session?.close?.();
   session = s;
-  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null;
+  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; pendingCasts = []; aiming = null;
   view = null;
   closeScreen();
   s.subscribe(onSessionEvent);
@@ -85,7 +88,7 @@ function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     submitted = false;
-    paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null;
+    paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; pendingCasts = []; aiming = null;
     diploAnswers.clear(); draftOffers = [];
     // keep marching toward stored destinations
     for (const [uid, goal] of [...goals]) {
@@ -150,6 +153,9 @@ function drawTop() {
   end.title = !submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : '';
   end.classList.toggle('must-ponder', (mustPick || !!idle) && !submitted);
   $('btn-victory').classList.toggle('must-ponder', !victorySeen && view.turn <= 1);
+  const sb = $<HTMLButtonElement>('btn-spells');
+  sb.hidden = !view.spells;
+  sb.textContent = pendingCasts.length ? `Spells (${pendingCasts.length})` : 'Spells';
   const dip = $<HTMLButtonElement>('btn-diplo');
   dip.hidden = !view.diplomacy;
   const waiting = view.diplomacy?.incoming.filter(d => !diploAnswers.has(d.id)).length ?? 0;
@@ -161,6 +167,7 @@ $('btn-end').onclick = () => endTurn();
 $('btn-book').onclick = () => toggleScreen('tree');
 $('btn-tech').onclick = () => toggleScreen('tech');
 $('btn-diplo').onclick = () => toggleScreen('diplo');
+$('btn-spells').onclick = () => { aiming = null; selection = selection?.kind === 'spells' ? null : { kind: 'spells' }; renderPanel(); };
 $('btn-victory').onclick = () => { selection = selection?.kind === 'victory' ? null : { kind: 'victory' }; renderPanel(); };
 $('btn-log').onclick = () => { selection = selection?.kind === 'log' ? null : { kind: 'log' }; renderPanel(); };
 
@@ -199,6 +206,7 @@ function buildOrders(): Orders {
   const orders: Orders = { player: v.me, units: [], cities: [] };
   if (ponderChoice) orders.ponder = ponderChoice;
   if (researchChoice !== null) orders.research = researchChoice;
+  if (pendingCasts.length) orders.casts = [...pendingCasts];
   if (v.diplomacy) orders.diplomacy = [...[...diploAnswers].map(([deal, kind]) => ({ kind, deal })), ...draftOffers];
   for (const u of v.units) {
     if (!u.mine) continue;
@@ -369,12 +377,13 @@ canvas.addEventListener('wheel', e => {
 window.addEventListener('keydown', e => {
   if ((e.target as HTMLElement).tagName === 'INPUT') return;
   if (e.key === 'Enter' && !openScreen) endTurn();
-  if (e.key === 'Escape') { if (openScreen) closeScreen(); else { selection = null; renderPanel(); } }
+  if (e.key === 'Escape') { if (aiming) { aiming = null; hideToast(); renderPanel(); } else if (openScreen) closeScreen(); else { selection = null; renderPanel(); } }
 });
 
 function onTap(tile: number) {
   if (!view) return;
   const v = view;
+  if (aiming) { aimAt(tile); return; }
   const unit = v.units.find(u => u.tile === tile && u.carriedBy === undefined);
   const city = v.cities.find(c => c.tile === tile);
   if (selection?.kind === 'unit') {
@@ -424,6 +433,7 @@ function renderPanel() {
   else if (selection.kind === 'log') html += logPanel();
   else if (selection.kind === 'ponder') html += ponderPanel();
   else if (selection.kind === 'diplo') html += diploPanel();
+  else if (selection.kind === 'spells') html += spellPanel();
   else if (selection.kind === 'victory') { html += victoryPanel(); victorySeen = true; drawTop(); }
   else if (selection.kind === 'card') html += cardPanel(selection.key, selection.back);
   panel.innerHTML = html;
@@ -635,6 +645,46 @@ function draftText(o: Extract<DiploOrder, { kind: 'offer' }>): string {
   if (termsText(o.take)) bits.push(`they give ${termsText(o.take)}`);
   return bits.join('; ');
 }
+const AIM_WORD: Record<string, string> = { foeUnit: "a foe's unit", ownUnit: 'one of your units', tile: 'a tile', foeCity: "a foe's city" };
+/** The spellbook: spells you know, what they cost, and casting. */
+function spellPanel(): string {
+  const v = view!, book = v.spells ?? [];
+  let h = `<h2>Spellbook</h2><div class="meta">spells are learned like any discovery and refined like any tech; casting spends resources</div>`;
+  if (aiming) h += `<p class="warn">Pick ${AIM_WORD[book.find(x => x.id === aiming)?.target ?? 'tile']} on the map for ${esc(book.find(x => x.id === aiming)?.name ?? '')}. <button class="ink-btn small" id="sp-cancel">Cancel</button></p>`;
+  if (pendingCasts.length) h += `<h3>Cast when you end the turn</h3>${pendingCasts.map((c, i) => `<p>${esc(book.find(x => x.id === c.spell)?.name ?? c.spell)}${c.tile !== undefined ? ' <span class="muted">(on the map)</span>' : ''} <button class="ink-btn small" data-uncast="${i}">Remove</button></p>`).join('')}`;
+  if (!book.length) h += `<p class="muted">You know no spells yet. They are discoveries: ${v.research ? 'set one as your research goal on the knowledge tree' : 'ponder to find them'}.</p>`;
+  for (const sp of book) {
+    const queued = pendingCasts.some(c => c.spell === sp.id);
+    const ref = sp.refined, refs = [ref.power && `power +${ref.power}`, ref.cheaper && `cost −${ref.cheaper * 25}%`, ref.radius && `reach +${ref.radius}`, ref.quicker && `cooldown −${ref.quicker}`].filter(Boolean).join(', ');
+    h += `<div class="deal spell"><p><b>${esc(sp.name)}</b> <span class="muted">tier ${sp.tier}${refs ? ` · refined: ${refs}` : ''}</span></p><p>${esc(sp.text)}</p>
+      <p class="muted small">Costs ${esc(sp.costText)} · cooldown ${sp.cooldown} ${sp.cooldown === 1 ? 'turn' : 'turns'}${sp.radius ? ` · reach ${sp.radius}` : ''}</p>
+      ${sp.problem ? `<p class="muted small">${esc(sp.problem)}</p>` : queued ? '<p class="muted small">Cast this turn.</p>' : `<button class="ink-btn small primary" data-cast="${esc(sp.id)}" ${submitted ? 'disabled' : ''}>${sp.target === 'realm' || sp.target === 'army' ? 'Cast' : 'Cast… (pick a target)'}</button>`}</div>`;
+  }
+  h += `<details class="how"><summary>How spells work</summary><p>Choose a spell; if it needs a target, tap it on the map (you must be able to see it). The cast happens when you end the turn, before anyone moves: the resources are spent then, and the spell rests for its cooldown. Each spell can be cast once a turn.</p><p>Pondering a spell you know (or, with Science, picking a refinement) makes it stronger, cheaper, quicker or farther-reaching.</p></details>`;
+  return h;
+}
+function wireSpells() {
+  panel.querySelectorAll<HTMLButtonElement>('[data-cast]').forEach(b => { b.onclick = () => {
+    const sp = view!.spells!.find(x => x.id === b.dataset.cast)!;
+    if (sp.target === 'realm' || sp.target === 'army') { pendingCasts.push({ spell: sp.id }); drawTop(); renderPanel(); return; }
+    // the panel steps aside so the map can be tapped (it comes back after the pick)
+    aiming = sp.id; toast(`Pick ${AIM_WORD[sp.target]} for ${sp.name}. Esc to cancel.`, 8000); selection = null; renderPanel();
+  }; });
+  panel.querySelectorAll<HTMLButtonElement>('[data-uncast]').forEach(b => { b.onclick = () => { pendingCasts.splice(Number(b.dataset.uncast), 1); drawTop(); renderPanel(); }; });
+  const c = document.getElementById('sp-cancel'); if (c) c.onclick = () => { aiming = null; hideToast(); renderPanel(); };
+}
+/** A tap while a spell waits for its target. */
+function aimAt(tile: number) {
+  const v = view!, sp = v.spells?.find(x => x.id === aiming);
+  if (!sp) { aiming = null; return; }
+  const u = v.units.find(x => x.tile === tile && x.carriedBy === undefined), c = v.cities.find(x => x.tile === tile);
+  const okT = v.visible[tile] && (sp.target === 'foeUnit' ? !!u && !u.mine : sp.target === 'ownUnit' ? !!u && u.mine : sp.target === 'foeCity' ? !!c && !c.mine : true);
+  if (!okT) { toast(`That is not ${AIM_WORD[sp.target]} you can see.`, 2500); return; }
+  pendingCasts.push({ spell: sp.id, tile });
+  aiming = null; hideToast();
+  selection = { kind: 'spells' }; drawTop(); renderPanel();
+}
+
 let victorySeen = false;
 /** Every way to win in play, with each realm's progress. All of it is public. */
 function victoryPanel(): string {
@@ -738,6 +788,7 @@ function wireCards(root: HTMLElement) {
 }
 
 function wirePanel() {
+  if (selection?.kind === 'spells') wireSpells();
   const vc = document.getElementById('v-centre');
   if (vc && view?.centreTile !== undefined) { const t = view.centreTile; vc.onclick = () => renderer.centerOn(t); }
   const hold = document.getElementById('u-hold');
@@ -1128,6 +1179,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   monstersAmphibious: { title: 'Shore monsters', help: 'Amphibious beasts that lair on the coast and hunt on land and water alike.', off: 'Off: no amphibious beasts.' },
   openTree: { title: 'Visible tree', help: 'Every discovery in the match, and what leads to each, is shown on the tree from the start.', off: 'Off: the tree shows only what you have found; the rest is unknown.' },
   science: { title: 'Discovery', help: 'Only with the visible tree. Pondering: pick a topic and find something linked to it. Science: pick any discovery on the tree as a goal, however far; research works toward it step by step.', off: 'Pondering: choose a topic; what it yields is hidden until found.', on: 'Science: choose any goal on the tree; research pays for each step on the way.', labels: ['Science', 'Pondering'] },
+  spells: { title: 'Global Effects', help: 'A spellbook: spells are discoveries in the knowledge tree, refined like any tech. Cast one by spending resources, on a tile you can see or on your whole realm: bolts, curses, blessings, summons, fog, blight, bounty.', off: 'Off: no spells.' },
   fog: { title: 'Fog of war', help: 'You see only what your units and cities see. Abilities can reveal, hide, blind, scry and veil.', off: 'Off: the whole map, every city and every unit is in plain sight from the first turn.' },
 };
 const TOGGLE_KEY = 'blackswan.mechanics';
@@ -1211,7 +1263,7 @@ function showMenu() {
         <input class="ink" id="m-seed" placeholder="random" inputmode="numeric" value="${esc(seedVal)}" /></div>
       ${toggleRow('fog')}
     </section>
-    <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}${toggleRow('openTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
+    <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}${toggleRow('openTree')}${toggleRow('spells')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}</div></section>
     <section class="menu-sec"><h2>Diplomacy</h2>

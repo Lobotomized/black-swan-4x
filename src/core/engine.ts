@@ -5,7 +5,7 @@ import { Grid } from './grid';
 import { Rng } from './rng';
 import type {
   Action, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
-  DieKind, KnowledgeDef, PlayerState, Terrain, Topic, Trigger, Unit, UnitTypeDef,
+  DieKind, KnowledgeDef, PlayerState, SpellCast, SpellMods, Terrain, Topic, Trigger, Unit, UnitTypeDef,
 } from './types';
 import { CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP } from './types';
 
@@ -478,6 +478,17 @@ function applyToUnit(state: GameState, u: Unit, a: Action, ctx: Ctx) {
     case 'split': ctx.combat?.split.add(u.id); break;
     case 'sacrifice': ctx.combat?.sacrifice.add(u.id); break;
     case 'summon': summonNear(state, u.owner, u.tile, a.turns); break;
+    case 'smite': {
+      // a bolt from a caster (ctx.player): 1..power against the unit's defense
+      const bolt = withRng(state, r => 1 + r.int(Math.max(1, a.power)));
+      const def = roll(state, u.defense, elementPenalty(state, u)).value;
+      const who = `${state.content.units[u.type].name} (${state.players[u.owner].name})`;
+      if (bolt <= def) { event(state, 'spell', `A bolt struck ${who}: ${bolt} vs ${def}, it held.`, [ctx.player, u.owner], u.tile); break; }
+      if (u.shield > 0) { u.shield--; event(state, 'spell', `A bolt struck ${who}: ${bolt} vs ${def}; a ward saved it.`, [ctx.player, u.owner], u.tile); break; }
+      if (healthOn(state)) { if (wound(state, u, bolt - def)) killUnit(state, u); event(state, 'spell', `A bolt struck ${who} for ${bolt - def}.`, [ctx.player, u.owner], u.tile); }
+      else { killUnit(state, u); event(state, 'spell', `A bolt struck ${who}: ${bolt} vs ${def}. It was destroyed.`, [ctx.player, u.owner], u.tile); }
+      break;
+    }
     case 'plague':
       for (const n of gridOf(state).neighbors(u.tile)) {
         const o = unitAt(state, n);
@@ -539,12 +550,12 @@ function addFog(state: GameState, owner: number, tile: number, radius: number, t
 }
 
 /** The cheapest unit type this realm can train that can stand near the tile. */
-function summonNear(state: GameState, owner: number, tile: number, turns: number) {
+function summonNear(state: GameState, owner: number, tile: number, turns: number, onTile = false) {
   const p = state.players[owner];
   const types = Object.values(state.content.units).filter(t => t.id !== state.content.settler && canBuildUnit(state, p, t.id)).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id));
   for (const t of types) {
     const at = freeTileNear(state, tile, { id: -1, owner, domain: t.domain }, 2);
-    if (at === undefined || at === tile) continue;
+    if (at === undefined || (at === tile && !onTile)) continue;
     const u = spawnUnit(state, owner, t.id, at);
     u.expires = state.turn + turns;
     event(state, 'summon', `${t.name} answered ${p.name}'s call for ${turns} turns.`, [owner], at);
@@ -671,6 +682,16 @@ function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
       event(state, 'forget', `${fp.name} forgot ${state.content.knowledge[k].name} until turn ${state.turn + a.turns}.`, [fp.id, p.id]);
       break;
     }
+    case 'blight': {
+      const f = foeOf(ctx);
+      const fp = f !== undefined && f !== ctx.player ? state.players[f] : undefined;
+      if (!fp) break;
+      let lost = 0;
+      for (const r of Object.keys(fp.resources).sort()) { const n = Math.min(a.amount, fp.resources[r]); fp.resources[r] -= n; lost += n; }
+      if (lost) event(state, 'blight', `${fp.name}'s stores rot: ${lost} resources lost.`, [p.id, fp.id]);
+      break;
+    }
+    case 'channel': if (spellsOn(state)) p.spellReady = {}; break;
     case 'tribute': {
       const f = foeOf(ctx);
       const fp = f !== undefined && f !== ctx.player ? state.players[f] : undefined;
@@ -834,6 +855,7 @@ export function topicKnownToPlayer(state: GameState, p: PlayerState, topic: Topi
     case 'unit': return canBuildUnit(state, p, id); // only your own kinds of unit, never a foe's
     case 'building': return Object.values(state.cities).some(c => c.buildings.includes(id) && (c.owner === p.id || p.explored[c.tile]));
     case 'knowledge': return p.known.includes(id);
+    case 'spell': return knownSpells(state, p).includes(id);
   }
   return false;
 }
@@ -905,10 +927,11 @@ export function requirementsKnown(state: GameState, p: PlayerState, k: Knowledge
   return Object.keys(req).every(r => res.has(r));
 }
 
-function ownsTechSubject(state: GameState, p: PlayerState, s: { unit?: string; building?: string; resource?: string }) {
+function ownsTechSubject(state: GameState, p: PlayerState, s: { unit?: string; building?: string; resource?: string; spell?: string }) {
   const c = state.content;
   if (s.unit) return s.unit === c.settler || p.known.some(k => c.knowledge[k].unlocks.unit === s.unit);
   if (s.building) return p.known.some(k => c.knowledge[k].unlocks.building === s.building);
+  if (s.spell) return p.known.some(k => c.knowledge[k].unlocks.spell === s.spell);
   if (s.resource === 'food') return true; // Food: everyone has it
   if (s.resource) return p.known.some(k => c.knowledge[k].unlocks.resource === s.resource);
   return false;
@@ -995,6 +1018,8 @@ function grantTech(state: GameState, p: PlayerState, topic: Topic, level: number
       else applyToUnit(state, u, tech.action, { player: p.id, depth: 0 });
       u.upgrades += 1;
     }
+  } else if (s.spell && tech.action.kind === 'empower') {
+    refineSpell(state, p, s.spell, tech.action.what);
   } else if (tech.action.kind === 'cityDefense' || tech.action.kind === 'cityRadius' || tech.action.kind === 'coastalDefense') {
     // one-time upgrade to every city the player holds
     for (const c of citiesOf(state, p.id)) applyToCity(state, c, tech.action);
@@ -1052,8 +1077,87 @@ export function topicLabel(state: GameState, topic: Topic): string {
   if (kind === 'unit') return c.units[id]?.name ?? id;
   if (kind === 'building') return c.buildings[id]?.name ?? id;
   if (kind === 'knowledge') return c.knowledge[id]?.name ?? id;
+  if (kind === 'spell') return c.spells?.[id]?.name ?? id;
   if (kind === 'deal') return `a deal with ${state.players[Number(id)]?.name ?? 'a rival'}`;
   return topic;
+}
+
+// ---------------------------------------------------------------- Global Effects: the spellbook (optional)
+
+export const spellsOn = (state: GameState) => !!state.settings.mechanics?.spells && !!state.content.spells;
+/** Spells this realm knows. */
+export function knownSpells(state: GameState, p: PlayerState): string[] {
+  return p.known.map(k => state.content.knowledge[k].unlocks.spell).filter((x): x is string => !!x);
+}
+const NO_MODS: SpellMods = { power: 0, cheaper: 0, radius: 0, quicker: 0 };
+/** A spell as this realm casts it: refined power, cost, reach and cooldown. */
+export function spellFor(state: GameState, p: PlayerState, id: string): { action: Action; cost: Record<string, number>; radius: number; cooldown: number } {
+  const sp = state.content.spells![id], m = p.spellMods?.[id] ?? NO_MODS;
+  let attune = 0;
+  for (const e of FOOD_PASSIVE(state, p.globalEffects, 'attune')) if (e.action.kind === 'attune') attune += e.action.amount;
+  const cost = Object.fromEntries(Object.entries(sp.cost).map(([r, n]) => [r, Math.max(1, Math.round(n * Math.pow(0.75, m.cheaper)) - attune)]));
+  const a = { ...sp.action } as Action & Record<string, unknown>;
+  // power: every number the verb works with grows (a bolt grows by 2)
+  for (const k of ['amount', 'value', 'turns', 'power'] as const) if (typeof a[k] === 'number') a[k] = (a[k] as number) + m.power * (k === 'power' ? 2 : 1);
+  if (a.kind === 'addFace') a.value = Math.min(MAX_FACE, a.value);
+  return { action: a as Action, cost, radius: sp.radius + m.radius, cooldown: Math.max(1, sp.cooldown - m.quicker) };
+}
+/** Why this cast can't happen now ('' when it can). */
+export function castProblem(state: GameState, p: PlayerState, c: SpellCast, vis?: Set<number>): string {
+  const sp = state.content.spells?.[c.spell];
+  if (!sp || !knownSpells(state, p).includes(c.spell)) return 'unknown spell';
+  if ((p.spellReady?.[c.spell] ?? 0) > state.turn) return `ready on turn ${p.spellReady![c.spell]}`;
+  const f = spellFor(state, p, c.spell);
+  for (const [r, n] of Object.entries(f.cost)) if ((p.resources[r] ?? 0) < n) return `needs ${n} ${state.content.resources[r]?.name ?? r}`;
+  if (sp.target === 'realm' || sp.target === 'army') return '';
+  if (c.tile === undefined) return 'needs a target';
+  if (!(vis ?? visibleTiles(state, p.id)).has(c.tile)) return 'you cannot see there';
+  const u = unitAt(state, c.tile), city = cityAt(state, c.tile);
+  if (sp.target === 'foeUnit' && !(u && u.owner !== p.id && atWar(state, p.id, u.owner))) return 'needs a foe\'s unit';
+  if (sp.target === 'ownUnit' && !(u && u.owner === p.id)) return 'needs one of your units';
+  if (sp.target === 'foeCity' && !(city && city.owner !== p.id && atWar(state, p.id, city.owner))) return 'needs a foe\'s city';
+  if (sp.target === 'tile' && sp.action.kind === 'summon' && city && city.owner !== p.id) return 'not in a foe\'s city';
+  return '';
+}
+/** Cast the spells in this realm's orders (in order; each spell once a turn). */
+function castSpells(state: GameState, pid: number, casts: SpellCast[]) {
+  const p = state.players[pid];
+  const vis = visibleTiles(state, pid);
+  const done = new Set<string>();
+  for (const c of casts.slice(0, 8)) {
+    if (done.has(c.spell) || castProblem(state, p, c, vis)) continue;
+    done.add(c.spell);
+    const sp = state.content.spells![c.spell], f = spellFor(state, p, c.spell);
+    for (const [r, n] of Object.entries(f.cost)) p.resources[r] -= n;
+    (p.spellReady ??= {})[c.spell] = state.turn + f.cooldown;
+    event(state, 'spell', `${p.name} cast ${sp.name}.`, [], c.tile);
+    const ctx: Ctx = { player: pid, depth: 1, tile: c.tile };
+    const grid = gridOf(state);
+    const around = c.tile === undefined ? [] : [c.tile, ...grid.within(c.tile, f.radius).filter(t => t !== c.tile)];
+    switch (sp.target) {
+      case 'foeUnit': for (const t of around) { const u = unitAt(state, t); if (u && u.owner !== pid && atWar(state, pid, u.owner)) applyToUnit(state, u, f.action, { ...ctx, foe: u.owner }); } break;
+      case 'ownUnit': for (const t of around) { const u = unitAt(state, t); if (u && u.owner === pid) applyToUnit(state, u, f.action, ctx); } break;
+      case 'army': for (const u of unitsOf(state, pid)) applyToUnit(state, u, f.action, ctx); break;
+      case 'foeCity': { const city = cityAt(state, c.tile!)!; applyToOwner(state, f.action, { ...ctx, enemyCity: city, foe: city.owner }); break; }
+      case 'realm':
+        if (f.action.kind === 'harvest') (p.foodMods ??= []).push({ amount: f.action.amount, until: state.turn + Math.max(1, f.action.turns), source: sp.name });
+        else applyToOwner(state, f.action, ctx);
+        break;
+      case 'tile': {
+        const a = f.action;
+        if (a.kind === 'summon') summonNear(state, pid, c.tile!, a.turns, true);
+        else if (a.kind === 'fog') addFog(state, pid, c.tile!, a.radius + f.radius, a.turns);
+        else if (a.kind === 'razeTerrain') { if (!isWater(state, c.tile!) && !cityAt(state, c.tile!)) state.terrain[c.tile!] = a.to; }
+        else if (a.kind === 'reveal') revealAround(state, p, c.tile!, 2 + f.radius);
+        break;
+      }
+    }
+  }
+}
+/** A spell refinement learned: power, cost, reach or cooldown. */
+function refineSpell(state: GameState, p: PlayerState, spell: string, what: keyof SpellMods) {
+  const m = ((p.spellMods ??= {})[spell] ??= { ...NO_MODS });
+  m[what] += 1;
 }
 
 // ---------------------------------------------------------------- visible tree and Science (optional)
@@ -1062,7 +1166,7 @@ export const openTreeOn = (state: GameState) => !!state.settings.mechanics?.open
 export const scienceOn = (state: GameState) => !!state.settings.mechanics?.science;
 
 /** The discovery that unlocks a unit or building. */
-function unlockerOf(state: GameState, key: 'unit' | 'building' | 'resource', id: string): string | undefined {
+function unlockerOf(state: GameState, key: 'unit' | 'building' | 'resource' | 'spell', id: string): string | undefined {
   return Object.values(state.content.knowledge).find(k => k.unlocks[key] === id)?.id;
 }
 /** Science aims straight at what it wants (no dead ends, no luck), so each step costs more than a ponder. */
@@ -1082,6 +1186,7 @@ function sourceOpen(state: GameState, p: PlayerState, topic: Topic): boolean {
   if (kind === 'knowledge') return p.known.includes(id);
   if (kind === 'unit') return canBuildUnit(state, p, id);
   if (kind === 'building') return canBuildBuilding(state, p, id);
+  if (kind === 'spell') return knownSpells(state, p).includes(id);
   return false;
 }
 /** Can this discovery be researched right now? */
@@ -1127,7 +1232,8 @@ export function researchPath(state: GameState, p: PlayerState, target: string): 
       const [kind, sid] = t.split(':');
       const via = kind === 'terrain' || t === 'everything' ? [] : kind === 'knowledge' ? plan(sid, stack)
         : kind === 'unit' ? (sid === c.settler ? [] : (u => u ? plan(u, stack) : null)(unlockerOf(state, 'unit', sid)))
-        : kind === 'building' ? (b => b ? plan(b, stack) : null)(unlockerOf(state, 'building', sid)) : null;
+        : kind === 'building' ? (b => b ? plan(b, stack) : null)(unlockerOf(state, 'building', sid))
+        : kind === 'spell' ? (b => b ? plan(b, stack) : null)(unlockerOf(state, 'spell', sid)) : null;
       if (via && (!best || cost(via) < cost(best))) best = via;
     }
     stack.delete(id);
@@ -2011,6 +2117,9 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
       }
     }
   }
+
+  // ---- phase 1b: spells (Global Effects), in player order
+  if (spellsOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.casts?.length && state.players[pid].alive) castSpells(state, pid, o.casts);
 
   // ---- phase 2: founding (simultaneous; conflicting sites both fail)
   founders.sort((a, b) => a.id - b.id);

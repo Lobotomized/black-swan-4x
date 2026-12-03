@@ -1,11 +1,11 @@
 // Generates all per-match content: resources, units, buildings, effects, knowledge graph, techs.
 import { Rng } from '../core/rng';
 import type {
-  Action, BuildingDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, TechDef, Terrain, UnitTypeDef,
+  Action, BuildingDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, SpellDef, SpellTarget, TechDef, Terrain, UnitTypeDef,
 } from '../core/types';
 import { clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type TreeShape } from '../core/types';
-import { describeEffect, makeEffect, validateEffect, type GenCtx, type Namer } from './effects';
-import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, resourceName, uniqueName } from './names';
+import { actionText, describeEffect, makeAction, makeEffect, mechanicAllows, validateEffect, type GenCtx, type Namer } from './effects';
+import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, resourceName, uniqueName } from './names';
 
 export const UNIT_BUDGET = (tier: number) => 7.5 + tier * 2.6;
 
@@ -321,7 +321,7 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
   }
 
   // ---------------- diplomacy: each part in play brings one discovery that works its deals (none when off)
-  const DIPLO_BONUS: [keyof Mechanics, Parameters<typeof makeEffect>[6]][] = [['peace', 'prolong'], ['trade', 'tariff'], ['lore', 'scholars'], ['winScore', 'acclaim'], ['science', 'mentor']];
+  const DIPLO_BONUS: [keyof Mechanics, Parameters<typeof makeEffect>[6]][] = [['peace', 'prolong'], ['trade', 'tariff'], ['lore', 'scholars'], ['winScore', 'acclaim'], ['science', 'mentor'], ['spells', 'attune']];
   for (const [part, verb] of DIPLO_BONUS) {
     if (!mechanics[part]) continue;
     const tier = Math.min(depth, 2);
@@ -439,9 +439,76 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
     }
   }
 
+  // ---------------- Global Effects: the spellbook. Generated last, from its own seed; learned and refined like anything else
+  let spells: Record<string, SpellDef> | undefined;
+  if (mechanics.spells) {
+    spells = {};
+    const sr = Rng.derive(seed, 'spells');
+    const sctx = baseCtx();
+    const ok = (k: Action['kind']) => mechanicAllows(mechanics, k);
+    const VERBS: Record<SpellTarget, Action['kind'][]> = {
+      foeUnit: ['smite', 'smite', 'curseFace', 'removeLowestFace', 'shrinkDie', 'blind'],
+      ownUnit: ['improveFace', 'addFace', 'shield', 'movement', 'heal', 'growDie'],
+      army: ['shield', 'improveFace', 'movement', 'heal'],
+      tile: ['summon', 'summon', 'fog', 'reveal', 'razeTerrain'],
+      foeCity: ['blight', 'tribute', 'stealThought', 'spoil'],
+      realm: ['produce', 'harvest', 'ponderBoost', 'acclaim', 'eureka'],
+    };
+    const targets = sr.shuffle(Object.keys(VERBS) as SpellTarget[]);
+    const n = Math.max(3, Math.round(depth * 1.5 * breadth));
+    let sN = 0;
+    const learnedBy: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const tier = Math.min(depth, 1 + Math.floor((i * depth) / n));
+      // the first few cover every kind of target
+      const target = i < targets.length ? targets[i] : sr.pick(targets);
+      const verbs = VERBS[target].filter(ok);
+      if (!verbs.length) continue;
+      const kind = sr.pick(verbs);
+      const action = kind === 'smite' ? { kind: 'smite' as const, power: 4 + tier * 2 } : makeAction(sr, kind, sctx, tier);
+      if (!action) continue;
+      // a spell is worth its price: stronger than the same verb on a unit or building
+      if (action.kind === 'movement') action.amount = 1 + Math.floor(tier / 2);
+      if (action.kind === 'produce') action.amount = 6 + tier * 4;
+      if (action.kind === 'ponderBoost') action.amount = 4 + tier * 3;
+      if (action.kind === 'acclaim') action.amount = 2 + tier;
+      if (action.kind === 'blight') action.amount = 2 + tier * 2;
+      if (action.kind === 'tribute') action.amount = 3 + tier * 2;
+      if (action.kind === 'stealThought') action.amount = 4 + tier * 3;
+      if (action.kind === 'heal') action.amount = 3 + tier;
+      if (action.kind === 'improveFace') action.amount = 1 + Math.floor(tier / 2);
+      if (action.kind === 'harvest') { action.amount = 1 + Math.floor(tier / 2); action.turns = 3 + tier; }
+      if (action.kind === 'summon') action.turns = 2 + tier;
+      if (action.kind === 'curseFace') action.turns = 2 + tier;
+      if (action.kind === 'removeLowestFace' || action.kind === 'improveFace' || action.kind === 'addFace' || action.kind === 'growDie') action.die = target === 'foeUnit' ? 'defense' : 'attack';
+      const id = `s${sN++}`;
+      const res = sr.shuffle(landResIds.filter(r => action.kind !== 'produce' || r !== action.resource)).slice(0, tier >= 3 ? 2 : 1);
+      const cost = Object.fromEntries(res.map(r => [r, 2 + tier * 2]));
+      const radius = (target === 'foeUnit' || target === 'ownUnit') && tier >= 3 && sr.chance(0.4) ? 1 : 0;
+      const name = uniqueName(sr, usedNames, () => `${sr.pick(ADJ)} ${sr.pick(SPELL_NOUNS[target])}`);
+      const tgt = { foeUnit: 'the foe\'s unit', ownUnit: 'your unit', army: 'every unit of yours', tile: 'there', foeCity: 'you', realm: 'you' }[target];
+      const body = action.kind === 'summon' ? `a unit answers your call there for ${action.turns} turns` : action.kind === 'fog' ? `fog covers the land there for ${action.turns} turns` : action.kind === 'reveal' ? 'the land around it is revealed' : action.kind === 'razeTerrain' ? `the land there becomes ${action.to}` : actionText(action, tgt, namer);
+      const aim = { foeUnit: 'Cast on a foe\'s unit you can see', ownUnit: 'Cast on one of your units', army: 'Cast on your whole army', tile: 'Cast on a tile you can see', foeCity: 'Cast on a foe\'s city you can see', realm: 'Cast on your realm' }[target];
+      const text = `${aim}${radius ? ' (and all around it)' : ''}: ${body}.`;
+      spells[id] = { id, name, tier, target, action, cost, cooldown: 2 + sr.int(3) + (target === 'army' || target === 'realm' ? 2 : 0) + Math.floor(tier / 2), radius, text };
+      // the discovery that teaches it: from the land, a related discovery, or a lesser spell
+      const rel = sr.shuffle(Object.keys(knowledge).filter(k => knowledge[k].tier < Math.max(2, tier) && knowledge[k].kind !== 'spell')).slice(0, 2);
+      const sources = [...sr.shuffle([...LAND_TERRAINS]).slice(0, 3).map(t => `terrain:${t}`), ...rel.map(r => `knowledge:${r}`)];
+      if (learnedBy.length && tier > 1) sources.push(`spell:${spells[sr.pick(learnedBy)].id}`);
+      const k = addK({ name, tier, kind: 'spell', unlocks: { spell: id }, related: rel, sources, text });
+      for (const r of rel) knowledge[r].related.push(k.id);
+      learnedBy.push(id);
+      // refinements: three of power, cost, reach, cooldown; pondering the spell (or research) finds them
+      const whats = sr.shuffle((['power', 'cheaper', 'quicker', ...(target === 'foeUnit' || target === 'ownUnit' ? ['radius'] : [])] as ('power' | 'cheaper' | 'quicker' | 'radius')[])).slice(0, 3);
+      const word = { power: 'stronger', cheaper: 'costs a quarter less', quicker: 'ready a turn sooner', radius: 'reaches one tile farther' } as const;
+      techs[`spell:${id}`] = whats.map((what, lvl) => ({ id: `t${tN++}`, name: `${name} ${['I', 'II', 'III'][lvl]}`, topic: `spell:${id}`, level: lvl, subject: { spell: id }, action: { kind: 'empower', what }, text: `${name}: ${word[what]}.` }));
+    }
+  }
+
   return {
     tree, mechanics, resources, units, buildings, effects, knowledge, techs, terrainResources, settler: 'settler',
     cityDefense: [{ value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }, { value: 5 }, { value: 6 }],
+    ...(spells ? { spells } : {}),
   };
 }
 

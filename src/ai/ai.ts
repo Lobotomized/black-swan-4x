@@ -5,10 +5,10 @@ import {
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
-  defaultTopic, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
+  defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
 } from '../core/engine';
 import { Rng } from '../core/rng';
-import type { City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
+import type { SpellCast, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
 import { TERRAINS } from '../core/types';
 
 /** An enemy unit's die: every face value is visible to everyone. */
@@ -106,6 +106,9 @@ export function decideOrders(state: GameState, pid: number): Orders {
   // ---------------- pondering: one topic for the whole realm
   if (scienceOn(state)) { const goal = chooseResearch(state, p, rng); if (goal !== undefined) orders.research = goal; }
   else orders.ponder = choosePonder(state, p, rng);
+
+  // ---------------- spells (Global Effects): one cast a turn, where it helps
+  if (spellsOn(state)) { const c = chooseCast(state, p, enemiesVisible, myCities, vis); if (c) orders.casts = [c]; }
 
   // ---------------- diplomacy (only parts that are in play)
   if (anyDiplomacy(state)) orders.diplomacy = diplomacy(state, p, losing);
@@ -418,6 +421,34 @@ function buildingFood(state: GameState, id: string): number {
  * Pick the realm's single ponder topic using only what the player knows. Sticks with a topic that
  * has progress; otherwise prefers stored progress, then cheap broad topics.
  */
+/** Pick a spell to cast this turn, and where. */
+function chooseCast(state: GameState, p: PlayerState, enemies: Unit[], myCities: City[], vis: Set<number>): SpellCast | undefined {
+  const grid = gridOf(state);
+  const near = (t: number, d: number) => myCities.some(c => grid.distance(c.tile, t) <= d);
+  const ready = knownSpells(state, p).map(id => state.content.spells![id]).sort((a, b) => b.tier - a.tier || a.id.localeCompare(b.id));
+  for (const sp of ready) {
+    let tile: number | undefined;
+    const threats = enemies.filter(e => vis.has(e.tile)).sort((a, b) => Number(near(b.tile, 3)) - Number(near(a.tile, 3)) || a.id - b.id);
+    switch (sp.target) {
+      case 'foeUnit': tile = threats[0]?.tile; break;
+      case 'ownUnit': tile = unitsOf(state, p.id).find(u => threats.some(e => grid.distance(e.tile, u.tile) <= 2))?.tile; break;
+      case 'army': if (!threats.some(e => near(e.tile, 4))) continue; break;
+      case 'tile': {
+        if (sp.action.kind !== 'summon') continue;
+        const t = threats.find(e => near(e.tile, 3));
+        if (!t) continue;
+        tile = myCities.sort((a, b) => grid.distance(a.tile, t.tile) - grid.distance(b.tile, t.tile))[0]?.tile;
+        break;
+      }
+      case 'foeCity': tile = Object.values(state.cities).find(c => c.owner !== p.id && vis.has(c.tile) && atWar(state, p.id, c.owner))?.tile; break;
+      case 'realm': break;
+    }
+    const cast: SpellCast = { spell: sp.id, ...(tile !== undefined ? { tile } : {}) };
+    if (!castProblem(state, p, cast, vis)) return cast;
+  }
+  return undefined;
+}
+
 /** Science: keep the goal while it holds; otherwise aim at what is worth most for the research it takes. */
 function chooseResearch(state: GameState, p: PlayerState, rng: Rng): string | undefined {
   const cur = p.research?.target;
@@ -429,6 +460,7 @@ function chooseResearch(state: GameState, p: PlayerState, rng: Rng): string | un
     if (k.unlocks.unit) { const u = c.units[k.unlocks.unit]; return 2 + unitValue(u) / 6 + (u.domain === 'water' ? -0.8 : 0); }
     if (k.unlocks.resource) return 3;
     if (k.unlocks.building) return 2.4;
+    if (k.unlocks.spell) return 2.6;
     return 1.6;
   };
   let best: string | undefined, bs = -1;
@@ -451,6 +483,7 @@ function choosePonder(state: GameState, p: PlayerState, rng: Rng): Topic {
   for (const c of citiesOf(state, p.id)) for (const t of grid.within(c.tile, c.radius + 2)) territoryTerrains.add(state.terrain[t]);
   for (const t of TERRAINS) opts.push({ t: `terrain:${t}`, w: territoryTerrains.has(t) ? (p.known.length < 4 ? 3 : 1.2) : 0.4 });
   for (const k of p.known) opts.push({ t: `knowledge:${k}`, w: 1.6 });
+  if (spellsOn(state)) for (const sp of knownSpells(state, p)) opts.push({ t: `spell:${sp}`, w: 0.3 });
   for (const ut of p.seenUnitTypes) {
     const enemyHas = Object.values(state.units).some(u => u.type === ut && u.owner !== p.id);
     opts.push({ t: `unit:${ut}`, w: enemyHas ? 2.2 : 0.6 });
