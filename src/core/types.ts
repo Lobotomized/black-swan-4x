@@ -190,16 +190,39 @@ export interface TechDef {
 
 /** How the hidden knowledge tree is generated: how many tiers deep, and how much sits in each tier. */
 export interface TreeShape {
-  /** tiers of units and discoveries (2-6; 4 is the standard game) */
+  /** tiers of units and discoveries (2-8; 4 is the standard game) */
   depth: number;
-  /** multiplier on units, buildings and discoveries per tier (0.6-2; 1 is the standard game) */
+  /** multiplier on units, buildings and discoveries per tier (0.5-3; 1 is the standard game) */
   breadth: number;
 }
 export const DEFAULT_TREE: TreeShape = { depth: 4, breadth: 1 };
+/** the widest anyone may choose (also what "Random" rolls within) */
+export const DEPTH_RANGE: [number, number] = [2, 8];
+export const BREADTH_RANGE: [number, number] = [0.5, 3];
+export const FOOD_RANGE: [number, number] = [0.5, 2];
+const clampTo = (v: unknown, [lo, hi]: [number, number], dflt: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt; };
 export function clampTree(t?: Partial<TreeShape>): TreeShape {
-  const d = Math.round(Number(t?.depth ?? DEFAULT_TREE.depth));
-  const b = Number(t?.breadth ?? DEFAULT_TREE.breadth);
-  return { depth: Math.min(6, Math.max(2, Number.isFinite(d) ? d : 4)), breadth: Math.min(2, Math.max(0.6, Number.isFinite(b) ? b : 1)) };
+  return { depth: Math.round(clampTo(t?.depth ?? DEFAULT_TREE.depth, DEPTH_RANGE, 4)), breadth: Math.round(clampTo(t?.breadth ?? DEFAULT_TREE.breadth, BREADTH_RANGE, 1) * 100) / 100 };
+}
+
+/**
+ * A start-screen choice: an exact number (a "strong" setting), a range the match rolls inside
+ * (a "soft" preset such as standard depth = 3-5), or 'random' (anything in the full range).
+ */
+export type SettingChoice = number | [number, number] | 'random';
+/** Roll a choice into a number inside `full`. `next` is a 0..1 random source; `step` rounds the result. */
+export function resolveChoice(c: SettingChoice | undefined, full: [number, number], dflt: number, step: number, next: () => number): number {
+  let lo: number, hi: number;
+  if (c === undefined) return dflt;
+  if (c === 'random') [lo, hi] = full;
+  else if (Array.isArray(c)) [lo, hi] = [Math.min(c[0], c[1]), Math.max(c[0], c[1])];
+  else return Math.round(clampTo(c, full, dflt) / step) * step;
+  lo = clampTo(lo, full, full[0]); hi = clampTo(hi, full, full[1]);
+  const n = Math.round((hi - lo) / step);
+  return Math.round((lo + Math.floor(next() * (n + 1)) * step) * 100) / 100;
+}
+export function isChoice(c: unknown): c is SettingChoice {
+  return c === 'random' || (typeof c === 'number' && Number.isFinite(c)) || (Array.isArray(c) && c.length === 2 && c.every(x => typeof x === 'number' && Number.isFinite(x)));
 }
 
 export interface Content {

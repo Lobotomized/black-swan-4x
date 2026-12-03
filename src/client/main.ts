@@ -1,8 +1,8 @@
 // Black Swan client: menus, input, orders and panels on top of the ink map.
 import { Grid } from '../core/grid';
 import type { GridShape } from '../core/grid';
-import type { Orders, Topic, TreeShape } from '../core/types';
-import { clampTree, DEFAULT_TREE } from '../core/types';
+import type { Orders, SettingChoice, Topic } from '../core/types';
+import { BREADTH_RANGE, DEPTH_RANGE, FOOD_RANGE, isChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
 import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE } from './cards';
@@ -651,7 +651,7 @@ function toast(msg: string, ms = 2500) {
 function hideToast() { $('toast').hidden = true; }
 
 // ---------------------------------------------------------------- overlays: menu, handoff, lobby, game over
-function showOverlay(html: string) { closeScreen(); overlay.innerHTML = `<div class="sheet">${html}</div>`; overlay.hidden = false; }
+function showOverlay(html: string, size = '') { closeScreen(); overlay.innerHTML = `<div class="sheet ${size}">${html}</div>`; overlay.hidden = false; }
 
 function showHandoff(name: string, color: string) {
   topbar.hidden = true; panel.hidden = true; closeScreen();
@@ -691,29 +691,74 @@ function showDefeat() {
 interface SeatSetup { name: string; isAI: boolean }
 let seats: SeatSetup[] = [{ name: PLAYER_NAMES[0], isAI: false }, { name: PLAYER_NAMES[1], isAI: true }];
 let shape: GridShape | 'random' = 'random';
-/** knowledge tree shape for the next match (remembered between visits) */
-const savedTree = (() => { try { return clampTree(JSON.parse(localStorage.getItem('blackswan.tree') ?? 'null') ?? undefined); } catch { return { ...DEFAULT_TREE }; } })();
-let tree: TreeShape = savedTree;
-const DEPTHS: { v: number; label: string; tip: string }[] = [
-  { v: 2, label: 'shallow', tip: '2 tiers: the strongest things come early' },
-  { v: 3, label: '3', tip: '3 tiers' },
-  { v: 4, label: 'standard', tip: '4 tiers, the usual game' },
-  { v: 5, label: '5', tip: '5 tiers' },
-  { v: 6, label: 'deep', tip: '6 tiers: a long climb to the strongest units and discoveries' },
-];
-let foodAbundance = (() => { const n = Number(localStorage.getItem('blackswan.food')); return [0.5, 1, 1.5, 2].includes(n) ? n : 1; })();
-const FOODS: { v: number; label: string; tip: string }[] = [
-  { v: 0.5, label: 'scarce', tip: 'half as many Food deposits, and they run out twice as fast' },
-  { v: 1, label: 'standard', tip: 'the usual Food deposits' },
-  { v: 1.5, label: 'plentiful', tip: 'half again as many Food deposits, lasting half again as long' },
-  { v: 2, label: 'lavish', tip: 'twice as many Food deposits, lasting twice as long' },
-];
-const BREADTHS: { v: number; label: string; tip: string }[] = [
-  { v: 0.6, label: 'narrow', tip: 'about 60% as many units, buildings and discoveries per tier' },
-  { v: 1, label: 'standard', tip: 'the usual number per tier' },
-  { v: 1.5, label: 'wide', tip: 'half again as many per tier' },
-  { v: 2, label: 'vast', tip: 'twice as many per tier' },
-];
+
+/**
+ * Start-screen settings. Each is a preset (a range the match rolls inside: a "soft" choice),
+ * 'random' (anything in the full range), or an exact number (a "strong" choice).
+ */
+interface Preset { label: string; value: SettingChoice; tip: string }
+interface SettingDef { key: string; title: string; help: string; presets: Preset[]; full: [number, number]; step: number; dflt: SettingChoice; fmt: (n: number) => string; range: (lo: number, hi: number) => string }
+const SETTINGS: Record<'depth' | 'breadth' | 'food', SettingDef> = {
+  depth: {
+    key: 'depth', title: 'Depth', help: 'How many tiers of units, buildings and discoveries there are to climb. Higher tiers take longer to ponder and hold stronger things.',
+    presets: [
+      { label: 'Shallow', value: [2, 3], tip: '2-3 tiers' },
+      { label: 'Standard', value: [3, 5], tip: '3-5 tiers' },
+      { label: 'Deep', value: [5, 7], tip: '5-7 tiers' },
+    ],
+    full: DEPTH_RANGE, step: 1, dflt: [3, 5], fmt: n => `${n} tiers`, range: (a, b) => `${a}-${b} tiers`,
+  },
+  breadth: {
+    key: 'breadth', title: 'Breadth', help: 'How many units, buildings and discoveries each tier holds, compared with the standard game.',
+    presets: [
+      { label: 'Narrow', value: [0.5, 0.8], tip: '×0.5-0.8' },
+      { label: 'Standard', value: [0.8, 1.2], tip: '×0.8-1.2' },
+      { label: 'Wide', value: [1.2, 1.7], tip: '×1.2-1.7' },
+      { label: 'Vast', value: [1.7, 2.5], tip: '×1.7-2.5' },
+    ],
+    full: BREADTH_RANGE, step: 0.1, dflt: [0.8, 1.2], fmt: n => `×${n}`, range: (a, b) => `×${a}-${b}`,
+  },
+  food: {
+    key: 'food', title: 'Abundance', help: 'How many Food deposits the map holds and how long each lasts. Every capital still starts with three.',
+    presets: [
+      { label: 'Scarce', value: 0.5, tip: '×0.5' },
+      { label: 'Standard', value: 1, tip: '×1' },
+      { label: 'Plentiful', value: 1.5, tip: '×1.5' },
+      { label: 'Lavish', value: 2, tip: '×2' },
+    ],
+    full: FOOD_RANGE, step: 0.1, dflt: 1, fmt: n => `×${n}`, range: (a, b) => `×${a}-${b}`,
+  },
+};
+type SettingKey = keyof typeof SETTINGS;
+const SETUP_KEY = 'blackswan.setup';
+const setup: Record<SettingKey, SettingChoice> = (() => {
+  const out = { depth: SETTINGS.depth.dflt, breadth: SETTINGS.breadth.dflt, food: SETTINGS.food.dflt } as Record<SettingKey, SettingChoice>;
+  try { const saved = JSON.parse(localStorage.getItem(SETUP_KEY) ?? '{}'); for (const k of Object.keys(out) as SettingKey[]) if (isChoice(saved[k])) out[k] = saved[k]; } catch { /* keep defaults */ }
+  return out;
+})();
+const saveSetup = () => localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
+const sameChoice = (a: SettingChoice, b: SettingChoice) => JSON.stringify(a) === JSON.stringify(b);
+const isExact = (k: SettingKey) => typeof setup[k] === 'number' && !SETTINGS[k].presets.some(p => sameChoice(p.value, setup[k]));
+function describeChoice(k: SettingKey): string {
+  const d = SETTINGS[k], c = setup[k];
+  if (c === 'random') return `Random: anywhere in ${d.range(d.full[0], d.full[1])}, rolled when the match starts.`;
+  if (Array.isArray(c)) return `Rolled in ${d.range(c[0], c[1])} when the match starts.`;
+  return `Exactly ${d.fmt(c)}.`;
+}
+function settingRow(k: SettingKey): string {
+  const d = SETTINGS[k], c = setup[k];
+  const exact = isExact(k);
+  const chips = d.presets.map((p, i) => `<button class="chip-opt ${sameChoice(p.value, c) ? 'on' : ''}" data-set="${k}" data-preset="${i}" title="${esc(p.tip)}">${p.label}${p.tip.length <= 12 ? `<small>${esc(p.tip)}</small>` : ''}</button>`).join('');
+  const val = typeof c === 'number' ? c : Array.isArray(c) ? c[0] : d.full[0];
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">${d.title}</span><span class="setting-help">${esc(d.help)}</span></div>
+    <div class="chips">${chips}
+      <button class="chip-opt ${c === 'random' ? 'on' : ''}" data-set="${k}" data-random="1" title="Anything in ${esc(d.range(d.full[0], d.full[1]))}">Random<small>${esc(d.range(d.full[0], d.full[1]))}</small></button>
+      <label class="chip-opt exact ${exact ? 'on' : ''}">Exact <input type="number" data-exact="${k}" min="${d.full[0]}" max="${d.full[1]}" step="${d.step}" value="${val}" /></label>
+    </div>
+    <div class="setting-now">${esc(describeChoice(k))}</div>
+  </div>`;
+}
 
 function defaultServer(): string {
   const saved = localStorage.getItem('blackswan.server');
@@ -727,45 +772,54 @@ function showMenu() {
   topbar.hidden = true; panel.hidden = true;
   const saved = LocalSession.saved();
   const seatHtml = seats.map((s, i) => `<div class="seat"><span class="swatch" style="background:${PLAYER_COLORS[i]}"></span>
-    <input class="ink" data-seat-name="${i}" value="${esc(s.name)}" maxlength="16" />
-    <span class="seg"><button data-seat-kind="${i}" data-ai="0" class="${s.isAI ? '' : 'on'}">Human</button><button data-seat-kind="${i}" data-ai="1" class="${s.isAI ? 'on' : ''}">AI</button></span>
-    ${seats.length > 2 ? `<button class="ink-btn small" data-seat-del="${i}" aria-label="Remove">×</button>` : ''}</div>`).join('');
-  showOverlay(`<h1>BLACK SWAN</h1><div class="tag">a chart of what cannot be known</div>
+    <input class="ink" data-seat-name="${i}" value="${esc(s.name)}" maxlength="16" aria-label="Player ${i + 1} name" />
+    <span class="chips tight"><button class="chip-opt ${s.isAI ? '' : 'on'}" data-seat-kind="${i}" data-ai="0">Human</button><button class="chip-opt ${s.isAI ? 'on' : ''}" data-seat-kind="${i}" data-ai="1">AI</button></span>
+    ${seats.length > 2 ? `<button class="ink-btn small" data-seat-del="${i}" aria-label="Remove player">×</button>` : ''}</div>`).join('');
+  const shapes = (['random', 'hex', 'square', 'tri', 'pent', 'hept', 'oct'] as const).map(sh => `<button class="chip-opt ${shape === sh ? 'on' : ''}" data-shape="${sh}">${({ random: 'Random', hex: 'Hexes', square: 'Squares', tri: 'Triangles', pent: 'Pentagons', hept: 'Heptagons', oct: 'Octagons' } as Record<string, string>)[sh]}</button>`).join('');
+  const seedVal = (document.getElementById('m-seed') as HTMLInputElement | null)?.value ?? '';
+  showOverlay(`<div class="menu">
+    <header class="menu-head"><h1>BLACK SWAN</h1><div class="tag">a chart of what cannot be known</div></header>
     ${saved && saved.winner === null ? `<div class="center"><button class="ink-btn primary" id="m-continue">Continue saved match (turn ${saved.turn})</button></div>` : ''}
-    <h3>Players</h3>${seatHtml}
-    ${seats.length < 6 ? '<button class="ink-btn small" id="m-add">+ Add player</button>' : ''}
-    <h3>Grid</h3><span class="seg">${(['random', 'hex', 'square', 'tri', 'pent', 'hept', 'oct'] as const).map(s => `<button data-shape="${s}" class="${shape === s ? 'on' : ''}">${({ tri: 'triangles', pent: 'pentagons', hept: 'heptagons', oct: 'octagons' } as Record<string, string>)[s] ?? s}</button>`).join('')}</span>
-    <h3>Knowledge tree</h3>
-    <div class="row"><span class="muted" style="width:64px">Depth</span><span class="seg">${DEPTHS.map(d => `<button data-depth="${d.v}" class="${tree.depth === d.v ? 'on' : ''}" title="${esc(d.tip)}">${d.label}</button>`).join('')}</span></div>
-    <div class="row"><span class="muted" style="width:64px">Breadth</span><span class="seg">${BREADTHS.map(d => `<button data-breadth="${d.v}" class="${tree.breadth === d.v ? 'on' : ''}" title="${esc(d.tip)}">${d.label}</button>`).join('')}</span></div>
-    <p class="muted" style="font-size:12.5px">Depth: how many tiers of units and discoveries there are to climb. Breadth: how many units, buildings and discoveries each tier holds.</p>
-    <h3>Food</h3>
-    <div class="row"><span class="muted" style="width:64px">Abundance</span><span class="seg">${FOODS.map(d => `<button data-food="${d.v}" class="${foodAbundance === d.v ? 'on' : ''}" title="${esc(d.tip)}">${d.label}</button>`).join('')}</span></div>
-    <p class="muted" style="font-size:12.5px">How many Food deposits the map holds and how long each lasts. Every capital still starts with three.</p>
-    <h3>Seed</h3><input class="ink" id="m-seed" placeholder="random" inputmode="numeric" style="width:140px" />
-    <div class="row" style="margin-top:18px;justify-content:center"><button class="ink-btn primary" id="m-start">Start on this device</button></div>
-    <p class="muted center" style="font-size:12.5px">Two or more humans here play hotseat, passing the device each turn.</p>
-    <h3>Online</h3>
-    <div class="row"><input class="ink" id="m-server" value="${esc(defaultServer())}" style="flex:1;min-width:180px" /></div>
-    <div class="row"><button class="ink-btn" id="m-host">Host these seats online</button><input class="ink" id="m-code" placeholder="code" style="width:90px;text-transform:uppercase" /><input class="ink" id="m-name" placeholder="your name" style="width:120px" /><button class="ink-btn" id="m-join">Join</button></div>
-    <p class="muted" style="font-size:12.5px">Online play needs the Black Swan server running (npm run server).</p>`);
+    <section class="menu-sec"><h2>Players</h2>${seatHtml}
+      ${seats.length < 6 ? '<button class="ink-btn small" id="m-add">+ Add player</button>' : ''}</section>
+    <section class="menu-sec"><h2>Map</h2>
+      <div class="setting"><div class="setting-head"><span class="setting-title">Grid</span><span class="setting-help">The shape of every tile.</span></div><div class="chips">${shapes}</div></div>
+      <div class="setting"><div class="setting-head"><span class="setting-title">Seed</span><span class="setting-help">Leave empty for a random world. The same seed and settings make the same world.</span></div>
+        <input class="ink" id="m-seed" placeholder="random" inputmode="numeric" value="${esc(seedVal)}" /></div>
+    </section>
+    <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}</section>
+    <section class="menu-sec"><h2>Food</h2>${settingRow('food')}</section>
+    <div class="menu-start"><button class="ink-btn primary big" id="m-start">Start on this device</button>
+      <div class="setting-help center">Two or more humans here play hotseat, passing the device each turn.</div></div>
+    <details class="menu-sec online"><summary><h2>Online</h2></summary>
+      <div class="setting-help">Online play needs the Black Swan server running (npm run server). Hosting uses the settings above.</div>
+      <div class="row"><input class="ink" id="m-server" value="${esc(defaultServer())}" style="flex:1;min-width:200px" aria-label="Server address" /></div>
+      <div class="row"><button class="ink-btn" id="m-host">Host these seats online</button></div>
+      <div class="row"><input class="ink" id="m-code" placeholder="code" style="width:96px;text-transform:uppercase" aria-label="Match code" /><input class="ink" id="m-name" placeholder="your name" style="width:140px" aria-label="Your name" /><button class="ink-btn" id="m-join">Join</button></div>
+    </details>
+  </div>`, 'wide');
   overlay.querySelectorAll<HTMLInputElement>('[data-seat-name]').forEach(inp => { inp.oninput = () => { seats[Number(inp.dataset.seatName)].name = inp.value; }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-kind]').forEach(b => { b.onclick = () => { seats[Number(b.dataset.seatKind)].isAI = b.dataset.ai === '1'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-del]').forEach(b => { b.onclick = () => { seats.splice(Number(b.dataset.seatDel), 1); showMenu(); }; });
-  const setTree = (t: Partial<TreeShape>) => { tree = clampTree({ ...tree, ...t }); localStorage.setItem('blackswan.tree', JSON.stringify(tree)); showMenu(); };
-  overlay.querySelectorAll<HTMLButtonElement>('[data-food]').forEach(b => { b.onclick = () => { foodAbundance = Number(b.dataset.food); localStorage.setItem('blackswan.food', String(foodAbundance)); showMenu(); }; });
-  overlay.querySelectorAll<HTMLButtonElement>('[data-depth]').forEach(b => { b.onclick = () => setTree({ depth: Number(b.dataset.depth) }); });
-  overlay.querySelectorAll<HTMLButtonElement>('[data-breadth]').forEach(b => { b.onclick = () => setTree({ breadth: Number(b.dataset.breadth) }); });
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(b => { b.onclick = () => { shape = b.dataset.shape as GridShape | 'random'; showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach(b => { b.onclick = () => { const k = b.dataset.set as SettingKey; setup[k] = SETTINGS[k].presets[Number(b.dataset.preset)].value; saveSetup(); showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-random]').forEach(b => { b.onclick = () => { setup[b.dataset.set as SettingKey] = 'random'; saveSetup(); showMenu(); }; });
+  overlay.querySelectorAll<HTMLInputElement>('[data-exact]').forEach(inp => {
+    const k = inp.dataset.exact as SettingKey, d = SETTINGS[k];
+    const apply = () => { const n = Number(inp.value); if (!Number.isFinite(n) || inp.value === '') return; setup[k] = Math.round(Math.min(d.full[1], Math.max(d.full[0], n)) / d.step) * d.step; setup[k] = Math.round((setup[k] as number) * 100) / 100; saveSetup(); showMenu(); };
+    inp.onchange = apply;
+    inp.onfocus = () => { if (!isExact(k)) { setup[k] = Number(inp.value); saveSetup(); inp.closest('.chip-opt')?.classList.add('on'); inp.closest('.chips')?.querySelectorAll('button.chip-opt').forEach(x => x.classList.remove('on')); const now = inp.closest('.setting')?.querySelector('.setting-now'); if (now) now.textContent = describeChoice(k); } };
+  });
   document.getElementById('m-add')?.addEventListener('click', () => { seats.push({ name: PLAYER_NAMES[seats.length], isAI: true }); showMenu(); });
   document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
+  const choices = () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food });
   $('m-start').onclick = () => {
     if (!seats.some(s => !s.isAI)) seats[0].isAI = false;
-    startSession(new LocalSession({ seed: seedOf(), players: seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: shape === 'random' ? undefined : shape, tree, food: foodAbundance }));
+    startSession(new LocalSession({ seed: seedOf(), players: seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: shape === 'random' ? undefined : shape, ...choices() }));
   };
   const server = () => { const u = $<HTMLInputElement>('m-server').value.trim(); localStorage.setItem('blackswan.server', u); return u; };
-  $('m-host').onclick = () => startSession(new RemoteSession(server(), { t: 'create', seed: seedOf(), shape: shape === 'random' ? undefined : shape, tree, food: foodAbundance, players: seats.map(s => ({ name: s.name, isAI: s.isAI })) }));
+  $('m-host').onclick = () => startSession(new RemoteSession(server(), { t: 'create', seed: seedOf(), shape: shape === 'random' ? undefined : shape, ...choices(), players: seats.map(s => ({ name: s.name, isAI: s.isAI })) }));
   $('m-join').onclick = () => startSession(new RemoteSession(server(), { t: 'join', code: $<HTMLInputElement>('m-code').value.trim().toUpperCase(), name: $<HTMLInputElement>('m-name').value.trim() || 'Guest' }));
 }
 

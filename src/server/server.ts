@@ -11,10 +11,11 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { decideOrders } from '../ai/ai';
 import { resolveTurn } from '../core/engine';
 import type { GridShape } from '../core/grid';
-import type { GameState, Orders, TreeShape } from '../core/types';
-import { clampTree, STATE_VERSION } from '../core/types';
+import type { GameState, Orders, SettingChoice } from '../core/types';
+import { isChoice, STATE_VERSION } from '../core/types';
+const choiceOf = (c: unknown): SettingChoice | undefined => (isChoice(c) ? c : undefined);
 import { viewFor } from '../core/view';
-import { clampFood, createGame, PLAYER_NAMES } from '../gen/game';
+import { createGame, PLAYER_NAMES } from '../gen/game';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const ROOT = normalize(join(import.meta.dirname, '..', '..'));
@@ -27,8 +28,8 @@ interface Room {
   seats: Seat[];
   seed: number;
   shape?: GridShape;
-  tree?: TreeShape;
-  food?: number;
+  tree?: { depth?: SettingChoice; breadth?: SettingChoice };
+  food?: SettingChoice;
   state: GameState | null;
   pending: Map<number, Orders>;
 }
@@ -117,8 +118,8 @@ function onMessage(ws: WebSocket, raw: string) {
     const room: Room = {
       code: newCode(), seed: Number(msg.seed) >>> 0 || Math.floor(Math.random() * 2 ** 31),
       shape: ['hex', 'square', 'tri', 'pent', 'hept', 'oct'].includes(String(msg.shape)) ? (msg.shape as GridShape) : undefined,
-      tree: clampTree(msg.tree as Partial<TreeShape> | undefined),
-      food: clampFood(msg.food as number | undefined),
+      tree: { depth: choiceOf((msg.tree as Record<string, unknown> | undefined)?.depth), breadth: choiceOf((msg.tree as Record<string, unknown> | undefined)?.breadth) },
+      food: choiceOf(msg.food),
       seats: players.map((p, i) => ({ name: String(p.name || PLAYER_NAMES[i]).slice(0, 16), isAI: !!p.isAI, token: null })),
       state: null, pending: new Map(),
     };

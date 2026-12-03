@@ -693,7 +693,7 @@ function seeFace(p: PlayerState, u: Unit, die: 'attack' | 'defense', index: numb
 
 // ---------------------------------------------------------------- pondering
 
-export const TIER_COST = [0, 8, 16, 28, 42, 58, 76];
+export const TIER_COST = [0, 8, 16, 28, 42, 58, 76, 96, 118];
 
 export function topicFactor(topic: Topic): number {
   if (topic === 'everything') return 1.4;

@@ -2,7 +2,8 @@
 import type { GridShape } from '../core/grid';
 import { defaultTopic, foundCity, gridOf, visibleTiles } from '../core/engine';
 import { Rng } from '../core/rng';
-import type { Content, GameSettings, GameState, PlayerState, Terrain, TreeShape } from '../core/types';
+import type { Content, GameSettings, GameState, PlayerState, SettingChoice, Terrain, TreeShape } from '../core/types';
+import { BREADTH_RANGE, clampTree, DEFAULT_TREE, DEPTH_RANGE, FOOD_RANGE, resolveChoice } from '../core/types';
 import { STATE_VERSION } from '../core/types';
 import { Grid } from '../core/grid';
 import { generateContent, validateContent } from './content';
@@ -12,7 +13,9 @@ export const PLAYER_COLORS = ['#8c2b1e', '#24406b', '#3d5e2a', '#6b3d74', '#9a6a
 export const PLAYER_NAMES = ['Crimson', 'Indigo', 'Verdant', 'Violet', 'Ochre', 'Teal'];
 
 export interface PlayerSetup { name?: string; isAI: boolean }
-export interface NewGameOptions { seed: number; players: PlayerSetup[]; shape?: GridShape; /** knowledge tree depth and breadth */ tree?: Partial<TreeShape>; /** Food abundance: 0.5 scarce .. 2 lavish (1 = standard) */ food?: number }
+export interface NewGameOptions { seed: number; players: PlayerSetup[]; shape?: GridShape; /** knowledge tree depth and breadth: exact, a range to roll in, or 'random' */ tree?: { depth?: SettingChoice; breadth?: SettingChoice };
+  /** Food abundance: 0.5 scarce .. 2 lavish (1 = standard); exact, a range, or 'random' */ food?: SettingChoice;
+}
 
 export const DEFAULT_SETTINGS: GameSettings = {
   buildingSlots: 4,
@@ -29,14 +32,28 @@ export const DEFAULT_SETTINGS: GameSettings = {
 /** Food abundance multiplier, kept within 0.5 (scarce) .. 2 (lavish). */
 export function clampFood(f?: number): number {
   const n = Number(f ?? 1);
-  return Number.isFinite(n) ? Math.min(2, Math.max(0.5, n)) : 1;
+  return Number.isFinite(n) ? Math.min(FOOD_RANGE[1], Math.max(FOOD_RANGE[0], n)) : 1;
+}
+
+/** Roll the start-screen choices into exact numbers. Seeded, so every player of a match gets the same world. */
+export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'>): { tree: TreeShape; food: number } {
+  const rng = Rng.derive(opts.seed >>> 0, 'setup');
+  const next = () => rng.next();
+  return {
+    tree: clampTree({
+      depth: resolveChoice(opts.tree?.depth, DEPTH_RANGE, DEFAULT_TREE.depth, 1, next),
+      breadth: resolveChoice(opts.tree?.breadth, BREADTH_RANGE, DEFAULT_TREE.breadth, 0.05, next),
+    }),
+    food: clampFood(resolveChoice(opts.food, FOOD_RANGE, 1, 0.05, next)),
+  };
 }
 
 export function createGame(opts: NewGameOptions): GameState {
   const seed = opts.seed >>> 0;
-  let content = generateContent(seed, opts.tree);
+  const setup = resolveSetup(opts);
+  let content = generateContent(seed, setup.tree);
   // regenerate with a derived seed if the structure is broken (rare)
-  for (let i = 1; validateContent(content).length && i < 10; i++) content = generateContent((seed + i * 7919) >>> 0, opts.tree);
+  for (let i = 1; validateContent(content).length && i < 10; i++) content = generateContent((seed + i * 7919) >>> 0, setup.tree);
   const map = generateMap(seed, opts.players.length, opts.shape);
   const players: PlayerState[] = opts.players.map((p, i) => ({
     id: i, name: p.name ?? PLAYER_NAMES[i], color: PLAYER_COLORS[i], alive: true, isAI: p.isAI,
@@ -45,7 +62,7 @@ export function createGame(opts: NewGameOptions): GameState {
     seenUnitTypes: ['settler'], explored: new Array(map.spec.width * map.spec.height).fill(false), truces: {}, truceCooldown: {}, barren: [],
   }));
   const deposits = placeDeposits(seed, new Grid(map.spec), map.terrain, content, map.starts);
-  const food = clampFood(opts.food);
+  const food = setup.food;
   const foodDeposits = placeFoodDeposits(seed, new Grid(map.spec), map.terrain, deposits, map.starts, food);
   const state: GameState = {
     version: STATE_VERSION, deposits, foodDeposits, seed, turn: 1, rng: Rng.derive(seed, 'play').state, grid: map.spec, terrain: map.terrain, content, players,
@@ -53,6 +70,9 @@ export function createGame(opts: NewGameOptions): GameState {
   };
   gridOf(state);
   map.starts.forEach((tile, i) => foundCity(state, i, tile, true));
+  const breadthWord = setup.tree.breadth < 0.8 ? 'narrow' : setup.tree.breadth <= 1.2 ? 'standard' : setup.tree.breadth <= 1.7 ? 'wide' : 'vast';
+  const foodWord = food < 0.75 ? 'scarce' : food <= 1.2 ? 'standard' : food <= 1.7 ? 'plentiful' : 'lavish';
+  state.events.push({ kind: 'world', turn: 1, players: [], text: `This world: knowledge ${setup.tree.depth} tiers deep, ${breadthWord} (×${setup.tree.breadth}) in breadth; Food ${foodWord} (×${food}).` });
   // AI realms start pondering at once; a person is asked to choose
   for (const p of state.players) p.ponderTopic = p.isAI ? defaultTopic(state, p) : '';
   for (const p of players) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;

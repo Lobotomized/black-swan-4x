@@ -2,14 +2,17 @@
 
 > **This is the `food-economy` branch**, a different iteration of the game. Everything from `master` stays, including the generated resources. On top of them there is one universal resource, **Food**, which limits how many cities and units a realm can keep at once.
 
-## Knowledge tree depth and breadth
+## Start screen settings
 
-The start screen has two settings for the hidden knowledge tree (remembered between visits, and used for online matches too):
+Each of these can be a **preset** (a "soft" choice that covers a range; the match rolls a value inside it), **Random** (anything in the full range), or an **Exact** number (a "strong" choice). The rolled values are seeded, so a seed plus the same choices always gives the same world, and online players all get the same one. The first Chronicle entry of a match says what was rolled. Choices are remembered between visits.
 
-- **Depth** (shallow 2, 3, standard 4, 5, deep 6): how many tiers of units, buildings and discoveries there are. Higher tiers cost more pondering and hold stronger units.
-- **Breadth** (narrow ×0.6, standard ×1, wide ×1.5, vast ×2): how many units, buildings and discoveries each tier holds.
+| Setting | Presets | Random / Exact range |
+| --- | --- | --- |
+| Knowledge tree depth (tiers) | Shallow 2-3, Standard 3-5, Deep 5-7 | 2-8 |
+| Knowledge tree breadth (units, buildings, discoveries per tier) | Narrow ×0.5-0.8, Standard ×0.8-1.2, Wide ×1.2-1.7, Vast ×1.7-2.5 | ×0.5-3 |
+| Food abundance (deposits and how long they last) | Scarce ×0.5, Standard ×1, Plentiful ×1.5, Lavish ×2 | ×0.5-2 |
 
-Standard/standard generates exactly the same matches as before. In AI-vs-AI tests every combination from shallow/narrow to deep/vast produced valid trees, and 72 of 72 matches finished (medians 52-111 turns).
+Grid shape and seed also have a random option. Depth 4 and breadth ×1 generate the original standard tree. In AI-vs-AI tests the extremes (depth 2 and 8, breadth ×0.5 and ×3) all produced valid trees and every match finished.
 
 ## Food
 
