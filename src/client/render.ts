@@ -389,6 +389,7 @@ export class MapRenderer {
         ctx.font = `bold ${r * 0.9}px Georgia, serif`; ctx.fillStyle = v.players[u.owner].color;
         ctx.fillText('?', at.x + r * 1.05, at.y - r * 0.9);
       }
+      if (u.maxHp) drawHpBar(ctx, at.x, at.y + r * 1.05, r * 2.2, r * 0.26, (u.hp ?? u.maxHp) / u.maxHp, px);
       if (u.shield) { ctx.beginPath(); ctx.arc(at.x, at.y - r * 0.15, r * 1.25, 0, Math.PI * 2); ctx.strokeStyle = '#8a7a3a'; ctx.lineWidth = 1.4 * px; ctx.stroke(); }
       if (u.upgrades > 0) {
         // upgrade marks: up to three ticks left of the seal, then "+n"
@@ -486,6 +487,7 @@ export class MapRenderer {
       ctx.beginPath(); ctx.moveTo(p.x, p.y - r * 1.6); ctx.lineTo(p.x + r * 0.7, p.y - r * 1.38); ctx.lineTo(p.x, p.y - r * 1.15); ctx.closePath();
       ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 1 * px; ctx.stroke();
     }
+    if (c.maxHp) drawHpBar(ctx, p.x, p.y - r * 1.75, r * 2.4, r * 0.24, (c.hp ?? c.maxHp) / c.maxHp, px);
     if (selected) { ctx.beginPath(); ctx.arc(p.x, p.y, r * 1.55, 0, Math.PI * 2); ctx.setLineDash([3 * px, 3 * px]); ctx.stroke(); ctx.setLineDash([]); }
     // name scroll
     const fs = Math.max(11, Math.min(16, 13 * this.cam.scale / 40)) * px;
@@ -530,4 +532,13 @@ function hatch(ctx: CanvasRenderingContext2D, poly: { x: number; y: number }[], 
   if (cross) for (let k = Math.floor((x0 + y0) / gap) * gap; k <= x1 + y1; k += gap) { ctx.moveTo(k - y0, y0); ctx.lineTo(k - y1, y1); }
   ctx.stroke();
   ctx.restore();
+}
+
+/** A small health bar (health battles only); hidden at full health. */
+function drawHpBar(ctx: CanvasRenderingContext2D, cx: number, y: number, w: number, h: number, frac: number, px: number) {
+  if (frac >= 1) return;
+  ctx.fillStyle = '#efe3c6'; ctx.fillRect(cx - w / 2, y, w, h);
+  ctx.fillStyle = frac > 0.5 ? '#5a7a3a' : frac > 0.25 ? '#b08a2e' : '#8b2a1f';
+  ctx.fillRect(cx - w / 2, y, w * Math.max(0, frac), h);
+  ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 0.8 * px; ctx.strokeRect(cx - w / 2, y, w, h);
 }

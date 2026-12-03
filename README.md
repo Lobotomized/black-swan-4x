@@ -13,6 +13,8 @@ Each of these can be a **preset** (a "soft" choice that covers a range; the matc
 | Food (the whole mechanic) | On, Off, Random | Off plays like the original game: no Food, supply limit of 4 units per city + 2 |
 | Food abundance (deposits and how long they last) | Scarce ×0.5, Standard ×1, Plentiful ×1.5, Lavish ×2 | ×0.5-2 |
 | Fog of war (the whole mechanic) | On, Off, Random | Off: the whole map, every city and every unit is visible from turn 1, and no fog verbs are generated |
+| Turn order | Simultaneous (default), One after another, Random | One after another: players move in turn and see each move; production and pondering happen at the end of each round |
+| Battles (turn by turn only) | Normal (default), Health, Random | Health: units 8 and cities 12 health; a blow does attack roll minus defense roll (nothing if that is 0 or less) |
 | Diplomacy: peace treaties | On, Off, Random (off by default) | Off: no peace offers; truces from abilities still happen as before |
 | Diplomacy: resource trade | On, Off, Random (off by default) | Off: no resource trading |
 | Diplomacy: knowledge trade | On, Off, Random (off by default) | Off: no trading of discoveries |
@@ -20,6 +22,13 @@ Each of these can be a **preset** (a "soft" choice that covers a range; the matc
 The Diplomacy section also has quick picks: All on, All off, and **Random subset** (each part rolled on its own from the seed).
 
 Grid shape and seed also have a random option. Depth 4 and breadth ×1 generate the original standard tree. In AI-vs-AI tests the extremes (depth 2 and 8, breadth ×0.5 and ×3) all produced valid trees and every match finished.
+
+## Turn by turn and health battles
+
+- **Turn order** (start screen): Simultaneous is the original game, where everyone plans and orders resolve together. **One after another**: the first player moves, then the next sees the result and moves, and so on. When the last player has moved, the round ends for everyone: production, pondering, Food, upkeep. Units that are not moving hold still, so every fight is an attack on a unit that stayed put. AIs, hotseat (the device is passed to whoever is up) and online (only the active player can end the turn) all follow the order.
+- **Battles** (only with turn by turn): Normal is the original, where the loser of a fight dies. **Health**: units have 8 health and cities 12. A blow does the attacker's roll minus the defender's roll; if that is 0 or less it glances off and nobody is hurt. The attacker stays on its tile until the defender's health runs out; then it dies (or the city is taken, starting half mended). With no foe next to them, units mend 1 a round in their own land (2 in their own city) and cities mend 1.
+- Health grammar, only generated with health battles: **heal** (mend health: a unit, or a city and the unit in it), **toughness** (passive: more health), **pierce** (passive: every blow does more damage), **regenerate** (passive: mends every round anywhere), and the condition **wounded**.
+- In AI-vs-AI tests (12 two-player matches, 200-turn cap): turn by turn, normal battles, 12/12 finished (median 82). With health battles, 6/12 finished in 200 turns (median 82): wearing a city down takes many blows.
 
 ## Diplomacy
 
@@ -30,6 +39,7 @@ Three parts, each optional on the start menu (all off by default, so a default m
 - **Resource trade**: any amounts of resources you both know.
 - **Knowledge trade**: teach a discovery you know and they don't, or ask for one of theirs.
 - A single offer can mix all three (for example, peace in exchange for resources).
+- **History**: the panel lists every past offer you made or received, with its terms, the turns it was made and closed, and what became of it (accepted, declined, fell through, lapsed).
 - The AI offers peace when it is weaker or losing, trades a surplus resource for one it needs, and swaps discoveries of similar worth with realms no stronger than itself. It accepts deals that are worth more to it than they cost.
 
 Grammar verbs, only generated when their part is on (each part in play also brings one discovery that uses them):

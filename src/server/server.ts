@@ -9,7 +9,7 @@ import { extname, join, normalize } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { decideOrders } from '../ai/ai';
-import { cleanDiplomacy, resolveTurn } from '../core/engine';
+import { activePlayer, awaiting, cleanDiplomacy, playTurn, resolveTurn, sequentialOn } from '../core/engine';
 import type { GridShape } from '../core/grid';
 import type { GameState, Mechanics, Orders, SettingChoice, ToggleChoice } from '../core/types';
 import { isChoice, isToggle, MECHANIC_IDS, STATE_VERSION } from '../core/types';
@@ -83,6 +83,8 @@ function maybeStart(room: Room) {
   if (room.state) return;
   if (room.seats.some(s => !s.isAI && !s.token)) { broadcastLobby(room); return; }
   room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, food: room.food, mechanics: room.mechanics, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
+  // turn by turn: AIs ahead of the first human take their turns now
+  if (sequentialOn(room.state) && room.state.players[activePlayer(room.state)].isAI) playTurn(room.state, [], decideOrders);
   saveRoom(room);
   sendViews(room);
 }
@@ -93,15 +95,13 @@ function humansAlive(room: Room): number[] {
 
 function tryResolve(room: Room) {
   const st = room.state!;
-  const missing = humansAlive(room).filter(h => !room.pending.has(h));
+  const missing = humansAlive(room).filter(h => awaiting(st).includes(h) && !room.pending.has(h));
   if (missing.length) {
     const names = missing.map(m => st.players[m].name);
     for (const [ws, s] of socketsOf(room)) if (room.pending.has(s.seat)) send(ws, { t: 'waiting', waitingFor: names });
     return;
   }
-  const orders = [...room.pending.values()];
-  for (const p of st.players) if (p.alive && p.isAI) orders.push(decideOrders(st, p.id));
-  resolveTurn(st, orders);
+  playTurn(st, [...room.pending.values()], decideOrders);
   room.pending.clear();
   // if no humans remain, let the AIs finish the game
   while (st.winner === null && humansAlive(room).length === 0) resolveTurn(st, st.players.filter(p => p.alive).map(p => decideOrders(st, p.id)));
@@ -157,6 +157,7 @@ function onMessage(ws: WebSocket, raw: string) {
     if (!s || !room?.state || room.state.winner !== null) return;
     const o = msg.orders as Orders;
     if (!o || typeof o !== 'object') return;
+    if (!awaiting(room.state).includes(s.seat)) return; // turn by turn: not your turn
     room.pending.set(s.seat, { player: s.seat, units: Array.isArray(o.units) ? o.units : [], cities: Array.isArray(o.cities) ? o.cities : [], ponder: typeof o.ponder === 'string' ? o.ponder : undefined, diplomacy: cleanDiplomacy(o.diplomacy) });
     return tryResolve(room);
   }

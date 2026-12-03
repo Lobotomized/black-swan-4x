@@ -54,12 +54,15 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
     const c = opts.mechanics?.[id];
     out.mechanics[id] = c === 'random' ? next() < 0.5 : c ?? DEFAULT_MECHANICS[id];
   }
+  // health battles only exist in turn-by-turn mode
+  if (!out.mechanics.sequential) out.mechanics.health = false;
   return out;
 }
 
 function diplomacyWords(m: Mechanics): string {
   const parts = [m.peace && 'peace treaties', m.trade && 'resource trade', m.lore && 'knowledge trade'].filter(Boolean) as string[];
-  return parts.length ? `diplomacy: ${parts.join(', ')}` : 'no diplomacy';
+  const diplo = parts.length ? `diplomacy: ${parts.join(', ')}` : 'no diplomacy';
+  return `${diplo}; ${m.sequential ? `turn by turn, ${m.health ? 'battles wear down health' : 'battles kill outright'}` : 'everyone moves at once'}`;
 }
 
 export function createGame(opts: NewGameOptions): GameState {

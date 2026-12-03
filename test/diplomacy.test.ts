@@ -103,6 +103,20 @@ describe('deals', () => {
     resolveTurn(s, with_(s, [{}, { diplomacy: [{ kind: 'accept', deal: s.deals![0].id }] }]));
     expect(s.players[1].known).toContain('kf'); expect(s.players[0].known).toContain('kb');
   });
+  it('the history keeps what became of every offer, for both sides', () => {
+    const s = world();
+    resolveTurn(s, with_(s, [{ diplomacy: [{ kind: 'offer', to: 1, peace: 5 }] }, {}]));
+    resolveTurn(s, with_(s, [{}, { diplomacy: [{ kind: 'decline', deal: s.deals![0].id }] }]));
+    resolveTurn(s, with_(s, [{}, { diplomacy: [{ kind: 'offer', to: 0, peace: 6 }] }]));
+    resolveTurn(s, with_(s, [{ diplomacy: [{ kind: 'accept', deal: s.deals![0].id }] }, {}]));
+    s.players[1].known.push('kb');
+    resolveTurn(s, with_(s, [{}, { diplomacy: [{ kind: 'offer', to: 0, give: { knowledge: ['kb'] } }] }]));
+    const h0 = viewFor(s, 0).diplomacy!.history, h1 = viewFor(s, 1).diplomacy!.history;
+    expect(h0.map(x => [x.from, x.outcome])).toEqual([[1, 'accepted'], [0, 'declined']]);
+    expect(h1).toEqual(h0);
+    resolveTurn(s, [none(0), none(1)]); resolveTurn(s, [none(0), none(1)]); resolveTurn(s, [none(0), none(1)]);
+    expect(viewFor(s, 0).diplomacy!.history[0]).toMatchObject({ from: 1, outcome: 'lapsed' });
+  });
   it('a part that is off cannot be dealt in', () => {
     const s = world();
     s.settings.mechanics = { ...DEFAULT_MECHANICS, peace: true };

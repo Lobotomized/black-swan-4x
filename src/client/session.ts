@@ -1,6 +1,6 @@
 // Sessions connect the UI to a game: locally (single player / hotseat) or through the server.
 import { decideOrders } from '../ai/ai';
-import { resolveTurn } from '../core/engine';
+import { activePlayer, awaiting, playTurn, sequentialOn } from '../core/engine';
 import type { GameState, Orders } from '../core/types';
 import { STATE_VERSION } from '../core/types';
 import { viewFor, type PlayerView } from '../core/view';
@@ -33,7 +33,15 @@ export class LocalSession implements Session {
 
   constructor(opts: NewGameOptions | { resume: GameState }) {
     this.state = 'resume' in opts ? opts.resume : createGame(opts);
-    this.seat = this.humans()[0] ?? 0;
+    // turn by turn: if an AI moves first, let it (and any AI after it) play before the first human
+    if (sequentialOn(this.state) && this.state.players[activePlayer(this.state)].isAI && this.humans().length) playTurn(this.state, [], decideOrders);
+    this.seat = this.nextHuman() ?? this.humans()[0] ?? 0;
+  }
+
+  /** The human whose orders the game waits for next (turn by turn: the active one). */
+  private nextHuman(): number | undefined {
+    const hs = this.humans();
+    return awaiting(this.state).find(h => hs.includes(h) && !this.pending.has(h));
   }
 
   static saved(): GameState | null {
@@ -78,8 +86,7 @@ export class LocalSession implements Session {
 
   submit(orders: Orders) {
     this.pending.set(orders.player, orders);
-    const hs = this.humans();
-    const next = hs.find(h => !this.pending.has(h));
+    const next = this.nextHuman();
     if (next !== undefined) {
       this.seat = next;
       const p = this.state.players[next];
@@ -90,15 +97,13 @@ export class LocalSession implements Session {
   }
 
   private resolve() {
-    const all: Orders[] = [...this.pending.values()];
-    for (const p of this.state.players) if (p.alive && p.isAI) all.push(decideOrders(this.state, p.id));
-    resolveTurn(this.state, all);
+    playTurn(this.state, [...this.pending.values()], decideOrders);
     this.pending.clear();
     this.save();
     const hs = this.humans();
     if (this.state.winner !== null) LocalSession.clearSave();
     if (!hs.length) { this.emit({ type: 'view', view: viewFor(this.state, this.lastHuman()) }); return; }
-    this.seat = hs[0];
+    this.seat = this.nextHuman() ?? hs[0];
     if (hs.length > 1) {
       const p = this.state.players[this.seat];
       this.emit({ type: 'handoff', seat: this.seat, name: p.name, color: p.color });

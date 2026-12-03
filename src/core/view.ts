@@ -3,10 +3,10 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  anyDiplomacy, dealProblem, dealText, diploOn,
+  anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
-import type { Deal, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog } from './types';
+import type { Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog } from './types';
 import { PEACE_TURNS, TERRAINS } from './types';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
@@ -29,6 +29,8 @@ export interface ViewUnit {
   id: number; owner: number; type: string; tile: number; movement: number; shield: number; moved: boolean; domain: Domain;
   attack: (ViewFace | null)[]; defense: (ViewFace | null)[]; mine: boolean;
   upgrades: number; carriedBy?: number; cargo: number[]; penalty: number;
+  /** health battles only */
+  hp?: number; maxHp?: number;
   canFoundHere?: boolean; carrySpace?: number;
 }
 export interface BuildOption {
@@ -40,6 +42,8 @@ export interface BuildOption {
 export interface ViewCity {
   id: number; owner: number; tile: number; name: string; capital: boolean; radius: number; buildings: string[];
   defense: ViewFace[]; coastalDefense: number; mine: boolean; coastal?: boolean;
+  /** health battles only */
+  hp?: number; maxHp?: number;
   build?: string | null; progress?: number; buildCost?: number; production?: number; stalled?: boolean;
   /** foresight: what a foe's city is building */
   foreseen?: string;
@@ -82,6 +86,8 @@ export interface ViewDiplomacy {
     myLore: { id: string; name: string }[];
   }[];
   peaceTurns: [number, number];
+  /** past offers you made or received, newest first */
+  history: DealRecord[];
 }
 export interface PlayerView {
   turn: number; me: number; seed: number; grid: GridSpec;
@@ -112,6 +118,8 @@ export interface PlayerView {
   foodPerDeposit: number;
   /** without Food: units / the old supply limit */
   supply?: { used: number; cap: number };
+  /** turn by turn: whose turn it is, and a counter of single turns (null when everyone moves at once) */
+  turnOrder: null | { active: number; step: number };
   /** null when no part of diplomacy is in play */
   diplomacy: null | ViewDiplomacy;
   /** null when the Food mechanic is off */
@@ -217,6 +225,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       upgrades: mine || everything ? u.upgrades : 0, carriedBy: u.carriedBy, penalty: elementPenalty(state, u),
       cargo: mine || everything ? cargoOf(state, u).map(x => x.id) : [],
     };
+    if (healthOn(state)) { vu.hp = unitHp(state, u); vu.maxHp = maxHp(state, u); }
     if (mine) {
       const d = c.units[u.type];
       if (d.canFound) vu.canFoundHere = u.carriedBy === undefined && canFoundAt(state, u.tile);
@@ -293,6 +302,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       }
       vc.buildOptions = opts;
     }
+    if (healthOn(state)) { vc.hp = cityHp(state, city); vc.maxHp = cityMaxHp(state, city); }
     cities.push(vc);
   }
   for (const k of p.known) { const b = c.knowledge[k].unlocks.building; if (b) addB(b); }
@@ -353,6 +363,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     foodPerDeposit: state.settings.foodPerDeposit,
     food: fed ? { used, cap: fb.cap, parts: fb.parts, eaters } : null,
     diplomacy: diplomacyView(state, pid),
+    turnOrder: sequentialOn(state) ? { active: activePlayer(state), step: state.step ?? 0 } : null,
     supply: fed ? undefined : { used: myUnits.length, cap: supplyCap(state, pid) },
   };
 }
@@ -390,5 +401,6 @@ function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
       myLore: diploOn(state, 'lore') ? lore(p.known.filter(id => !x.known.includes(id))) : [],
     })),
     peaceTurns: PEACE_TURNS,
+    history: (state.dealLog ?? []).filter(r => r.from === pid || r.to === pid).reverse(),
   };
 }

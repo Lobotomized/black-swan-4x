@@ -4,10 +4,10 @@
 import { Grid } from './grid';
 import { Rng } from './rng';
 import type {
-  Action, City, Condition, Content, Deal, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
+  Action, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
   DieKind, KnowledgeDef, PlayerState, Terrain, Topic, Trigger, Unit, UnitTypeDef,
 } from './types';
-import { PEACE_TURNS, TERRAINS } from './types';
+import { CITY_HP, PEACE_TURNS, TERRAINS, UNIT_HP } from './types';
 
 // ---------------------------------------------------------------- helpers
 
@@ -288,6 +288,7 @@ function unseenByFoes(state: GameState, tile: number, owner: number, self?: Unit
 
 function event(state: GameState, kind: string, text: string, players: number[], tile?: number, data?: Record<string, unknown>) {
   const e: GameEvent = { kind, turn: state.turn, players, tile, text, data };
+  if (state.step !== undefined) e.step = state.step;
   state.events.push(e);
 }
 
@@ -371,6 +372,12 @@ function checkCondition(state: GameState, ctx: Ctx, cond: Condition): boolean {
     case 'resourceAtLeast': return (p.resources[cond.resource] ?? 0) >= cond.amount;
     case 'foodSpare': return foodSpare(state, p.id) >= cond.amount;
     case 'hungry': return foodSpare(state, p.id) <= 0;
+    case 'wounded': {
+      if (!healthOn(state)) return false;
+      if (ctx.unit) return unitHp(state, ctx.unit) < maxHp(state, ctx.unit);
+      const c = ctx.city ?? (tile !== undefined ? cityAt(state, tile) : undefined);
+      return !!c && cityHp(state, c) < cityMaxHp(state, c);
+    }
     case 'atPeace': return diploOn(state, 'peace') && Object.values(p.truces).some(t => t > state.turn);
     case 'unseen': return fogOn(state) && tile !== undefined && unseenByFoes(state, tile, p.id, ctx.unit);
     case 'moved': return !!ctx.unit && ctx.unit.moved;
@@ -463,6 +470,7 @@ function applyToUnit(state: GameState, u: Unit, a: Action, ctx: Ctx) {
     case 'phase': ctx.combat?.phase.add(u.id); break;
     case 'razeTerrain': if (!isWater(state, u.tile) && a.to !== 'water' && state.terrain[u.tile] !== a.to) state.terrain[u.tile] = a.to; break;
     case 'fog': addFog(state, u.owner, u.tile, a.radius, a.turns); break;
+    case 'heal': if (healthOn(state)) healUnit(state, u, a.amount); break;
     case 'blind': if (fogOn(state)) u.blindUntil = Math.max(u.blindUntil ?? 0, state.turn + a.turns); break;
     // units
     case 'split': ctx.combat?.split.add(u.id); break;
@@ -606,6 +614,7 @@ function applyToCity(state: GameState, c: City, a: Action) {
       break;
     }
     case 'fog': addFog(state, c.owner, c.tile, a.radius, a.turns); break;
+    case 'heal': if (healthOn(state)) { healCity(state, c, a.amount); const u = unitAt(state, c.tile); if (u && u.owner === c.owner) healUnit(state, u, a.amount); } break;
     case 'summon': summonNear(state, c.owner, c.tile, a.turns); break;
     default: break;
   }
@@ -1080,6 +1089,42 @@ function pushAway(state: GameState, u: Unit, from?: number) {
   if (opts.length) u.tile = opts[0];
 }
 
+// ---------------------------------------------------------------- health battles (optional, turn by turn only)
+
+export const healthOn = (state: GameState) => sequentialOn(state) && !!state.settings.mechanics?.health;
+export function maxHp(state: GameState, u: Unit | { type: string }): number {
+  let hp = UNIT_HP;
+  for (const a of passives(state, u.type, 'toughness')) if (a.kind === 'toughness') hp += a.amount;
+  return hp;
+}
+export const unitHp = (state: GameState, u: Unit) => Math.min(u.hp ?? maxHp(state, u), maxHp(state, u));
+export const cityMaxHp = (_state: GameState, _c: City) => CITY_HP;
+export const cityHp = (state: GameState, c: City) => Math.min(c.hp ?? cityMaxHp(state, c), cityMaxHp(state, c));
+function pierceOf(state: GameState, u: Unit): number {
+  return passives(state, u.type, 'pierce').reduce((s, a) => s + (a.kind === 'pierce' ? a.amount : 0), 0);
+}
+function healUnit(state: GameState, u: Unit, n: number) { const m = maxHp(state, u); u.hp = Math.min(m, unitHp(state, u) + n); if (u.hp >= m) delete u.hp; }
+function healCity(state: GameState, c: City, n: number) { const m = cityMaxHp(state, c); c.hp = Math.min(m, cityHp(state, c) + n); if (c.hp >= m) delete c.hp; }
+/** End of a round: with no foe next to them, units mend 1 in their own land (2 in their own city) and cities mend 1. */
+function healAll(state: GameState) {
+  const terr = territory(state);
+  const grid = gridOf(state);
+  const besieged = (tile: number, owner: number) => grid.neighbors(tile).some(n => { const u = unitAt(state, n); return !!u && u.owner !== owner && atWar(state, u.owner, owner); });
+  for (const u of Object.values(state.units)) {
+    for (const a of passives(state, u.type, 'regenerate')) if (a.kind === 'regenerate') healUnit(state, u, a.amount);
+    if (besieged(u.tile, u.owner)) continue; // no rest with a foe next to you
+    const c = cityAt(state, u.tile), land = terr[u.tile] >= 0 ? state.cities[terr[u.tile]] : undefined;
+    if (c && c.owner === u.owner) healUnit(state, u, 2);
+    else if (land && land.owner === u.owner) healUnit(state, u, 1);
+  }
+  for (const c of Object.values(state.cities)) if (!besieged(c.tile, c.owner)) healCity(state, c, 1);
+}
+/** A blow in a health battle: returns true if it was deadly. */
+function wound(state: GameState, target: Unit, dmg: number): boolean {
+  target.hp = unitHp(state, target) - dmg;
+  return target.hp <= 0;
+}
+
 // ---------------------------------------------------------------- combat
 
 export interface Roll { face: Face; index: number; value: number }
@@ -1202,9 +1247,36 @@ function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault
     event(state, 'combat', `${names}: ${rollText}, a standoff; both fell back.`, [a.owner, b.owner], tile, { ...data, out });
     return out;
   }
+  if (healthOn(state)) {
+    // health battles: the attacker's roll minus the defender's is damage; nothing dies until its health runs out
+    const atk = mode === 'assault' ? a : (out === 'a' ? a : b), def = atk === a ? b : a;
+    const ratk = atk === a ? ra : rb, rdef = atk === a ? rb : ra;
+    const dmg = ratk.value <= rdef.value ? 0 : ratk.value - rdef.value + pierceOf(state, atk);
+    if (dmg <= 0) {
+      bounce(state, a, prevA);
+      if (state.units[a.id] && state.units[b.id] && a.tile === b.tile) bounce(state, b, prevB);
+      event(state, 'combat', `${names}: ${rollText}. The blow glanced off.`, [a.owner, b.owner], tile, { ...data, out: 'tie', dmg: 0 });
+      return 'tie';
+    }
+    const deadly = def.shield > 0 ? false : unitHp(state, def) - dmg <= 0;
+    fire(state, 'combatWin', { player: atk.owner, unit: atk, enemy: def, combat: flags, depth: 0 });
+    fire(state, 'combatLose', { player: def.owner, unit: def, enemy: atk, combat: flags, depth: 0 });
+    if (!deadly) {
+      const warded = def.shield > 0;
+      if (warded) def.shield -= 1; else wound(state, def, dmg);
+      bounce(state, a, prevA);
+      if (state.units[a.id] && state.units[b.id] && a.tile === b.tile) bounce(state, b, prevB);
+      const what = warded ? 'a ward took the blow' : `${state.content.units[def.type].name} took ${dmg} damage (${unitHp(state, def)}/${maxHp(state, def)} health left)`;
+      event(state, 'combat', `${names}: ${rollText}. ${what}.`, [a.owner, b.owner], tile, { ...data, out: atk === a ? 'a' : 'b', dmg: warded ? 0 : dmg });
+      return 'tie';
+    }
+    out = atk === a ? 'a' : 'b';
+  }
   const [win, lose, prevLose] = out === 'a' ? [a, b, prevB] : [b, a, prevA];
+  if (!healthOn(state)) {
   fire(state, 'combatWin', { player: win.owner, unit: win, enemy: lose, combat: flags, depth: 0 });
   fire(state, 'combatLose', { player: lose.owner, unit: lose, enemy: win, combat: flags, depth: 0 });
+  }
   win.tile = tile;
   let fate = 'was destroyed';
   if (lose.shield > 0) {
@@ -1256,6 +1328,19 @@ function strike(state: GameState, a: Unit, b: Unit) {
     return;
   }
   const aWins = ra.value > rb.value;
+  if (healthOn(state)) {
+    if (!aWins) { event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}. The blow glanced off.`, [a.owner, b.owner], b.tile, { ...data, out: 'tie', dmg: 0 }); return; }
+    const dmg = ra.value - rb.value + pierceOf(state, a);
+    fire(state, 'combatWin', { player: a.owner, unit: a, enemy: b, combat: flags, depth: 0 });
+    fire(state, 'combatLose', { player: b.owner, unit: b, enemy: a, combat: flags, depth: 0 });
+    if (!state.units[b.id]) return;
+    if (b.shield > 0) { b.shield -= 1; event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}; a ward took the blow.`, [a.owner, b.owner], b.tile, { ...data, out: 'a', dmg: 0 }); return; }
+    if (!wound(state, b, dmg)) { event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}. ${state.content.units[b.type].name} took ${dmg} damage (${unitHp(state, b)}/${maxHp(state, b)} health left).`, [a.owner, b.owner], b.tile, { ...data, out: 'a', dmg }); return; }
+    const rites = lastRites(state, b, flags, b.tile);
+    if (!rites) killUnit(state, b);
+    event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}. ${state.content.units[b.type].name} ${rites ?? 'was destroyed'}.`, [a.owner, b.owner], b.tile, { ...data, out: 'a', dmg });
+    return;
+  }
   const [win, lose] = aWins ? [a, b] : [b, a];
   fire(state, 'combatWin', { player: win.owner, unit: win, enemy: lose, combat: flags, depth: 0 });
   fire(state, 'combatLose', { player: lose.owner, unit: lose, enemy: win, combat: flags, depth: 0 });
@@ -1275,6 +1360,12 @@ function bombardCity(state: GameState, u: Unit, city: City) {
   seeFace(pd, u, 'attack', ra.index);
   if (!pd.seenUnitTypes.includes(u.type)) pd.seenUnitTypes.push(u.type);
   const text = `${state.content.units[u.type].name} (${pa.name}) bombarded ${city.name}: ${ra.value} vs ${dv}.`;
+  if (healthOn(state)) {
+    const dmg = Math.max(0, ra.value - dv + pierceOf(state, u));
+    if (dmg > 0) city.hp = Math.max(1, cityHp(state, city) - dmg); // ships wear a city down, never take it
+    event(state, 'siege', `${text} ${dmg ? `${city.name} took ${dmg} damage (${cityHp(state, city)}/${cityMaxHp(state, city)}).` : 'The walls held.'}`, [u.owner, city.owner], city.tile, { city: city.id, win: dmg > 0, bombard: true, dmg });
+    return;
+  }
   if (ra.value > dv) {
     let cracked = false;
     if (city.defense.length > 3) {
@@ -1298,7 +1389,16 @@ function cityAssault(state: GameState, u: Unit, city: City, prev: number): boole
   if (!pd.seenUnitTypes.includes(u.type)) pd.seenUnitTypes.push(u.type);
   const win = ra.value > rd.value; // ties go to the defender
   const text = `${state.content.units[u.type].name} (${pa.name}) assaulted ${city.name}: ${ra.value} vs ${rd.value}.`;
-  if (!win) {
+  if (healthOn(state)) {
+    const dmg = win ? ra.value - rd.value + pierceOf(state, u) : 0;
+    if (cityHp(state, city) - dmg > 0) {
+      if (dmg) city.hp = cityHp(state, city) - dmg;
+      bounce(state, u, prev);
+      event(state, 'siege', `${text} ${dmg ? `${city.name} took ${dmg} damage (${cityHp(state, city)}/${cityMaxHp(state, city)}).` : 'The walls held.'}`, [u.owner, city.owner], city.tile, { city: city.id, win: false, dmg });
+      return false;
+    }
+    city.hp = Math.ceil(cityMaxHp(state, city) / 2); // a taken city starts half mended
+  } else if (!win) {
     if (u.shield > 0) { u.shield--; bounce(state, u, prev); } else killUnit(state, u);
     event(state, 'siege', `${text} The walls held.`, [u.owner, city.owner], city.tile, { city: city.id, win: false });
     return false;
@@ -1412,11 +1512,82 @@ function spawnTile(state: GameState, c: City, def: UnitTypeDef, owner: number): 
 
 export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
   if (state.winner !== null) return state;
+  if (sequentialOn(state)) return resolveStep(state, allOrders);
   state.events = [];
-  const grid = gridOf(state);
   const byPlayer = new Map<number, Orders>();
   // canonical order (by player id) so the outcome never depends on submission order
   for (const o of [...allOrders].sort((a, b) => a.player - b.player)) if (state.players[o.player]?.alive) byPlayer.set(o.player, o);
+  act(state, byPlayer);
+  endRound(state);
+  return state;
+}
+
+// ---------------------------------------------------------------- turn by turn (optional)
+
+export const sequentialOn = (state: GameState) => !!state.settings.mechanics?.sequential;
+/** Whose orders the game is waiting for: everyone alive at once, or (turn by turn) only the active player. */
+export function awaiting(state: GameState): number[] {
+  if (state.winner !== null) return [];
+  if (sequentialOn(state)) return [activePlayer(state)];
+  return state.players.filter(p => p.alive).map(p => p.id);
+}
+export function activePlayer(state: GameState): number {
+  const a = state.active ?? 0;
+  if (state.players[a]?.alive) return a;
+  return state.players.find(p => p.id > a && p.alive)?.id ?? state.players.find(p => p.alive)?.id ?? 0;
+}
+
+/**
+ * Turn by turn: only the active player acts. Others hold still. When the last player of the round has
+ * acted, the round ends for everyone (production, pondering, upkeep), and the first player goes again.
+ */
+function resolveStep(state: GameState, allOrders: Orders[]): GameState {
+  const pid = activePlayer(state);
+  state.step = (state.step ?? 0) + 1;
+  // keep what happened since each player's last turn: the last full round of single turns
+  const n = state.players.filter(p => p.alive).length;
+  state.events = state.events.filter(e => (e.step ?? 0) > state.step! - n);
+  const byPlayer = new Map<number, Orders>();
+  const o = allOrders.find(x => x.player === pid);
+  if (o) byPlayer.set(pid, o);
+  act(state, byPlayer);
+  // what everyone sees changes as soon as someone moves
+  for (const p of state.players) if (p.alive) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
+  for (const u of unitsOf(state, pid)) u.moved = false;
+  const next = state.players.find(p => p.id > pid && p.alive);
+  if (next) {
+    const alive = state.players.filter(p => p.alive);
+    if (alive.length <= 1) { state.winner = alive[0]?.id ?? -1; event(state, 'victory', alive[0] ? `${alive[0].name} stands alone. Victory.` : 'No one remains.', []); return state; }
+    state.active = next.id;
+  } else {
+    endRound(state);
+    state.active = state.players.find(p => p.alive)?.id ?? 0;
+  }
+  return state;
+}
+
+/**
+ * Play one turn (or, turn by turn, one player's turn) with the humans' orders, filling in AI orders,
+ * then (turn by turn) let AI players take their turns until a human is up or the game ends.
+ */
+export function playTurn(state: GameState, humanOrders: Orders[], ai: (state: GameState, pid: number) => Orders): GameState {
+  const need = awaiting(state);
+  const orders = humanOrders.filter(o => need.includes(o.player));
+  for (const pid of need) if (state.players[pid].isAI && !orders.some(o => o.player === pid)) orders.push(ai(state, pid));
+  resolveTurn(state, orders);
+  if (sequentialOn(state)) {
+    for (let guard = 0; guard < 10000 && state.winner === null; guard++) {
+      const a = activePlayer(state);
+      if (!state.players[a].isAI && state.players.some(p => p.alive && !p.isAI)) break;
+      resolveTurn(state, [ai(state, a)]);
+    }
+  }
+  return state;
+}
+
+/** Phases 0-3: diplomacy, standing orders, founding, movement. */
+function act(state: GameState, byPlayer: Map<number, Orders>) {
+  const grid = gridOf(state);
 
   // ---- phase 0: diplomacy (answers to earlier offers take effect before anyone moves; new offers wait for an answer)
   resolveDiplomacy(state, byPlayer);
@@ -1459,6 +1630,10 @@ export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
 
   // ---- phase 3: movement, step by step, all units at once
   resolveMovement(state, paths);
+}
+
+/** Phases 4-7: production, pondering, victory, the next turn begins. */
+function endRound(state: GameState) {
 
   // ---- phase 4: production and resources
   const terr = territory(state);
@@ -1589,7 +1764,7 @@ export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
     for (const u of Object.values(state.units)) if (u.carriedBy === undefined && vis.has(u.tile) && !p.seenUnitTypes.includes(u.type)) p.seenUnitTypes.push(u.type);
   }
   for (const u of Object.values(state.units)) u.moved = false;
-  return state;
+  if (healthOn(state)) healAll(state);
 }
 
 /** Worked Food deposits lose a turn of harvest; spent ones vanish from the map. */
@@ -1789,6 +1964,15 @@ export function cleanDiplomacy(x: unknown): DiploOrder[] {
   return out;
 }
 
+const DEAL_LOG_MAX = 80;
+function logDeal(state: GameState, d: Deal, outcome: DealRecord['outcome'], why?: string) {
+  const rec: DealRecord = { id: d.id, from: d.from, to: d.to, text: dealText(state, d), made: d.made, closed: state.turn, outcome };
+  if (why) rec.why = why;
+  const log = (state.dealLog ??= []);
+  log.push(rec);
+  if (log.length > DEAL_LOG_MAX) log.splice(0, log.length - DEAL_LOG_MAX);
+}
+
 /** Answers first (only to offers made in earlier turns), then new offers; lapsed offers are dropped. */
 function resolveDiplomacy(state: GameState, byPlayer: Map<number, Orders>) {
   if (!anyDiplomacy(state)) return;
@@ -1801,12 +1985,14 @@ function resolveDiplomacy(state: GameState, byPlayer: Map<number, Orders>) {
       const d = deals[i];
       deals.splice(i, 1);
       const a = state.players[d.from], b = state.players[d.to];
-      if (x.kind === 'decline') { event(state, 'declined', `${b.name} turned down ${a.name}'s offer (${dealText(state, d)}).`, [a.id, b.id]); continue; }
+      if (x.kind === 'decline') { logDeal(state, d, 'declined'); event(state, 'declined', `${b.name} turned down ${a.name}'s offer (${dealText(state, d)}).`, [a.id, b.id]); continue; }
       const why = dealProblem(state, d);
-      if (why) { event(state, 'declined', `The deal between ${a.name} and ${b.name} fell through: ${why}.`, [a.id, b.id]); continue; }
+      if (why) { logDeal(state, d, 'fell through', why); event(state, 'declined', `The deal between ${a.name} and ${b.name} fell through: ${why}.`, [a.id, b.id]); continue; }
+      logDeal(state, d, 'accepted');
       executeDeal(state, d);
     }
   }
+  for (const d of deals) if (!(d.expires > state.turn - 1 && state.players[d.from].alive && state.players[d.to].alive)) logDeal(state, d, 'lapsed');
   state.deals = deals.filter(d => d.expires > state.turn - 1 && state.players[d.from].alive && state.players[d.to].alive);
   for (const [pid, o] of byPlayer) {
     for (const x of o.diplomacy ?? []) {

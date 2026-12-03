@@ -13,6 +13,8 @@ Ivan's standing rule: anything that changes how a match plays must be choosable 
     - no rules in the engine (guard them with a check like `foodOn(state)` or `fogOn(state)`);
     - no UI (the view sends `null`, and the client hides it).
   - Add a test that generates and plays a match with the mechanic off and finds nothing of it.
+- **Options that depend on another** (Health battles only exist with turn-by-turn play) are greyed out on the menu while their parent is off, and `resolveSetup` forces them off too.
+- A mechanic with its own grammar verbs should also make sure they actually show up when it is on (for example, a guaranteed discovery or unit trait), and a test should check both that they appear when on and never when off.
 - **Numeric options** (depth, breadth, abundance, ...) get:
   - **presets** that are ranges rolled at match start (the "soft" choices);
   - **Random**, which covers the full range;

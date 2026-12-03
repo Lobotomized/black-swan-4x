@@ -187,6 +187,8 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
     if (tier >= 2 && domain !== 'water' && rng.chance(0.25)) { const e = newEffect('unit', tier, 99, 'upkeep', domain); if (e) { units[id].effects.push(e.id); ab -= e.cost; } }
     // Food traits: foragers live off the land abroad, besiegers starve the cities they stand by
     if (food && domain !== 'water' && rng.chance(0.2)) { const e = newEffect('unit', tier, 99, rng.chance(0.55) ? 'forage' : 'siege', domain); if (e) { units[id].effects.push(e.id); ab -= e.cost; } }
+    // health battles: some units are tougher, hit harder or mend themselves (never rolled when health battles are off)
+    if (mechanics.health && mechanics.sequential && rng.chance(0.3)) { const e = newEffect('unit', tier, 99, rng.pick(['toughness', 'pierce', 'regenerate'] as const), domain); if (e) { units[id].effects.push(e.id); ab -= e.cost * 0.5; } }
     // abilities
     for (let k = 0; k < 2 && ab > 0.6; k++) {
       const e = newEffect('unit', tier, ab, undefined, domain);

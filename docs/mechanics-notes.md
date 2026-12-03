@@ -144,3 +144,10 @@ Generated content types: **resources** (mapped to terrain), **unit types** (dice
 - Orders carry `diplomacy: DiploOrder[]` (offer / accept / decline). Offers live in `state.deals`, open for 2 turns, answered only in a later turn, resolved in phase 0 before movement. The server sanitizes them with `cleanDiplomacy`.
 - Peace reuses the existing truce machinery (`truces`, `atWar`), with an 8-turn cooldown after a peace ends and a 20-turn cap on prolong.
 - AI-vs-AI, 16 three-player matches: no diplomacy 15/16 finished (median 67); all three on 13/16 (median 66); peace only 13/16 (51); trade only 15/16 (55); knowledge only 15/16 (86).
+
+## Turn by turn and health battles (optional)
+
+- `Mechanics.sequential`: `resolveTurn` dispatches to `resolveStep`, which runs phases 0-3 for the active player only and phases 4-7 (`endRound`) once the last player of the round has acted. `state.active`, `state.step`; events carry `step` and each view keeps the last round of single turns. `playTurn` fills in AI turns (used by the client session and the server); `awaiting` says whose orders are needed.
+- `Mechanics.health` (forced off without sequential): `hp` on units and cities (8 and 12, missing = full). Assault, shore strike, bombard and city assault deal roll difference as damage; a glance does nothing; death or capture at 0. Healing in `healAll` at the round end, blocked by adjacent foes.
+- Verbs: heal, toughness, pierce, regenerate; condition wounded. Some units get one of the passives when health is on.
+- AI-vs-AI, 12 two-player matches: sequential normal 12/12 (median 82), sequential health 6/12 within 200 turns (median 82).

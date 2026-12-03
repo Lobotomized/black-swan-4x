@@ -27,6 +27,8 @@ export type Condition =
   | { kind: 'unseen' }
   /** Peace treaties: the owner holds a peace (or truce) with someone */
   | { kind: 'atPeace' }
+  /** Health battles: this unit (or city) is below full health */
+  | { kind: 'wounded' }
   | { kind: 'moved' }
   | { kind: 'stayed' }
   | { kind: 'onWater' }
@@ -95,6 +97,11 @@ export type Action =
   | { kind: 'barter'; amount: number } // trade: swaps up to this much of your most plentiful resource for your scarcest
   | { kind: 'scholars'; amount: number } // knowledge trade, passive: each discovery you receive in a deal advances your pondering
   | { kind: 'stealLore' } // knowledge trade: learn one discovery the foe knows and you don't
+  // ---- Health battles (turn-by-turn mode only)
+  | { kind: 'heal'; amount: number } // restores health (a unit, or a city and the unit in it)
+  | { kind: 'toughness'; amount: number } // passive: this much more health
+  | { kind: 'pierce'; amount: number } // passive: every blow it lands does this much more damage
+  | { kind: 'regenerate'; amount: number } // passive: mends this much every round, wherever it stands
   // ---- units and cities
   | { kind: 'split' } // on death leaves a weaker copy behind (once)
   | { kind: 'summon'; turns: number } // a temporary unit appears next to it
@@ -256,14 +263,23 @@ export interface Mechanics {
   trade: boolean;
   /** Diplomacy: realms can trade discoveries (knowledge) */
   lore: boolean;
+  /** Turn order: players act one after another (off = everyone plans at once, orders resolve together) */
+  sequential: boolean;
+  /** Health battles (only with turn-by-turn): units and cities have health; a blow does attack roll minus defense roll */
+  health: boolean;
 }
-export const DEFAULT_MECHANICS: Mechanics = { food: true, fog: true, peace: false, trade: false, lore: false };
+export const DEFAULT_MECHANICS: Mechanics = { food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false };
+/** Health battles: base health of units and cities. */
+export const UNIT_HP = 8;
+export const CITY_HP = 12;
 /** How long a peace deal may last, in turns. */
 export const PEACE_TURNS: [number, number] = [3, 20];
 /** What one side of a deal hands over. */
 export interface DealTerms { resources?: Record<string, number>; knowledge?: string[] }
 /** An offer between two realms. Made in one turn, answered in a later one; it lapses after `expires`. */
 export interface Deal { id: number; from: number; to: number; peace?: number; give: DealTerms; take: DealTerms; made: number; expires: number }
+/** A past offer and what became of it. */
+export interface DealRecord { id: number; from: number; to: number; text: string; made: number; closed: number; outcome: 'accepted' | 'declined' | 'fell through' | 'lapsed'; why?: string }
 /** Diplomacy orders: make an offer, or answer one made to you. */
 export type DiploOrder =
   | { kind: 'offer'; to: number; peace?: number; give?: DealTerms; take?: DealTerms }
@@ -375,6 +391,8 @@ export interface Unit {
   /** summoned: disappears at the start of this turn */
   expires?: number;
   /** Fog of war: blinded until this turn (sees only its own tile) */
+  /** Health battles: current health (missing = full) */
+  hp?: number;
   blindUntil?: number;
   /** a split copy: cannot split again */
   noSplit?: boolean;
@@ -392,6 +410,8 @@ export interface City {
   buildings: string[];
   build: string | null; // 'unit:<id>' | 'building:<id>'
   progress: number;
+  /** Health battles: current health (missing = full) */
+  hp?: number;
   defense: Die;
   founded: number;
   /** +n to wall rolls against attacks from the water */
@@ -402,6 +422,8 @@ export interface City {
 
 export interface GameEvent {
   kind: string;
+  /** turn-by-turn mode: the single-player turn this happened in */
+  step?: number;
   turn: number;
   players: number[]; // who may see this event (empty = everyone)
   tile?: number;
@@ -436,6 +458,12 @@ export interface GameState {
   watches?: { owner: number; tile: number; radius: number; until: number }[];
   /** open diplomatic offers */
   deals?: Deal[];
+  /** what became of past offers (newest last, capped) */
+  dealLog?: DealRecord[];
+  /** turn-by-turn mode: whose turn it is */
+  active?: number;
+  /** turn-by-turn mode: how many single-player turns have been played (events are tagged with it) */
+  step?: number;
   /** false units shown to foes (decoy) */
   decoys?: { id: number; owner: number; type: string; tile: number; until: number }[];
 }

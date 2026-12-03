@@ -73,7 +73,7 @@ function onSessionEvent(e: SessionEvent) {
 
 function applyView(v: PlayerView) {
   const animate = !!view && view.me === v.me && v.turn !== view.turn;
-  const newTurn = !view || v.turn !== view.turn || v.me !== view.me;
+  const newTurn = !view || v.turn !== view.turn || v.me !== view.me || (v.turnOrder?.step ?? 0) !== (view.turnOrder?.step ?? 0);
   view = v;
   grid = new Grid(v.grid);
   overlay.hidden = true;
@@ -130,9 +130,10 @@ function drawTop() {
   $('resources').querySelectorAll<HTMLButtonElement>('[data-res]').forEach(b => { b.onclick = () => openCard(`res:${b.dataset.res}`); });
   $('chip-ponder').onclick = () => { selection = selection?.kind === 'ponder' ? null : { kind: 'ponder' }; renderPanel(); };
   const end = $<HTMLButtonElement>('btn-end');
-  end.disabled = submitted || view.winner !== null || !me.alive;
+  const notMine = !!view.turnOrder && view.turnOrder.active !== view.me;
+  end.disabled = submitted || view.winner !== null || !me.alive || notMine;
   const mustPick = needsPonder(), idle = idleCities().length;
-  end.textContent = submitted ? 'Waiting…' : mustPick ? 'Pick what to ponder' : idle ? 'Next' : 'End turn';
+  end.textContent = notMine ? `${view.players[view.turnOrder!.active].name}'s turn` : submitted ? 'Waiting…' : mustPick ? 'Pick what to ponder' : idle ? 'Next' : 'End turn';
   end.title = !submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : '';
   end.classList.toggle('must-ponder', (mustPick || !!idle) && !submitted);
   const dip = $<HTMLButtonElement>('btn-diplo');
@@ -448,6 +449,7 @@ function unitPanel(u: ViewUnit): string {
   const v = view!;
   const t = v.unitTypes[u.type];
   let h = unitCard(v, u.type, u);
+  if (u.maxHp) h += hpBar(u.hp ?? u.maxHp, u.maxHp);
   if (u.carriedBy !== undefined) h += `<p class="muted">Aboard a ship. Tap the shore next to it to step off.</p>`;
   if (u.cargo.length) h += `<p class="muted">Carrying ${u.cargo.map(id => esc(v.unitTypes[v.units.find(x => x.id === id)?.type ?? '']?.name ?? 'a unit')).join(', ')}.</p>`;
   if (!u.mine) return h;
@@ -464,10 +466,14 @@ function unitPanel(u: ViewUnit): string {
   return h;
 }
 
+function hpBar(hp: number, max: number): string {
+  return `<div class="hp"><span class="hp-label">Health <b>${hp}/${max}</b></span><span class="hp-bar"><i style="width:${Math.round((hp / max) * 100)}%;background:${hp / max > 0.5 ? '#5a7a3a' : hp / max > 0.25 ? '#b08a2e' : '#8b2a1f'}"></i></span></div>`;
+}
 function cityPanel(c: ViewCity): string {
   const v = view!;
   const owner = v.players[c.owner];
   let h = `<h2 style="color:${owner.color}">${esc(c.name)}</h2><div class="meta">${c.capital ? 'capital · ' : ''}${c.mine ? 'yours' : esc(owner.name)} · reach ${c.radius} (highlighted)${c.coastal ? ' · coastal' : ''}</div>`;
+  if (c.maxHp) h += hpBar(c.hp ?? c.maxHp, c.maxHp);
   h += `<h3>Walls</h3>${diceRow(v, c.defense)}${c.coastalDefense ? `<p class="muted">+${c.coastalDefense} against attacks from the water.</p>` : ''}`;
   if (c.buildings.length) h += `<h3>Buildings</h3><div class="opts">${c.buildings.map(b => `<button class="opt" data-card="building:${esc(b)}"><span>⌂ ${esc(v.buildings[b]?.name ?? b)}</span><span class="info">ⓘ</span></button>`).join('')}</div>`;
   if (!c.mine) {
@@ -600,6 +606,9 @@ function diploPanel(): string {
     if (d.parts.lore) h += `<label>You teach <select id="o-give-k" class="ink">${opt(r.myLore)}</select></label><label>They teach <select id="o-take-k" class="ink">${opt(r.theirLore)}</select></label>`;
     h += `<div class="chips tight"><button class="ink-btn small primary" id="o-add" data-to="${r.id}">Add offer</button><button class="ink-btn small" id="o-cancel">Cancel</button></div></div></div>`;
   }
+  h += `<h3>History</h3>`;
+  if (!d.history.length) h += `<p class="muted">No offers yet.</p>`;
+  else h += `<ul class="deal-log">${d.history.map(x => `<li class="out-${x.outcome.replace(' ', '-')}"><span class="when">T${x.made}${x.closed !== x.made ? `–${x.closed}` : ''}</span> ${x.from === v.me ? `You → ${name(x.to)}` : `${name(x.from)} → you`}: ${esc(x.text)} <b>${x.outcome}</b>${x.why ? ` <span class="muted">(${esc(x.why)})</span>` : ''}</li>`).join('')}</ul>`;
   h += `<details class="how"><summary>How deals work</summary><p>An offer is sent when you end your turn. The other realm can answer it in either of its next two turns. If they accept, the deal happens at the start of that turn's resolution, before anyone moves.</p>${d.parts.peace ? '<p>While a peace holds, neither side can attack the other or enter the other\'s cities.</p>' : ''}<p>If either side no longer has what it promised when the deal is accepted, it falls through.</p></details>`;
   return h;
 }
@@ -626,7 +635,7 @@ function wireDiplo() {
 
 function logPanel(): string {
   const v = view!;
-  return `<h2>Chronicle</h2><div class="meta">what happened at the end of turn ${v.turn - 1}</div><div class="log">${v.events.length ? v.events.map(e => {
+  return `<h2>Chronicle</h2><div class="meta">${v.turnOrder ? 'what happened since your last turn' : `what happened at the end of turn ${v.turn - 1}`}</div><div class="log">${v.events.length ? v.events.map(e => {
     const kid = e.kind === 'discovery' && typeof e.data?.knowledge === 'string' ? e.data.knowledge : '';
     const does = kid ? knowledgeDoes(v, kid) : [];
     const what = kid ? ` <a href="#" data-card="know:${esc(kid)}">${esc(does.length ? does[0].text : DOES_NOTHING_ALONE)}</a>` : '';
@@ -827,11 +836,13 @@ const setup: Record<SettingKey, SettingChoice> = (() => {
 })();
 const saveSetup = () => localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
 /** Optional mechanics: each one On / Off / Random on the menu. Add new mechanics here (and in Mechanics in core/types). */
-const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: string }> = {
+const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: string; on?: string; labels?: [string, string] }> = {
   food: { title: 'Food', help: 'One universal resource that limits how many cities and units you can keep. Deposits run out; a hungry realm starves.', off: 'Off: the old game, with a supply limit of 4 units per city plus 2.' },
   peace: { title: 'Peace treaties', help: 'Offer a rival peace for 3-20 turns. While it holds, neither side can attack the other.', off: 'Off: no peace offers (truces from abilities still happen).' },
   trade: { title: 'Resource trade', help: 'Offer resources for resources (or for peace, or for discoveries).', off: 'Off: no resource trading.' },
   lore: { title: 'Knowledge trade', help: 'Offer discoveries you know for ones a rival knows: units, buildings, resources and insights.', off: 'Off: no trading of discoveries.' },
+  sequential: { title: 'Turn order', help: 'Everyone plans at once and orders resolve together, or players take turns one after another and see each move before theirs.', off: 'Everyone plans at once; orders resolve together.', on: 'One after another: each player moves in turn; production and pondering happen at the end of each round.', labels: ['One after another', 'Simultaneous'] },
+  health: { title: 'Battles', help: 'Only with turn-by-turn play. Normal: the loser of a fight dies. Health: units (8) and cities (12) have health; a blow does the attack roll minus the defense roll.', off: 'Normal: the loser of a fight is destroyed.', on: 'Health: blows wear units and cities down; they mend a little each round.', labels: ['Health', 'Normal'] },
   fog: { title: 'Fog of war', help: 'You see only what your units and cities see. Abilities can reveal, hide, blind, scry and veil.', off: 'Off: the whole map, every city and every unit is in plain sight from the first turn.' },
 };
 const TOGGLE_KEY = 'blackswan.mechanics';
@@ -845,8 +856,8 @@ function toggleRow(id: keyof Mechanics): string {
   const opt = (v: ToggleChoice, label: string) => `<button class="chip-opt ${c === v ? 'on' : ''}" data-toggle="${id}" data-v="${v}">${label}</button>`;
   return `<div class="setting">
     <div class="setting-head"><span class="setting-title">${d.title}</span><span class="setting-help">${esc(d.help)}</span></div>
-    <div class="chips">${opt(true, 'On')}${opt(false, 'Off')}${opt('random', 'Random')}</div>
-    <div class="setting-now">${esc(c === true ? 'On.' : c === false ? d.off : 'On or off, decided when the match starts.')}</div>
+    <div class="chips">${opt(true, d.labels?.[0] ?? 'On')}${opt(false, d.labels?.[1] ?? 'Off')}${opt('random', 'Random')}</div>
+    <div class="setting-now">${esc(c === true ? d.on ?? 'On.' : c === false ? d.off : d.labels ? `${d.labels[0]} or ${d.labels[1].toLowerCase()}, decided when the match starts.` : 'On or off, decided when the match starts.')}</div>
   </div>`;
 }
 const sameChoice = (a: SettingChoice, b: SettingChoice) => JSON.stringify(a) === JSON.stringify(b);
@@ -902,6 +913,7 @@ function showMenu() {
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
+    <section class="menu-sec"><h2>Turns and battles</h2>${toggleRow('sequential')}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}</div></section>
     <section class="menu-sec"><h2>Diplomacy</h2>
       <div class="setting"><div class="setting-head"><span class="setting-title">Quick pick</span><span class="setting-help">Each part below is its own On / Off / Random.</span></div>
         <div class="chips"><button class="chip-opt" data-diplo="true">All on</button><button class="chip-opt" data-diplo="false">All off</button><button class="chip-opt" data-diplo="random">Random subset</button></div></div>
