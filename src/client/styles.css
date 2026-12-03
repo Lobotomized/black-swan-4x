@@ -166,3 +166,5 @@ details.how p{margin:6px 0;font-size:.92em;line-height:1.35}
 .dsz{font-size:.85em;letter-spacing:0;text-transform:none;font-style:italic;color:#6b4a2b;margin-left:6px}
 .face.temp{border-style:dashed;color:#7a1e1e;background:#f3e1d6}
 .chip.res.full { border-color: var(--red); color: var(--red); }
+.map-tip { position: fixed; z-index: 50; pointer-events: none; max-width: 260px; padding: 6px 9px; background: var(--paper-light); color: var(--ink); border: 1px solid var(--ink); border-radius: 4px; box-shadow: 2px 2px 0 rgba(42, 29, 18, 0.25); font-size: 13px; line-height: 1.35; }
+.map-tip svg { vertical-align: -3px; }

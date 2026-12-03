@@ -247,12 +247,14 @@ canvas.addEventListener('pointermove', e => {
   if (!prev) {
     const r = canvas.getBoundingClientRect();
     renderer.hoverTile = e.pointerType === 'mouse' ? renderer.tileAt(e.clientX - r.left, e.clientY - r.top) : null;
+    showDepositTip(renderer.hoverTile, e.clientX, e.clientY);
     return;
   }
   const cur = { x: e.clientX, y: e.clientY };
   if (pointers.size === 1) {
     if (Math.hypot(cur.x - downAt.x, cur.y - downAt.y) > 6) dragged = true;
     if (dragged) renderer.pan(cur.x - prev.x, cur.y - prev.y);
+    if (dragged) depositTip.hidden = true;
   } else if (pointers.size === 2) {
     pointers.set(e.pointerId, cur);
     const [a, b] = [...pointers.values()];
@@ -264,7 +266,27 @@ canvas.addEventListener('pointermove', e => {
   }
   pointers.set(e.pointerId, cur);
 });
-canvas.addEventListener('pointerleave', () => { renderer.hoverTile = null; });
+canvas.addEventListener('pointerleave', () => { renderer.hoverTile = null; showDepositTip(null, 0, 0); });
+
+/** Hovering a tile with a known resource deposit names the resource and says who works it. */
+const depositTip = document.createElement('div');
+depositTip.className = 'map-tip';
+depositTip.hidden = true;
+document.body.appendChild(depositTip);
+function showDepositTip(tile: number | null, x: number, y: number) {
+  const v = view;
+  const d = v && tile !== null ? v.deposits[tile] : null;
+  const r = v && d ? v.resources[d] : undefined;
+  if (!v || tile === null || !r) { depositTip.hidden = true; return; }
+  const city = v.cities.find(c => c.id === v.owner[tile]);
+  const who = city?.mine ? `${esc(city.name)} gathers it: +2 each turn` : city ? `held by ${esc(v.players[city.owner].name)}` : 'no city works it';
+  const need = r.neededBy.length ? `<br><span class="muted">Needed by ${r.neededBy.map(n => esc(n.name)).join(', ')}</span>` : '';
+  depositTip.innerHTML = `${resourceSVG(r.glyph, 16)} <b>${esc(r.name)}</b> deposit<br><span class="muted">${who}. You have ${r.amount}.</span>${need}`;
+  depositTip.hidden = false;
+  const w = depositTip.offsetWidth, h = depositTip.offsetHeight;
+  depositTip.style.left = `${Math.min(x + 14, window.innerWidth - w - 8)}px`;
+  depositTip.style.top = `${Math.min(y + 14, window.innerHeight - h - 8)}px`;
+}
 const up = (e: PointerEvent) => {
   const had = pointers.has(e.pointerId);
   pointers.delete(e.pointerId);
