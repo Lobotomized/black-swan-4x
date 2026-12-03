@@ -4,10 +4,10 @@
 import { Grid } from './grid';
 import { Rng } from './rng';
 import type {
-  Action, City, Condition, Content, Die, Domain, Effect, Face, GameEvent, GameState, Orders,
+  Action, City, Condition, Content, Deal, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
   DieKind, KnowledgeDef, PlayerState, Terrain, Topic, Trigger, Unit, UnitTypeDef,
 } from './types';
-import { TERRAINS } from './types';
+import { PEACE_TURNS, TERRAINS } from './types';
 
 // ---------------------------------------------------------------- helpers
 
@@ -371,6 +371,7 @@ function checkCondition(state: GameState, ctx: Ctx, cond: Condition): boolean {
     case 'resourceAtLeast': return (p.resources[cond.resource] ?? 0) >= cond.amount;
     case 'foodSpare': return foodSpare(state, p.id) >= cond.amount;
     case 'hungry': return foodSpare(state, p.id) <= 0;
+    case 'atPeace': return diploOn(state, 'peace') && Object.values(p.truces).some(t => t > state.turn);
     case 'unseen': return fogOn(state) && tile !== undefined && unseenByFoes(state, tile, p.id, ctx.unit);
     case 'moved': return !!ctx.unit && ctx.unit.moved;
     case 'stayed': return !!ctx.unit && !ctx.unit.moved;
@@ -668,6 +669,47 @@ function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
       const res = mine[0], take = Math.min(a.amount, fp.resources[res]);
       fp.resources[res] -= take; p.resources[res] = (p.resources[res] ?? 0) + take;
       event(state, 'tribute', `${p.name} took ${take} ${state.content.resources[res].name} from ${fp.name}.`, [p.id, fp.id]);
+      break;
+    }
+    case 'prolong': {
+      if (!diploOn(state, 'peace')) break;
+      for (const [o, until] of Object.entries(p.truces)) {
+        const longer = Math.min(until + a.turns, state.turn + PEACE_TURNS[1]); // no peace runs more than 20 turns ahead
+        if (until <= state.turn || longer <= until) continue;
+        p.truces[Number(o)] = longer; state.players[Number(o)].truces[p.id] = longer;
+        p.truceCooldown[Number(o)] = Math.max(p.truceCooldown[Number(o)] ?? 0, longer + PEACE_COOLDOWN);
+        state.players[Number(o)].truceCooldown[p.id] = p.truceCooldown[Number(o)];
+        event(state, 'peace', `The peace between ${p.name} and ${state.players[Number(o)].name} now lasts until turn ${longer}.`, [p.id, Number(o)]);
+      }
+      break;
+    }
+    case 'envoy': {
+      const f = foeOf(ctx);
+      if (!diploOn(state, 'peace') || f === undefined || f === ctx.player || !atWar(state, p.id, f)) break;
+      if ((state.deals ?? []).some(d => d.from === p.id && d.to === f && d.peace)) break;
+      addDeal(state, { from: p.id, to: f, peace: a.turns, give: {}, take: {} });
+      event(state, 'offer', `${p.name}'s envoy offers ${state.players[f].name} peace for ${a.turns} turns.`, [p.id, f]);
+      break;
+    }
+    case 'barter': {
+      if (!diploOn(state, 'trade')) break;
+      const known = knownResources(state, p).sort();
+      if (known.length < 2) break;
+      const rich = [...known].sort((x, y) => (p.resources[y] ?? 0) - (p.resources[x] ?? 0) || x.localeCompare(y))[0];
+      const poor = [...known].sort((x, y) => (p.resources[x] ?? 0) - (p.resources[y] ?? 0) || x.localeCompare(y))[0];
+      const n = Math.min(a.amount, Math.floor(((p.resources[rich] ?? 0) - (p.resources[poor] ?? 0)) / 2));
+      if (rich === poor || n <= 0) break;
+      p.resources[rich] -= n; p.resources[poor] = (p.resources[poor] ?? 0) + n;
+      event(state, 'barter', `${p.name} bartered ${n} ${state.content.resources[rich].name} for ${n} ${state.content.resources[poor].name}.`, [p.id]);
+      break;
+    }
+    case 'stealLore': {
+      const f = foeOf(ctx);
+      if (!diploOn(state, 'lore') || f === undefined || f === ctx.player) break;
+      const kid = state.players[f].known.filter(k => !p.known.includes(k)).sort((x, y) => state.content.knowledge[x].tier - state.content.knowledge[y].tier || x.localeCompare(y))[0];
+      if (!kid) break;
+      grantKnowledge(state, p, kid, `deal:${f}`);
+      event(state, 'stealLore', `${p.name} learned ${state.content.knowledge[kid].name} from ${state.players[f].name}.`, [p.id, f]);
       break;
     }
     case 'scry': addWatch(state, ctx.player, ctxTile(state, ctx), foeOf(ctx), a.turns); break;
@@ -995,6 +1037,7 @@ export function topicLabel(state: GameState, topic: Topic): string {
   if (kind === 'unit') return c.units[id]?.name ?? id;
   if (kind === 'building') return c.buildings[id]?.name ?? id;
   if (kind === 'knowledge') return c.knowledge[id]?.name ?? id;
+  if (kind === 'deal') return `a deal with ${state.players[Number(id)]?.name ?? 'a rival'}`;
   return topic;
 }
 
@@ -1375,6 +1418,9 @@ export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
   // canonical order (by player id) so the outcome never depends on submission order
   for (const o of [...allOrders].sort((a, b) => a.player - b.player)) if (state.players[o.player]?.alive) byPlayer.set(o.player, o);
 
+  // ---- phase 0: diplomacy (answers to earlier offers take effect before anyone moves; new offers wait for an answer)
+  resolveDiplomacy(state, byPlayer);
+
   // ---- phase 1: standing orders (ponder topic, builds)
   const paths = new Map<number, number[]>();
   const founders: Unit[] = [];
@@ -1610,9 +1656,174 @@ export function isBuildable(state: GameState, p: PlayerState, c: City, build: st
   return buildBlocker(state, p, c, build) === null;
 }
 
+// ---------------------------------------------------------------- diplomacy (optional: peace, trade, lore)
+
+export type DiploPart = 'peace' | 'trade' | 'lore';
+export const diploOn = (state: GameState, part: DiploPart) => !!state.settings.mechanics?.[part as keyof Mechanics];
+export const anyDiplomacy = (state: GameState) => diploOn(state, 'peace') || diploOn(state, 'trade') || diploOn(state, 'lore');
+/** How long an offer stays open: it can be answered in the next two turns. */
+export const DEAL_OPEN = 2;
+/** After a peace ends, how long before a new one can be made. */
+export const PEACE_COOLDOWN = 8;
+const MAX_OPEN_OFFERS = 3;
+
+function termsEmpty(t: DealTerms | undefined) {
+  return !t || (!Object.values(t.resources ?? {}).some(n => n > 0) && !(t.knowledge ?? []).length);
+}
+/** Can `giver` hand these terms to `taker` right now? Returns the problem, or null. */
+function termsProblem(state: GameState, giver: number, taker: number, t: DealTerms | undefined): string | null {
+  if (!t) return null;
+  const g = state.players[giver], k = state.players[taker];
+  const res = Object.entries(t.resources ?? {}).filter(([, n]) => n !== 0);
+  if (res.length && !diploOn(state, 'trade')) return 'resource trade is off in this match';
+  for (const [r, n] of res) {
+    if (!Number.isInteger(n) || n < 0 || n > 999) return 'bad amount';
+    if (!state.content.resources[r]) return 'unknown resource';
+    if (!knownResources(state, g).includes(r)) return `${g.name} does not know ${state.content.resources[r].name}`;
+    if (!knownResources(state, k).includes(r)) return `${k.name} does not know ${state.content.resources[r].name}`;
+    if ((g.resources[r] ?? 0) < n) return `${g.name} holds too little ${state.content.resources[r].name}`;
+  }
+  const lore = t.knowledge ?? [];
+  if (lore.length && !diploOn(state, 'lore')) return 'knowledge trade is off in this match';
+  if (lore.length > 3 || new Set(lore).size !== lore.length) return 'too many discoveries';
+  for (const id of lore) {
+    if (!state.content.knowledge[id]) return 'unknown discovery';
+    if (!g.known.includes(id)) return `${g.name} does not know that`;
+    if (k.known.includes(id)) return `${k.name} already knows ${state.content.knowledge[id].name}`;
+  }
+  return null;
+}
+/** Is this deal possible right now? Returns the problem, or null. */
+export function dealProblem(state: GameState, d: Pick<Deal, 'from' | 'to' | 'peace' | 'give' | 'take'>): string | null {
+  const a = state.players[d.from], b = state.players[d.to];
+  if (!a || !b || a.id === b.id || !a.alive || !b.alive) return 'no such realm';
+  if (!anyDiplomacy(state)) return 'there is no diplomacy in this match';
+  if (d.peace !== undefined) {
+    if (!diploOn(state, 'peace')) return 'peace treaties are off in this match';
+    if (!Number.isInteger(d.peace) || d.peace < PEACE_TURNS[0] || d.peace > PEACE_TURNS[1]) return `peace lasts ${PEACE_TURNS[0]}-${PEACE_TURNS[1]} turns`;
+    if (!atWar(state, a.id, b.id)) return 'already at peace';
+    if ((a.truceCooldown[b.id] ?? 0) > state.turn) return `a new peace can't be made before turn ${a.truceCooldown[b.id]}`;
+  }
+  if (!d.peace && termsEmpty(d.give) && termsEmpty(d.take)) return 'an empty offer';
+  return termsProblem(state, a.id, b.id, d.give) ?? termsProblem(state, b.id, a.id, d.take);
+}
+
+function addDeal(state: GameState, d: Pick<Deal, 'from' | 'to' | 'peace' | 'give' | 'take'>): Deal {
+  const deal: Deal = { id: state.nextId++, from: d.from, to: d.to, give: clean(d.give), take: clean(d.take), made: state.turn, expires: state.turn + DEAL_OPEN };
+  if (d.peace) deal.peace = d.peace;
+  (state.deals ??= []).push(deal);
+  return deal;
+}
+function clean(t: DealTerms | undefined): DealTerms {
+  const out: DealTerms = {};
+  const res = Object.fromEntries(Object.entries(t?.resources ?? {}).filter(([, n]) => n > 0).sort(([x], [y]) => x.localeCompare(y)));
+  if (Object.keys(res).length) out.resources = res;
+  if (t?.knowledge?.length) out.knowledge = [...t.knowledge];
+  return out;
+}
+
+/** Plain words for a deal, from the offering side. */
+export function dealText(state: GameState, d: Pick<Deal, 'from' | 'to' | 'peace' | 'give' | 'take'>): string {
+  const part = (t: DealTerms) => [
+    ...Object.entries(t.resources ?? {}).map(([r, n]) => `${n} ${state.content.resources[r]?.name ?? r}`),
+    ...(t.knowledge ?? []).map(k => state.content.knowledge[k]?.name ?? k),
+  ].join(', ');
+  const bits: string[] = [];
+  if (d.peace) bits.push(`peace for ${d.peace} turns`);
+  if (!termsEmpty(d.give)) bits.push(`${state.players[d.from].name} gives ${part(d.give)}`);
+  if (!termsEmpty(d.take)) bits.push(`${state.players[d.to].name} gives ${part(d.take)}`);
+  return bits.join('; ');
+}
+
+/** Extra a realm gets on every resource it receives in a deal (tariff). */
+function tariffOf(state: GameState, p: PlayerState): number {
+  let n = 0;
+  for (const e of FOOD_PASSIVE(state, p.globalEffects, 'tariff')) if (e.action.kind === 'tariff') n += e.action.amount;
+  for (const c of citiesOf(state, p.id)) for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b].effects, 'tariff')) if (e.action.kind === 'tariff') n += e.action.amount;
+  return n;
+}
+function receive(state: GameState, giver: PlayerState, taker: PlayerState, t: DealTerms) {
+  const extra = tariffOf(state, taker);
+  for (const [r, n] of Object.entries(t.resources ?? {})) {
+    giver.resources[r] -= n;
+    taker.resources[r] = (taker.resources[r] ?? 0) + n + extra;
+  }
+  let scholars = 0;
+  for (const e of FOOD_PASSIVE(state, taker.globalEffects, 'scholars')) if (e.action.kind === 'scholars') scholars += e.action.amount;
+  for (const k of t.knowledge ?? []) {
+    grantKnowledge(state, taker, k, `deal:${giver.id}`);
+    if (scholars) addPonder(state, taker, taker.ponderTopic, scholars);
+  }
+}
+
+function executeDeal(state: GameState, d: Deal) {
+  const a = state.players[d.from], b = state.players[d.to];
+  if (d.peace) {
+    const until = state.turn + d.peace;
+    a.truces[b.id] = until; b.truces[a.id] = until;
+    a.truceCooldown[b.id] = b.truceCooldown[a.id] = until + PEACE_COOLDOWN;
+  }
+  receive(state, a, b, d.give);
+  receive(state, b, a, d.take);
+  event(state, 'deal', `${a.name} and ${b.name} agreed: ${dealText(state, d)}.`, [], undefined, { deal: d.id, from: a.id, to: b.id });
+}
+
+/** Keep only well-formed diplomacy orders (from the network). */
+export function cleanDiplomacy(x: unknown): DiploOrder[] {
+  if (!Array.isArray(x)) return [];
+  const int = (n: unknown) => (typeof n === 'number' && Number.isInteger(n) ? n : undefined);
+  const terms = (t: unknown): DealTerms => {
+    const o = (t && typeof t === 'object' ? t : {}) as Record<string, unknown>;
+    const res: Record<string, number> = {};
+    if (o.resources && typeof o.resources === 'object') for (const [k, v] of Object.entries(o.resources as Record<string, unknown>)) { const n = int(v); if (n !== undefined) res[k] = n; }
+    const lore = Array.isArray(o.knowledge) ? o.knowledge.filter((k): k is string => typeof k === 'string').slice(0, 3) : [];
+    return { resources: res, knowledge: lore };
+  };
+  const out: DiploOrder[] = [];
+  for (const raw of x.slice(0, 12)) {
+    if (!raw || typeof raw !== 'object') continue;
+    const o = raw as Record<string, unknown>;
+    if ((o.kind === 'accept' || o.kind === 'decline') && int(o.deal) !== undefined) out.push({ kind: o.kind, deal: int(o.deal)! });
+    else if (o.kind === 'offer' && int(o.to) !== undefined) out.push({ kind: 'offer', to: int(o.to)!, peace: int(o.peace), give: terms(o.give), take: terms(o.take) });
+  }
+  return out;
+}
+
+/** Answers first (only to offers made in earlier turns), then new offers; lapsed offers are dropped. */
+function resolveDiplomacy(state: GameState, byPlayer: Map<number, Orders>) {
+  if (!anyDiplomacy(state)) return;
+  const deals = (state.deals ??= []);
+  for (const [pid, o] of byPlayer) {
+    for (const x of o.diplomacy ?? []) {
+      if (x.kind === 'offer') continue;
+      const i = deals.findIndex(d => d.id === x.deal && d.to === pid && d.made < state.turn);
+      if (i < 0) continue;
+      const d = deals[i];
+      deals.splice(i, 1);
+      const a = state.players[d.from], b = state.players[d.to];
+      if (x.kind === 'decline') { event(state, 'declined', `${b.name} turned down ${a.name}'s offer (${dealText(state, d)}).`, [a.id, b.id]); continue; }
+      const why = dealProblem(state, d);
+      if (why) { event(state, 'declined', `The deal between ${a.name} and ${b.name} fell through: ${why}.`, [a.id, b.id]); continue; }
+      executeDeal(state, d);
+    }
+  }
+  state.deals = deals.filter(d => d.expires > state.turn - 1 && state.players[d.from].alive && state.players[d.to].alive);
+  for (const [pid, o] of byPlayer) {
+    for (const x of o.diplomacy ?? []) {
+      if (x.kind !== 'offer') continue;
+      if (state.deals.filter(d => d.from === pid).length >= MAX_OPEN_OFFERS) break;
+      const d = { from: pid, to: x.to, peace: x.peace, give: x.give ?? {}, take: x.take ?? {} };
+      if (state.deals.some(e => e.from === pid && e.to === x.to && e.made === state.turn)) continue; // one offer per realm per turn
+      if (dealProblem(state, d)) continue;
+      addDeal(state, d);
+      event(state, 'offer', `${state.players[pid].name} offers ${state.players[x.to].name}: ${dealText(state, d)}.`, [pid, x.to]);
+    }
+  }
+}
+
 // ---------------------------------------------------------------- movement
 
-function atWar(state: GameState, a: number, b: number) {
+export function atWar(state: GameState, a: number, b: number) {
   return a !== b && !(state.players[a].truces[b] > state.turn);
 }
 

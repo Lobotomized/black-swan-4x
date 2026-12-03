@@ -3,10 +3,11 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
+  anyDiplomacy, dealProblem, dealText, diploOn,
 } from './engine';
 import type { GridSpec } from './grid';
-import type { Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog } from './types';
-import { TERRAINS } from './types';
+import type { Deal, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog } from './types';
+import { PEACE_TURNS, TERRAINS } from './types';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
@@ -64,6 +65,24 @@ export interface ViewEffect extends Pick<Effect, 'id' | 'name' | 'text'> {
   /** knowledge / resources whose discovery revealed this effect's text */
   gatedBy: string[];
 }
+export interface ViewDeal { id: number; from: number; to: number; peace?: number; give: DealTerms; take: DealTerms; text: string; expires: number; problem: string | null }
+export interface ViewDiplomacy {
+  parts: { peace: boolean; trade: boolean; lore: boolean };
+  /** offers made to you, open to answer this turn */
+  incoming: ViewDeal[];
+  /** your offers still waiting for an answer */
+  outgoing: ViewDeal[];
+  rivals: {
+    id: number; name: string; color: string; atPeace?: number;
+    /** resources both of you know (tradeable) */
+    resources: { id: string; name: string }[];
+    /** discoveries they know and you don't (you can ask for these) */
+    theirLore: { id: string; name: string }[];
+    /** discoveries you know and they don't (you can offer these) */
+    myLore: { id: string; name: string }[];
+  }[];
+  peaceTurns: [number, number];
+}
 export interface PlayerView {
   turn: number; me: number; seed: number; grid: GridSpec;
   terrain: (Terrain | null)[]; visible: boolean[]; owner: number[]; // owner: city id per tile (-1) for explored tiles
@@ -93,6 +112,8 @@ export interface PlayerView {
   foodPerDeposit: number;
   /** without Food: units / the old supply limit */
   supply?: { used: number; cap: number };
+  /** null when no part of diplomacy is in play */
+  diplomacy: null | ViewDiplomacy;
   /** null when the Food mechanic is off */
   food: null | { used: number; cap: number; parts: { label: string; amount: number }[]; eaters: { label: string; amount: number }[] };
 }
@@ -331,6 +352,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     winner: state.winner,
     foodPerDeposit: state.settings.foodPerDeposit,
     food: fed ? { used, cap: fb.cap, parts: fb.parts, eaters } : null,
+    diplomacy: diplomacyView(state, pid),
     supply: fed ? undefined : { used: myUnits.length, cap: supplyCap(state, pid) },
   };
 }
@@ -349,3 +371,24 @@ export function topicsFor(state: GameState, pid: number): { topic: Topic; label:
 }
 
 export { citiesOf };
+
+function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
+  if (!anyDiplomacy(state)) return null;
+  const p = state.players[pid];
+  const vd = (d: Deal): ViewDeal => ({ id: d.id, from: d.from, to: d.to, peace: d.peace, give: d.give, take: d.take, text: dealText(state, d), expires: d.expires, problem: dealProblem(state, d) });
+  const mine = new Set(knownResources(state, p));
+  const k = state.content.knowledge;
+  const lore = (ids: string[]) => ids.map(id => ({ id, name: k[id].name })).sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    parts: { peace: diploOn(state, 'peace'), trade: diploOn(state, 'trade'), lore: diploOn(state, 'lore') },
+    incoming: (state.deals ?? []).filter(d => d.to === pid && d.made < state.turn).map(vd),
+    outgoing: (state.deals ?? []).filter(d => d.from === pid).map(vd),
+    rivals: state.players.filter(x => x.id !== pid && x.alive).map(x => ({
+      id: x.id, name: x.name, color: x.color, atPeace: p.truces[x.id] > state.turn ? p.truces[x.id] : undefined,
+      resources: knownResources(state, x).filter(r => mine.has(r)).map(r => ({ id: r, name: state.content.resources[r].name })),
+      theirLore: diploOn(state, 'lore') ? lore(x.known.filter(id => !p.known.includes(id))) : [],
+      myLore: diploOn(state, 'lore') ? lore(p.known.filter(id => !x.known.includes(id))) : [],
+    })),
+    peaceTurns: PEACE_TURNS,
+  };
+}

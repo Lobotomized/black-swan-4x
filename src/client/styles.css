@@ -211,3 +211,11 @@ details.online[open] summary { margin-bottom: 10px; }
   .setting-help { min-width: 0; flex-basis: 100%; }
 }
 .disabled-setting { opacity: .45; pointer-events: none; }
+/* diplomacy */
+.deal { border: 1px solid #c9b48e; border-radius: 6px; padding: 6px 10px; margin: 6px 0; background: #fbf5e4; }
+.deal p { margin: 4px 0; }
+.offer-form { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.offer-form label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.offer-form select.ink { max-width: 60%; padding: 3px 6px; }
+.ink.num { width: 4.5em; padding: 3px 6px; }
+.muted.small, .small { font-size: .85em; }

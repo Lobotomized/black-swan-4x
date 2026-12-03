@@ -14,12 +14,12 @@ const UNIT_COMBAT: Combo[] = [
   { trigger: 'enterTile', target: 'owner', actions: ['reveal', 'produce'] },
   { trigger: 'combatStart', target: 'self', actions: ['retreat', 'shield', 'captureInstead', 'reroll', 'swapDice', 'mirror', 'swap', 'phase'] },
   { trigger: 'combatStart', target: 'enemy', actions: ['removeLowestFace', 'reroll', 'blind'] },
-  { trigger: 'combatStart', target: 'owner', actions: ['truce'] },
+  { trigger: 'combatStart', target: 'owner', actions: ['truce', 'envoy'] },
   { trigger: 'combatWin', target: 'self', actions: ['improveFace', 'movement', 'stealFace', 'razeTerrain'] },
-  { trigger: 'combatWin', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'ponderPower', 'stealThought', 'forget', 'tribute', 'spoil', 'predict', 'scry'] },
+  { trigger: 'combatWin', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'ponderPower', 'stealThought', 'forget', 'tribute', 'spoil', 'predict', 'scry', 'stealLore', 'barter'] },
   { trigger: 'combatWin', target: 'adjacentFriendly', actions: ['shield'] },
   { trigger: 'combatLose', target: 'self', actions: ['teleport', 'split', 'sacrifice'] },
-  { trigger: 'combatLose', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'reveal', 'inspire', 'spoil'] },
+  { trigger: 'combatLose', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'reveal', 'inspire', 'spoil', 'envoy'] },
   { trigger: 'combatLose', target: 'adjacentFriendly', actions: ['shield', 'improveFace'] },
   { trigger: 'combatTie', target: 'self', actions: ['shield'] },
   { trigger: 'combatTie', target: 'owner', actions: ['ponderBoost'] },
@@ -31,34 +31,34 @@ export const COMBOS: Record<Host, Combo[]> = {
     { trigger: 'passive', target: 'owner', actions: ['harvest'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'ponderBoost', 'shield', 'fog', 'summon', 'decoy', 'plague'] },
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['movement', 'shield'] },
-    { trigger: 'turnStart', target: 'owner', actions: ['produce', 'reveal', 'inspire'] },
+    { trigger: 'turnStart', target: 'owner', actions: ['produce', 'reveal', 'inspire', 'barter'] },
     ...UNIT_COMBAT,
   ],
   face: [
     { trigger: 'faceRolled', target: 'self', actions: ['retreat', 'shield', 'captureInstead', 'improveFace', 'explode', 'teleport', 'phase'] },
     { trigger: 'faceRolled', target: 'enemy', actions: ['push', 'removeLowestFace', 'curseFace', 'reroll', 'blind'] },
-    { trigger: 'faceRolled', target: 'owner', actions: ['ponderBoost', 'produce', 'harvest', 'truce', 'stealThought', 'spoil'] },
+    { trigger: 'faceRolled', target: 'owner', actions: ['ponderBoost', 'produce', 'harvest', 'truce', 'stealThought', 'spoil', 'envoy'] },
   ],
   building: [
     { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce', 'summon'] },
-    { trigger: 'passive', target: 'thisCity', actions: ['harvest', 'sight'] },
+    { trigger: 'passive', target: 'thisCity', actions: ['harvest', 'sight', 'tariff'] },
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['shield', 'movement'] },
     { trigger: 'buildingBuilt', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'coastalDefense', 'flood', 'drain', 'fog'] },
     { trigger: 'buildingBuilt', target: 'allCities', actions: ['cityDefense'] },
-    { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry'] },
+    { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry', 'prolong', 'barter'] },
   ],
   global: [
-    { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight'] },
+    { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight', 'tariff', 'scholars'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'shield'] },
     { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce'] },
     ...UNIT_COMBAT,
-    { trigger: 'ponderComplete', target: 'owner', actions: ['produce', 'harvest', 'scry'] },
+    { trigger: 'ponderComplete', target: 'owner', actions: ['produce', 'harvest', 'scry', 'prolong', 'barter'] },
     { trigger: 'ponderComplete', target: 'allCities', actions: ['ponderBoost', 'cityDefense'] },
     { trigger: 'ponderComplete', target: 'unitsOfType', actions: ['improveFace', 'shield', 'growDie', 'shrinkDie'] },
     { trigger: 'cityFounded', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'ponderBoost', 'flood', 'drain'] },
-    { trigger: 'cityFounded', target: 'owner', actions: ['produce', 'harvest', 'ponderPower'] },
+    { trigger: 'cityFounded', target: 'owner', actions: ['produce', 'harvest', 'ponderPower', 'prolong'] },
     { trigger: 'cityCaptured', target: 'thisCity', actions: ['cityDefense'] },
-    { trigger: 'cityCaptured', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'tribute', 'spoil', 'forget', 'stealThought'] },
+    { trigger: 'cityCaptured', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'tribute', 'spoil', 'forget', 'stealThought', 'stealLore'] },
     { trigger: 'buildingBuilt', target: 'thisCity', actions: ['ponderBoost', 'produce', 'cityDefense'] },
   ],
 };
@@ -68,8 +68,8 @@ const ONE_SHOT: Trigger[] = ['buildingBuilt', 'cityFounded', 'cityCaptured'];
 const STACKING: ActionKind[] = ['addFace', 'improveFace', 'cityRadius', 'cityDefense', 'coastalDefense', 'stealFace', 'growDie', 'shrinkDie'];
 const WATER_ONLY: ActionKind[] = ['carry', 'waterMovement'];
 /** passives the generator may roll at random (water ones and drawbacks are handed out on purpose) */
-const RANDOM_PASSIVE: ActionKind[] = ['explode', 'convert', 'ambush', 'echo', 'harvest', 'forage', 'siege', 'sight', 'veil'];
-const NEEDS_FOE: ActionKind[] = ['stealThought', 'forget', 'tribute', 'spoil', 'stealFace'];
+const RANDOM_PASSIVE: ActionKind[] = ['explode', 'convert', 'ambush', 'echo', 'harvest', 'forage', 'siege', 'sight', 'veil', 'tariff', 'scholars'];
+const NEEDS_FOE: ActionKind[] = ['stealThought', 'forget', 'tribute', 'spoil', 'stealFace', 'envoy', 'stealLore'];
 const COMBAT_TRIGGERS: Trigger[] = ['combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
 
 const FREQ: Record<Trigger, number> = {
@@ -126,6 +126,12 @@ export function actionValue(a: Action): number {
     case 'blind': return 0.4 * a.turns;
     case 'scry': return 0.3 * a.turns;
     case 'veil': return 1.5;
+    case 'prolong': return 0.2 * a.turns;
+    case 'envoy': return 0.3 * a.turns;
+    case 'tariff': return 1.5 * a.amount;
+    case 'barter': return 0.6 * a.amount;
+    case 'scholars': return 1.2 * a.amount;
+    case 'stealLore': return 4;
     case 'split': return 3;
     case 'summon': return 0.8 * a.turns;
     case 'convert': return a.chance * 6;
@@ -188,6 +194,12 @@ function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number): Acti
     case 'sight': return { kind, amount: rng.chance(0.75) ? 1 : 2 };
     case 'blind': return { kind, turns: rng.range(1, 3) };
     case 'scry': return { kind, turns: rng.range(2, 4) };
+    case 'prolong': return { kind, turns: rng.range(2, 5) };
+    case 'envoy': return { kind, turns: rng.range(4, 8) };
+    case 'tariff': return { kind, amount: 1 };
+    case 'barter': return { kind, amount: rng.range(2, 2 + tier * 2) };
+    case 'scholars': return { kind, amount: rng.range(2, 2 + tier * 2) };
+    case 'stealLore': return { kind };
     case 'summon': return { kind, turns: rng.range(2, 3) };
     case 'convert': return { kind, chance: rng.pick([0.25, 0.35, 0.5]) };
     case 'upkeep': return { kind, amount: rng.range(1, Math.min(2, Math.max(1, tier - 1))) };
@@ -220,6 +232,7 @@ function makeConditions(rng: Rng, trigger: Trigger, ctx: GenCtx, host: Host, dom
   if (ctx.knowledge.length) opts.push(() => ({ kind: 'knows', knowledge: rng.pick(ctx.knowledge) }));
   if (ctx.resources.length) opts.push(() => ({ kind: 'resourceAtLeast', resource: rng.pick(ctx.resources), amount: rng.range(3, 10) }));
   if (ctx.mechanics?.fog !== false && unitT && host !== 'building') opts.push(() => ({ kind: 'unseen' }));
+  if (ctx.mechanics?.peace) opts.push(() => ({ kind: 'atPeace' }));
   if (ctx.mechanics?.food !== false) opts.push(() => rng.chance(0.6) ? { kind: 'foodSpare', amount: rng.range(1, 4) } : { kind: 'hungry' });
   if (!opts.length) return [];
   const c = rng.pick(opts)();
@@ -272,6 +285,13 @@ export function validateEffect(e: Effect, host: Host, domain?: Domain): string[]
   if (a.kind === 'blind' && (a.turns < 1 || e.target !== 'enemy')) errs.push('blinding needs a foe and a duration');
   if (a.kind === 'scry' && (a.turns < 1 || e.target !== 'owner')) errs.push('scrying is done by a realm, for a while');
   if (kinds.includes('unseen') && !UNIT_TRIGGERS.includes(e.trigger)) errs.push('unseen needs a unit on the map');
+  // Diplomacy
+  if (['tariff', 'scholars'].includes(a.kind) && e.trigger !== 'passive') errs.push(`${a.kind} is always on`);
+  if (a.kind === 'scholars' && host !== 'global') errs.push('scholars come with a discovery');
+  if (a.kind === 'stealLore' && e.trigger !== 'cityCaptured' && e.chance > 0.3) errs.push('stealing lore is rare');
+  if (a.kind === 'envoy' && e.chance > 0.3) errs.push('envoys are rare');
+  if (a.kind === 'barter' && e.trigger === 'turnStart' && e.chance > 0.35) errs.push('bartering every turn is too much');
+  if (kinds.includes('atPeace') && a.kind === 'envoy') errs.push('an envoy is sent in war');
   if (kinds.includes('hungry') && kinds.includes('foodSpare')) errs.push('hungry and well fed at once');
   if (kinds.includes('hungry') && a.kind === 'harvest' && e.trigger !== 'passive') errs.push('a harvest that only comes when hungry flickers');
   // water
@@ -310,11 +330,17 @@ export function validateEffect(e: Effect, host: Host, domain?: Domain): string[]
 export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   food: ['harvest', 'spoil', 'forage', 'siege'],
   fog: ['reveal', 'fog', 'sight', 'blind', 'scry', 'veil'],
+  peace: ['prolong', 'envoy'],
+  trade: ['tariff', 'barter'],
+  lore: ['scholars', 'stealLore'],
 };
 /** Grammar conditions that belong to an optional mechanic. */
 export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> = {
   food: ['foodSpare', 'hungry'],
   fog: ['unseen'],
+  peace: ['atPeace'],
+  trade: [],
+  lore: [],
 };
 export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean {
   if (!m) return true;
@@ -351,6 +377,9 @@ export function makeEffect(rng: Rng, host: Host, tier: number, ctx: GenCtx, id: 
     else if (kind === 'forget' && combo.trigger !== 'cityCaptured') chance = 0.2;
     else if ((kind === 'phase' || kind === 'swap') && combo.trigger === 'combatStart') chance = 0.3;
     else if (kind === 'plague' && combo.trigger === 'turnStart') chance = 0.3;
+    else if (kind === 'stealLore' && combo.trigger !== 'cityCaptured') chance = 0.2;
+    else if (kind === 'envoy') chance = 0.25;
+    else if (kind === 'barter' && combo.trigger === 'turnStart') chance = 0.3;
     else if (kind === 'fog' && (combo.trigger === 'turnStart' || combo.trigger === 'enterTile')) chance = 0.12;
     const e: Effect = {
       id, trigger: combo.trigger, conditions: makeConditions(rng, combo.trigger, ctx, host, domain), action, target: combo.target,
@@ -395,6 +424,7 @@ function condText(c: Condition, n: Namer): string {
     case 'foodSpare': return `if you have ${c.amount}+ Food to spare`;
     case 'hungry': return 'while your realm is at its Food limit';
     case 'unseen': return 'while no foe can see it';
+    case 'atPeace': return 'while you hold a peace with anyone';
     case 'moved': return 'if it moved';
     case 'stayed': return 'if it held its ground';
     case 'onWater': return 'on water';
@@ -463,6 +493,12 @@ function actionText(a: Action, tgt: string, n: Namer): string {
     case 'blind': return `${tgt} is blinded for ${a.turns} turn${a.turns > 1 ? 's' : ''}: it sees only its own tile`;
     case 'scry': return `${tgt === 'you' ? 'you watch' : tgt + ' watches'} the land around the nearest foe city for ${a.turns} turns`;
     case 'veil': return 'foes see it only from right next to it';
+    case 'prolong': return `every peace you hold lasts ${a.turns} turns longer`;
+    case 'envoy': return `an envoy offers the foe peace for ${a.turns} turns`;
+    case 'tariff': return `every resource you receive in a deal comes with ${a.amount} extra`;
+    case 'barter': return `you swap up to ${a.amount} of your most plentiful resource for your scarcest`;
+    case 'scholars': return `every discovery you receive in a deal advances your pondering by ${a.amount}`;
+    case 'stealLore': return `${tgt === 'you' ? 'you learn' : tgt + ' learns'} one discovery the foe knows and you don't`;
     case 'split': return `${tgt} leaves a weaker copy of itself behind`;
     case 'summon': return `a unit answers ${tgt === 'you' ? 'your' : 'the'} call nearby for ${a.turns} turns`;
     case 'convert': return `foes beaten next to it may join you (${Math.round(a.chance * 100)}%)`;

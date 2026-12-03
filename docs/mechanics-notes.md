@@ -137,3 +137,10 @@ Generated content types: **resources** (mapped to terrain), **unit types** (dice
 - Off: `visibleTiles` returns every tile, every player starts with the whole map explored, and no fog verbs or the `unseen` condition are generated.
 - New verbs (fog on only): sight (passive, +1-2 vision for a unit, a city via a building, or the whole realm via a discovery), blind (a foe in a fight sees only its own tile for 1-3 turns), scry (watch the land around the nearest foe city for 2-4 turns), veil (passive unit trait: foes see it only from an adjacent tile). Condition: unseen.
 - AI-vs-AI, 20 two-player matches: fog on 20/20 finished (median 67 on seeds 1000+, 57 on seeds 2000+, so mostly seed noise); fog off 19/20, median 38. With the whole map open the AI finds its foe sooner.
+
+## Diplomacy (optional, three parts)
+
+- `Mechanics.peace`, `.trade`, `.lore`, all off by default. With all off, content generation is byte-identical to before (tested).
+- Orders carry `diplomacy: DiploOrder[]` (offer / accept / decline). Offers live in `state.deals`, open for 2 turns, answered only in a later turn, resolved in phase 0 before movement. The server sanitizes them with `cleanDiplomacy`.
+- Peace reuses the existing truce machinery (`truces`, `atWar`), with an 8-turn cooldown after a peace ends and a 20-turn cap on prolong.
+- AI-vs-AI, 16 three-player matches: no diplomacy 15/16 finished (median 67); all three on 13/16 (median 66); peace only 13/16 (51); trade only 15/16 (55); knowledge only 15/16 (86).

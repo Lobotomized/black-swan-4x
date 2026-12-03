@@ -4,11 +4,11 @@ import {
   buildBlocker, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
-  unitSeenBy,
+  unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
   defaultTopic,
 } from '../core/engine';
 import { Rng } from '../core/rng';
-import type { City, CityOrder, Die, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
+import type { City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
 import { TERRAINS } from '../core/types';
 
 /** An enemy unit's die: every face value is visible to everyone. */
@@ -61,8 +61,10 @@ export function decideOrders(state: GameState, pid: number): Orders {
   const myCities = citiesOf(state, pid);
   const myUnits = unitsOf(state, pid);
   const settlerId = state.content.settler;
-  const enemiesVisible = Object.values(state.units).filter(u => u.owner !== pid && u.carriedBy === undefined && unitSeenBy(state, u, pid, vis));
-  const enemyCities = Object.values(state.cities).filter(c => c.owner !== pid && p.explored[c.tile]);
+  // with peace treaties in play, a realm at peace is not an enemy (the engine forbids attacking it anyway)
+  const hostile = (o: number) => o !== pid && (!diploOn(state, 'peace') || atWar(state, pid, o));
+  const enemiesVisible = Object.values(state.units).filter(u => hostile(u.owner) && u.carriedBy === undefined && unitSeenBy(state, u, pid, vis));
+  const enemyCities = Object.values(state.cities).filter(c => hostile(c.owner) && p.explored[c.tile]);
   const sages = new Set(myUnits.filter(u => isSage(state, u)).map(u => u.id));
   const military = myUnits.filter(u => u.type !== settlerId && !sages.has(u.id) && u.domain !== 'water');
   const ships = myUnits.filter(u => u.domain === 'water');
@@ -81,6 +83,9 @@ export function decideOrders(state: GameState, pid: number): Orders {
 
   // ---------------- pondering: one topic for the whole realm
   orders.ponder = choosePonder(state, p, rng);
+
+  // ---------------- diplomacy (only parts that are in play)
+  if (anyDiplomacy(state)) orders.diplomacy = diplomacy(state, p, losing);
 
   // ---------------- cities: production
   const settlersQueued = myCities.filter(c => c.build === `unit:${settlerId}`).length;
@@ -453,3 +458,75 @@ function chooseMilitaryTarget(state: GameState, p: PlayerState, u: Unit, enemies
 }
 
 export { territory };
+
+// ---------------------------------------------------------------- diplomacy
+
+/** A rough measure of a realm's might: its army and its cities. */
+function might(state: GameState, pid: number): number {
+  const units = unitsOf(state, pid).filter(u => u.type !== state.content.settler && u.expires === undefined);
+  return units.reduce((s, u) => s + dieMean(u.attack) + dieMean(u.defense), 0) / 4 + citiesOf(state, pid).length * 2;
+}
+
+/** What this realm wants of a resource: needed by something it can build and running low = valuable. */
+function resourceWorth(state: GameState, p: PlayerState, r: string): number {
+  const held = p.resources[r] ?? 0;
+  const needed = Object.values(state.content.units).some(u => canBuildUnit(state, p, u.id) && (u.resources[r] ?? 0) > 0)
+    || Object.values(state.content.buildings).some(b => canBuildBuilding(state, p, b.id) && (b.resources[r] ?? 0) > 0);
+  if (!needed) return 0.3;
+  return held < 6 ? 1.6 : held < 15 ? 1 : 0.5;
+}
+const loreWorth = (state: GameState, id: string) => 3 + state.content.knowledge[id].tier * 3;
+
+function termsWorth(state: GameState, p: PlayerState, t: DealTerms, receiving: boolean, rivalStronger: boolean): number {
+  let v = 0;
+  for (const [r, n] of Object.entries(t.resources ?? {})) v += n * (receiving ? resourceWorth(state, p, r) : Math.max(0.6, resourceWorth(state, p, r)));
+  for (const k of t.knowledge ?? []) v += loreWorth(state, k) * (receiving ? 1 : rivalStronger ? 1.6 : 1);
+  return v;
+}
+
+/** How much this realm wants peace with that one (negative: it would rather fight). */
+function peaceWorth(state: GameState, pid: number, other: number, losing: boolean): number {
+  const me = might(state, pid), them = might(state, other);
+  const late = state.turn > 120 ? 3 : 0; // late in a match, realms grow impatient for an end
+  if (losing) return 8 - late;
+  if (them > me * 1.25) return 5 - late;
+  if (me > them) return -4 - late; // a stronger realm would rather press on
+  return -1 - late;
+}
+
+function diplomacy(state: GameState, p: PlayerState, losing: boolean): DiploOrder[] {
+  const out: DiploOrder[] = [];
+  // answer every offer
+  for (const d of state.deals ?? []) {
+    if (d.to !== p.id || d.made >= state.turn) continue;
+    if (dealProblem(state, d)) { out.push({ kind: 'decline', deal: d.id }); continue; }
+    const stronger = might(state, d.from) > might(state, p.id);
+    let v = termsWorth(state, p, d.give, true, stronger) - termsWorth(state, p, d.take, false, stronger);
+    if (d.peace) v += peaceWorth(state, p.id, d.from, losing);
+    out.push(v >= 0 ? { kind: 'accept', deal: d.id } : { kind: 'decline', deal: d.id });
+  }
+  // make at most one new offer per rival, every few turns
+  const mine = new Set(knownResources(state, p));
+  for (const rival of state.players) {
+    if (rival.id === p.id || !rival.alive || (state.turn + p.id + rival.id) % 6 !== 0) continue;
+    if ((state.deals ?? []).some(d => d.from === p.id && d.to === rival.id)) continue;
+    const stronger = might(state, rival.id) > might(state, p.id);
+    const offer: Extract<DiploOrder, { kind: 'offer' }> = { kind: 'offer', to: rival.id, give: {}, take: {} };
+    if (diploOn(state, 'peace') && atWar(state, p.id, rival.id) && peaceWorth(state, p.id, rival.id, losing) >= 5) offer.peace = 10;
+    if (diploOn(state, 'trade')) {
+      const shared = knownResources(state, rival).filter(r => mine.has(r));
+      const want = shared.filter(r => resourceWorth(state, p, r) >= 1.6).sort()[0];
+      const spare = shared.filter(r => r !== want && (p.resources[r] ?? 0) >= 15).sort((a, b) => (p.resources[b] ?? 0) - (p.resources[a] ?? 0) || a.localeCompare(b))[0];
+      if (want && spare) { offer.give = { resources: { [spare]: 6 } }; offer.take = { resources: { [want]: 5 } }; }
+    }
+    if (diploOn(state, 'lore') && !offer.peace && !offer.take?.resources && !stronger) {
+      const theirs = rival.known.filter(k => !p.known.includes(k)).sort((a, b) => loreWorth(state, b) - loreWorth(state, a) || a.localeCompare(b));
+      const ours = p.known.filter(k => !rival.known.includes(k)).sort((a, b) => loreWorth(state, a) - loreWorth(state, b) || a.localeCompare(b));
+      const ask = theirs.find(k => ours.some(o => loreWorth(state, o) >= loreWorth(state, k)));
+      const give = ask && ours.find(o => loreWorth(state, o) >= loreWorth(state, ask));
+      if (ask && give) { offer.give = { knowledge: [give] }; offer.take = { knowledge: [ask] }; }
+    }
+    if (offer.peace || offer.give?.resources || offer.give?.knowledge) out.push(offer);
+  }
+  return out;
+}

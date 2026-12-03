@@ -1,8 +1,8 @@
 // Black Swan client: menus, input, orders and panels on top of the ink map.
 import { Grid } from '../core/grid';
 import type { GridShape } from '../core/grid';
-import type { Orders, SettingChoice, Topic } from '../core/types';
-import { BREADTH_RANGE, DEPTH_RANGE, FOOD_RANGE, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
+import type { DealTerms, DiploOrder, Orders, SettingChoice, Topic } from '../core/types';
+import { BREADTH_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, FOOD_RANGE, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
 import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE } from './cards';
@@ -31,10 +31,14 @@ const found = new Set<number>();
 const cityBuild = new Map<number, string | null>();
 let ponderChoice: Topic | null = null;
 let submitted = false;
+// diplomacy this turn: answers to offers, and new offers drafted
+const diploAnswers = new Map<number, 'accept' | 'decline'>();
+let draftOffers: Extract<DiploOrder, { kind: 'offer' }>[] = [];
+let offerTo: number | null = null;
 
 type Selection =
   | { kind: 'unit'; id: number } | { kind: 'city'; id: number } | { kind: 'tile'; tile: number }
-  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'card'; key: string; back: Selection }
+  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'card'; key: string; back: Selection }
   | null;
 let selection: Selection = null;
 let openScreen: 'tree' | 'tech' | null = null;
@@ -78,6 +82,7 @@ function applyView(v: PlayerView) {
   if (newTurn) {
     submitted = false;
     paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null;
+    diploAnswers.clear(); draftOffers = [];
     // keep marching toward stored destinations
     for (const [uid, goal] of [...goals]) {
       const u = v.units.find(x => x.id === uid && x.mine);
@@ -130,11 +135,17 @@ function drawTop() {
   end.textContent = submitted ? 'Waiting…' : mustPick ? 'Pick what to ponder' : idle ? 'Next' : 'End turn';
   end.title = !submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : '';
   end.classList.toggle('must-ponder', (mustPick || !!idle) && !submitted);
+  const dip = $<HTMLButtonElement>('btn-diplo');
+  dip.hidden = !view.diplomacy;
+  const waiting = view.diplomacy?.incoming.filter(d => !diploAnswers.has(d.id)).length ?? 0;
+  dip.textContent = waiting ? `Diplomacy (${waiting})` : 'Diplomacy';
+  dip.classList.toggle('must-ponder', waiting > 0 && !submitted);
 }
 
 $('btn-end').onclick = () => endTurn();
 $('btn-book').onclick = () => toggleScreen('tree');
 $('btn-tech').onclick = () => toggleScreen('tech');
+$('btn-diplo').onclick = () => { selection = selection?.kind === 'diplo' ? null : { kind: 'diplo' }; renderPanel(); };
 $('btn-log').onclick = () => { selection = selection?.kind === 'log' ? null : { kind: 'log' }; renderPanel(); };
 
 /** A turn can't end while nothing is being pondered (unless there is nothing you could ponder). */
@@ -160,6 +171,7 @@ function endTurn() {
   if (promptIdleCity()) return;
   const orders: Orders = { player: view.me, units: [], cities: [] };
   if (ponderChoice) orders.ponder = ponderChoice;
+  if (view.diplomacy) orders.diplomacy = [...[...diploAnswers].map(([deal, kind]) => ({ kind, deal })), ...draftOffers];
   for (const u of view.units) {
     if (!u.mine) continue;
     const o: Orders['units'][number] = { unit: u.id };
@@ -373,6 +385,7 @@ function renderPanel() {
   } else if (selection.kind === 'tile') html += tilePanel(selection.tile);
   else if (selection.kind === 'log') html += logPanel();
   else if (selection.kind === 'ponder') html += ponderPanel();
+  else if (selection.kind === 'diplo') html += diploPanel();
   else if (selection.kind === 'card') html += cardPanel(selection.key, selection.back);
   panel.innerHTML = html;
   $('pclose').onclick = () => { selection = null; renderPanel(); };
@@ -537,6 +550,80 @@ function ponderPanel(): string {
   return h;
 }
 
+// ---------------------------------------------------------------- diplomacy
+function termsText(t: DealTerms | undefined): string {
+  const v = view!;
+  const names = new Map<string, string>();
+  for (const r of v.diplomacy?.rivals ?? []) { for (const x of [...r.resources, ...r.theirLore, ...r.myLore]) names.set(x.id, x.name); }
+  return [...Object.entries(t?.resources ?? {}).map(([r, n]) => `${n} ${v.resources[r]?.name ?? names.get(r) ?? r}`), ...(t?.knowledge ?? []).map(k => names.get(k) ?? v.knowledge.find(x => x.id === k)?.name ?? k)].join(', ');
+}
+function draftText(o: Extract<DiploOrder, { kind: 'offer' }>): string {
+  const bits: string[] = [];
+  if (o.peace) bits.push(`peace for ${o.peace} turns`);
+  if (termsText(o.give)) bits.push(`you give ${termsText(o.give)}`);
+  if (termsText(o.take)) bits.push(`they give ${termsText(o.take)}`);
+  return bits.join('; ');
+}
+function diploPanel(): string {
+  const v = view!, d = v.diplomacy!;
+  const name = (id: number) => `<b style="color:${v.players[id].color}">${esc(v.players[id].name)}</b>`;
+  const parts = [d.parts.peace && 'peace', d.parts.trade && 'resources', d.parts.lore && 'discoveries'].filter(Boolean).join(', ');
+  let h = `<h2>Diplomacy</h2><div class="meta">in this match you can deal in ${parts}</div>`;
+  h += `<h3>Offers to you</h3>`;
+  if (!d.incoming.length) h += `<p class="muted">None this turn.</p>`;
+  for (const x of d.incoming) {
+    const a = diploAnswers.get(x.id);
+    h += `<div class="deal"><p>${name(x.from)} offers: ${esc(x.text)}</p>${x.problem ? `<p class="warn">Can't be done now: ${esc(x.problem)}.</p>` : ''}
+      <div class="chips tight"><button class="chip-opt ${a === 'accept' ? 'on' : ''}" data-answer="${x.id}" data-v="accept" ${x.problem ? 'disabled' : ''}>Accept</button><button class="chip-opt ${a === 'decline' ? 'on' : ''}" data-answer="${x.id}" data-v="decline">Decline</button></div>
+      <div class="muted small">Open until turn ${x.expires}. Your answer takes effect when the turn ends.</div></div>`;
+  }
+  if (d.outgoing.length) {
+    h += `<h3>Your offers, waiting</h3>`;
+    for (const x of d.outgoing) h += `<p>To ${name(x.to)}: ${esc(x.text)} <span class="muted">(open until turn ${x.expires})</span></p>`;
+  }
+  if (draftOffers.length) {
+    h += `<h3>Sent when you end the turn</h3>`;
+    draftOffers.forEach((o, i) => { h += `<p>To ${name(o.to)}: ${esc(draftText(o))} <button class="ink-btn small" data-undraft="${i}">Remove</button></p>`; });
+  }
+  h += `<h3>Realms</h3>`;
+  for (const r of d.rivals) {
+    h += `<div class="deal"><p>${name(r.id)} · ${r.atPeace ? `at peace until turn ${r.atPeace}` : 'at war'}</p>`;
+    if (offerTo !== r.id) { h += `<button class="ink-btn small" data-offer-to="${r.id}">Make an offer…</button></div>`; continue; }
+    const opt = (xs: { id: string; name: string }[]) => `<option value="">nothing</option>${xs.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}`;
+    h += `<div class="offer-form">`;
+    if (d.parts.peace && !r.atPeace) h += `<label><input type="checkbox" id="o-peace" /> Peace for <input type="number" id="o-peace-n" min="${d.peaceTurns[0]}" max="${d.peaceTurns[1]}" value="10" class="ink num" /> turns</label>`;
+    if (d.parts.trade) {
+      if (r.resources.length) h += `<label>You give <input type="number" id="o-give-n" min="0" value="5" class="ink num" /> <select id="o-give-r" class="ink">${opt(r.resources)}</select></label>
+        <label>They give <input type="number" id="o-take-n" min="0" value="5" class="ink num" /> <select id="o-take-r" class="ink">${opt(r.resources)}</select></label>`;
+      else h += `<p class="muted small">You and ${esc(r.name)} know no resource in common yet.</p>`;
+    }
+    if (d.parts.lore) h += `<label>You teach <select id="o-give-k" class="ink">${opt(r.myLore)}</select></label><label>They teach <select id="o-take-k" class="ink">${opt(r.theirLore)}</select></label>`;
+    h += `<div class="chips tight"><button class="ink-btn small primary" id="o-add" data-to="${r.id}">Add offer</button><button class="ink-btn small" id="o-cancel">Cancel</button></div></div></div>`;
+  }
+  h += `<details class="how"><summary>How deals work</summary><p>An offer is sent when you end your turn. The other realm can answer it in either of its next two turns. If they accept, the deal happens at the start of that turn's resolution, before anyone moves.</p>${d.parts.peace ? '<p>While a peace holds, neither side can attack the other or enter the other\'s cities.</p>' : ''}<p>If either side no longer has what it promised when the deal is accepted, it falls through.</p></details>`;
+  return h;
+}
+function wireDiplo() {
+  panel.querySelectorAll<HTMLButtonElement>('[data-answer]').forEach(b => { b.onclick = () => { diploAnswers.set(Number(b.dataset.answer), b.dataset.v as 'accept' | 'decline'); drawTop(); renderPanel(); }; });
+  panel.querySelectorAll<HTMLButtonElement>('[data-undraft]').forEach(b => { b.onclick = () => { draftOffers.splice(Number(b.dataset.undraft), 1); renderPanel(); }; });
+  panel.querySelectorAll<HTMLButtonElement>('[data-offer-to]').forEach(b => { b.onclick = () => { offerTo = Number(b.dataset.offerTo); renderPanel(); }; });
+  const cancel = document.getElementById('o-cancel');
+  if (cancel) cancel.onclick = () => { offerTo = null; renderPanel(); };
+  const add = document.getElementById('o-add');
+  if (add) add.onclick = () => {
+    const val = (id: string) => (document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null)?.value ?? '';
+    const o: Extract<DiploOrder, { kind: 'offer' }> = { kind: 'offer', to: Number(add.dataset.to), give: {}, take: {} };
+    if ((document.getElementById('o-peace') as HTMLInputElement | null)?.checked) o.peace = Math.round(Number(val('o-peace-n')));
+    const gr = val('o-give-r'), gn = Math.round(Number(val('o-give-n'))), tr = val('o-take-r'), tn = Math.round(Number(val('o-take-n')));
+    if (gr && gn > 0) o.give!.resources = { [gr]: gn };
+    if (tr && tn > 0) o.take!.resources = { [tr]: tn };
+    if (val('o-give-k')) o.give!.knowledge = [val('o-give-k')];
+    if (val('o-take-k')) o.take!.knowledge = [val('o-take-k')];
+    if (!o.peace && !o.give!.resources && !o.take!.resources && !o.give!.knowledge && !o.take!.knowledge) { toast('Put something in the offer first.', 3000); return; }
+    draftOffers.push(o); offerTo = null; renderPanel();
+  };
+}
+
 function logPanel(): string {
   const v = view!;
   return `<h2>Chronicle</h2><div class="meta">what happened at the end of turn ${v.turn - 1}</div><div class="log">${v.events.length ? v.events.map(e => {
@@ -569,6 +656,7 @@ function wirePanel() {
     const id = selection.id;
     panel.querySelectorAll<HTMLButtonElement>('[data-build]').forEach(b => { b.onclick = () => { cityBuild.set(id, b.dataset.build || null); drawTop(); renderPanel(); }; });
   }
+  if (selection?.kind === 'diplo') wireDiplo();
   if (selection?.kind === 'ponder') {
     panel.querySelectorAll<HTMLButtonElement>('[data-topic]').forEach(b => { b.onclick = () => { ponderChoice = b.dataset.topic!; drawTop(); renderPanel(); }; });
   }
@@ -741,11 +829,14 @@ const saveSetup = () => localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
 /** Optional mechanics: each one On / Off / Random on the menu. Add new mechanics here (and in Mechanics in core/types). */
 const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: string }> = {
   food: { title: 'Food', help: 'One universal resource that limits how many cities and units you can keep. Deposits run out; a hungry realm starves.', off: 'Off: the old game, with a supply limit of 4 units per city plus 2.' },
+  peace: { title: 'Peace treaties', help: 'Offer a rival peace for 3-20 turns. While it holds, neither side can attack the other.', off: 'Off: no peace offers (truces from abilities still happen).' },
+  trade: { title: 'Resource trade', help: 'Offer resources for resources (or for peace, or for discoveries).', off: 'Off: no resource trading.' },
+  lore: { title: 'Knowledge trade', help: 'Offer discoveries you know for ones a rival knows: units, buildings, resources and insights.', off: 'Off: no trading of discoveries.' },
   fog: { title: 'Fog of war', help: 'You see only what your units and cities see. Abilities can reveal, hide, blind, scry and veil.', off: 'Off: the whole map, every city and every unit is in plain sight from the first turn.' },
 };
 const TOGGLE_KEY = 'blackswan.mechanics';
 const toggles: Record<keyof Mechanics, ToggleChoice> = (() => {
-  const out = Object.fromEntries(MECHANIC_IDS.map(id => [id, true])) as Record<keyof Mechanics, ToggleChoice>;
+  const out = { ...DEFAULT_MECHANICS } as Record<keyof Mechanics, ToggleChoice>;
   try { const saved = JSON.parse(localStorage.getItem(TOGGLE_KEY) ?? '{}'); for (const id of MECHANIC_IDS) if (isToggle(saved[id])) out[id] = saved[id]; } catch { /* keep defaults */ }
   return out;
 })();
@@ -811,6 +902,11 @@ function showMenu() {
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
+    <section class="menu-sec"><h2>Diplomacy</h2>
+      <div class="setting"><div class="setting-head"><span class="setting-title">Quick pick</span><span class="setting-help">Each part below is its own On / Off / Random.</span></div>
+        <div class="chips"><button class="chip-opt" data-diplo="true">All on</button><button class="chip-opt" data-diplo="false">All off</button><button class="chip-opt" data-diplo="random">Random subset</button></div></div>
+      ${toggleRow('peace')}${toggleRow('trade')}${toggleRow('lore')}
+    </section>
     <div class="menu-start"><button class="ink-btn primary big" id="m-start">Start on this device</button>
       <div class="setting-help center">Two or more humans here play hotseat, passing the device each turn.</div></div>
     <details class="menu-sec online"><summary><h2>Online</h2></summary>
@@ -825,6 +921,9 @@ function showMenu() {
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-del]').forEach(b => { b.onclick = () => { seats.splice(Number(b.dataset.seatDel), 1); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(b => { b.onclick = () => { shape = b.dataset.shape as GridShape | 'random'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach(b => { b.onclick = () => { const k = b.dataset.set as SettingKey; setup[k] = SETTINGS[k].presets[Number(b.dataset.preset)].value; saveSetup(); showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-diplo]').forEach(b => {
+    b.onclick = () => { const v = b.dataset.diplo; for (const id of ['peace', 'trade', 'lore'] as const) toggles[id] = v === 'random' ? 'random' : v === 'true'; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
+  });
   overlay.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach(b => {
     b.onclick = () => { const v = b.dataset.v; toggles[b.dataset.toggle as keyof Mechanics] = v === 'random' ? 'random' : v === 'true'; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
   });

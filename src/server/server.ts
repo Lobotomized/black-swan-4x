@@ -9,7 +9,7 @@ import { extname, join, normalize } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { decideOrders } from '../ai/ai';
-import { resolveTurn } from '../core/engine';
+import { cleanDiplomacy, resolveTurn } from '../core/engine';
 import type { GridShape } from '../core/grid';
 import type { GameState, Mechanics, Orders, SettingChoice, ToggleChoice } from '../core/types';
 import { isChoice, isToggle, MECHANIC_IDS, STATE_VERSION } from '../core/types';
@@ -157,7 +157,7 @@ function onMessage(ws: WebSocket, raw: string) {
     if (!s || !room?.state || room.state.winner !== null) return;
     const o = msg.orders as Orders;
     if (!o || typeof o !== 'object') return;
-    room.pending.set(s.seat, { player: s.seat, units: Array.isArray(o.units) ? o.units : [], cities: Array.isArray(o.cities) ? o.cities : [], ponder: typeof o.ponder === 'string' ? o.ponder : undefined });
+    room.pending.set(s.seat, { player: s.seat, units: Array.isArray(o.units) ? o.units : [], cities: Array.isArray(o.cities) ? o.cities : [], ponder: typeof o.ponder === 'string' ? o.ponder : undefined, diplomacy: cleanDiplomacy(o.diplomacy) });
     return tryResolve(room);
   }
 }

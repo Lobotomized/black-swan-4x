@@ -25,6 +25,8 @@ export type Condition =
   | { kind: 'hungry' }
   /** Fog of war: no foe can see the tile this happens on */
   | { kind: 'unseen' }
+  /** Peace treaties: the owner holds a peace (or truce) with someone */
+  | { kind: 'atPeace' }
   | { kind: 'moved' }
   | { kind: 'stayed' }
   | { kind: 'onWater' }
@@ -86,6 +88,13 @@ export type Action =
   | { kind: 'blind'; turns: number } // the foe sees only its own tile for a while
   | { kind: 'scry'; turns: number } // you watch the land around a foe's city for a while
   | { kind: 'veil' } // passive: foes see it only from next to it
+  // ---- Diplomacy (each part optional)
+  | { kind: 'prolong'; turns: number } // peace: every peace you hold lasts this much longer
+  | { kind: 'envoy'; turns: number } // peace: the foe is offered peace for this many turns, right away
+  | { kind: 'tariff'; amount: number } // trade, passive: each resource you receive in a deal comes with this much extra
+  | { kind: 'barter'; amount: number } // trade: swaps up to this much of your most plentiful resource for your scarcest
+  | { kind: 'scholars'; amount: number } // knowledge trade, passive: each discovery you receive in a deal advances your pondering
+  | { kind: 'stealLore' } // knowledge trade: learn one discovery the foe knows and you don't
   // ---- units and cities
   | { kind: 'split' } // on death leaves a weaker copy behind (once)
   | { kind: 'summon'; turns: number } // a temporary unit appears next to it
@@ -241,8 +250,25 @@ export interface Mechanics {
   food: boolean;
   /** Fog of war: you see only what your units and cities see (off = the whole map is open from the start) */
   fog: boolean;
+  /** Diplomacy: realms can offer each other peace for a number of turns (no attacks either way) */
+  peace: boolean;
+  /** Diplomacy: realms can trade generated resources */
+  trade: boolean;
+  /** Diplomacy: realms can trade discoveries (knowledge) */
+  lore: boolean;
 }
-export const DEFAULT_MECHANICS: Mechanics = { food: true, fog: true };
+export const DEFAULT_MECHANICS: Mechanics = { food: true, fog: true, peace: false, trade: false, lore: false };
+/** How long a peace deal may last, in turns. */
+export const PEACE_TURNS: [number, number] = [3, 20];
+/** What one side of a deal hands over. */
+export interface DealTerms { resources?: Record<string, number>; knowledge?: string[] }
+/** An offer between two realms. Made in one turn, answered in a later one; it lapses after `expires`. */
+export interface Deal { id: number; from: number; to: number; peace?: number; give: DealTerms; take: DealTerms; made: number; expires: number }
+/** Diplomacy orders: make an offer, or answer one made to you. */
+export type DiploOrder =
+  | { kind: 'offer'; to: number; peace?: number; give?: DealTerms; take?: DealTerms }
+  | { kind: 'accept'; deal: number }
+  | { kind: 'decline'; deal: number };
 export const MECHANIC_IDS = Object.keys(DEFAULT_MECHANICS) as (keyof Mechanics)[];
 /** A start-menu toggle: on, off, or rolled from the seed. */
 export type ToggleChoice = boolean | 'random';
@@ -408,6 +434,8 @@ export interface GameState {
   fog?: { owner: number; tile: number; radius: number; until: number }[];
   /** watched areas (scry): the owner sees these tiles */
   watches?: { owner: number; tile: number; radius: number; until: number }[];
+  /** open diplomatic offers */
+  deals?: Deal[];
   /** false units shown to foes (decoy) */
   decoys?: { id: number; owner: number; type: string; tile: number; until: number }[];
 }
@@ -436,4 +464,4 @@ export interface GameSettings {
 // ---------------- orders ----------------
 export interface UnitOrder { unit: number; path?: number[]; found?: boolean }
 export interface CityOrder { city: number; build?: string | null }
-export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic }
+export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic; diplomacy?: DiploOrder[] }

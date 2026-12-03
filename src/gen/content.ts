@@ -318,6 +318,19 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
     addK({ name, tier, kind: 'bonus', unlocks: { effects: [e.id] }, related: rel, sources: [...sources], text: '' });
   }
 
+  // ---------------- diplomacy: each part in play brings one discovery that works its deals (none when off)
+  const DIPLO_BONUS: [keyof Mechanics, Parameters<typeof makeEffect>[6]][] = [['peace', 'prolong'], ['trade', 'tariff'], ['lore', 'scholars']];
+  for (const [part, verb] of DIPLO_BONUS) {
+    if (!mechanics[part]) continue;
+    const tier = Math.min(depth, 2);
+    const e = newEffect('global', tier, 99, verb);
+    if (!e) continue;
+    const name = uniqueName(rng, usedNames, () => `${rng.pick(ADJ)} ${rng.pick(CONCEPTS)}`);
+    e.name = name;
+    const rel = rng.shuffle(allK()).slice(0, 2);
+    addK({ name, tier, kind: 'bonus', unlocks: { effects: [e.id] }, related: rel, sources: [rng.pick(terrainTopics), ...rel.map(r => `knowledge:${r}`)], text: '' });
+  }
+
   // describe effects now that names exist
   for (const e of Object.values(effects)) e.text = describeEffect(e, namer);
   for (const k of Object.values(knowledge)) if (k.kind === 'bonus') k.text = k.unlocks.effects!.map(id => effects[id].text).join(' ');

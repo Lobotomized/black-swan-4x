@@ -13,8 +13,30 @@ Each of these can be a **preset** (a "soft" choice that covers a range; the matc
 | Food (the whole mechanic) | On, Off, Random | Off plays like the original game: no Food, supply limit of 4 units per city + 2 |
 | Food abundance (deposits and how long they last) | Scarce ×0.5, Standard ×1, Plentiful ×1.5, Lavish ×2 | ×0.5-2 |
 | Fog of war (the whole mechanic) | On, Off, Random | Off: the whole map, every city and every unit is visible from turn 1, and no fog verbs are generated |
+| Diplomacy: peace treaties | On, Off, Random (off by default) | Off: no peace offers; truces from abilities still happen as before |
+| Diplomacy: resource trade | On, Off, Random (off by default) | Off: no resource trading |
+| Diplomacy: knowledge trade | On, Off, Random (off by default) | Off: no trading of discoveries |
+
+The Diplomacy section also has quick picks: All on, All off, and **Random subset** (each part rolled on its own from the seed).
 
 Grid shape and seed also have a random option. Depth 4 and breadth ×1 generate the original standard tree. In AI-vs-AI tests the extremes (depth 2 and 8, breadth ×0.5 and ×3) all produced valid trees and every match finished.
+
+## Diplomacy
+
+Three parts, each optional on the start menu (all off by default, so a default match is unchanged). The **Diplomacy** button in the top bar opens a panel where you answer offers and make your own.
+
+- **Offers**: made when you end your turn; the other realm can accept or decline in either of its next two turns. An accepted deal happens at the start of that turn, before anyone moves. If a side no longer has what it promised, the deal falls through.
+- **Peace treaties**: peace for 3-20 turns. While it holds, neither side can attack the other or enter its cities. After a peace ends, a new one can't be made for 8 turns.
+- **Resource trade**: any amounts of resources you both know.
+- **Knowledge trade**: teach a discovery you know and they don't, or ask for one of theirs.
+- A single offer can mix all three (for example, peace in exchange for resources).
+- The AI offers peace when it is weaker or losing, trades a surplus resource for one it needs, and swaps discoveries of similar worth with realms no stronger than itself. It accepts deals that are worth more to it than they cost.
+
+Grammar verbs, only generated when their part is on (each part in play also brings one discovery that uses them):
+
+- Peace: **prolong** (every peace you hold lasts longer, up to 20 turns ahead), **envoy** (in a fight, the foe is offered peace), condition **at peace**.
+- Trade: **tariff** (passive: each resource you receive in a deal comes with extra), **barter** (swap some of your most plentiful resource for your scarcest).
+- Knowledge: **scholars** (passive: each discovery you are taught advances your pondering), **stealLore** (learn one discovery the foe knows and you don't).
 
 ## Fog of war
 
