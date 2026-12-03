@@ -140,9 +140,13 @@ export class MapRenderer {
       const poly = g.polygon(i).map(p => ({ x: p.x * S, y: p.y * S }));
       const rng = seeded(i * 31 + v.seed);
       if (!t) {
+        // never seen: a dark, cross-hatched blank on the chart
+        roughPolygon(ctx, poly, rng, 0);
+        ctx.fillStyle = 'rgba(70, 52, 32, 0.30)'; ctx.fill();
+        hatch(ctx, poly, S * 0.11, 'rgba(60, 42, 24, 0.28)', true);
         ctx.setLineDash([2, 5]);
         roughPolygon(ctx, poly, rng, 0);
-        ctx.strokeStyle = SEPIA; ctx.globalAlpha = 0.35; ctx.lineWidth = 0.8; ctx.stroke();
+        ctx.strokeStyle = SEPIA; ctx.globalAlpha = 0.5; ctx.lineWidth = 0.8; ctx.stroke();
         ctx.setLineDash([]); ctx.globalAlpha = 1;
         continue;
       }
@@ -168,9 +172,10 @@ export class MapRenderer {
         drawFood(ctx, at, ts * 0.15, fd <= 5);
       }
       if (!v.visible[i]) {
-        // remembered but not currently seen: sepia wash with hatching
+        // remembered but not currently seen: a grey-sepia veil with diagonal hatching
         roughPolygon(ctx, poly, seeded(i), 0);
-        ctx.fillStyle = 'rgba(120, 90, 50, 0.22)'; ctx.fill();
+        ctx.fillStyle = 'rgba(95, 80, 62, 0.42)'; ctx.fill();
+        hatch(ctx, poly, S * 0.14, 'rgba(50, 38, 24, 0.30)', false);
       }
     }
     // octagon maps: fill the small gaps once all four tiles around them are known
@@ -510,4 +515,19 @@ function pointInPoly(p: Point, poly: Point[]): boolean {
     if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
   }
   return inside;
+}
+
+/** Diagonal hatching clipped to a tile (cross = both directions). */
+function hatch(ctx: CanvasRenderingContext2D, poly: { x: number; y: number }[], gap: number, color: string, cross: boolean) {
+  const xs = poly.map(p => p.x), ys = poly.map(p => p.y);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  ctx.save();
+  ctx.beginPath(); polyPath(ctx, poly); ctx.clip();
+  ctx.strokeStyle = color; ctx.lineWidth = Math.max(0.6, gap * 0.12);
+  ctx.beginPath();
+  // lines on a fixed world grid (x - y = k·gap, and x + y for the cross) so neighbouring tiles' hatching lines up
+  for (let k = Math.floor((x0 - y1) / gap) * gap; k <= x1 - y0; k += gap) { ctx.moveTo(k + y0, y0); ctx.lineTo(k + y1, y1); }
+  if (cross) for (let k = Math.floor((x0 + y0) / gap) * gap; k <= x1 + y1; k += gap) { ctx.moveTo(k - y0, y0); ctx.lineTo(k - y1, y1); }
+  ctx.stroke();
+  ctx.restore();
 }
