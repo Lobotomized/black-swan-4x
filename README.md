@@ -1,18 +1,18 @@
 # Black Swan: Food variant
 
-> **This is the `food-economy` branch**, a different iteration of the game. The per-match resources are gone. There is one universal resource, **Food**, which limits how many cities and units a realm can keep at once. Production (⚒) and thought (ponder power) still come from cities on their own, as before. `master` holds the original game.
+> **This is the `food-economy` branch**, a different iteration of the game. Everything from `master` stays, including the generated resources. On top of them there is one universal resource, **Food**, which limits how many cities and units a realm can keep at once.
 
 ## Food
 
-- **Food is a limit, not a stockpile.** Your Food limit is the sum of: 3 per city, +1 for each Food deposit inside a city's territory, granaries and other buildings, Food techs and effects. Every city eats 1 and every unit eats 1 (some heavy units eat 2).
-- **Known from the start.** Everyone sees Food deposits on explored land. A capital starts with two deposits in its first ring.
-- **Units wait for Food.** A finished unit stays in the city until there is room to feed it (the city panel says so).
+- **Food is a limit, not a stockpile.** Your Food limit: 3 per city, +1 for every 3 land tiles and every 4 water tiles your cities hold, granaries, Food techs and effects. Every city eats 1, every unit eats 1 (some heavy units eat 2). It replaces the old supply limit.
+- **Known from the start**, unlike the generated resources. The top bar shows `Food used/limit`; tap it for where it comes from and who eats it.
+- **Units wait for Food.** A unit that has its production and resources still waits in the city until there is Food to feed it.
 - **Hunger.** If you eat more than your limit (a lost city, a spoiled harvest), your newest unit starves each turn until you fit again. Settlers go last; cities never starve.
-- **Food techs.** Pondering a kind of land can yield Food upgrades (+1 each, two per terrain).
-- **Food verbs in the grammar:** *harvest* (+Food, always or for a few turns), *spoil* (the foe loses Food for a few turns), *tribute* (take Food from the foe for a few turns), *forage* (eats no Food outside your land), *siege* (enemy cities next to it give less Food), *upkeep* (a drawback: eats more Food), and the conditions *while hungry* (at your limit) and *with N Food to spare*.
-- **The AI** keeps Food free for settlers, builds granaries when it runs out, values units per Food when it's tight, abandons units it can't feed, and prefers city sites with Food deposits.
+- **Granaries** are a new building family (every match has at least one). **Food techs** come from pondering land (+1 each, two per terrain).
+- **Food verbs in the grammar:** *harvest* (+Food, always or for a few turns), *spoil* (the foe loses Food for a few turns), *forage* (eats no Food outside your land), *siege* (enemy cities next to it give less Food), and the conditions *while hungry* (at your limit) and *with N Food to spare*. The resource verbs (produce, tribute, upkeep, "if you hold N of a resource") are unchanged.
+- **The AI** keeps Food free for settlers, builds granaries when it runs out, values units per Food when it's tight, and drops units it can't feed.
 
-In AI-vs-AI simulations every match finished within 200 turns (20/20 with 2 players, median about 81 turns; 10/10 with 4 players, median about 65). The original game finished 16/20 and 7/10 on the same seeds. Starvation is rare: 15 units starved across those 20 matches.
+In AI-vs-AI simulations on the same seeds: 2 players, 20/20 matches finished (median 54 turns) against 16/20 (median 49) on `master`; 4 players, 7/10 finished (median 61) against 7/10 (median 51). Starvation is rare (4 units across the 20 two-player matches).
 
 
 A turn-based 4X strategy game where **nothing can be known in advance**. Every match generates a new world *and* a new body of knowledge: resources, units, buildings and even game mechanics are composed from an effect grammar, hidden from every player, and discovered only by **pondering** things in the world.
@@ -81,13 +81,13 @@ npm run sim -- 10 4 tri      # 4 players on triangle grids
 
 These went beyond the agreed spec. Each one is easy to change.
 
-- **Food replaces the supply limit** of the original (4 units per city + 2). Tunable: `foodPerCity` and `foodPerDeposit` in `src/gen/game.ts`.
+- **Food replaces the supply limit** of `master` (4 units per city + 2). Tunable: `foodPerCity`, `foodPerLand`, `foodPerWater` in `src/gen/game.ts`.
 - **Wall erosion (late-game pressure):** from turn 70, every 6 turns each city loses its strongest wall face. The simulations showed some games dragging, so this follows the agreed "add pressure only if games drag". Settings: `erosionStart` and `erosionEvery`.
 - **Truces** (a generated mechanic) can't be renewed back to back. After one ends there is a 12-turn cooldown. Without it, two players could stay locked in a truce forever.
 - **Generated effects that stack permanently** (for example "add a wall face") may only fire on one-time triggers such as "when built", so they can't grow every turn.
 - **Starting units:** everyone starts with a capital only. At first only settlers can be built.
 - **Settlers** cost 14 production. A city can't be founded within 2 tiles of another city.
-- **Food deposits** are on about 30% of land tiles and 18% of water tiles. Each one inside a city's territory adds 1 Food.
+- **Resource deposits** are marked on the map once you know the resource. A city gathers 2 per turn from each deposit inside its territory. Each capital starts with 2 deposits nearby.
 - **Water:** 25–33% of each map is water, with some islands. All capitals start on the main landmass. Ships are tier 2 or higher, need one resource and can't take cities (they crack walls).
 - **Building names** no longer include a resource's name, so a building can't reveal a resource you haven't found.
 - **Map size** scales with the number of players. Triangle maps get slightly more tiles to keep travel distances similar.

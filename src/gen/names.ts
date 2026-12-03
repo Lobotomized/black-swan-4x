@@ -35,9 +35,10 @@ export const ROLE_NOUNS: Record<string, string[]> = {
 };
 export const BUILDING_NOUNS: Record<string, string[]> = {
   producer: ['Works', 'Pit', 'Yard', 'Mill', 'Kiln', 'Delve'],
+  granary: ['Granary', 'Storehouse', 'Larder', 'Orchard', 'Fold', 'Fishpond'],
   study: ['Archive', 'Hall of Echoes', 'Reading Room', 'Spire', 'Cloister', 'Lens'],
   defense: ['Wall', 'Bastion', 'Rampart', 'Ward', 'Palisade', 'Keep'],
-  growth: ['Beacon', 'Market', 'Road House', 'Granary', 'Commons', 'Well'],
+  growth: ['Beacon', 'Market', 'Road House', 'Fountain', 'Commons', 'Well'],
   harbor: ['Harbor', 'Quay', 'Wharf', 'Pier', 'Dock', 'Lighthouse'],
   drill: ['Barracks', 'Training Ground', 'Muster', 'Lodge', 'Armory', 'Drill Yard'],
 };

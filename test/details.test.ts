@@ -170,13 +170,11 @@ describe('water', () => {
 });
 
 describe('the view for the new screens', () => {
-  it('Food deposits reach the client only on explored land', () => {
+  it('undiscovered resource deposits never reach the client', () => {
     const s = createGame({ seed: 8, players: [{ isAI: true }, { isAI: true }] });
     const v = viewFor(s, 0);
     expect(s.deposits.some(d => d)).toBe(true);
-    expect(v.deposits.some(d => d === 'food')).toBe(true); // Food is known from the start
-    v.deposits.forEach((d, i) => { if (d) expect(s.players[0].explored[i]).toBe(true); });
-    expect(s.deposits.some((d, i) => d && !s.players[0].explored[i] && v.deposits[i] === null)).toBe(true);
+    expect(v.deposits.every(d => d === null)).toBe(true);
     for (let t = 0; t < 40; t++) resolveTurn(s, s.players.map(p => decideOrders(s, p.id)));
     const p = s.players[0];
     const v2 = viewFor(s, 0);
@@ -287,14 +285,17 @@ describe('no pondering of foes', () => {
   it('only unit types you can train are ponder topics', async () => {
     const { topicsFor } = await import('../src/core/view');
     const { canBuildUnit } = await import('../src/core/engine');
-    const s = createGame({ seed: 31, players: [{ isAI: true }, { isAI: true }] });
     let sawForeign = false;
+    // a few matches, so at least one realm meets a foe's unit it can't train
+    for (let seed = 31; seed < 35 && !sawForeign; seed++) {
+    const s = createGame({ seed, players: [{ isAI: true }, { isAI: true }] });
     for (let i = 0; i < 50 && s.winner === null; i++) {
       resolveTurn(s, s.players.filter(p => p.alive).map(p => decideOrders(s, p.id)));
       for (const p of s.players) {
         if (p.seenUnitTypes.some(u => !canBuildUnit(s, p, u))) sawForeign = true;
         for (const t of topicsFor(s, p.id)) if (t.topic.startsWith('unit:')) expect(canBuildUnit(s, p, t.topic.slice(5))).toBe(true);
       }
+    }
     }
     expect(sawForeign).toBe(true);
   });

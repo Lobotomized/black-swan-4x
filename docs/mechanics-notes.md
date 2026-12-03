@@ -125,7 +125,6 @@ Generated content types: **resources** (mapped to terrain), **unit types** (dice
 - **Deposits:** resources sit on tiles; worked when inside a city's territory.
 
 ## Food variant (branch `food-economy`, Dec 2026)
-- Ivan asked for one universal resource except the ones made automatically (read as production and thought), called **Food**, that limits how many cities + units a realm can have at once, plus grammar verbs for it.
-- Per-match resources, resource knowledge and resource stockpiles are removed. Food is known from the start.
-- Limit = 3 per city + 1 per Food deposit in territory + buildings (granaries) + techs/effects. Each city eats 1, each unit 1 (some tier-3+ units 2). Over the limit: the newest unit starves each turn.
-- Verbs: harvest, spoil, tribute (now Food for N turns), forage, siege, upkeep (now extra Food). Conditions: hungry, foodSpare N.
+- Ivan asked for one universal resource called **Food**, on top of the generated resources, that limits how many cities + units a realm can have at once, plus grammar verbs for it.
+- Limit = 3 per city + 1 per 3 land / 4 water tiles in territory + granaries + techs/effects. Each city eats 1, each unit 1 (some tier-3+ units 2). Over the limit: the newest unit starves each turn. Replaces the supply limit.
+- Verbs: harvest, spoil, forage, siege. Conditions: hungry, foodSpare N. Generated resources and their verbs are unchanged.

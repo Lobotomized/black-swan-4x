@@ -11,15 +11,15 @@ type Combo = { trigger: Trigger; target: Target; actions: ActionKind[] };
 
 const UNIT_COMBAT: Combo[] = [
   { trigger: 'enterTile', target: 'self', actions: ['movement', 'shield', 'razeTerrain'] },
-  { trigger: 'enterTile', target: 'owner', actions: ['reveal', 'harvest'] },
+  { trigger: 'enterTile', target: 'owner', actions: ['reveal', 'produce'] },
   { trigger: 'combatStart', target: 'self', actions: ['retreat', 'shield', 'captureInstead', 'reroll', 'swapDice', 'mirror', 'swap', 'phase'] },
   { trigger: 'combatStart', target: 'enemy', actions: ['removeLowestFace', 'reroll'] },
   { trigger: 'combatStart', target: 'owner', actions: ['truce'] },
   { trigger: 'combatWin', target: 'self', actions: ['improveFace', 'movement', 'stealFace', 'razeTerrain'] },
-  { trigger: 'combatWin', target: 'owner', actions: ['harvest', 'ponderBoost', 'ponderPower', 'stealThought', 'forget', 'tribute', 'spoil', 'predict'] },
+  { trigger: 'combatWin', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'ponderPower', 'stealThought', 'forget', 'tribute', 'spoil', 'predict'] },
   { trigger: 'combatWin', target: 'adjacentFriendly', actions: ['shield'] },
   { trigger: 'combatLose', target: 'self', actions: ['teleport', 'split', 'sacrifice'] },
-  { trigger: 'combatLose', target: 'owner', actions: ['harvest', 'ponderBoost', 'reveal', 'inspire', 'spoil'] },
+  { trigger: 'combatLose', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'reveal', 'inspire', 'spoil'] },
   { trigger: 'combatLose', target: 'adjacentFriendly', actions: ['shield', 'improveFace'] },
   { trigger: 'combatTie', target: 'self', actions: ['shield'] },
   { trigger: 'combatTie', target: 'owner', actions: ['ponderBoost'] },
@@ -31,16 +31,16 @@ export const COMBOS: Record<Host, Combo[]> = {
     { trigger: 'passive', target: 'owner', actions: ['harvest'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'ponderBoost', 'shield', 'fog', 'summon', 'decoy', 'plague'] },
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['movement', 'shield'] },
-    { trigger: 'turnStart', target: 'owner', actions: ['reveal', 'inspire'] },
+    { trigger: 'turnStart', target: 'owner', actions: ['produce', 'reveal', 'inspire'] },
     ...UNIT_COMBAT,
   ],
   face: [
     { trigger: 'faceRolled', target: 'self', actions: ['retreat', 'shield', 'captureInstead', 'improveFace', 'explode', 'teleport', 'phase'] },
     { trigger: 'faceRolled', target: 'enemy', actions: ['push', 'removeLowestFace', 'curseFace', 'reroll'] },
-    { trigger: 'faceRolled', target: 'owner', actions: ['ponderBoost', 'harvest', 'truce', 'stealThought', 'spoil'] },
+    { trigger: 'faceRolled', target: 'owner', actions: ['ponderBoost', 'produce', 'harvest', 'truce', 'stealThought', 'spoil'] },
   ],
   building: [
-    { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'summon'] },
+    { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce', 'summon'] },
     { trigger: 'passive', target: 'thisCity', actions: ['harvest'] },
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['shield', 'movement'] },
     { trigger: 'buildingBuilt', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'coastalDefense', 'flood', 'drain', 'fog'] },
@@ -50,16 +50,16 @@ export const COMBOS: Record<Host, Combo[]> = {
   global: [
     { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'shield'] },
-    { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost'] },
+    { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce'] },
     ...UNIT_COMBAT,
-    { trigger: 'ponderComplete', target: 'owner', actions: ['harvest'] },
+    { trigger: 'ponderComplete', target: 'owner', actions: ['produce', 'harvest'] },
     { trigger: 'ponderComplete', target: 'allCities', actions: ['ponderBoost', 'cityDefense'] },
     { trigger: 'ponderComplete', target: 'unitsOfType', actions: ['improveFace', 'shield', 'growDie', 'shrinkDie'] },
     { trigger: 'cityFounded', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'ponderBoost', 'flood', 'drain'] },
-    { trigger: 'cityFounded', target: 'owner', actions: ['harvest', 'ponderPower'] },
+    { trigger: 'cityFounded', target: 'owner', actions: ['produce', 'harvest', 'ponderPower'] },
     { trigger: 'cityCaptured', target: 'thisCity', actions: ['cityDefense'] },
-    { trigger: 'cityCaptured', target: 'owner', actions: ['harvest', 'ponderBoost', 'tribute', 'spoil', 'forget', 'stealThought'] },
-    { trigger: 'buildingBuilt', target: 'thisCity', actions: ['ponderBoost', 'cityDefense'] },
+    { trigger: 'cityCaptured', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'tribute', 'spoil', 'forget', 'stealThought'] },
+    { trigger: 'buildingBuilt', target: 'thisCity', actions: ['ponderBoost', 'produce', 'cityDefense'] },
   ],
 };
 
@@ -83,7 +83,11 @@ export function actionValue(a: Action): number {
     case 'improveFace': return a.amount * 1.2;
     case 'removeLowestFace': return 1.5;
     case 'movement': return a.temporary ? a.amount : a.amount * 3;
+    case 'produce': return a.amount;
     case 'harvest': return a.turns > 0 ? a.amount * a.turns * 0.35 : a.amount * 2.5;
+    case 'spoil': return a.amount * a.turns * 0.35;
+    case 'forage': return 1.2;
+    case 'siege': return 1.2 * a.amount;
     case 'ponderBoost': return a.amount * 0.6;
     case 'reveal': return 0.8;
     case 'retreat': return 2;
@@ -122,11 +126,8 @@ export function actionValue(a: Action): number {
     case 'summon': return 0.8 * a.turns;
     case 'convert': return a.chance * 6;
     case 'sacrifice': return 1.2;
-    case 'upkeep': return -1.5 * a.amount;
-    case 'tribute': return a.amount * a.turns * 0.6;
-    case 'spoil': return a.amount * a.turns * 0.35;
-    case 'forage': return 1.2;
-    case 'siege': return 1.2 * a.amount;
+    case 'upkeep': return -1.2 * a.amount;
+    case 'tribute': return a.amount * 0.8;
     case 'plague': return 1.5;
     case 'ambush': return 2;
     case 'predict': return 0.3 * a.turns;
@@ -154,7 +155,7 @@ function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number): Acti
     case 'improveFace': return { kind, die: rng.pick(['attack', 'defense'] as const), amount: 1 };
     case 'removeLowestFace': return { kind, die: rng.pick(['attack', 'defense'] as const) };
     case 'movement': return { kind, amount: 1, temporary: true };
-    case 'harvest': return { kind, amount: rng.range(1, 1 + Math.ceil(tier / 2)), turns: 0 }; // turns set from the trigger
+    case 'produce': return ctx.resources.length ? { kind, resource: rng.pick(ctx.resources), amount: rng.range(1, 1 + Math.ceil(tier / 2)) } : null;
     case 'ponderBoost': return { kind, amount: rng.range(1, 1 + tier) };
     case 'reveal': return { kind, what: 'tiles' };
     case 'retreat': case 'push': case 'shield': case 'captureInstead': return { kind };
@@ -181,7 +182,8 @@ function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number): Acti
     case 'summon': return { kind, turns: rng.range(2, 3) };
     case 'convert': return { kind, chance: rng.pick([0.25, 0.35, 0.5]) };
     case 'upkeep': return { kind, amount: rng.range(1, Math.min(2, Math.max(1, tier - 1))) };
-    case 'tribute': return { kind, amount: rng.range(1, 1 + Math.ceil(tier / 2)), turns: rng.range(2, 4) };
+    case 'tribute': return { kind, amount: rng.range(2, 2 + tier * 2) };
+    case 'harvest': return { kind, amount: rng.range(1, 1 + Math.ceil(tier / 2)), turns: 0 }; // turns set from the trigger
     case 'spoil': return { kind, amount: rng.range(1, 2), turns: rng.range(2, 4) };
     case 'siege': return { kind, amount: rng.range(1, 2) };
     case 'predict': return { kind, turns: rng.range(3, 6) };
@@ -207,7 +209,8 @@ function makeConditions(rng: Rng, trigger: Trigger, ctx: GenCtx, host: Host, dom
   if (COMBAT_TRIGGERS.includes(trigger)) opts.push(() => ({ kind: 'targetIsNaval' }));
   if (unitT && host === 'global' && ctx.tags.length) opts.push(() => ({ kind: 'unitTag', tag: rng.pick(ctx.tags) }));
   if (ctx.knowledge.length) opts.push(() => ({ kind: 'knows', knowledge: rng.pick(ctx.knowledge) }));
-  if (trigger !== 'ponderComplete' || host === 'global') opts.push(() => rng.chance(0.6) ? { kind: 'foodSpare', amount: rng.range(1, 4) } : { kind: 'hungry' });
+  if (ctx.resources.length) opts.push(() => ({ kind: 'resourceAtLeast', resource: rng.pick(ctx.resources), amount: rng.range(3, 10) }));
+  opts.push(() => rng.chance(0.6) ? { kind: 'foodSpare', amount: rng.range(1, 4) } : { kind: 'hungry' });
   if (!opts.length) return [];
   const c = rng.pick(opts)();
   return c ? [c] : [];
@@ -227,7 +230,7 @@ export function validateEffect(e: Effect, host: Host, domain?: Domain): string[]
   if (e.trigger === 'ponderComplete' && kinds.some(k => k === 'terrain' || k === 'adjacent' || k === 'moved' || k === 'stayed')) errs.push('ponderComplete has no location');
   // no-ops
   const a = e.action;
-  if ((a.kind === 'movement' || a.kind === 'harvest' || a.kind === 'ponderBoost' || a.kind === 'improveFace' || a.kind === 'cityRadius') && a.amount <= 0) errs.push('no-op amount');
+  if ((a.kind === 'movement' || a.kind === 'produce' || a.kind === 'harvest' || a.kind === 'ponderBoost' || a.kind === 'improveFace' || a.kind === 'cityRadius') && a.amount <= 0) errs.push('no-op amount');
   // unbounded stacking on repeating triggers
   if (STACKING.includes(a.kind) && !ONE_SHOT.includes(e.trigger) && (!['improveFace', 'stealFace', 'growDie', 'shrinkDie'].includes(a.kind) || e.chance > 0.35)) errs.push('permanent stacking on a repeating trigger');
   // loops: movement-causing actions on enterTile
@@ -249,7 +252,7 @@ export function validateEffect(e: Effect, host: Host, domain?: Domain): string[]
     if (e.trigger !== 'passive' && a.turns <= 0) errs.push('triggered harvest must expire');
     if (a.amount > 3) errs.push('harvest is +1..3 Food');
   }
-  if ((a.kind === 'tribute' || a.kind === 'spoil') && (a.turns <= 0 || a.amount <= 0)) errs.push(`${a.kind} needs an amount and a duration`);
+  if (a.kind === 'spoil' && (a.turns <= 0 || a.amount <= 0)) errs.push('spoil needs an amount and a duration');
   if (['forage', 'siege'].includes(a.kind) && (e.trigger !== 'passive' || host !== 'unit')) errs.push(`${a.kind} is a unit trait`);
   if (a.kind === 'siege' && domain === 'water') errs.push('ships cannot besiege a city from the land side');
   if (kinds.includes('hungry') && kinds.includes('foodSpare')) errs.push('hungry and well fed at once');
@@ -354,6 +357,7 @@ function condText(c: Condition, n: Namer): string {
     case 'adjacent': return `next to ${c.what === 'enemy' ? 'an enemy' : c.what === 'friendly' ? 'a friend' : 'a city'}`;
     case 'unitTag': return `if it is ${c.tag}`;
     case 'knows': return `if you know ${n.knowledge(c.knowledge)}`;
+    case 'resourceAtLeast': return `if you hold ${c.amount}+ ${n.resource(c.resource)}`;
     case 'foodSpare': return `if you have ${c.amount}+ Food to spare`;
     case 'hungry': return 'while your realm is at its Food limit';
     case 'moved': return 'if it moved';
@@ -385,7 +389,7 @@ function actionText(a: Action, tgt: string, n: Namer): string {
     case 'improveFace': return `${tgt}: lowest ${die(a.die)} face +${a.amount}`;
     case 'removeLowestFace': return `${tgt} loses its lowest ${die(a.die)} face`;
     case 'movement': return `${tgt} gets +${a.amount} movement${a.temporary ? ' this turn' : ''}`;
-    case 'harvest': return `your Food limit rises by ${a.amount}${a.turns > 0 ? ` for ${a.turns} turns` : ''}`;
+    case 'produce': return `${tgt === 'you' ? 'you gain' : tgt + ' yields'} ${a.amount} ${n.resource(a.resource)}`;
     case 'ponderBoost': return `${tgt === 'you' ? 'your' : tgt + "'s"} current pondering advances by ${a.amount}`;
     case 'reveal': return a.what === 'faces' ? `${tgt === 'you' ? 'you see' : tgt + ' sees'} all the foe's faces` : 'nearby land is revealed';
     case 'retreat': return `${tgt} slips away instead of fighting`;
@@ -424,8 +428,9 @@ function actionText(a: Action, tgt: string, n: Namer): string {
     case 'summon': return `a unit answers ${tgt === 'you' ? 'your' : 'the'} call nearby for ${a.turns} turns`;
     case 'convert': return `foes beaten next to it may join you (${Math.round(a.chance * 100)}%)`;
     case 'sacrifice': return `${tgt} passes its best faces to an adjacent friend`;
-    case 'upkeep': return `it eats ${a.amount} more Food`;
-    case 'tribute': return `${tgt === 'you' ? 'you take' : tgt + ' takes'} ${a.amount} Food from the foe for ${a.turns} turns`;
+    case 'upkeep': return `it eats ${a.amount} of the resource it is made from each turn; unfed, it is slowed`;
+    case 'tribute': return `${tgt === 'you' ? 'you take' : tgt + ' takes'} up to ${a.amount} of the foe's most plentiful resource`;
+    case 'harvest': return `your Food limit rises by ${a.amount}${a.turns > 0 ? ` for ${a.turns} turns` : ''}`;
     case 'spoil': return `the foe loses ${a.amount} Food for ${a.turns} turns`;
     case 'forage': return 'it eats no Food outside your territory';
     case 'siege': return `enemy cities next to it give ${a.amount} less Food`;

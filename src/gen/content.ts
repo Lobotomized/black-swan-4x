@@ -5,7 +5,7 @@ import type {
 } from '../core/types';
 import { LAND_TERRAINS, TERRAINS } from '../core/types';
 import { describeEffect, makeEffect, validateEffect, type GenCtx, type Namer } from './effects';
-import { ADJ, BUILDING_NOUNS, CONCEPTS, ROLE_NOUNS, uniqueName } from './names';
+import { ADJ, BUILDING_NOUNS, CONCEPTS, ROLE_NOUNS, resourceName, uniqueName } from './names';
 
 export const UNIT_BUDGET = (tier: number) => 7.5 + tier * 2.6;
 
@@ -41,12 +41,36 @@ export function generateContent(seed: number): Content {
   const effects: Record<string, Effect> = {};
   let effN = 0;
 
-  // ---------------- resources: the Food variant has one, known to everyone, found on every terrain
-  const resources: Record<string, ResourceDef> = {
-    food: { id: 'food', name: 'Food', terrains: [...TERRAINS], glyph: 40961 },
-  };
-  const terrainResources = Object.fromEntries(TERRAINS.map(t => [t, ['food']])) as Record<Terrain, string[]>;
+  // ---------------- resources
+  const nRes = rng.range(4, 6);
+  const resources: Record<string, ResourceDef> = {};
+  const terrainResources = Object.fromEntries(TERRAINS.map(t => [t, [] as string[]])) as Record<Terrain, string[]>;
+  const lands = rng.shuffle([...LAND_TERRAINS]);
+  for (let i = 0; i < nRes; i++) {
+    const id = `r${i}`;
+    const ts: Terrain[] = [lands[i % lands.length]];
+    if (rng.chance(0.45)) {
+      const extra = rng.pick(LAND_TERRAINS.filter(t => !ts.includes(t)));
+      ts.push(extra);
+    }
+    resources[id] = { id, name: resourceName(rng, usedNames), terrains: ts, glyph: rng.int(1e6) };
+    for (const t of ts) terrainResources[t].push(id);
+  }
+  for (const t of LAND_TERRAINS) if (!terrainResources[t].length) {
+    const r = resources[rng.pick(Object.keys(resources))];
+    r.terrains.push(t);
+    terrainResources[t].push(r.id);
+  }
+  // water-only resources
+  const nWaterRes = rng.range(1, 2);
+  for (let i = 0; i < nWaterRes; i++) {
+    const id = `r${nRes + i}`;
+    resources[id] = { id, name: resourceName(rng, usedNames), terrains: ['water'], glyph: rng.int(1e6) };
+    terrainResources.water.push(id);
+  }
   const resIds = Object.keys(resources);
+  const landResIds = resIds.filter(r => !resources[r].terrains.includes('water'));
+  const waterResIds = resIds.filter(r => resources[r].terrains.includes('water'));
 
   const namer: Namer = {
     resource: id => resources[id]?.name ?? id,
@@ -72,6 +96,15 @@ export function generateContent(seed: number): Content {
   const knowledge: Record<string, KnowledgeDef> = {};
   let kN = 0;
   const addK = (k: Omit<KnowledgeDef, 'id'>) => { const id = `k${kN++}`; knowledge[id] = { id, ...k }; return knowledge[id]; };
+
+  // resource knowledge (tier 1), from its terrains
+  const resK: Record<string, KnowledgeDef> = {};
+  for (const r of Object.values(resources)) {
+    resK[r.id] = addK({
+      name: `${r.name} Lore`, tier: 1, kind: 'resource', unlocks: { resource: r.id }, related: [],
+      sources: r.terrains.map(t => `terrain:${t}`), text: `Reveals ${r.name}, found in ${r.terrains.join(' and ')} land.`,
+    });
+  }
 
   const nUnits = rng.range(9, 13);
   const roles: Role[] = ['striker', 'guard', 'runner', 'sage', 'hybrid'];
@@ -116,18 +149,23 @@ export function generateContent(seed: number): Content {
     if (domain === 'water') tags.push('naval');
     const nounRole = domain === 'water' ? 'ship' : role;
     const name = uniqueName(rng, usedNames, () => `${rng.pick(ADJ)} ${rng.pick(ROLE_NOUNS[nounRole])}`);
-    // appetite: most units eat 1 Food; the heaviest eat 2
+    const req: Record<string, number> = {};
+    const pool = domain === 'water' && waterResIds.length && rng.chance(0.7) ? waterResIds : landResIds;
+    const r1 = rng.pick(pool);
+    req[r1] = 2 + tier * 2;
+    if (tier >= 3 && resIds.length > 1 && domain !== 'water') { const r2 = rng.pick(resIds.filter(r => r !== r1)); req[r2] = tier * 2; }
+    // Food: most units eat 1 from the realm's Food limit; the heaviest eat 2
     const food = tier >= 3 && rng.chance(0.6) ? 2 : 1;
     units[id] = {
       id, name, attack, defense, movement: move, ponderPower, canFound: false, domain, home: plan.home,
-      cost: 8 + tier * 5 + (domain === 'water' ? 2 : 0), resources: {}, food, tags, effects: [], tier, sigil: rng.int(1e9),
+      cost: 8 + tier * 5 + (domain === 'water' ? 2 : 0), resources: req, food, tags, effects: [], tier, sigil: rng.int(1e9),
     };
     // deliberate water abilities
     let ab = abilityBudget;
     if (domain === 'water' && role === 'runner') { const e = newEffect('unit', tier, 99, 'carry', domain); if (e) { units[id].effects.push(e.id); ab -= e.cost * 0.5; } }
     else if (domain === 'water' && rng.chance(0.3)) { const e = newEffect('unit', tier, 99, 'waterMovement', domain); if (e) { units[id].effects.push(e.id); ab -= e.cost; } }
     if (domain === 'land' && tier >= 2 && rng.chance(0.15)) { const e = newEffect('unit', tier, 99, 'canAttackWater', domain); if (e) { units[id].effects.push(e.id); ab -= e.cost; } }
-    // a drawback that pays for more: strong land units may eat extra Food
+    // a drawback that pays for more: strong land units may eat their own resource every turn
     if (tier >= 2 && domain !== 'water' && rng.chance(0.25)) { const e = newEffect('unit', tier, 99, 'upkeep', domain); if (e) { units[id].effects.push(e.id); ab -= e.cost; } }
     // Food traits: foragers live off the land abroad, besiegers starve the cities they stand by
     if (domain !== 'water' && rng.chance(0.2)) { const e = newEffect('unit', tier, 99, rng.chance(0.55) ? 'forage' : 'siege', domain); if (e) { units[id].effects.push(e.id); ab -= e.cost; } }
@@ -153,18 +191,19 @@ export function generateContent(seed: number): Content {
   const buildings: Record<string, BuildingDef> = {};
   const nB = rng.range(8, 11);
   const nHarbor = rng.range(1, 2);
-  const bTypes = ['producer', 'study', 'defense', 'growth', 'drill'] as const;
+  const bTypes = ['producer', 'granary', 'study', 'defense', 'growth', 'drill'] as const;
   for (let i = 0; i < nB + nHarbor; i++) {
     const tier = i < 4 ? 1 : i < 8 ? 2 : 3;
     if (i >= nB) {
       // harbor family: coastal cities only
       const id = `b${i}`;
+      const res = rng.pick(waterResIds.length ? waterResIds : resIds);
       const b: BuildingDef = {
         id, name: uniqueName(rng, usedNames, () => `${rng.pick(ADJ)} ${rng.pick(BUILDING_NOUNS.harbor)}`), cost: 12 + tier * 5,
-        resources: {}, produces: {}, ponderPower: 0, effects: [], tier: Math.max(1, tier - 1), glyph: rng.int(1e9), coastal: true,
+        resources: { [res]: 2 + tier * 2 }, produces: {}, ponderPower: 0, effects: [], tier: Math.max(1, tier - 1), glyph: rng.int(1e9), coastal: true,
       };
       const variant = rng.pick(['yield', 'yard', 'study', 'walls'] as const);
-      if (variant === 'yield') { b.waterProduction = 2; b.produces.food = 1; }
+      if (variant === 'yield') { b.waterProduction = 2; if (waterResIds.length) b.produces[rng.pick(waterResIds)] = 1; }
       if (variant === 'yard') b.navalDiscount = 0.3;
       if (variant === 'study') b.ponderPower = 2;
       if (variant === 'walls') { const e = newEffect('building', tier, 99, 'coastalDefense'); if (e) b.effects.push(e.id); b.waterProduction = 3; }
@@ -172,17 +211,20 @@ export function generateContent(seed: number): Content {
       continue;
     }
     const kind = i < bTypes.length ? bTypes[i] : rng.pick(bTypes);
+    const res = rng.pick(resIds);
     const id = `b${i}`;
     const b: BuildingDef = {
-      id, name: '', cost: 10 + tier * 6, resources: {}, produces: {}, ponderPower: 0, effects: [], tier, glyph: rng.int(1e9),
+      id, name: '', cost: 10 + tier * 6, resources: { [res]: 2 + tier * 2 }, produces: {}, ponderPower: 0, effects: [], tier, glyph: rng.int(1e9),
     };
     const prefix = rng.pick(ADJ);
-    // producers are granaries: they raise the Food limit
-    if (kind === 'producer') { b.produces.food = 1 + tier; b.name = uniqueName(rng, usedNames, () => `${rng.pick(ADJ)} ${rng.pick(BUILDING_NOUNS.producer)}`); }
+    // names never embed a resource name: the building may be known before the resource is
+    if (kind === 'producer') { const pr = rng.pick(resIds); b.produces[pr] = 1 + tier; b.name = uniqueName(rng, usedNames, () => `${rng.pick(ADJ)} ${rng.pick(BUILDING_NOUNS.producer)}`); }
     else b.name = uniqueName(rng, usedNames, () => `${prefix} ${rng.pick(BUILDING_NOUNS[kind])}`);
     if (kind === 'study') b.ponderPower = 1 + tier;
+    // granaries raise the realm's Food limit
+    if (kind === 'granary') b.produces.food = 1 + tier;
     if (kind === 'defense') { const e = newEffect('building', tier, 99, 'cityDefense'); if (e) b.effects.push(e.id); }
-    if (kind === 'growth') { const e = newEffect('building', tier, 99, rng.chance(0.6) ? 'cityRadius' : 'harvest'); if (e) b.effects.push(e.id); }
+    if (kind === 'growth') { const e = newEffect('building', tier, 99, rng.chance(0.6) ? 'cityRadius' : 'produce'); if (e) b.effects.push(e.id); }
     if (kind === 'drill') { const e = newEffect('building', tier, 99, rng.chance(0.5) ? 'shield' : 'movement'); if (e) b.effects.push(e.id); }
     if (rng.chance(0.3)) { const e = newEffect('building', tier, 2); if (e) b.effects.push(e.id); }
     buildings[id] = b;
@@ -194,26 +236,39 @@ export function generateContent(seed: number): Content {
   const unitK: Record<string, KnowledgeDef> = {};
   for (const u of Object.values(units)) {
     if (u.id === 'settler') continue;
-    // a terrain or two can lead to it
-    const sources = new Set<string>([rng.pick(terrainTopics.slice(0, LAND_TERRAINS.length))]);
-    if (rng.chance(0.5)) sources.add(rng.pick(terrainTopics.slice(0, LAND_TERRAINS.length)));
+    const resNode = resK[Object.keys(u.resources)[0]];
+    const sources = new Set<string>([`knowledge:${resNode.id}`]);
+    // terrain of its resource
+    for (const t of resources[Object.keys(u.resources)[0]].terrains) sources.add(`terrain:${t}`);
     if (u.tier <= 1) sources.add('unit:settler');
     if (u.domain !== 'land') sources.add('terrain:water');
     // counters: pondering some other enemy unit can lead here
     const counterOf = unitIds.filter(o => o !== u.id && units[o].tier <= u.tier + 1 && dieMean(u.attack) > dieMean(units[o].defense));
     for (const o of rng.shuffle([...counterOf]).slice(0, 2)) sources.add(`unit:${o}`);
     unitK[u.id] = addK({
-      name: `The ${u.name}`, tier: Math.max(1, u.tier), kind: 'unit', unlocks: { unit: u.id }, related: [], sources: [...sources],
+      name: `The ${u.name}`, tier: Math.max(1, u.tier), kind: 'unit', unlocks: { unit: u.id }, related: [resNode.id], sources: [...sources],
       text: `Lets your cities train the ${u.name}.`,
     });
   }
   const bK: Record<string, KnowledgeDef> = {};
   for (const b of Object.values(buildings)) {
-    const sources = new Set<string>([b.coastal ? 'terrain:water' : rng.pick(terrainTopics), rng.pick(terrainTopics)]);
+    const res = Object.keys(b.resources)[0];
+    const sources = new Set<string>([`knowledge:${resK[res].id}`, b.coastal ? 'terrain:water' : rng.pick(terrainTopics), rng.pick(terrainTopics)]);
     bK[b.id] = addK({
-      name: b.name, tier: b.tier, kind: 'building', unlocks: { building: b.id }, related: [], sources: [...sources],
+      name: b.name, tier: b.tier, kind: 'building', unlocks: { building: b.id }, related: [resK[res].id], sources: [...sources],
       text: `Lets your cities raise a ${b.name}.`,
     });
+  }
+  // knowing a unit or building points you at the resources it needs
+  for (const [hostId, k] of [...Object.entries(unitK), ...Object.entries(bK)]) {
+    const req = (units[hostId] ?? buildings[hostId]).resources;
+    for (const r of Object.keys(req)) {
+      const rk = resK[r];
+      // studying a foe's unit or building can show you what it is made of
+      const topic = units[hostId] ? `unit:${hostId}` : `building:${hostId}`;
+      if (!rk.sources.includes(topic)) rk.sources.push(topic);
+      if (!rk.related.includes(k.id)) rk.related.push(k.id);
+    }
   }
   // derived: units lead to buildings and other units
   for (const b of Object.values(buildings)) {
@@ -268,6 +323,7 @@ export function generateContent(seed: number): Content {
       case 'improveFace': return `${subj}: lowest ${a.die === 'attack' ? 'Attack' : 'Defense'} face +${a.amount}.`;
       case 'movement': return `${subj}: +${a.amount} movement.`;
       case 'addFace': return `${subj}: gains a ${a.value} face on its ${a.die === 'attack' ? 'Attack' : 'Defense'} Die.`;
+      case 'produce': return `+${a.amount} ${resources[a.resource].name} each turn.`;
       case 'harvest': return `+${a.amount} Food.`;
       case 'ponderBoost': return `Every city's pondering advances ${a.amount} more each turn.`;
       case 'ponderPower': return `+${a.amount} ponder power.`;
@@ -286,12 +342,21 @@ export function generateContent(seed: number): Content {
   for (const b of Object.values(buildings)) {
     const acts: Action[] = [
       b.produces.food ? { kind: 'harvest', amount: 1, turns: 0 }
+        : Object.keys(b.produces).length ? { kind: 'produce', resource: Object.keys(b.produces)[0], amount: 1 }
         : b.effects.some(e => effects[e].action.kind === 'cityDefense') ? { kind: 'cityDefense', value: 4 }
         : b.coastal ? { kind: 'coastalDefense', amount: 1 } : { kind: 'ponderPower', amount: 1, turns: 0 },
       { kind: 'ponderPower', amount: 1, turns: 0 },
     ];
     techs[`building:${b.id}`] = acts.map((action, lvl) => ({ id: `t${tN++}`, name: techName(b.name, lvl), topic: `building:${b.id}`, level: lvl, subject: { building: b.id }, action, text: techText(action, b.name) }));
   }
+  for (const r of Object.values(resources)) {
+    const k = resK[r.id];
+    techs[`knowledge:${k.id}`] = [1, 2].map((amt, lvl) => {
+      const action: Action = { kind: 'produce', resource: r.id, amount: amt };
+      return { id: `t${tN++}`, name: techName(`${r.name} Craft`, lvl), topic: `knowledge:${k.id}`, level: lvl, subject: { resource: r.id }, action, text: techText(action, r.name) };
+    });
+  }
+
   // Food techs: pondering a kind of land can teach you to farm, fish or herd it better
   const FOOD_CRAFT: Record<Terrain, string> = { plains: 'Furrow', forest: 'Forage', hills: 'Terrace', mountains: 'Herding', desert: 'Oasis', water: 'Fishing' };
   for (const t of TERRAINS) {
@@ -325,10 +390,13 @@ export function validateContent(c: Content): string[] {
     changed = false;
     for (const k of Object.values(c.knowledge)) {
       if (reach.has(k.id) || !k.sources.some(topicReachable)) continue;
+      const req = k.unlocks.unit ? c.units[k.unlocks.unit].resources : k.unlocks.building ? c.buildings[k.unlocks.building].resources : {};
+      if (!Object.keys(req).every(r => [...reach].some(x => c.knowledge[x].unlocks.resource === r))) continue;
       reach.add(k.id); changed = true;
     }
   }
   for (const k of Object.values(c.knowledge)) if (!reach.has(k.id)) errs.push(`unreachable knowledge ${k.name}`);
+  for (const u of Object.values(c.units)) for (const r of Object.keys(u.resources)) if (!c.resources[r]) errs.push(`unit ${u.name} needs missing resource`);
   for (const u of Object.values(c.units)) if (!(u.food >= 1)) errs.push(`unit ${u.name} eats no Food`);
   for (const t of LAND_TERRAINS) if (!c.terrainResources[t].length) errs.push(`terrain ${t} yields nothing`);
   for (const u of Object.values(c.units)) if (u.ponderPower < 0 && u.tier < 2) errs.push(`tier-1 unit ${u.name} drains ponder power`);

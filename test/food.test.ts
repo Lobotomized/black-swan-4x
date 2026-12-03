@@ -14,16 +14,16 @@ function unitDef(id: string, extra: Partial<UnitTypeDef> = {}): UnitTypeDef {
 }
 const eff = (id: string, trigger: Trigger, target: Target, action: Action, conditions: Condition[] = []): Effect => ({ id, trigger, conditions, action, target, chance: 1, cost: 0, text: id, name: id });
 
-/** 10x10 plains. Players 0 and 1 have one city each (Food 3 each, eating 1). No test Food bonus here. */
+/** 10x10 plains. Players 0 and 1 have one city each, eating 1. Food from land is switched off so each city gives exactly 3. */
 function world(units: UnitTypeDef[] = [], effects: Effect[] = [], buildings: BuildingDef[] = []): GameState {
   const content: Content = {
-    resources: { food: { id: 'food', name: 'Food', terrains: ['plains'], glyph: 1 } },
+    resources: { r0: { id: 'r0', name: 'Ore', terrains: ['plains'], glyph: 1 } },
     buildings: Object.fromEntries(buildings.map(b => [b.id, b])),
     effects: Object.fromEntries(effects.map(e => [e.id, e])),
     knowledge: { kf: { id: 'kf', name: 'The foot', tier: 1, kind: 'unit', unlocks: { unit: 'foot' }, related: [], sources: ['terrain:plains'], text: '' } },
     techs: {},
     units: { settler: unitDef('settler', { canFound: true }), foot: unitDef('foot'), ...Object.fromEntries(units.map(u => [u.id, u])) },
-    terrainResources: { plains: ['food'], forest: [], hills: [], mountains: [], desert: [], water: [] },
+    terrainResources: { plains: ['r0'], forest: [], hills: [], mountains: [], desert: [], water: [] },
     settler: 'settler', cityDefense: die(1, 2, 3, 4, 5, 6),
   };
   const w = 10, h = 10;
@@ -34,7 +34,7 @@ function world(units: UnitTypeDef[] = [], effects: Effect[] = [], buildings: Bui
   });
   const s: GameState = {
     version: 4, deposits: new Array(w * h).fill(null), seed: 1, turn: 1, rng: 777, grid: { shape: 'square', width: w, height: h }, terrain: new Array<Terrain>(w * h).fill('plains'),
-    content, players: [mk(0), mk(1)], units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS },
+    content, players: [mk(0), mk(1)], units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS, foodPerLand: 99, foodPerWater: 99 },
   };
   foundCity(s, 0, at(1, 1), true);
   foundCity(s, 1, at(8, 8), true);
@@ -45,27 +45,31 @@ const none = (p: number): Orders => ({ player: p, units: [], cities: [] });
 const building = (id: string, extra: Partial<BuildingDef> = {}): BuildingDef => ({ id, name: id, cost: 5, resources: {}, produces: {}, ponderPower: 0, effects: [], tier: 1, glyph: 1, ...extra });
 
 describe('Food: one universal resource', () => {
-  it('generated content has Food and nothing else; every unit eats', () => {
+  it('generated resources stay; Food comes on top and every unit eats it', () => {
     for (let seed = 1; seed <= 25; seed++) {
       const c = generateContent(seed);
-      expect(Object.keys(c.resources)).toEqual(['food']);
-      for (const u of Object.values(c.units)) { expect(u.food).toBeGreaterThanOrEqual(1); expect(u.resources).toEqual({}); }
-      for (const b of Object.values(c.buildings)) expect(b.resources).toEqual({});
-      expect(Object.values(c.knowledge).some(k => k.kind === 'resource')).toBe(false);
+      expect(Object.keys(c.resources).length).toBeGreaterThanOrEqual(5);
+      expect(c.resources.food).toBeUndefined();
+      expect(Object.values(c.knowledge).some(k => k.kind === 'resource')).toBe(true);
+      for (const u of Object.values(c.units)) expect(u.food).toBeGreaterThanOrEqual(1);
+      for (const u of Object.values(c.units)) if (u.id !== 'settler') expect(Object.keys(u.resources).length).toBeGreaterThan(0);
+      expect(Object.values(c.buildings).some(b => b.produces.food)).toBe(true);
       expect(validateContent(c)).toEqual([]);
     }
   });
-  it('a city gives Food for itself and its deposits, and eats 1', () => {
+  it('a city gives Food for itself and the land it holds, and eats 1', () => {
     const s = world();
     expect(foodCap(s, 0)).toBe(3);
     expect(foodUsed(s, 0)).toBe(1);
-    s.deposits[at(1, 2)] = 'food'; s.deposits[at(2, 1)] = 'food'; s.deposits[at(5, 5)] = 'food';
-    expect(foodCap(s, 0)).toBe(5); // the far deposit lies outside the territory
+    s.settings.foodPerLand = 3;
+    const city = Object.values(s.cities).find(x => x.owner === 0)!;
+    expect(cityFood(s, city).land).toBeGreaterThan(0);
+    expect(foodCap(s, 0)).toBe(3 + cityFood(s, city).land);
   });
   it('units eat Food; a capital starts with room for a few', () => {
     const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }] });
     const spare = foodSpare(s, 0);
-    expect(spare).toBeGreaterThanOrEqual(4);
+    expect(spare).toBeGreaterThanOrEqual(3);
     expect(viewFor(s, 0).food).toMatchObject({ used: 1, cap: spare + 1 });
   });
   it('a unit waits in the city until there is Food to feed it', () => {
@@ -78,7 +82,7 @@ describe('Food: one universal resource', () => {
     expect(Object.values(s.units).filter(u => u.owner === 0).length).toBe(2);
     expect(c.stalled).toBe('unit:foot');
     expect(s.events.some(e => e.kind === 'stalled')).toBe(true);
-    s.deposits[at(1, 2)] = 'food';
+    s.players[0].foodMods = [{ amount: 1, until: 0, source: 'test' }];
     resolveTurn(s, [none(0), none(1)]);
     expect(Object.values(s.units).filter(u => u.owner === 0).length).toBe(3);
   });
@@ -168,7 +172,7 @@ describe('Food verbs', () => {
     const n = { resource: () => 'Food', unit: () => 'Foot', knowledge: () => 'Lore' };
     const ok: [Trigger, Target, Action][] = [
       ['passive', 'self', { kind: 'forage' }], ['passive', 'self', { kind: 'siege', amount: 1 }], ['passive', 'owner', { kind: 'harvest', amount: 1, turns: 0 }],
-      ['combatWin', 'owner', { kind: 'spoil', amount: 1, turns: 3 }], ['combatWin', 'owner', { kind: 'tribute', amount: 1, turns: 3 }],
+      ['combatWin', 'owner', { kind: 'spoil', amount: 1, turns: 3 }],
     ];
     for (const [t, g, a] of ok) {
       expect(validateEffect(eff('x', t, g, a), 'unit', 'land')).toEqual([]);
@@ -181,7 +185,7 @@ describe('Food verbs', () => {
   it('generated matches use the Food verbs', () => {
     const kinds = new Set<string>();
     for (let seed = 1; seed <= 40; seed++) for (const e of Object.values(generateContent(seed).effects)) { kinds.add(e.action.kind); for (const c of e.conditions) kinds.add(c.kind); }
-    for (const k of ['harvest', 'spoil', 'tribute', 'forage', 'siege', 'upkeep', 'hungry', 'foodSpare']) expect(kinds.has(k), k).toBe(true);
+    for (const k of ['harvest', 'spoil', 'forage', 'siege', 'hungry', 'foodSpare', 'produce', 'tribute', 'upkeep', 'resourceAtLeast']) expect(kinds.has(k), k).toBe(true);
   });
 });
 

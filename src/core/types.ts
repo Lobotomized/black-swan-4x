@@ -18,6 +18,7 @@ export type Condition =
   | { kind: 'adjacent'; what: 'enemy' | 'friendly' | 'city' }
   | { kind: 'unitTag'; tag: string }
   | { kind: 'knows'; knowledge: string }
+  | { kind: 'resourceAtLeast'; resource: string; amount: number }
   /** the owner has at least this much spare Food (cap minus what its cities and units eat) */
   | { kind: 'foodSpare'; amount: number }
   /** the owner is at or over its Food limit */
@@ -37,6 +38,7 @@ export type Action =
   | { kind: 'improveFace'; die: DieKind; amount: number } // raise lowest face
   | { kind: 'removeLowestFace'; die: DieKind }
   | { kind: 'movement'; amount: number; temporary: boolean }
+  | { kind: 'produce'; resource: string; amount: number }
   /** Food: raise the owner's Food limit. passive = while the host exists; otherwise for `turns` turns (0 = permanent, techs only) */
   | { kind: 'harvest'; amount: number; turns: number }
   | { kind: 'ponderBoost'; amount: number }
@@ -82,8 +84,8 @@ export type Action =
   | { kind: 'summon'; turns: number } // a temporary unit appears next to it
   | { kind: 'convert'; chance: number } // passive: foes beaten next to it may join you
   | { kind: 'sacrifice' } // on death its best faces pass to an adjacent friend
-  | { kind: 'upkeep'; amount: number } // passive drawback: eats this much more Food
-  | { kind: 'tribute'; amount: number; turns: number } // takes Food from the foe for a while (you gain it, they lose it)
+  | { kind: 'upkeep'; amount: number } // passive drawback: costs its build resource every turn
+  | { kind: 'tribute'; amount: number } // takes resources from the foe
   // ---- Food
   | { kind: 'spoil'; amount: number; turns: number } // the foe's Food limit drops for a while
   | { kind: 'forage' } // passive: eats no Food while outside your own territory
@@ -133,7 +135,6 @@ export interface UnitTypeDef {
   /** for amphibious units: the element it is at home in (no penalty there) */
   home?: 'land' | 'water';
   cost: number; // production
-  /** always empty in the Food variant (kept for the shared card code) */
   resources: Record<string, number>;
   /** Food it eats while alive: counts against its realm's Food limit */
   food: number;
@@ -148,7 +149,8 @@ export interface BuildingDef {
   name: string;
   cost: number;
   resources: Record<string, number>;
-  produces: Record<string, number>; // { food: n }: raises its realm's Food limit while it stands
+  /** extra resource per turn (if resource known & city has terrain); the key 'food' instead raises the Food limit while it stands */
+  produces: Record<string, number>;
   ponderPower: number;
   effects: string[];
   tier: number;
@@ -229,8 +231,7 @@ export interface PlayerState {
   alive: boolean;
   isAI: boolean;
   known: string[]; // knowledge ids
-  /** unused in the Food variant: Food is a limit, not a stockpile */
-  resources: Record<string, number>;
+  resources: Record<string, number>; // stockpile of known resources (Food is a limit, not stored here)
   /** temporary and permanent Food limit changes (harvest, spoil, tribute, techs) */
   foodMods?: PonderMod[];
   ponder: Record<Topic, PonderState>;
@@ -349,8 +350,10 @@ export interface GameSettings {
   cityVision: number;
   /** Food each city gives its realm (on top of Food deposits in its territory) */
   foodPerCity: number;
-  /** Food each Food deposit inside a city's territory gives */
-  foodPerDeposit: number;
+  /** Food per this many land tiles in a city's territory */
+  foodPerLand: number;
+  /** Food per this many water tiles in a city's territory */
+  foodPerWater: number;
   /** late-game pressure: from this turn on, every `erosionEvery` turns each city's walls lose their highest face */
   erosionStart: number;
   erosionEvery: number;
