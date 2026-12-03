@@ -29,6 +29,8 @@ export type Condition =
   | { kind: 'atPeace' }
   /** Health battles: this unit (or city) is below full health */
   | { kind: 'wounded' }
+  /** Hold the centre: this happens on (or next to) the centre tile */
+  | { kind: 'nearCentre' }
   | { kind: 'moved' }
   | { kind: 'stayed' }
   | { kind: 'onWater' }
@@ -102,6 +104,8 @@ export type Action =
   | { kind: 'toughness'; amount: number } // passive: this much more health
   | { kind: 'pierce'; amount: number } // passive: every blow it lands does this much more damage
   | { kind: 'regenerate'; amount: number } // passive: mends this much every round, wherever it stands
+  // ---- Victory
+  | { kind: 'acclaim'; amount: number } // score victory: your score rises by this much for good
   // ---- units and cities
   | { kind: 'split' } // on death leaves a weaker copy behind (once)
   | { kind: 'summon'; turns: number } // a temporary unit appears next to it
@@ -269,8 +273,32 @@ export interface Mechanics {
   health: boolean;
   /** Real time: like simultaneous turns, but each turn resolves on a timer (never together with turn by turn) */
   realtime: boolean;
+  /** Victory: Conquest. A fallen capital ends its realm; take every capital (off: the capital moves to another city, a realm ends with its last city) */
+  winConquest: boolean;
+  /** Victory: Dominion. Hold this share of all land for a number of rounds */
+  winDominion: boolean;
+  /** Victory: Score. When the turn limit is reached, the highest score wins */
+  winScore: boolean;
+  /** Victory: Hold the centre. Hold the marked centre tile for a number of rounds */
+  winCentre: boolean;
+  /** Victory: Food surplus. Keep this much spare Food for a number of rounds (needs Food) */
+  winFood: boolean;
+  /** Victory: Resource stockpile. Hold this many resources in total */
+  winStock: boolean;
 }
-export const DEFAULT_MECHANICS: Mechanics = { food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false };
+export const DEFAULT_MECHANICS: Mechanics = {
+  food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false,
+  winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
+};
+export const WIN_IDS = ['winConquest', 'winDominion', 'winScore', 'winCentre', 'winFood', 'winStock'] as const;
+/** Victory numbers: ranges for the start menu. */
+export const DOMINION_RANGE: [number, number] = [30, 80]; // % of land
+export const HOLD_RANGE: [number, number] = [3, 30]; // rounds to hold dominion / the centre / a Food surplus
+export const SCORE_TURNS_RANGE: [number, number] = [40, 300];
+export const SURPLUS_RANGE: [number, number] = [5, 40];
+export const STOCK_RANGE: [number, number] = [100, 2000];
+export interface VictorySettings { dominionPct: number; holdTurns: number; scoreTurns: number; foodSurplus: number; stockpile: number }
+export const DEFAULT_VICTORY: VictorySettings = { dominionPct: 50, holdTurns: 10, scoreTurns: 150, foodSurplus: 20, stockpile: 500 };
 /** Real time: seconds between turns. */
 export const TICK_RANGE: [number, number] = [5, 30];
 /** Health battles: base health of units and cities. */
@@ -362,6 +390,9 @@ export interface PlayerState {
   seenFaces: Record<string, { attack: number[]; defense: number[] }>;
   seenUnitTypes: string[];
   explored: boolean[]; // tiles ever seen
+  /** victory progress: consecutive rounds holding dominion / the centre / a Food surplus; acclaim adds to score */
+  winTurns?: { dominion: number; centre: number; food: number };
+  acclaim?: number;
   truces: Record<number, number>; // other player id → turn truce ends
   truceCooldown: Record<number, number>; // other player id → first turn a new truce may start
   /** topics that recently yielded nothing (shown to the player; cleared when knowledge grows a tier) */
@@ -464,6 +495,10 @@ export interface GameState {
   deals?: Deal[];
   /** what became of past offers (newest last, capped) */
   dealLog?: DealRecord[];
+  /** Hold the centre: the marked tile */
+  centreTile?: number;
+  /** how the match was won */
+  winReason?: string;
   /** turn-by-turn mode: whose turn it is */
   active?: number;
   /** turn-by-turn mode: how many single-player turns have been played (events are tagged with it) */
@@ -490,6 +525,8 @@ export interface GameSettings {
   foodPerDeposit: number;
   /** real time: seconds between turns */
   tickSeconds?: number;
+  /** the numbers of the victory conditions in play */
+  victory?: VictorySettings;
   /** late-game pressure: from this turn on, every `erosionEvery` turns each city's walls lose their highest face */
   erosionStart: number;
   erosionEvery: number;

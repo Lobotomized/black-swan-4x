@@ -1,9 +1,9 @@
 // Creates a new match from a seed.
 import type { GridShape } from '../core/grid';
-import { defaultTopic, foundCity, gridOf, visibleTiles } from '../core/engine';
+import { defaultTopic, foundCity, gridOf, pickCentre, victoryConditions, visibleTiles } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { Content, GameSettings, GameState, PlayerState, SettingChoice, Terrain, TreeShape } from '../core/types';
-import { BREADTH_RANGE, clampTree, DEFAULT_MECHANICS, DEFAULT_TREE, DEPTH_RANGE, FOOD_RANGE, MECHANIC_IDS, TICK_RANGE, resolveChoice, type Mechanics, type ToggleChoice } from '../core/types';
+import { BREADTH_RANGE, clampTree, DEFAULT_MECHANICS, DEFAULT_TREE, DEPTH_RANGE, FOOD_RANGE, MECHANIC_IDS, TICK_RANGE, DEFAULT_VICTORY, DOMINION_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SURPLUS_RANGE, STOCK_RANGE, WIN_IDS, type VictorySettings, resolveChoice, type Mechanics, type ToggleChoice } from '../core/types';
 import { STATE_VERSION } from '../core/types';
 import { Grid } from '../core/grid';
 import { generateContent, validateContent } from './content';
@@ -16,6 +16,7 @@ export interface PlayerSetup { name?: string; isAI: boolean }
 export interface NewGameOptions { seed: number; players: PlayerSetup[]; shape?: GridShape; /** knowledge tree depth and breadth: exact, a range to roll in, or 'random' */ tree?: { depth?: SettingChoice; breadth?: SettingChoice };
   /** Food abundance: 0.5 scarce .. 2 lavish (1 = standard); exact, a range, or 'random' */ food?: SettingChoice;
   /** real time: seconds between turns (5-30); exact, a range, or 'random' */ tick?: SettingChoice;
+  /** the numbers of the victory conditions: each exact, a range, or 'random' */ victory?: Partial<Record<keyof VictorySettings, SettingChoice>>;
   /** optional mechanics: on, off, or 'random' each (missing = on) */ mechanics?: Partial<Record<keyof Mechanics, ToggleChoice>>;
 }
 
@@ -39,7 +40,7 @@ export function clampFood(f?: number): number {
 }
 
 /** Roll the start-screen choices into exact numbers. Seeded, so every player of a match gets the same world. */
-export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food' | 'mechanics' | 'tick'>): { tree: TreeShape; food: number; mechanics: Mechanics; tick: number } {
+export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food' | 'mechanics' | 'tick' | 'victory'>): { tree: TreeShape; food: number; mechanics: Mechanics; tick: number; victory: VictorySettings } {
   const rng = Rng.derive(opts.seed >>> 0, 'setup');
   const next = () => rng.next();
   const out = {
@@ -50,6 +51,7 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
     food: clampFood(resolveChoice(opts.food, FOOD_RANGE, 1, 0.05, next)),
     mechanics: { ...DEFAULT_MECHANICS },
     tick: 10,
+    victory: { ...DEFAULT_VICTORY },
   };
   // toggles roll after the numbers, so adding one never changes what the earlier settings roll
   const raw: Partial<Record<keyof Mechanics, number>> = {};
@@ -67,6 +69,19 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
   if (out.mechanics.sequential) out.mechanics.realtime = false;
   // rolled last, so it never changes what the earlier settings roll
   out.tick = Math.round(Math.min(TICK_RANGE[1], Math.max(TICK_RANGE[0], resolveChoice(opts.tick, TICK_RANGE, 10, 1, next))));
+  // victory numbers, rolled after everything else
+  const v = opts.victory ?? {};
+  const roll = (c: SettingChoice | undefined, r: [number, number], d: number, step: number) => Math.round(Math.min(r[1], Math.max(r[0], resolveChoice(c, r, d, step, next))));
+  out.victory = {
+    dominionPct: roll(v.dominionPct, DOMINION_RANGE, DEFAULT_VICTORY.dominionPct, 1),
+    holdTurns: roll(v.holdTurns, HOLD_RANGE, DEFAULT_VICTORY.holdTurns, 1),
+    scoreTurns: roll(v.scoreTurns, SCORE_TURNS_RANGE, DEFAULT_VICTORY.scoreTurns, 1),
+    foodSurplus: roll(v.foodSurplus, SURPLUS_RANGE, DEFAULT_VICTORY.foodSurplus, 1),
+    stockpile: roll(v.stockpile, STOCK_RANGE, DEFAULT_VICTORY.stockpile, 10),
+  };
+  if (!out.mechanics.food) out.mechanics.winFood = false; // a Food surplus needs Food
+  // a match must be winnable: with every condition off, Conquest comes back on
+  if (!WIN_IDS.some(id => out.mechanics[id])) out.mechanics.winConquest = true;
   // health battles only exist in turn-by-turn mode
   if (!out.mechanics.sequential) out.mechanics.health = false;
   return out;
@@ -96,13 +111,14 @@ export function createGame(opts: NewGameOptions): GameState {
   const foodDeposits = setup.mechanics.food ? placeFoodDeposits(seed, new Grid(map.spec), map.terrain, deposits, map.starts, food) : new Array<number>(map.terrain.length).fill(0);
   const state: GameState = {
     version: STATE_VERSION, deposits, foodDeposits, seed, turn: 1, rng: Rng.derive(seed, 'play').state, grid: map.spec, terrain: map.terrain, content, players,
-    units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS, foodAbundance: food, mechanics: { ...setup.mechanics }, ...(setup.mechanics.realtime ? { tickSeconds: setup.tick } : {}) },
+    units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS, foodAbundance: food, mechanics: { ...setup.mechanics }, ...(setup.mechanics.realtime ? { tickSeconds: setup.tick } : {}), victory: setup.victory },
   };
   gridOf(state);
   map.starts.forEach((tile, i) => foundCity(state, i, tile, true));
+  if (setup.mechanics.winCentre) state.centreTile = pickCentre(state);
   const breadthWord = setup.tree.breadth < 0.8 ? 'narrow' : setup.tree.breadth <= 1.2 ? 'standard' : setup.tree.breadth <= 1.7 ? 'wide' : 'vast';
   const foodWord = food < 0.75 ? 'scarce' : food <= 1.2 ? 'standard' : food <= 1.7 ? 'plentiful' : 'lavish';
-  state.events.push({ kind: 'world', turn: 1, players: [], text: `This world: knowledge ${setup.tree.depth} tiers deep, ${breadthWord} (×${setup.tree.breadth}) in breadth; ${setup.mechanics.food ? `Food ${foodWord} (×${food})` : 'no Food (the old supply limit: 4 units per city, plus 2)'}; ${setup.mechanics.fog ? 'fog of war' : 'no fog of war (the whole map is open)'}; ${diplomacyWords(setup.mechanics, setup.tick)}.` });
+  state.events.push({ kind: 'world', turn: 1, players: [], text: `This world: knowledge ${setup.tree.depth} tiers deep, ${breadthWord} (×${setup.tree.breadth}) in breadth; ${setup.mechanics.food ? `Food ${foodWord} (×${food})` : 'no Food (the old supply limit: 4 units per city, plus 2)'}; ${setup.mechanics.fog ? 'fog of war' : 'no fog of war (the whole map is open)'}; ${diplomacyWords(setup.mechanics, setup.tick)}. To win: ${victoryConditions(state).map(c => c.text).join(' Or: ')}` });
   // AI realms start pondering at once; a person is asked to choose
   for (const p of state.players) p.ponderTopic = p.isAI ? defaultTopic(state, p) : '';
   for (const p of players) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;

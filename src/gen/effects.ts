@@ -45,20 +45,20 @@ export const COMBOS: Record<Host, Combo[]> = {
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['shield', 'movement'] },
     { trigger: 'buildingBuilt', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'coastalDefense', 'flood', 'drain', 'fog'] },
     { trigger: 'buildingBuilt', target: 'allCities', actions: ['cityDefense'] },
-    { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry', 'prolong', 'barter'] },
+    { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry', 'prolong', 'barter', 'acclaim'] },
   ],
   global: [
     { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight', 'tariff', 'scholars'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'shield'] },
     { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce'] },
     ...UNIT_COMBAT,
-    { trigger: 'ponderComplete', target: 'owner', actions: ['produce', 'harvest', 'scry', 'prolong', 'barter'] },
+    { trigger: 'ponderComplete', target: 'owner', actions: ['produce', 'harvest', 'scry', 'prolong', 'barter', 'acclaim'] },
     { trigger: 'ponderComplete', target: 'allCities', actions: ['ponderBoost', 'cityDefense'] },
     { trigger: 'ponderComplete', target: 'unitsOfType', actions: ['improveFace', 'shield', 'growDie', 'shrinkDie', 'heal'] },
     { trigger: 'cityFounded', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'ponderBoost', 'flood', 'drain'] },
     { trigger: 'cityFounded', target: 'owner', actions: ['produce', 'harvest', 'ponderPower', 'prolong'] },
     { trigger: 'cityCaptured', target: 'thisCity', actions: ['cityDefense'] },
-    { trigger: 'cityCaptured', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'tribute', 'spoil', 'forget', 'stealThought', 'stealLore'] },
+    { trigger: 'cityCaptured', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'tribute', 'spoil', 'forget', 'stealThought', 'stealLore', 'acclaim'] },
     { trigger: 'buildingBuilt', target: 'thisCity', actions: ['ponderBoost', 'produce', 'cityDefense'] },
   ],
 };
@@ -136,6 +136,7 @@ export function actionValue(a: Action): number {
     case 'toughness': return 0.6 * a.amount;
     case 'pierce': return 1.5 * a.amount;
     case 'regenerate': return 1.2 * a.amount;
+    case 'acclaim': return 0.5 * a.amount;
     case 'split': return 3;
     case 'summon': return 0.8 * a.turns;
     case 'convert': return a.chance * 6;
@@ -208,6 +209,7 @@ function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number): Acti
     case 'toughness': return { kind, amount: rng.range(2, 2 + tier * 2) };
     case 'pierce': return { kind, amount: rng.range(1, 1 + Math.floor(tier / 2)) };
     case 'regenerate': return { kind, amount: rng.range(1, 2) };
+    case 'acclaim': return { kind, amount: rng.range(1, 1 + tier) };
     case 'summon': return { kind, turns: rng.range(2, 3) };
     case 'convert': return { kind, chance: rng.pick([0.25, 0.35, 0.5]) };
     case 'upkeep': return { kind, amount: rng.range(1, Math.min(2, Math.max(1, tier - 1))) };
@@ -242,6 +244,7 @@ function makeConditions(rng: Rng, trigger: Trigger, ctx: GenCtx, host: Host, dom
   if (ctx.mechanics?.fog !== false && unitT && host !== 'building') opts.push(() => ({ kind: 'unseen' }));
   if (ctx.mechanics?.peace) opts.push(() => ({ kind: 'atPeace' }));
   if (ctx.mechanics?.health && ctx.mechanics?.sequential && (unitT || host === 'building') && trigger !== 'ponderComplete') opts.push(() => ({ kind: 'wounded' }));
+  if (ctx.mechanics?.winCentre && unitT && host !== 'building') opts.push(() => ({ kind: 'nearCentre' }));
   if (ctx.mechanics?.food !== false) opts.push(() => rng.chance(0.6) ? { kind: 'foodSpare', amount: rng.range(1, 4) } : { kind: 'hungry' });
   if (!opts.length) return [];
   const c = rng.pick(opts)();
@@ -349,6 +352,7 @@ export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   sequential: [],
   realtime: [],
   health: ['heal', 'toughness', 'pierce', 'regenerate'],
+  winConquest: [], winDominion: [], winScore: ['acclaim'], winCentre: [], winFood: [], winStock: [],
 };
 /** Grammar conditions that belong to an optional mechanic. */
 export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> = {
@@ -360,6 +364,7 @@ export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> =
   sequential: [],
   realtime: [],
   health: ['wounded'],
+  winConquest: [], winDominion: [], winScore: [], winCentre: ['nearCentre'], winFood: [], winStock: [],
 };
 export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean {
   if (!m) return true;
@@ -445,6 +450,7 @@ function condText(c: Condition, n: Namer): string {
     case 'unseen': return 'while no foe can see it';
     case 'atPeace': return 'while you hold a peace with anyone';
     case 'wounded': return 'while wounded';
+    case 'nearCentre': return 'at or next to the centre';
     case 'moved': return 'if it moved';
     case 'stayed': return 'if it held its ground';
     case 'onWater': return 'on water';
@@ -517,6 +523,7 @@ function actionText(a: Action, tgt: string, n: Namer): string {
     case 'toughness': return `it has ${a.amount} more health`;
     case 'pierce': return `every blow it lands does ${a.amount} more damage`;
     case 'regenerate': return `it mends ${a.amount} health every round, wherever it stands`;
+    case 'acclaim': return `${tgt === 'you' ? 'your' : tgt + "'s"} score rises by ${a.amount} for good`;
     case 'prolong': return `every peace you hold lasts ${a.turns} turns longer`;
     case 'envoy': return `an envoy offers the foe peace for ${a.turns} turns`;
     case 'tariff': return `every resource you receive in a deal comes with ${a.amount} extra`;

@@ -6,6 +6,8 @@
 
 Each of these can be a **preset** (a "soft" choice that covers a range; the match rolls a value inside it), **Random** (anything in the full range), or an **Exact** number (a "strong" choice). The rolled values are seeded, so a seed plus the same choices always gives the same world, and online players all get the same one. The first Chronicle entry of a match says what was rolled. Choices are remembered between visits.
 
+At least one way to win is always in play: if every victory condition is off or rolls off, Conquest is used. All of them, and everyone's progress, show in the Victory panel from turn one. If two realms win in the same round, the higher score wins.
+
 | Setting | Presets | Random / Exact range |
 | --- | --- | --- |
 | Knowledge tree depth (tiers) | Shallow 2-3, Standard 3-5, Deep 5-7 | 2-8 |
@@ -19,6 +21,17 @@ Each of these can be a **preset** (a "soft" choice that covers a range; the matc
 | Diplomacy: peace treaties | On, Off, Random (off by default) | Off: no peace offers; truces from abilities still happen as before |
 | Diplomacy: resource trade | On, Off, Random (off by default) | Off: no resource trading |
 | Diplomacy: knowledge trade | On, Off, Random (off by default) | Off: no trading of discoveries |
+| Victory: Conquest | On (default), Off, Random | Take every rival capital. Off: a fallen capital moves to the realm's oldest city, and a realm ends only when its last city falls |
+| Victory: Dominion | On, Off (default), Random | Hold a share of all land for some rounds in a row |
+| Dominion share | Third 30-40%, Half 45-55%, Most 60-70%, Nearly all 75-80% | 30-80% (default 50%) |
+| Victory: Hold the centre | On, Off (default), Random | A marked tile near the middle of the map; hold it (a unit on it, or inside your borders) for some rounds in a row. Adds the "near the centre" condition |
+| Victory: Score | On, Off (default), Random | When the time limit ends, the highest score wins. Score: cities ×10, discoveries ×3, buildings ×2, units, wealth/25, acclaim. Adds the acclaim verb |
+| Time limit (Score) | Sprint 40-70, Standard 120-180, Long 200-250, Epic 270-300 | 40-300 turns (default 150) |
+| Victory: Food surplus (needs Food) | On, Off (default), Random | Keep enough spare Food for some rounds in a row |
+| Food surplus | Modest 5-10, Ample 15-20, Rich 25-30, Feast 35-40 | 5-40 (default 20) |
+| Victory: Stockpile | On, Off (default), Random | Hold this many resources at once (all kinds together, not Food) |
+| Stockpile | Small 100-250, Standard 400-600, Large 800-1200, Hoard 1500-2000 | 100-2000 (default 500) |
+| Rounds to hold (Dominion, centre, Food) | Brief 3-5, Standard 8-12, Long 15-20, Siege 25-30 | 3-30 (default 10) |
 
 The Diplomacy section also has quick picks: All on, All off, and **Random subset** (each part rolled on its own from the seed).
 

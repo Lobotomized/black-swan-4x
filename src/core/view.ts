@@ -1,5 +1,6 @@
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import {
+  victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
@@ -120,6 +121,12 @@ export interface PlayerView {
   supply?: { used: number; cap: number };
   /** turn by turn: whose turn it is, and a counter of single turns (null when everyone moves at once) */
   turnOrder: null | { active: number; step: number };
+  /** every way to win in play, with each living realm's progress (public from the first turn) */
+  victory: VictoryCondition[];
+  /** the tile to hold (Hold the centre), if in play */
+  centreTile?: number;
+  /** how the match was won */
+  winReason?: string;
   /** null when no part of diplomacy is in play */
   diplomacy: null | ViewDiplomacy;
   /** null when the Food mechanic is off */
@@ -364,6 +371,9 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     food: fed ? { used, cap: fb.cap, parts: fb.parts, eaters } : null,
     diplomacy: diplomacyView(state, pid),
     turnOrder: sequentialOn(state) ? { active: activePlayer(state), step: state.step ?? 0 } : null,
+    victory: victoryConditions(state),
+    centreTile: state.centreTile,
+    winReason: state.winReason,
     supply: fed ? undefined : { used: myUnits.length, cap: supplyCap(state, pid) },
   };
 }

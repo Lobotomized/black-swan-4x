@@ -232,3 +232,10 @@ details.online[open] summary { margin-bottom: 10px; }
 /* real time */
 .chip.clock { font-variant-numeric: tabular-nums; min-width: 3.6em; text-align: center; }
 .chip.clock.urgent { color: #fff; background: #8b2a1f; border-color: #8b2a1f; }
+.win-cond { margin: 8px 0 12px; padding-bottom: 6px; border-bottom: 1px dotted #c9b48e; }
+.win-cond h3 { margin: 4px 0 2px; }
+.win-cond p { margin: 0 0 6px; font-size: .9em; }
+.win-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 2px 0; font-size: .92em; }
+.win-label { color: #4a3420; margin-left: auto; font-variant-numeric: tabular-nums; }
+.win-bar { flex-basis: 100%; height: 5px; background: #e6d7b8; border-radius: 3px; overflow: hidden; }
+.win-bar span { display: block; height: 100%; }

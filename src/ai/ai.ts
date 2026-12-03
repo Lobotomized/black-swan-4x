@@ -5,7 +5,7 @@ import {
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
-  defaultTopic,
+  defaultTopic, winOn, vset, centreHolder, stockOf, scoreOf,
 } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
@@ -71,7 +71,9 @@ export function decideOrders(state: GameState, pid: number): Orders {
   const settlers = myUnits.filter(u => u.type === settlerId);
   const nPlayers = state.players.filter(x => x.alive).length;
   const landTiles = state.terrain.filter(t => t !== 'water').length;
-  const targetCities = Math.max(2, Math.min(5, Math.round(landTiles / (nPlayers * 22))));
+  // Dominion: more land is the way to win, so settle wider
+  const dominion = winOn(state, 'winDominion');
+  const targetCities = Math.max(2, Math.min(5, Math.round(landTiles / (nPlayers * 22)))) + (dominion ? 2 : 0);
   const claimed = new Set<number>();
   const terr = territory(state);
   const losing = enemiesVisible.length > military.length + 1;
@@ -80,6 +82,26 @@ export function decideOrders(state: GameState, pid: number): Orders {
   // without Food, nothing limits what the AI plans here (the engine's supply limit still holds)
   let spare = foodOn(state) ? foodSpare(state, pid, terr) : 99;
   for (const c of myCities) if (c.build?.startsWith('unit:')) spare -= typeFood(state, c.build.slice(5));
+  const v = vset(state);
+  // Food surplus victory: once the army is up, keep the surplus instead of eating it
+  if (winOn(state, 'winFood') && foodOn(state) && !losing && military.length >= 3 && spare >= v.foodSurplus * 0.6) spare -= v.foodSurplus;
+  // Stockpile victory: when the hoard is well along, stop spending resources (unless threatened)
+  const hoarding = winOn(state, 'winStock') && stockOf(state, p) >= v.stockpile * 0.6;
+  // rivals close to a win: their cities come first
+  const leaders = new Set(state.players.filter(x => x.alive && hostile(x.id) && (
+    Math.max(x.winTurns?.dominion ?? 0, x.winTurns?.centre ?? 0, x.winTurns?.food ?? 0) >= v.holdTurns / 2
+    || (winOn(state, 'winStock') && stockOf(state, x) >= v.stockpile * 0.7)
+    || (winOn(state, 'winScore') && state.turn >= v.scoreTurns - 20 && scoreOf(state, x.id) > scoreOf(state, pid)))).map(x => x.id));
+  // Hold the centre: the nearest soldiers go and stand on it (more of them when a rival holds it)
+  const centreGuards = new Set<number>();
+  if (winOn(state, 'winCentre') && state.centreTile !== undefined && state.turn >= 4) {
+    const ct = state.centreTile, holder = centreHolder(state, terr);
+    const rivalHolds = holder !== undefined && holder !== pid;
+    const want = rivalHolds ? Math.min(3, Math.floor(military.length / 2)) : 1;
+    const comp0 = landmasses(state);
+    const near = military.filter(u => u.carriedBy === undefined && (u.domain === 'amphibious' || comp0[u.tile] === comp0[ct])).sort((a, b) => grid.distance(a.tile, ct) - grid.distance(b.tile, ct) || a.id - b.id);
+    for (const u of near.slice(0, Math.max(1, want))) centreGuards.add(u.id);
+  }
 
   // ---------------- pondering: one topic for the whole realm
   orders.ponder = choosePonder(state, p, rng);
@@ -101,12 +123,13 @@ export function decideOrders(state: GameState, pid: number): Orders {
     const stuck = hungry || (!!c.build && c.stalled === c.build && Object.entries(buildResources(state, c.build)).some(([r, n]) => (p.resources[r] ?? 0) < n && !(income[r] > 0)));
     if (stuck && c.build!.startsWith('unit:')) spare += typeFood(state, c.build!.slice(5));
     if (!c.build || stuck || (threatened && c.build === `unit:${settlerId}`)) o.build = chooseBuild(state, p, c, {
-      wantSettler: !threatened && myCities.length + settlers.length + settlersQueued < targetCities && state.turn < 40 && (c.capital || myCities.length > 2),
+      wantSettler: !threatened && myCities.length + settlers.length + settlersQueued < targetCities && state.turn < (dominion ? 60 : 40) && (c.capital || myCities.length > 2),
       militaryCount: military.length, threatened, targetCities, losing,
       wantShip: navalReason && ships.length < Math.min(3, 1 + Math.floor(military.length / 5)) && isCoastal(state, c, terr),
       income, spare,
       wantCarrier: islandSites.length > 0 && !ships.some(s => carryCapacity(state, s) > 0) && myCities.length + settlers.length >= targetCities - 1,
     });
+    if (hoarding && !threatened && o.build && Object.values(buildResources(state, o.build)).some(n => n > 0)) o.build = c.build && !stuck ? undefined : null;
     if (o.build?.startsWith('unit:')) spare -= typeFood(state, o.build.slice(5));
     orders.cities.push(o);
   }
@@ -136,7 +159,9 @@ export function decideOrders(state: GameState, pid: number): Orders {
       continue;
     }
     // military
-    const target = chooseMilitaryTarget(state, p, u, enemiesVisible, enemyCities, military.length, myCities, occupiedTargets);
+    const onCentre = centreGuards.has(u.id) && u.tile === state.centreTile;
+    if (onCentre) { orders.units.push(uo); continue; } // hold it
+    const target = centreGuards.has(u.id) ? state.centreTile : chooseMilitaryTarget(state, p, u, enemiesVisible, enemyCities, military.length, myCities, occupiedTargets, leaders);
     if (target !== undefined) {
       occupiedTargets.add(target);
       const path = pathTo(state, u, target, pid);
@@ -410,7 +435,7 @@ function choosePonder(state: GameState, p: PlayerState, rng: Rng): Topic {
   return rng.weighted(valid, o => o.w * (1 + Math.min(4, (p.ponder[o.t]?.progress ?? 0) / 4)))?.t ?? defaultTopic(state, p);
 }
 
-function chooseMilitaryTarget(state: GameState, p: PlayerState, u: Unit, enemies: Unit[], enemyCities: City[], militaryCount: number, myCities: City[], taken: Set<number>): number | undefined {
+function chooseMilitaryTarget(state: GameState, p: PlayerState, u: Unit, enemies: Unit[], enemyCities: City[], militaryCount: number, myCities: City[], taken: Set<number>, leaders = new Set<number>()): number | undefined {
   const grid = gridOf(state);
   const comp = landmasses(state);
   const reachable = (t: number) => u.domain === 'amphibious' || comp[t] === comp[u.tile];
@@ -423,11 +448,11 @@ function chooseMilitaryTarget(state: GameState, p: PlayerState, u: Unit, enemies
       if (!unitAt(state, c.tile) || unitAt(state, c.tile)!.id === u.id) return c.tile; // garrison
     }
   }
-  const attackPhase = militaryCount >= 3 || state.turn > 22;
+  const attackPhase = militaryCount >= 3 || state.turn > 22 || leaders.size > 0;
   // 2. attack known enemy cities (capitals first)
   const cities = enemyCities.filter(c => reachable(c.tile));
   if (attackPhase && cities.length) {
-    const sorted = [...cities].sort((a, b) => (Number(b.capital) - Number(a.capital)) * 6 + (grid.distance(u.tile, a.tile) - grid.distance(u.tile, b.tile)) * 0.3);
+    const sorted = [...cities].sort((a, b) => (Number(leaders.has(b.owner)) - Number(leaders.has(a.owner))) * 10 + (Number(b.capital) - Number(a.capital)) * 6 + (grid.distance(u.tile, a.tile) - grid.distance(u.tile, b.tile)) * 0.3);
     return sorted[0].tile;
   }
   // 3. hit weak visible enemies

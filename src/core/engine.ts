@@ -7,7 +7,7 @@ import type {
   Action, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
   DieKind, KnowledgeDef, PlayerState, Terrain, Topic, Trigger, Unit, UnitTypeDef,
 } from './types';
-import { CITY_HP, PEACE_TURNS, TERRAINS, UNIT_HP } from './types';
+import { CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP } from './types';
 
 // ---------------------------------------------------------------- helpers
 
@@ -378,6 +378,7 @@ function checkCondition(state: GameState, ctx: Ctx, cond: Condition): boolean {
       const c = ctx.city ?? (tile !== undefined ? cityAt(state, tile) : undefined);
       return !!c && cityHp(state, c) < cityMaxHp(state, c);
     }
+    case 'nearCentre': return state.centreTile !== undefined && winOn(state, 'winCentre') && tile !== undefined && gridOf(state).distance(tile, state.centreTile) <= 1;
     case 'atPeace': return diploOn(state, 'peace') && Object.values(p.truces).some(t => t > state.turn);
     case 'unseen': return fogOn(state) && tile !== undefined && unseenByFoes(state, tile, p.id, ctx.unit);
     case 'moved': return !!ctx.unit && ctx.unit.moved;
@@ -721,6 +722,7 @@ function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
       event(state, 'stealLore', `${p.name} learned ${state.content.knowledge[kid].name} from ${state.players[f].name}.`, [p.id, f]);
       break;
     }
+    case 'acclaim': if (winOn(state, 'winScore')) p.acclaim = (p.acclaim ?? 0) + a.amount; break;
     case 'scry': addWatch(state, ctx.player, ctxTile(state, ctx), foeOf(ctx), a.turns); break;
     case 'spoil': {
       const f = foeOf(ctx);
@@ -1404,7 +1406,15 @@ function cityAssault(state: GameState, u: Unit, city: City, prev: number): boole
     return false;
   }
   u.tile = city.tile;
-  if (city.capital) {
+  if (city.capital && !conquestOn(state)) {
+    // without Conquest, a fallen capital is just a city: the realm's capital moves to its oldest remaining city
+    city.capital = false;
+    captureCity(state, city, u.owner);
+    const next = citiesOf(state, pd.id).sort((a, b) => a.id - b.id)[0];
+    if (next) next.capital = true;
+    event(state, 'siege', `${text} ${city.name} was captured.${next ? ` ${pd.name}'s capital moves to ${next.name}.` : ''}`, [], city.tile, { city: city.id, win: true });
+    fire(state, 'cityCaptured', { player: u.owner, unit: u, city, foe: pd.id, depth: 0 });
+  } else if (city.capital) {
     destroyCapital(state, city, u.owner);
     event(state, 'siege', `${text} The capital fell. ${pd.name} is no more.`, [], city.tile, { city: city.id, win: true, capital: true });
   } else {
@@ -1520,6 +1530,122 @@ export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
   act(state, byPlayer);
   endRound(state);
   return state;
+}
+
+// ---------------------------------------------------------------- victory (each condition optional)
+
+export const winOn = (state: GameState, id: keyof Mechanics) => !!(state.settings.mechanics ?? DEFAULT_MECHANICS_FALLBACK)[id];
+const DEFAULT_MECHANICS_FALLBACK: Partial<Mechanics> = { winConquest: true };
+export const conquestOn = (state: GameState) => winOn(state, 'winConquest');
+export const vset = (state: GameState) => state.settings.victory ?? DEFAULT_VICTORY;
+
+/** The land tile nearest the middle of the map, away from every capital. */
+export function pickCentre(state: GameState): number {
+  const grid = gridOf(state);
+  const b = grid.bounds();
+  const mid = { x: b.w / 2, y: b.h / 2 };
+  let best = 0, bd = Infinity;
+  for (let t = 0; t < grid.size; t++) {
+    if (isWater(state, t) || cityAt(state, t)) continue;
+    const c = grid.center(t);
+    const d = (c.x - mid.x) ** 2 + (c.y - mid.y) ** 2;
+    if (d < bd) { bd = d; best = t; }
+  }
+  return best;
+}
+
+/** A realm's score: cities, discoveries, buildings, army, wealth, and acclaim. */
+export function scoreOf(state: GameState, pid: number): number {
+  const p = state.players[pid];
+  if (!p.alive) return 0;
+  const cities = citiesOf(state, pid);
+  const units = unitsOf(state, pid).filter(u => u.type !== state.content.settler && u.expires === undefined).length;
+  const wealth = Object.values(p.resources).reduce((s, n) => s + n, 0);
+  return cities.length * 10 + p.known.length * 3 + cities.reduce((s, c) => s + c.buildings.length * 2, 0) + units + Math.floor(wealth / 25) + (p.acclaim ?? 0);
+}
+export function landShare(state: GameState, pid: number, terr = territory(state)): number {
+  let land = 0, mine = 0;
+  for (let t = 0; t < terr.length; t++) {
+    if (isWater(state, t)) continue;
+    land++;
+    if (terr[t] >= 0 && state.cities[terr[t]]?.owner === pid) mine++;
+  }
+  return land ? Math.round((mine / land) * 100) : 0;
+}
+/** Who holds the centre: a unit standing on it, else the realm whose land it is. */
+export function centreHolder(state: GameState, terr = territory(state)): number | undefined {
+  const t = state.centreTile;
+  if (t === undefined) return undefined;
+  const u = unitAt(state, t);
+  if (u) return u.owner;
+  const c = terr[t] >= 0 ? state.cities[terr[t]] : undefined;
+  return c?.owner;
+}
+export const stockOf = (state: GameState, p: PlayerState) => Object.values(p.resources).reduce((s, n) => s + n, 0);
+
+export interface VictoryCondition {
+  id: string; name: string; text: string;
+  /** each living realm's progress: a value, the target, and a short label */
+  progress: { player: number; value: number; target: number; label: string }[];
+}
+/** Every victory condition in play, with everyone's progress. All of it is public from the first turn. */
+export function victoryConditions(state: GameState): VictoryCondition[] {
+  const v = vset(state), out: VictoryCondition[] = [];
+  const alive = state.players.filter(p => p.alive);
+  const terr = territory(state);
+  const capitals = Object.values(state.cities).filter(c => c.capital).length;
+  if (conquestOn(state)) out.push({ id: 'conquest', name: 'Conquest', text: 'Take every rival capital: a realm whose capital falls is gone.', progress: alive.map(p => ({ player: p.id, value: state.players.length - capitals, target: state.players.length - 1, label: `${state.players.filter(x => !x.alive).length} of ${state.players.length - 1} rivals gone` })) });
+  else out.push({ id: 'survival', name: 'Last realm standing', text: 'A realm ends when it loses its last city; a fallen capital just moves. The last realm left wins.', progress: alive.map(p => ({ player: p.id, value: citiesOf(state, p.id).length, target: 0, label: `${citiesOf(state, p.id).length} cities` })) });
+  if (winOn(state, 'winDominion')) out.push({ id: 'dominion', name: 'Dominion', text: `Hold ${v.dominionPct}% of all land for ${v.holdTurns} rounds in a row.`, progress: alive.map(p => { const sh = landShare(state, p.id, terr); return { player: p.id, value: p.winTurns?.dominion ?? 0, target: v.holdTurns, label: `${sh}% of the land, held ${p.winTurns?.dominion ?? 0}/${v.holdTurns} rounds` }; }) });
+  if (winOn(state, 'winScore')) out.push({ id: 'score', name: 'Score', text: `When turn ${v.scoreTurns} ends, the highest score wins (cities, discoveries, buildings, army, wealth).`, progress: alive.map(p => ({ player: p.id, value: scoreOf(state, p.id), target: 0, label: `score ${scoreOf(state, p.id)} · ${Math.max(0, v.scoreTurns - state.turn + 1)} turns left` })) });
+  if (winOn(state, 'winCentre') && state.centreTile !== undefined) { const h = centreHolder(state, terr); out.push({ id: 'centre', name: 'Hold the centre', text: `Hold the marked centre tile (a unit on it, or inside your borders) for ${v.holdTurns} rounds in a row.`, progress: alive.map(p => ({ player: p.id, value: p.winTurns?.centre ?? 0, target: v.holdTurns, label: `${h === p.id ? 'holds it' : 'does not hold it'}, ${p.winTurns?.centre ?? 0}/${v.holdTurns} rounds` })) }); }
+  if (winOn(state, 'winFood') && foodOn(state)) out.push({ id: 'food', name: 'Food surplus', text: `Have ${v.foodSurplus} spare Food for ${v.holdTurns} rounds in a row.`, progress: alive.map(p => ({ player: p.id, value: p.winTurns?.food ?? 0, target: v.holdTurns, label: `${foodSpare(state, p.id, terr)} spare, ${p.winTurns?.food ?? 0}/${v.holdTurns} rounds` })) });
+  if (winOn(state, 'winStock')) out.push({ id: 'stock', name: 'Resource stockpile', text: `Hold ${v.stockpile} resources in total.`, progress: alive.map(p => ({ player: p.id, value: stockOf(state, p), target: v.stockpile, label: `${stockOf(state, p)}/${v.stockpile}` })) });
+  return out;
+}
+
+function eliminate(state: GameState, pid: number, by?: number) {
+  const p = state.players[pid];
+  if (!p.alive) return;
+  p.alive = false;
+  p.eliminatedTurn = state.turn;
+  for (const u of unitsOf(state, pid)) if (state.units[u.id]) killUnit(state, u);
+  for (const c of citiesOf(state, pid)) { if (by !== undefined) captureCity(state, c, by); else delete state.cities[c.id]; }
+  event(state, 'eliminated', `${p.name} is no more.`, []);
+}
+
+/** End of a round: count held rounds, then see whether anyone has won. */
+function checkVictory(state: GameState) {
+  const v = vset(state);
+  const terr = territory(state);
+  // without Conquest, a realm ends when its last city is gone
+  if (!conquestOn(state)) for (const p of state.players) if (p.alive && !citiesOf(state, p.id).length) eliminate(state, p.id);
+  const alive = state.players.filter(p => p.alive);
+  if (alive.length <= 1) {
+    state.winner = alive[0]?.id ?? -1;
+    state.winReason = conquestOn(state) ? 'conquest' : 'last standing';
+    event(state, 'victory', alive[0] ? `${alive[0].name} stands alone. Victory.` : 'No one remains.', []);
+    return;
+  }
+  const holder = centreHolder(state, terr);
+  const winners: { pid: number; why: string; reason: string }[] = [];
+  for (const p of alive) {
+    // the round counters exist only when a hold-for-rounds condition is in play
+    const holds = winOn(state, 'winDominion') || winOn(state, 'winCentre') || (winOn(state, 'winFood') && foodOn(state));
+    const w = holds ? (p.winTurns ??= { dominion: 0, centre: 0, food: 0 }) : { dominion: 0, centre: 0, food: 0 };
+    if (winOn(state, 'winDominion')) { w.dominion = landShare(state, p.id, terr) >= v.dominionPct ? w.dominion + 1 : 0; if (w.dominion >= v.holdTurns) winners.push({ pid: p.id, reason: 'dominion', why: `holds ${v.dominionPct}% of the land` }); }
+    if (winOn(state, 'winCentre') && state.centreTile !== undefined) { w.centre = holder === p.id ? w.centre + 1 : 0; if (w.centre >= v.holdTurns) winners.push({ pid: p.id, reason: 'centre', why: 'holds the centre' }); }
+    if (winOn(state, 'winFood') && foodOn(state)) { w.food = foodSpare(state, p.id, terr) >= v.foodSurplus ? w.food + 1 : 0; if (w.food >= v.holdTurns) winners.push({ pid: p.id, reason: 'food', why: 'has a lasting Food surplus' }); }
+    if (winOn(state, 'winStock') && stockOf(state, p) >= v.stockpile) winners.push({ pid: p.id, reason: 'stockpile', why: `has stockpiled ${v.stockpile} resources` });
+  }
+  if (!winners.length && winOn(state, 'winScore') && state.turn >= v.scoreTurns) for (const p of alive) winners.push({ pid: p.id, reason: 'score', why: `has the highest score when time ran out` });
+  if (!winners.length) return;
+  // more than one at once: the highest score among them (then fewest id)
+  winners.sort((a, b) => scoreOf(state, b.pid) - scoreOf(state, a.pid) || a.pid - b.pid);
+  const w = winners[0];
+  state.winner = w.pid;
+  state.winReason = w.reason;
+  event(state, 'victory', `${state.players[w.pid].name} ${w.why}${w.reason === 'score' ? ` (${scoreOf(state, w.pid)})` : ''}. Victory.`, []);
 }
 
 // ---------------------------------------------------------------- turn by turn (optional)
@@ -1737,11 +1863,7 @@ function endRound(state: GameState) {
   }
 
   // ---- phase 6: elimination / victory
-  const alive = state.players.filter(p => p.alive);
-  if (alive.length <= 1) {
-    state.winner = alive[0]?.id ?? -1;
-    event(state, 'victory', alive[0] ? `${alive[0].name} stands alone. Victory.` : 'No one remains.', []);
-  }
+  checkVictory(state);
 
   // ---- late-game pressure: walls crumble
   const st = state.settings;

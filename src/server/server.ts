@@ -11,8 +11,8 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { decideOrders } from '../ai/ai';
 import { activePlayer, awaiting, cleanDiplomacy, playTurn, realtimeOn, resolveTurn, sequentialOn } from '../core/engine';
 import type { GridShape } from '../core/grid';
-import type { GameState, Mechanics, Orders, SettingChoice, ToggleChoice } from '../core/types';
-import { isChoice, isToggle, MECHANIC_IDS, STATE_VERSION } from '../core/types';
+import type { GameState, Mechanics, Orders, SettingChoice, ToggleChoice, VictorySettings } from '../core/types';
+import { DEFAULT_VICTORY, isChoice, isToggle, MECHANIC_IDS, STATE_VERSION } from '../core/types';
 const choiceOf = (c: unknown): SettingChoice | undefined => (isChoice(c) ? c : undefined);
 import { viewFor } from '../core/view';
 import { createGame, PLAYER_NAMES } from '../gen/game';
@@ -31,6 +31,7 @@ interface Room {
   tree?: { depth?: SettingChoice; breadth?: SettingChoice };
   food?: SettingChoice;
   tick?: SettingChoice;
+  victory?: Partial<Record<keyof VictorySettings, SettingChoice>>;
   /** real time: drafts (orders as they stand) and the turn clock */
   drafts?: Map<number, Orders>;
   timer?: ReturnType<typeof setTimeout>;
@@ -118,7 +119,7 @@ function cleanOrders(seat: number, o: Orders): Orders {
 function maybeStart(room: Room) {
   if (room.state) return;
   if (room.seats.some(s => !s.isAI && !s.token)) { broadcastLobby(room); return; }
-  room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, food: room.food, tick: room.tick, mechanics: room.mechanics, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
+  room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, food: room.food, tick: room.tick, victory: room.victory, mechanics: room.mechanics, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
   // turn by turn: AIs ahead of the first human take their turns now
   if (sequentialOn(room.state) && room.state.players[activePlayer(room.state)].isAI) playTurn(room.state, [], decideOrders);
   saveRoom(room);
@@ -159,6 +160,7 @@ function onMessage(ws: WebSocket, raw: string) {
       tree: { depth: choiceOf((msg.tree as Record<string, unknown> | undefined)?.depth), breadth: choiceOf((msg.tree as Record<string, unknown> | undefined)?.breadth) },
       food: choiceOf(msg.food),
       tick: choiceOf(msg.tick),
+      victory: Object.fromEntries((Object.keys(DEFAULT_VICTORY) as (keyof VictorySettings)[]).map(k => [k, choiceOf((msg.victory as Record<string, unknown> | undefined)?.[k])]).filter(([, v]) => v !== undefined)),
       mechanics: Object.fromEntries(MECHANIC_IDS.filter(id => isToggle((msg.mechanics as Record<string, unknown> | undefined)?.[id])).map(id => [id, (msg.mechanics as Record<string, ToggleChoice>)[id]])),
       seats: players.map((p, i) => ({ name: String(p.name || PLAYER_NAMES[i]).slice(0, 16), isAI: !!p.isAI, token: null })),
       state: null, pending: new Map(),

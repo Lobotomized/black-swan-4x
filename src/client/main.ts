@@ -2,7 +2,7 @@
 import { Grid } from '../core/grid';
 import type { GridShape } from '../core/grid';
 import type { DealTerms, DiploOrder, Orders, SettingChoice, Topic } from '../core/types';
-import { BREADTH_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, FOOD_RANGE, TICK_RANGE, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
+import { BREADTH_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
 import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE } from './cards';
@@ -38,7 +38,7 @@ let offerTo: number | null = null;
 
 type Selection =
   | { kind: 'unit'; id: number } | { kind: 'city'; id: number } | { kind: 'tile'; tile: number }
-  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'card'; key: string; back: Selection }
+  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'card'; key: string; back: Selection }
   | null;
 let selection: Selection = null;
 let openScreen: 'tree' | 'tech' | null = null;
@@ -136,6 +136,7 @@ function drawTop() {
   end.textContent = notMine ? `${view.players[view.turnOrder!.active].name}'s turn` : submitted ? 'Waiting…' : mustPick ? 'Pick what to ponder' : idle ? 'Next' : 'End turn';
   end.title = !submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : '';
   end.classList.toggle('must-ponder', (mustPick || !!idle) && !submitted);
+  $('btn-victory').classList.toggle('must-ponder', !victorySeen && view.turn <= 1);
   const dip = $<HTMLButtonElement>('btn-diplo');
   dip.hidden = !view.diplomacy;
   const waiting = view.diplomacy?.incoming.filter(d => !diploAnswers.has(d.id)).length ?? 0;
@@ -147,6 +148,7 @@ $('btn-end').onclick = () => endTurn();
 $('btn-book').onclick = () => toggleScreen('tree');
 $('btn-tech').onclick = () => toggleScreen('tech');
 $('btn-diplo').onclick = () => { selection = selection?.kind === 'diplo' ? null : { kind: 'diplo' }; renderPanel(); };
+$('btn-victory').onclick = () => { selection = selection?.kind === 'victory' ? null : { kind: 'victory' }; renderPanel(); };
 $('btn-log').onclick = () => { selection = selection?.kind === 'log' ? null : { kind: 'log' }; renderPanel(); };
 
 /** A turn can't end while nothing is being pondered (unless there is nothing you could ponder). */
@@ -406,6 +408,7 @@ function renderPanel() {
   else if (selection.kind === 'log') html += logPanel();
   else if (selection.kind === 'ponder') html += ponderPanel();
   else if (selection.kind === 'diplo') html += diploPanel();
+  else if (selection.kind === 'victory') { html += victoryPanel(); victorySeen = true; drawTop(); }
   else if (selection.kind === 'card') html += cardPanel(selection.key, selection.back);
   panel.innerHTML = html;
   $('pclose').onclick = () => { selection = null; renderPanel(); };
@@ -589,6 +592,24 @@ function draftText(o: Extract<DiploOrder, { kind: 'offer' }>): string {
   if (termsText(o.take)) bits.push(`they give ${termsText(o.take)}`);
   return bits.join('; ');
 }
+let victorySeen = false;
+/** Every way to win in play, with each realm's progress. All of it is public. */
+function victoryPanel(): string {
+  const v = view!;
+  const name = (id: number) => `<b style="color:${v.players[id].color}">${esc(v.players[id].name)}</b>`;
+  let h = `<h2>Victory</h2><div class="meta">${v.victory.length === 1 ? 'one way' : `${v.victory.length} ways`} to win in this match; the first to reach any of them wins</div>`;
+  for (const c of v.victory) {
+    h += `<div class="win-cond"><h3>${esc(c.name)}</h3><p class="muted">${esc(c.text)}</p>`;
+    for (const p of c.progress) {
+      const pct = p.target > 0 ? Math.min(100, Math.round(100 * p.value / p.target)) : null;
+      h += `<div class="win-row">${name(p.player)}${p.player === v.me ? ' <i class="muted">(you)</i>' : ''}<span class="win-label">${esc(p.label)}</span>${pct !== null ? `<span class="win-bar"><span style="width:${pct}%;background:${v.players[p.player].color}"></span></span>` : ''}</div>`;
+    }
+    if (c.id === 'centre' && v.centreTile !== undefined) h += `<button class="ink-btn small" id="v-centre">Show the centre</button>`;
+    h += `</div>`;
+  }
+  return h;
+}
+
 function diploPanel(): string {
   const v = view!, d = v.diplomacy!;
   const name = (id: number) => `<b style="color:${v.players[id].color}">${esc(v.players[id].name)}</b>`;
@@ -674,6 +695,8 @@ function wireCards(root: HTMLElement) {
 }
 
 function wirePanel() {
+  const vc = document.getElementById('v-centre');
+  if (vc && view?.centreTile !== undefined) { const t = view.centreTile; vc.onclick = () => renderer.centerOn(t); }
   const hold = document.getElementById('u-hold');
   if (hold && selection?.kind === 'unit') { const id = selection.id; hold.onclick = () => { paths.delete(id); goals.delete(id); renderPanel(); }; }
   const fb = document.getElementById('u-found');
@@ -801,8 +824,9 @@ function showGameOver() {
   const v = view!;
   const won = v.winner === v.me;
   const w = v.winner !== null && v.winner >= 0 ? v.players[v.winner] : null;
+  const how: Record<string, string> = { conquest: 'stands alone', 'last standing': 'is the last realm standing', dominion: 'wins by Dominion', centre: 'holds the centre', food: 'wins by Food surplus', stockpile: 'wins by Stockpile', score: 'has the highest score' };
   setTimeout(() => {
-    showOverlay(`<h1>${won ? 'VICTORY' : 'THE END'}</h1><div class="tag">${w ? `${esc(w.name)} stands alone after ${v.turn - 1} turns.` : 'No one remains.'}</div>
+    showOverlay(`<h1>${won ? 'VICTORY' : 'THE END'}</h1><div class="tag">${w ? `${esc(w.name)} ${how[v.winReason ?? 'conquest'] ?? 'wins'} after ${v.turn - 1} turns.` : 'No one remains.'}</div>
       <p class="center muted">The map is now fully revealed. A new match will hold a world and a body of knowledge no one has seen before.</p>
       <div class="center row" style="justify-content:center"><button class="ink-btn" id="g-look">Look at the map</button><button class="ink-btn primary" id="g-new">New match</button></div>`);
     $('g-look').onclick = () => { overlay.hidden = true; };
@@ -828,7 +852,57 @@ let shape: GridShape | 'random' = 'random';
  */
 interface Preset { label: string; value: SettingChoice; tip: string }
 interface SettingDef { key: string; title: string; help: string; presets: Preset[]; full: [number, number]; step: number; dflt: SettingChoice; fmt: (n: number) => string; range: (lo: number, hi: number) => string }
-const SETTINGS: Record<'depth' | 'breadth' | 'food' | 'tick', SettingDef> = {
+const SETTINGS: Record<'depth' | 'breadth' | 'food' | 'tick' | keyof VictorySettings, SettingDef> = {
+  dominionPct: {
+    key: 'dominionPct', title: 'Dominion share', help: 'How much of all land you must hold (in your borders) to win by Dominion.',
+    presets: [
+      { label: 'Third', value: [30, 40], tip: '30-40%' },
+      { label: 'Half', value: [45, 55], tip: '45-55%' },
+      { label: 'Most', value: [60, 70], tip: '60-70%' },
+      { label: 'Nearly all', value: [75, 80], tip: '75-80%' },
+    ],
+    full: DOMINION_RANGE, step: 1, dflt: 50, fmt: n => `${n}%`, range: (a, b) => `${a}-${b}%`,
+  },
+  holdTurns: {
+    key: 'holdTurns', title: 'Rounds to hold', help: 'How many rounds in a row you must keep Dominion, the Centre, or a Food surplus.',
+    presets: [
+      { label: 'Brief', value: [3, 5], tip: '3-5' },
+      { label: 'Standard', value: [8, 12], tip: '8-12' },
+      { label: 'Long', value: [15, 20], tip: '15-20' },
+      { label: 'Siege', value: [25, 30], tip: '25-30' },
+    ],
+    full: HOLD_RANGE, step: 1, dflt: 10, fmt: n => `${n} rounds`, range: (a, b) => `${a}-${b} rounds`,
+  },
+  scoreTurns: {
+    key: 'scoreTurns', title: 'Time limit', help: 'With Score on, the match ends after this many turns and the highest score wins.',
+    presets: [
+      { label: 'Sprint', value: [40, 70], tip: '40-70' },
+      { label: 'Standard', value: [120, 180], tip: '120-180' },
+      { label: 'Long', value: [200, 250], tip: '200-250' },
+      { label: 'Epic', value: [270, 300], tip: '270-300' },
+    ],
+    full: SCORE_TURNS_RANGE, step: 1, dflt: 150, fmt: n => `${n} turns`, range: (a, b) => `${a}-${b} turns`,
+  },
+  foodSurplus: {
+    key: 'foodSurplus', title: 'Food surplus', help: 'How much Food to spare (beyond your upkeep) you must keep to win by Surplus.',
+    presets: [
+      { label: 'Modest', value: [5, 10], tip: '5-10' },
+      { label: 'Ample', value: [15, 20], tip: '15-20' },
+      { label: 'Rich', value: [25, 30], tip: '25-30' },
+      { label: 'Feast', value: [35, 40], tip: '35-40' },
+    ],
+    full: SURPLUS_RANGE, step: 1, dflt: 20, fmt: n => `${n} Food`, range: (a, b) => `${a}-${b} Food`,
+  },
+  stockpile: {
+    key: 'stockpile', title: 'Stockpile', help: 'How many resources (all kinds together, not Food) you must hold at once to win by Stockpile.',
+    presets: [
+      { label: 'Small', value: [100, 250], tip: '100-250' },
+      { label: 'Standard', value: [400, 600], tip: '400-600' },
+      { label: 'Large', value: [800, 1200], tip: '800-1200' },
+      { label: 'Hoard', value: [1500, 2000], tip: '1500-2000' },
+    ],
+    full: STOCK_RANGE, step: 10, dflt: 500, fmt: n => `${n}`, range: (a, b) => `${a}-${b}`,
+  },
   tick: {
     key: 'tick', title: 'Turn every', help: 'How long each real-time turn lasts. When the time is up, the turn resolves with whatever orders you have given; idle cities and an empty pondering topic get picked for you.',
     presets: [
@@ -872,7 +946,7 @@ const SETTINGS: Record<'depth' | 'breadth' | 'food' | 'tick', SettingDef> = {
 type SettingKey = keyof typeof SETTINGS;
 const SETUP_KEY = 'blackswan.setup';
 const setup: Record<SettingKey, SettingChoice> = (() => {
-  const out = { depth: SETTINGS.depth.dflt, breadth: SETTINGS.breadth.dflt, food: SETTINGS.food.dflt, tick: SETTINGS.tick.dflt } as Record<SettingKey, SettingChoice>;
+  const out = Object.fromEntries((Object.keys(SETTINGS) as SettingKey[]).map(k => [k, SETTINGS[k].dflt])) as Record<SettingKey, SettingChoice>;
   try { const saved = JSON.parse(localStorage.getItem(SETUP_KEY) ?? '{}'); for (const k of Object.keys(out) as SettingKey[]) if (isChoice(saved[k])) out[k] = saved[k]; } catch { /* keep defaults */ }
   return out;
 })();
@@ -886,6 +960,12 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   sequential: { title: 'Turn order', help: 'Everyone plans at once and orders resolve together, or players take turns one after another and see each move before theirs.', off: 'Everyone plans at once; orders resolve together.', on: 'One after another: each player moves in turn; production and pondering happen at the end of each round.', labels: ['One after another', 'Simultaneous'] },
   realtime: { title: 'Real time', help: 'Turns resolve on a timer.', off: 'Off.' },
   health: { title: 'Battles', help: 'Only with turn-by-turn play. Normal: the loser of a fight dies. Health: units (8) and cities (12) have health; a blow does the attack roll minus the defense roll.', off: 'Normal: the loser of a fight is destroyed.', on: 'Health: blows wear units and cities down; they mend a little each round.', labels: ['Health', 'Normal'] },
+  winConquest: { title: 'Conquest', help: 'Take every rival capital.', off: 'Off: a lost capital moves to the next city; a realm is out only when it has no cities left.' },
+  winDominion: { title: 'Dominion', help: 'Hold a share of all land for some rounds in a row.', off: 'Off.' },
+  winScore: { title: 'Score', help: 'When the time limit is reached, the highest score wins. Score: cities ×10, discoveries ×3, buildings ×2, units, wealth, and acclaim.', off: 'Off: no time limit.' },
+  winCentre: { title: 'Hold the centre', help: 'A tile near the middle of the map is marked. Hold it (a unit on it, or inside your borders) for some rounds in a row.', off: 'Off.' },
+  winFood: { title: 'Food surplus', help: 'Needs Food. Keep enough Food to spare for some rounds in a row.', off: 'Off.' },
+  winStock: { title: 'Stockpile', help: 'Hold a stockpile of resources at once.', off: 'Off.' },
   fog: { title: 'Fog of war', help: 'You see only what your units and cities see. Abilities can reveal, hide, blind, scry and veil.', off: 'Off: the whole map, every city and every unit is in plain sight from the first turn.' },
 };
 const TOGGLE_KEY = 'blackswan.mechanics';
@@ -977,6 +1057,16 @@ function showMenu() {
         <div class="chips"><button class="chip-opt" data-diplo="true">All on</button><button class="chip-opt" data-diplo="false">All off</button><button class="chip-opt" data-diplo="random">Random subset</button></div></div>
       ${toggleRow('peace')}${toggleRow('trade')}${toggleRow('lore')}
     </section>
+    <section class="menu-sec"><h2>Victory</h2>
+      <div class="setting-help">At least one way to win is always in play: if all are off or roll off, Conquest is used. Every match shows what is in play from turn one.</div>
+      ${toggleRow('winConquest')}
+      ${toggleRow('winDominion')}${toggles.winDominion !== false ? settingRow('dominionPct') : ''}
+      ${toggleRow('winCentre')}
+      ${toggleRow('winScore')}${toggles.winScore !== false ? settingRow('scoreTurns') : ''}
+      <div class="${toggles.food === false ? 'disabled-setting' : ''}">${toggleRow('winFood')}${toggles.winFood !== false ? settingRow('foodSurplus') : ''}</div>
+      ${toggleRow('winStock')}${toggles.winStock !== false ? settingRow('stockpile') : ''}
+      ${toggles.winDominion !== false || toggles.winCentre !== false || toggles.winFood !== false ? settingRow('holdTurns') : ''}
+    </section>
     <div class="menu-start"><button class="ink-btn primary big" id="m-start">Start on this device</button>
       <div class="setting-help center">Two or more humans here play hotseat, passing the device each turn.</div></div>
     <details class="menu-sec online"><summary><h2>Online</h2></summary>
@@ -1010,7 +1100,7 @@ function showMenu() {
   document.getElementById('m-add')?.addEventListener('click', () => { seats.push({ name: PLAYER_NAMES[seats.length], isAI: true }); showMenu(); });
   document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
-  const choices = () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, mechanics: { ...toggles } });
+  const choices = () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, mechanics: { ...toggles }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile } });
   $('m-start').onclick = () => {
     if (!seats.some(s => !s.isAI)) seats[0].isAI = false;
     startSession(new LocalSession({ seed: seedOf(), players: seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: shape === 'random' ? undefined : shape, ...choices() }));

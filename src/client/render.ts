@@ -332,6 +332,16 @@ export class MapRenderer {
       ctx.strokeStyle = INK; ctx.lineWidth = 2 * px; ctx.globalAlpha = 0.5; ctx.stroke(); ctx.globalAlpha = 1;
     }
 
+    // the centre to hold (Hold the centre victory)
+    if (v.centreTile !== undefined) {
+      const c = g.center(v.centreTile);
+      ctx.beginPath(); polyPath(ctx, g.polygon(v.centreTile));
+      ctx.fillStyle = 'rgba(176, 132, 40, 0.22)'; ctx.fill();
+      ctx.strokeStyle = '#8a6420'; ctx.lineWidth = 2.4 * px; ctx.setLineDash([4 * px, 3 * px]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.font = `${38 * px}px Georgia, serif`; ctx.fillStyle = "#8a6420"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('✦', c.x, c.y); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+    }
+
     // cities
     for (const c of v.cities) this.drawCity(c, v.players[c.owner].color, unitScale, px, c.id === this.selectedCity);
 

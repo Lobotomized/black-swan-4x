@@ -321,7 +321,7 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
   }
 
   // ---------------- diplomacy: each part in play brings one discovery that works its deals (none when off)
-  const DIPLO_BONUS: [keyof Mechanics, Parameters<typeof makeEffect>[6]][] = [['peace', 'prolong'], ['trade', 'tariff'], ['lore', 'scholars']];
+  const DIPLO_BONUS: [keyof Mechanics, Parameters<typeof makeEffect>[6]][] = [['peace', 'prolong'], ['trade', 'tariff'], ['lore', 'scholars'], ['winScore', 'acclaim']];
   for (const [part, verb] of DIPLO_BONUS) {
     if (!mechanics[part]) continue;
     const tier = Math.min(depth, 2);

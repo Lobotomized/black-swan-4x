@@ -15,6 +15,7 @@ Ivan's standing rule: anything that changes how a match plays must be choosable 
   - Add a test that generates and plays a match with the mechanic off and finds nothing of it.
 - **Options that depend on another** (Health battles only exist with turn-by-turn play) are greyed out on the menu while their parent is off, and `resolveSetup` forces them off too.
 - A mechanic with its own grammar verbs should also make sure they actually show up when it is on (for example, a guaranteed discovery or unit trait), and a test should check both that they appear when on and never when off.
+- **Ways to win** are mechanics too (`win*` in `Mechanics`, listed in `WIN_IDS`); their numbers are in `VictorySettings`. At least one is always on (`resolveSetup` falls back to Conquest). A new one needs a check in `checkVictory`, an entry in `victoryConditions` (which feeds the Victory panel and the world event), and some AI behaviour that pursues it.
 - **Numeric options** (depth, breadth, abundance, ...) get:
   - **presets** that are ranges rolled at match start (the "soft" choices);
   - **Random**, which covers the full range;
