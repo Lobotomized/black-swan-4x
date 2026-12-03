@@ -1,8 +1,8 @@
 // A generic AI. It never reads hand-authored strategy: it judges generated content by its parts
 // (dice, movement, effect costs) and only uses information its player could know.
 import {
-  buildBlocker, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
-  dieMean, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, territory, terrainOk, unitAt, unitsOf,
+  buildBlocker, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
+  dieMean, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, territory, typeFood, terrainOk, unitAt, unitsOf,
   visibleTiles,
   defaultTopic,
 } from '../core/engine';
@@ -72,7 +72,9 @@ export function decideOrders(state: GameState, pid: number): Orders {
   const claimed = new Set<number>();
   const terr = territory(state);
   const losing = enemiesVisible.length > military.length + 1;
-  const income = resourceIncome(state, pid, terr);
+  // Food: what's left to feed new units, after what's already queued
+  let spare = foodSpare(state, pid, terr);
+  for (const c of myCities) if (c.build?.startsWith('unit:')) spare -= typeFood(state, c.build.slice(5));
 
   // ---------------- pondering: one topic for the whole realm
   orders.ponder = choosePonder(state, p, rng);
@@ -85,15 +87,17 @@ export function decideOrders(state: GameState, pid: number): Orders {
   for (const c of myCities) {
     const o: CityOrder = { city: c.id };
     const threatened = enemiesVisible.some(e => grid.distance(e.tile, c.tile) <= 3);
-    // a stalled build whose resource isn't coming in is abandoned
-    const stuck = !!c.build && c.stalled === c.build && Object.entries(buildResources(state, c.build)).some(([r, n]) => (p.resources[r] ?? 0) < n && !(income[r] > 0));
+    // a unit stalled for want of Food is abandoned for something we can feed (it gives its Food back to the pool)
+    const stuck = !!c.build && c.stalled === c.build && c.build.startsWith('unit:');
+    if (stuck) spare += typeFood(state, c.build!.slice(5));
     if (!c.build || stuck || (threatened && c.build === `unit:${settlerId}`)) o.build = chooseBuild(state, p, c, {
       wantSettler: !threatened && myCities.length + settlers.length + settlersQueued < targetCities && state.turn < 40 && (c.capital || myCities.length > 2),
       militaryCount: military.length, threatened, targetCities, losing,
       wantShip: navalReason && ships.length < Math.min(3, 1 + Math.floor(military.length / 5)) && isCoastal(state, c, terr),
-      income,
+      spare,
       wantCarrier: islandSites.length > 0 && !ships.some(s => carryCapacity(state, s) > 0) && myCities.length + settlers.length >= targetCities - 1,
     });
+    if (o.build?.startsWith('unit:')) spare -= typeFood(state, o.build.slice(5));
     orders.cities.push(o);
   }
 
@@ -294,9 +298,9 @@ function siteScore(state: GameState, tile: number): number {
   const around = grid.within(tile, 1);
   const land = around.filter(t => state.terrain[t] !== 'water');
   const kinds = new Set(land.map(t => state.terrain[t]));
-  const deposits = around.filter(t => state.deposits[t]).length;
+  const deposits = around.filter(t => state.deposits[t]).length; // Food: each one raises the limit
   const coast = around.length - land.length > 0 ? 2.5 : 0;
-  return land.length + kinds.size * 1.5 + deposits * 0.8 + coast - (state.terrain[tile] === 'mountains' ? 4 : 0);
+  return land.length + kinds.size * 1.2 + deposits * 2 + coast - (state.terrain[tile] === 'mountains' ? 4 : 0);
 }
 
 function bestSite(state: GameState, p: PlayerState, u: Unit, claimed: Set<number>): number | undefined {
@@ -318,24 +322,31 @@ function bestSite(state: GameState, p: PlayerState, u: Unit, claimed: Set<number
   return best;
 }
 
-interface BuildWants { income: Record<string, number>; wantSettler: boolean; militaryCount: number; threatened: boolean; targetCities: number; losing: boolean; wantShip: boolean; wantCarrier: boolean }
+interface BuildWants { spare: number; wantSettler: boolean; militaryCount: number; threatened: boolean; targetCities: number; losing: boolean; wantShip: boolean; wantCarrier: boolean }
 
 function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): string | null {
   const content = state.content;
-  if (o.wantSettler) return `unit:${content.settler}`;
-  // affordable now, or the resource is flowing in fast enough
-  const res = (r: Record<string, number>) => Object.entries(r).every(([k, n]) => (p.resources[k] ?? 0) >= n || (o.income[k] ?? 0) * 5 + (p.resources[k] ?? 0) >= n);
+  // Food decides what we can raise: a unit we can't feed would only stall the city
+  const feeds = (id: string) => typeFood(state, id) <= o.spare;
+  const foodBOpts = Object.values(content.buildings).filter(b => canBuildBuilding(state, p, b.id) && buildBlocker(state, p, c, `building:${b.id}`) === null && buildingFood(state, b.id) > 0);
+  if (o.wantSettler && feeds(content.settler)) return `unit:${content.settler}`;
+  // out of Food: grow the limit (a granary, or a new city) before anything else that eats
+  if (o.spare <= 0 && !o.threatened) {
+    if (foodBOpts.length) return `building:${foodBOpts.sort((a, b) => buildingFood(state, b.id) - buildingFood(state, a.id) || a.cost - b.cost || a.id.localeCompare(b.id))[0].id}`;
+  }
   const cities = citiesOf(state, p.id).length;
   const power = ponderPowerOf(state, p);
   // a unit that drains ponder power is only worth it if pondering stays healthy (or we're losing a war)
   const drainOk = (u: UnitTypeDef) => u.ponderPower >= 0 || o.losing || power + u.ponderPower >= cities * 2;
   const buildable = (id: string) => buildBlocker(state, p, c, id) === null;
-  const unitOpts = Object.values(content.units).filter(u => u.id !== content.settler && canBuildUnit(state, p, u.id) && res(u.resources) && drainOk(u) && buildable(`unit:${u.id}`));
+  const unitOpts = Object.values(content.units).filter(u => u.id !== content.settler && canBuildUnit(state, p, u.id) && feeds(u.id) && drainOk(u) && buildable(`unit:${u.id}`));
   const landOpts = unitOpts.filter(u => u.domain !== 'water' && !(u.ponderPower > 0 && dieMean(u.attack) < 4));
   const shipOpts = unitOpts.filter(u => u.domain === 'water');
   const sageOpts = unitOpts.filter(u => u.ponderPower > 0 && dieMean(u.attack) < 4);
-  const bOpts = Object.values(content.buildings).filter(b => canBuildBuilding(state, p, b.id) && buildable(`building:${b.id}`) && res(b.resources));
-  const val = (u: UnitTypeDef) => unitValue(u, effectsCost(state, u)) + u.ponderPower * 0.8;
+  const bOpts = Object.values(content.buildings).filter(b => canBuildBuilding(state, p, b.id) && buildable(`building:${b.id}`));
+  // value per Food matters once Food runs short
+  const tight = o.spare <= 3;
+  const val = (u: UnitTypeDef) => (unitValue(u, effectsCost(state, u)) + u.ponderPower * 0.8) / (tight ? Math.sqrt(typeFood(state, u.id)) : 1);
   const desiredMilitary = 2 + Math.floor(state.turn / 6);
   const bestUnit = [...landOpts].sort((a, b) => val(b) / b.cost - val(a) / a.cost || a.id.localeCompare(b.id))[0];
   const strongUnit = [...landOpts].sort((a, b) => val(b) - val(a) || a.id.localeCompare(b.id))[0];
@@ -347,13 +358,21 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   const mySages = unitsOf(state, p.id).filter(u => isSage(state, u)).length;
   if (sageOpts.length && mySages < cities && state.turn > 8) return `unit:${[...sageOpts].sort((a, b) => b.ponderPower - a.ponderPower || a.id.localeCompare(b.id))[0].id}`;
   if (bOpts.length) {
-    const score = (b: typeof bOpts[number]) => b.ponderPower * 1.5 + Object.values(b.produces).reduce((s, n) => s + n, 0) + b.effects.reduce((s, e) => s + (content.effects[e]?.cost ?? 0), 0) * 1.5
+    const score = (b: typeof bOpts[number]) => b.ponderPower * 1.5 + buildingFood(state, b.id) * (tight ? 3 : 1.5) + b.effects.reduce((s, e) => s + (content.effects[e]?.cost ?? 0), 0) * 1.5
       + (b.waterProduction ? 1.5 : 0) + (b.navalDiscount ? 0.5 : 0);
     return `building:${bOpts.sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id))[0].id}`;
   }
   if (strongUnit) return `unit:${strongUnit.id}`;
-  if (citiesOf(state, p.id).length < o.targetCities && state.turn < 50) return `unit:${content.settler}`;
+  if (citiesOf(state, p.id).length < o.targetCities && state.turn < 50 && feeds(content.settler)) return `unit:${content.settler}`;
   return null;
+}
+
+/** Food a building adds to the limit (granaries and passive harvests). */
+function buildingFood(state: GameState, id: string): number {
+  const b = state.content.buildings[id];
+  let f = b.produces.food ?? 0;
+  for (const e of b.effects) { const a = state.content.effects[e]?.action; if (a?.kind === 'harvest' && state.content.effects[e].trigger === 'passive') f += a.amount; }
+  return f;
 }
 
 /**

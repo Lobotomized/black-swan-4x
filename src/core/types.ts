@@ -18,7 +18,10 @@ export type Condition =
   | { kind: 'adjacent'; what: 'enemy' | 'friendly' | 'city' }
   | { kind: 'unitTag'; tag: string }
   | { kind: 'knows'; knowledge: string }
-  | { kind: 'resourceAtLeast'; resource: string; amount: number }
+  /** the owner has at least this much spare Food (cap minus what its cities and units eat) */
+  | { kind: 'foodSpare'; amount: number }
+  /** the owner is at or over its Food limit */
+  | { kind: 'hungry' }
   | { kind: 'moved' }
   | { kind: 'stayed' }
   | { kind: 'onWater' }
@@ -34,7 +37,8 @@ export type Action =
   | { kind: 'improveFace'; die: DieKind; amount: number } // raise lowest face
   | { kind: 'removeLowestFace'; die: DieKind }
   | { kind: 'movement'; amount: number; temporary: boolean }
-  | { kind: 'produce'; resource: string; amount: number }
+  /** Food: raise the owner's Food limit. passive = while the host exists; otherwise for `turns` turns (0 = permanent, techs only) */
+  | { kind: 'harvest'; amount: number; turns: number }
   | { kind: 'ponderBoost'; amount: number }
   | { kind: 'reveal'; what: 'faces' | 'tiles' }
   | { kind: 'retreat' } // target returns to where it was before this move
@@ -78,8 +82,12 @@ export type Action =
   | { kind: 'summon'; turns: number } // a temporary unit appears next to it
   | { kind: 'convert'; chance: number } // passive: foes beaten next to it may join you
   | { kind: 'sacrifice' } // on death its best faces pass to an adjacent friend
-  | { kind: 'upkeep'; amount: number } // passive drawback: costs its build resource every turn
-  | { kind: 'tribute'; amount: number } // takes resources from the foe
+  | { kind: 'upkeep'; amount: number } // passive drawback: eats this much more Food
+  | { kind: 'tribute'; amount: number; turns: number } // takes Food from the foe for a while (you gain it, they lose it)
+  // ---- Food
+  | { kind: 'spoil'; amount: number; turns: number } // the foe's Food limit drops for a while
+  | { kind: 'forage' } // passive: eats no Food while outside your own territory
+  | { kind: 'siege'; amount: number } // passive: enemy cities next to it give this much less Food
   | { kind: 'plague' } // adjacent foes get a 1 face on both dice this turn
   // ---- simultaneous turns
   | { kind: 'ambush' } // passive: a foe moving onto it while it holds still is struck first
@@ -125,7 +133,10 @@ export interface UnitTypeDef {
   /** for amphibious units: the element it is at home in (no penalty there) */
   home?: 'land' | 'water';
   cost: number; // production
+  /** always empty in the Food variant (kept for the shared card code) */
   resources: Record<string, number>;
+  /** Food it eats while alive: counts against its realm's Food limit */
+  food: number;
   tags: string[];
   effects: string[]; // effect ids (abilities)
   tier: number;
@@ -137,7 +148,7 @@ export interface BuildingDef {
   name: string;
   cost: number;
   resources: Record<string, number>;
-  produces: Record<string, number>; // extra resource per turn (if resource known & city has terrain)
+  produces: Record<string, number>; // { food: n }: raises its realm's Food limit while it stands
   ponderPower: number;
   effects: string[];
   tier: number;
@@ -218,7 +229,10 @@ export interface PlayerState {
   alive: boolean;
   isAI: boolean;
   known: string[]; // knowledge ids
-  resources: Record<string, number>; // stockpile of known resources
+  /** unused in the Food variant: Food is a limit, not a stockpile */
+  resources: Record<string, number>;
+  /** temporary and permanent Food limit changes (harvest, spoil, tribute, techs) */
+  foodMods?: PonderMod[];
   ponder: Record<Topic, PonderState>;
   /** the one topic this player is pondering */
   ponderTopic: Topic;
@@ -302,7 +316,7 @@ export interface GameEvent {
   data?: Record<string, unknown>;
 }
 
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4; // Food variant
 
 export interface GameState {
   version: number;
@@ -333,8 +347,10 @@ export interface GameSettings {
   cityPonderPower: number;
   vision: number;
   cityVision: number;
-  /** supply: how many units each city can support */
-  unitsPerCity: number;
+  /** Food each city gives its realm (on top of Food deposits in its territory) */
+  foodPerCity: number;
+  /** Food each Food deposit inside a city's territory gives */
+  foodPerDeposit: number;
   /** late-game pressure: from this turn on, every `erosionEvery` turns each city's walls lose their highest face */
   erosionStart: number;
   erosionEvery: number;

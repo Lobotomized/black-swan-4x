@@ -10,7 +10,7 @@ import { decideOrders } from '../src/ai/ai';
 const die = (...v: number[]): Die => v.map(value => ({ value }));
 
 function unitDef(id: string, attack: Die, defense: Die, movement = 2): UnitTypeDef {
-  return { id, name: id, attack, defense, movement, ponderPower: 0, canFound: false, domain: 'land', cost: 5, resources: {}, tags: [], effects: [], tier: 1, sigil: 0 };
+  return { id, name: id, attack, defense, movement, ponderPower: 0, canFound: false, domain: 'land', cost: 5, resources: {}, food: 1, tags: [], effects: [], tier: 1, sigil: 0 };
 }
 
 /** Small hand-built state on an open square grid for rules tests. */
@@ -25,6 +25,8 @@ function testState(units: UnitTypeDef[] = []): GameState {
   const mk = (id: number) => ({
     id, name: `P${id}`, color: '#000', alive: true, isAI: false, known: [], resources: {}, ponder: {}, ponderTopic: '', ponderMods: [], found: {}, upgrades: [], studied: [], techLevels: {}, unitMods: {},
     globalEffects: [], seenFaces: {}, seenUnitTypes: [], explored: new Array(w * h).fill(true), truces: {}, truceCooldown: {}, barren: [],
+    // rules tests run without cities: plenty of Food so nobody starves
+    foodMods: [{ amount: 99, until: 0, source: "test" }],
   });
   return {
     version: 2, deposits: new Array(w * h).fill(null), seed: 1, turn: 1, rng: 12345, grid: { shape: 'square', width: w, height: h }, terrain: new Array<Terrain>(w * h).fill('plains'),

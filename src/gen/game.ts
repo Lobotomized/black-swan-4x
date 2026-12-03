@@ -20,7 +20,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   cityPonderPower: 2,
   vision: 2,
   cityVision: 2,
-  unitsPerCity: 4,
+  foodPerCity: 3,
+  foodPerDeposit: 1,
   erosionStart: 70,
   erosionEvery: 6,
 };
@@ -51,18 +52,18 @@ export function createGame(opts: NewGameOptions): GameState {
 }
 
 /**
- * Resource deposits: a share of the tiles whose terrain can yield a resource carry one.
- * Every capital gets at least two land deposits nearby so no start is barren.
+ * Food deposits: a share of the tiles carry one. Each one inside a city's territory raises the Food limit.
+ * Every capital gets two land deposits in its first ring so no start is barren.
  */
 export function placeDeposits(seed: number, grid: Grid, terrain: Terrain[], content: Content, starts: number[]): (string | null)[] {
   const rng = Rng.derive(seed, 'deposits');
   const out: (string | null)[] = terrain.map(t => {
     const rs = content.terrainResources[t];
     if (!rs.length) return null;
-    return rng.chance(t === 'water' ? 0.22 : 0.42) ? rng.pick(rs) : null;
+    return rng.chance(t === 'water' ? 0.18 : 0.3) ? rng.pick(rs) : null;
   });
   for (const s of starts) {
-    const near = grid.within(s, 2).filter(t => t !== s && terrain[t] !== 'water');
+    const near = grid.within(s, 1).filter(t => t !== s && terrain[t] !== 'water');
     const have = near.filter(t => out[t]).length;
     const empty = rng.shuffle(near.filter(t => !out[t] && content.terrainResources[terrain[t]].length));
     for (let k = 0; k < 2 - have && k < empty.length; k++) out[empty[k]] = rng.pick(content.terrainResources[terrain[empty[k]]]);

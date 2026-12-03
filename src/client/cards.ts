@@ -17,6 +17,14 @@ export function diceRow(v: PlayerView, faces: (ViewFace | null)[], base?: ViewFa
   }).join('')}</div>`;
 }
 
+/** A unit's appetite: the Food glyph and how much it eats, dark when you can feed it now. */
+export function foodChip(v: PlayerView, n: number): string {
+  const r = v.resources.food;
+  if (!r) return '';
+  const st = r.amount >= n ? 'have' : 'missing';
+  return `<span class="rchip ${st}" data-res="food" title="${esc(`Eats ${n} Food (you have ${Math.max(0, r.amount)} to spare)`)}">${resourceSVG(r.glyph, 15, st === 'missing')}<b>${n}</b></span>`;
+}
+
 export type ResStatus = 'have' | 'gathering' | 'missing' | 'unknown';
 export function resStatus(v: PlayerView, rid: string, need: number): ResStatus {
   const r = v.resources[rid];
@@ -94,7 +102,7 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
     return h;
   }
   if (t.cost !== undefined) {
-    h += `<h3>Cost</h3><p>${t.cost} production${t.resources && Object.keys(t.resources).length ? ' and:' : '.'}</p>${resStatusLine(v, t.resources)}`;
+    h += `<h3>Cost</h3><p>${t.cost} production. Eats ${foodChip(v, t.food)} Food for as long as it lives.</p>`;
   }
   if (ups.length) {
     h += `<h3>Upgrades</h3><ul class="abilities ups">${ups.map(u => `<li><b>${esc(u.name)}</b> <span class="muted">turn ${u.turn}</span><br>${esc(u.changes.join('; '))}</li>`).join('')}</ul>`;
@@ -108,7 +116,7 @@ export function buildingCard(v: PlayerView, id: string, slots?: { used: number; 
   let h = `<h2>⌂ ${esc(b.name)}</h2><div class="meta">building${b.coastal ? ' · harbor: coastal cities only' : ''}</div>`;
   const does: string[] = [];
   if (b.ponderPower) does.push(`${b.ponderPower > 0 ? '+' : '−'}${Math.abs(b.ponderPower)} ponder power while it stands.`);
-  for (const [r, n] of Object.entries(b.produces)) does.push(`+${n} ${v.resources[r]?.name ?? 'of something'} each turn.`);
+  for (const [r, n] of Object.entries(b.produces)) does.push(`+${n} ${v.resources[r]?.name ?? 'of something'} while it stands.`);
   if (b.waterProduction) does.push(`+1 production for every ${b.waterProduction} water tiles the city holds.`);
   if (b.navalDiscount) does.push(`Ships cost ${Math.round(b.navalDiscount * 100)}% less to build here.`);
   for (const e of b.effects) if (v.effects[e]) does.push(effectText(v, e));
@@ -124,10 +132,11 @@ export function resourceCard(v: PlayerView, rid: string): string {
   const deposits = v.deposits.filter(d => d === rid).length;
   const worked = v.deposits.filter((d, i) => d === rid && v.owner[i] >= 0 && v.cities.find(c => c.id === v.owner[i])?.mine).length;
   let h = `<div class="headrow">${resourceSVG(r.glyph, 40)}<div><h2>${esc(r.name)}</h2><div class="meta">found in ${esc(r.terrains.join(' and '))}</div></div></div>`;
-  h += `<p>In your stores: <b>${r.amount}</b>. Gathering <b>+${r.income}</b> per turn${worked ? ` from ${worked} deposit${worked > 1 ? 's' : ''} in your land` : ''}.</p>`;
-  h += `<p class="muted">${deposits} known deposit${deposits === 1 ? '' : 's'} on the map. A city gathers from deposits inside its territory.</p>`;
-  if (r.neededBy.length) h += `<h3>Needed by</h3><ul class="abilities">${r.neededBy.map(n => `<li>${n.kind === 'building' ? '⌂ ' : ''}<a href="#" data-card="${n.kind}:${esc(n.id)}">${esc(n.name)}</a>: ${n.amount}</li>`).join('')}</ul>`;
-  else h += `<p class="muted">Nothing you know of needs it yet.</p>`;
+  const f = v.food;
+  h += `<p>Food is a limit, not a store. Your realm feeds <b>${f.cap}</b> and eats <b>${f.used}</b>${f.used > f.cap ? ': <b class="warn">too much, a unit starves each turn until it fits</b>' : f.used === f.cap ? ': full, no new units until the limit grows' : `: ${f.cap - f.used} to spare`}.</p>`;
+  h += `<h3>Where it comes from</h3><ul class="abilities">${f.parts.map(x => `<li>${esc(x.label)}: ${x.amount > 0 ? '+' : '−'}${Math.abs(x.amount)}</li>`).join('') || '<li class="muted">Nothing.</li>'}</ul>`;
+  h += `<h3>Who eats it</h3><ul class="abilities">${f.eaters.map(x => `<li>${esc(x.label)}: ${x.amount}</li>`).join('') || '<li class="muted">No one.</li>'}</ul>`;
+  h += `<p class="muted">${worked} of ${deposits} known Food deposit${deposits === 1 ? '' : 's'} lie in your land. Each one a city holds adds 1. A city adds its own Food and eats 1; most units eat 1, heavy ones 2.</p>`;
   return h;
 }
 

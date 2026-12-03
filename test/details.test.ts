@@ -11,7 +11,7 @@ import { decideOrders } from '../src/ai/ai';
 
 const die = (...v: number[]): Die => v.map(value => ({ value }));
 function unitDef(id: string, attack: Die, defense: Die, movement = 2, extra: Partial<UnitTypeDef> = {}): UnitTypeDef {
-  return { id, name: id, attack, defense, movement, ponderPower: 0, canFound: false, domain: 'land', cost: 5, resources: {}, tags: [], effects: [], tier: 1, sigil: 0, ...extra };
+  return { id, name: id, attack, defense, movement, ponderPower: 0, canFound: false, domain: 'land', cost: 5, resources: {}, food: 1, tags: [], effects: [], tier: 1, sigil: 0, ...extra };
 }
 const passive = (id: string, action: Effect['action']): Effect => ({ id, trigger: 'passive', conditions: [], action, target: 'self', chance: 1, cost: 0, text: id, name: id });
 
@@ -28,6 +28,8 @@ function testState(units: UnitTypeDef[] = [], effects: Effect[] = []): GameState
     id, name: `P${id}`, color: '#000', alive: true, isAI: false, known: [], resources: {}, ponder: {}, ponderTopic: '', ponderMods: [],
     found: {}, upgrades: [], studied: [], techLevels: {}, unitMods: {}, globalEffects: [], seenFaces: {}, seenUnitTypes: [],
     explored: new Array(w * h).fill(true), truces: {}, truceCooldown: {}, barren: [],
+    // rules tests run without cities: plenty of Food so nobody starves
+    foodMods: [{ amount: 99, until: 0, source: "test" }],
   });
   const terrain = Array.from({ length: w * h }, (_, i) => (i % w >= 5 ? 'water' : 'plains') as Terrain);
   return {
@@ -168,11 +170,13 @@ describe('water', () => {
 });
 
 describe('the view for the new screens', () => {
-  it('undiscovered resource deposits never reach the client', () => {
+  it('Food deposits reach the client only on explored land', () => {
     const s = createGame({ seed: 8, players: [{ isAI: true }, { isAI: true }] });
     const v = viewFor(s, 0);
     expect(s.deposits.some(d => d)).toBe(true);
-    expect(v.deposits.every(d => d === null)).toBe(true);
+    expect(v.deposits.some(d => d === 'food')).toBe(true); // Food is known from the start
+    v.deposits.forEach((d, i) => { if (d) expect(s.players[0].explored[i]).toBe(true); });
+    expect(s.deposits.some((d, i) => d && !s.players[0].explored[i] && v.deposits[i] === null)).toBe(true);
     for (let t = 0; t < 40; t++) resolveTurn(s, s.players.map(p => decideOrders(s, p.id)));
     const p = s.players[0];
     const v2 = viewFor(s, 0);

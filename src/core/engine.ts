@@ -134,18 +134,77 @@ export function buildResources(state: GameState, build: string): Record<string, 
   return kind === 'unit' ? state.content.units[id].resources : state.content.buildings[id].resources;
 }
 
-/** Resources each city's territory yields per turn, for a player's known resources. */
-export function resourceIncome(state: GameState, pid: number, terr = territory(state)): Record<string, number> {
-  const p = state.players[pid];
-  const known = new Set(knownResources(state, p));
-  const out: Record<string, number> = {};
-  for (const c of citiesOf(state, pid)) {
-    for (const t of cityTiles(state, c, terr)) { const d = state.deposits[t]; if (d && known.has(d)) out[d] = (out[d] ?? 0) + DEPOSIT_YIELD; }
-    for (const b of c.buildings) for (const [r, n] of Object.entries(state.content.buildings[b].produces)) if (known.has(r)) out[r] = (out[r] ?? 0) + n;
+// ---------------------------------------------------------------- Food
+// The Food variant: one universal resource. Food is a limit, not a stockpile. Cities, Food deposits in
+// their territory, some buildings and some effects raise it; every city and every unit eats from it.
+
+export interface FoodPart { label: string; amount: number }
+const FOOD_PASSIVE = (state: GameState, ids: string[], kind: Action['kind']) =>
+  ids.map(id => state.content.effects[id]).filter(e => e && e.trigger === 'passive' && e.action.kind === kind).map(e => e!);
+
+/** Food a city gives its realm: base, deposits in its territory, buildings; sieges take some away. */
+export function cityFood(state: GameState, c: City, terr = territory(state)): { base: number; deposits: number; buildings: number; siege: number; total: number } {
+  const base = state.settings.foodPerCity;
+  const deposits = cityTiles(state, c, terr).filter(t => state.deposits[t]).length * state.settings.foodPerDeposit;
+  let buildings = 0;
+  for (const b of c.buildings) {
+    const def = state.content.buildings[b];
+    buildings += def.produces.food ?? 0;
+    for (const e of FOOD_PASSIVE(state, def.effects, 'harvest')) if (e.action.kind === 'harvest') buildings += e.action.amount;
   }
-  return out;
+  let siege = 0;
+  for (const n of gridOf(state).neighbors(c.tile)) {
+    const u = unitAt(state, n);
+    if (!u || !atWar(state, u.owner, c.owner)) continue;
+    for (const a of passives(state, u.type, 'siege')) if (a.kind === 'siege') siege += a.amount;
+  }
+  const gross = base + deposits + buildings;
+  return { base, deposits, buildings, siege: Math.min(siege, gross), total: Math.max(0, gross - siege) };
 }
-export const DEPOSIT_YIELD = 2;
+
+/** Everything that adds to (or takes from) a realm's Food limit. */
+export function foodBreakdown(state: GameState, pid: number, terr = territory(state)): { cap: number; parts: FoodPart[] } {
+  const p = state.players[pid];
+  const c = state.content;
+  const parts: FoodPart[] = [];
+  const cities = citiesOf(state, pid);
+  let base = 0, dep = 0, bld = 0, siege = 0;
+  for (const city of cities) { const f = cityFood(state, city, terr); base += f.base; dep += f.deposits; bld += f.buildings; siege += f.siege; }
+  if (cities.length) parts.push({ label: `${cities.length} ${cities.length === 1 ? 'city' : 'cities'}`, amount: base });
+  if (dep) parts.push({ label: 'Food deposits worked', amount: dep });
+  if (bld) parts.push({ label: 'Buildings', amount: bld });
+  if (siege) parts.push({ label: 'Cities under siege', amount: -siege });
+  const group = new Map<string, number>();
+  const addG = (label: string, n: number) => { if (n) group.set(label, (group.get(label) ?? 0) + n); };
+  const byType = new Map<string, number>();
+  for (const u of unitsOf(state, pid)) for (const a of passives(state, u.type, 'harvest')) if (a.kind === 'harvest') byType.set(u.type, (byType.get(u.type) ?? 0) + a.amount);
+  for (const [t, n] of [...byType].sort()) addG(c.units[t].name, n);
+  for (const e of FOOD_PASSIVE(state, p.globalEffects, 'harvest')) if (e.action.kind === 'harvest') addG(e.name, e.action.amount);
+  for (const m of p.foodMods ?? []) if (m.until === 0 || m.until >= state.turn) addG(m.until ? `${m.source} (until turn ${m.until})` : m.source, m.amount);
+  for (const [label, amount] of group) parts.push({ label, amount });
+  return { cap: Math.max(0, parts.reduce((s, x) => s + x.amount, 0)), parts };
+}
+export const foodCap = (state: GameState, pid: number, terr = territory(state)) => foodBreakdown(state, pid, terr).cap;
+
+/** Food a unit type eats, before foraging: its own appetite plus any upkeep drawback. */
+export function typeFood(state: GameState, typeId: string): number {
+  const def = state.content.units[typeId];
+  return (def.food ?? 1) + passives(state, typeId, 'upkeep').reduce((s, a) => s + (a.kind === 'upkeep' ? a.amount : 0), 0);
+}
+/** Food this unit eats right now. Summoned units are free; foragers eat nothing outside your territory. */
+export function unitFood(state: GameState, u: Unit, terr = territory(state)): number {
+  if (u.expires !== undefined) return 0;
+  if (passives(state, u.type, 'forage').length) {
+    const cid = terr[u.tile];
+    if (cid < 0 || state.cities[cid]?.owner !== u.owner) return 0;
+  }
+  return typeFood(state, u.type);
+}
+/** Food eaten: 1 per city plus what every unit eats. */
+export function foodUsed(state: GameState, pid: number, terr = territory(state)): number {
+  return citiesOf(state, pid).length + unitsOf(state, pid).reduce((s, u) => s + unitFood(state, u, terr), 0);
+}
+export const foodSpare = (state: GameState, pid: number, terr = territory(state)) => foodCap(state, pid, terr) - foodUsed(state, pid, terr);
 
 export function visibleTiles(state: GameState, playerId: number): Set<number> {
   const grid = gridOf(state);
@@ -245,7 +304,8 @@ function checkCondition(state: GameState, ctx: Ctx, cond: Condition): boolean {
     }
     case 'unitTag': return !!ctx.unit && state.content.units[ctx.unit.type].tags.includes(cond.tag);
     case 'knows': return p.known.includes(cond.knowledge);
-    case 'resourceAtLeast': return (p.resources[cond.resource] ?? 0) >= cond.amount;
+    case 'foodSpare': return foodSpare(state, p.id) >= cond.amount;
+    case 'hungry': return foodSpare(state, p.id) <= 0;
     case 'moved': return !!ctx.unit && ctx.unit.moved;
     case 'stayed': return !!ctx.unit && !ctx.unit.moved;
     case 'onWater': return tile !== undefined && isWater(state, tile);
@@ -450,7 +510,6 @@ function applyToCity(state: GameState, c: City, a: Action) {
     case 'cityRadius': c.radius = Math.min(4, Math.max(1, c.radius + a.amount)); break;
     case 'cityDefense': addFace(c.defense, { value: a.value }); break;
     case 'ponderBoost': addPonder(state, p, p.ponderTopic, a.amount); break;
-    case 'produce': if (p.known.some(k => state.content.knowledge[k].unlocks.resource === a.resource)) p.resources[a.resource] = (p.resources[a.resource] ?? 0) + a.amount; break;
     case 'coastalDefense': c.coastalDefense += a.amount; break;
     case 'reveal': if (a.what === 'tiles') revealAround(state, p, c.tile, c.radius + 3); break;
     case 'flood': case 'drain': {
@@ -472,7 +531,6 @@ function applyToCity(state: GameState, c: City, a: Action) {
 function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
   const p = state.players[ctx.player];
   switch (a.kind) {
-    case 'produce': if (p.known.some(k => state.content.knowledge[k].unlocks.resource === a.resource)) p.resources[a.resource] = Math.max(0, (p.resources[a.resource] ?? 0) + a.amount); break;
     case 'ponderBoost': addPonder(state, p, p.ponderTopic, a.amount); break;
     case 'reveal': {
       const tile = ctxTile(state, ctx);
@@ -518,15 +576,16 @@ function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
       event(state, 'forget', `${fp.name} forgot ${state.content.knowledge[k].name} until turn ${state.turn + a.turns}.`, [fp.id, p.id]);
       break;
     }
-    case 'tribute': {
+    case 'tribute': case 'spoil': {
       const f = foeOf(ctx);
       const fp = f !== undefined && f !== ctx.player ? state.players[f] : undefined;
-      if (!fp) break;
-      const mine = knownResources(state, p).filter(r => (fp.resources[r] ?? 0) > 0).sort((x, y) => (fp.resources[y] ?? 0) - (fp.resources[x] ?? 0) || x.localeCompare(y));
-      if (!mine.length) break;
-      const res = mine[0], take = Math.min(a.amount, fp.resources[res]);
-      fp.resources[res] -= take; p.resources[res] = (p.resources[res] ?? 0) + take;
-      event(state, 'tribute', `${p.name} took ${take} ${state.content.resources[res].name} from ${fp.name}.`, [p.id, fp.id]);
+      if (!fp || !fp.alive) break;
+      const until = state.turn + a.turns;
+      (fp.foodMods ??= []).push({ amount: -a.amount, until, source: a.kind === 'tribute' ? `Tribute to ${p.name}` : `Spoiled by ${p.name}` });
+      if (a.kind === 'tribute') {
+        (p.foodMods ??= []).push({ amount: a.amount, until, source: `Tribute from ${fp.name}` });
+        event(state, 'tribute', `${p.name} takes ${a.amount} Food from ${fp.name} until turn ${until}.`, [p.id, fp.id]);
+      } else event(state, 'spoil', `${p.name} spoiled ${a.amount} of ${fp.name}'s Food until turn ${until}.`, [p.id, fp.id]);
       break;
     }
     case 'predict': p.foresightUntil = Math.max(p.foresightUntil ?? 0, state.turn + a.turns); break;
@@ -542,6 +601,13 @@ function applyEffect(state: GameState, eff: Effect, ctx: Ctx) {
     // always lands on the owner of the effect, whatever the target
     const p = state.players[ctx.player];
     p.ponderMods.push({ amount: a.amount, until: a.turns > 0 ? state.turn + a.turns : 0, source: eff.name || 'an effect' });
+    return;
+  }
+  if (a.kind === 'harvest') {
+    // passive harvest is read live by foodBreakdown; triggered harvest lands on the owner for a while
+    if (eff.trigger === 'passive') return;
+    const p = state.players[ctx.player];
+    (p.foodMods ??= []).push({ amount: a.amount, until: a.turns > 0 ? state.turn + a.turns : 0, source: eff.name || 'a harvest' });
     return;
   }
   switch (eff.target) {
@@ -696,7 +762,7 @@ function ownsTechSubject(state: GameState, p: PlayerState, s: { unit?: string; b
   const c = state.content;
   if (s.unit) return s.unit === c.settler || p.known.some(k => c.knowledge[k].unlocks.unit === s.unit);
   if (s.building) return p.known.some(k => c.knowledge[k].unlocks.building === s.building);
-  if (s.resource) return p.known.some(k => c.knowledge[k].unlocks.resource === s.resource);
+  if (s.resource) return !!c.resources[s.resource]; // Food: everyone has it
   return false;
 }
 
@@ -723,8 +789,9 @@ export function canBuildUnit(state: GameState, p: PlayerState, unitId: string) {
 export function canBuildBuilding(state: GameState, p: PlayerState, bId: string) {
   return p.known.some(k => state.content.knowledge[k].unlocks.building === bId);
 }
-export function knownResources(state: GameState, p: PlayerState): string[] {
-  return p.known.map(k => state.content.knowledge[k].unlocks.resource).filter((x): x is string => !!x);
+/** Food is known to everyone from the start. */
+export function knownResources(state: GameState, _p: PlayerState): string[] {
+  return Object.keys(state.content.resources);
 }
 
 function grantKnowledge(state: GameState, p: PlayerState, kid: string, topic: Topic) {
@@ -784,13 +851,15 @@ function grantTech(state: GameState, p: PlayerState, topic: Topic, level: number
     for (const c of citiesOf(state, p.id)) applyToCity(state, c, tech.action);
   } else if (tech.action.kind === 'ponderPower') {
     p.ponderMods.push({ amount: tech.action.amount, until: 0, source: tech.name });
+  } else if (tech.action.kind === 'harvest') {
+    (p.foodMods ??= []).push({ amount: tech.action.amount, until: 0, source: tech.name });
   } else if (s.building || s.resource) {
     // building/resource techs become permanent per-turn effects for the player
     const effId = `tech:${topic}:${level}`;
     if (!state.content.effects[effId]) {
       state.content.effects[effId] = {
         id: effId, name: tech.name, trigger: 'turnStart', conditions: [], action: tech.action,
-        target: tech.action.kind === 'produce' ? 'owner' : 'allCities', chance: 1, cost: 0, text: tech.text,
+        target: 'allCities', chance: 1, cost: 0, text: tech.text,
       };
     }
     p.globalEffects.push(effId);
@@ -1253,11 +1322,8 @@ export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
   // ---- phase 3: movement, step by step, all units at once
   resolveMovement(state, paths);
 
-  // ---- phase 4: production and resources
+  // ---- phase 4: production. A unit is only raised if its realm has the Food to feed it.
   const terr = territory(state);
-  for (const p of state.players) if (p.alive) {
-    for (const [r, n] of Object.entries(resourceIncome(state, p.id, terr))) p.resources[r] = (p.resources[r] ?? 0) + n;
-  }
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) {
     const p = state.players[c.owner];
     const tiles = cityTiles(state, c, terr);
@@ -1266,30 +1332,25 @@ export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
     c.progress += cityProduction(state, c, tiles);
     const [kind, id] = c.build.split(':');
     const cost = buildCost(state, c, c.build);
-    const res = buildResources(state, c.build);
     if (c.progress < cost) continue;
-    const missing = Object.entries(res).filter(([r, n]) => (p.resources[r] ?? 0) < n);
-    if (missing.length) {
-      c.progress = cost;
-      if (c.stalled !== c.build) {
-        c.stalled = c.build;
-        const what = kind === 'unit' ? state.content.units[id].name : state.content.buildings[id].name;
-        const need = missing.map(([r, n]) => `${n} ${state.content.resources[r].name} (have ${p.resources[r] ?? 0})`).join(', ');
-        event(state, 'stalled', `Production of ${what} in ${c.name} stalled: needs ${need}.`, [c.owner], c.tile, { city: c.id, resources: missing.map(m => m[0]) });
-      }
-      continue;
-    }
     if (kind === 'unit') {
-      if (unitsOf(state, c.owner).length >= supplyCap(state, c.owner)) { c.progress = cost; continue; }
+      const need = typeFood(state, id);
+      const spare = foodSpare(state, c.owner, terr);
+      if (spare < need) {
+        c.progress = cost;
+        if (c.stalled !== c.build) {
+          c.stalled = c.build;
+          event(state, 'stalled', `${state.content.units[id].name} waits in ${c.name}: it eats ${need} Food and ${p.name} has ${Math.max(0, spare)} to spare.`, [c.owner], c.tile, { city: c.id, food: need });
+        }
+        continue;
+      }
       const t = spawnTile(state, c, state.content.units[id], c.owner);
       if (t === undefined) { c.progress = cost; continue; }
-      for (const [r, n] of Object.entries(res)) p.resources[r] -= n;
       spawnUnit(state, c.owner, id, t);
       c.progress = 0; c.stalled = undefined;
       if (id === state.content.settler) c.build = null;
     } else {
       if (c.buildings.length >= state.settings.buildingSlots || c.buildings.includes(id)) { c.build = null; c.progress = 0; continue; }
-      for (const [r, n] of Object.entries(res)) p.resources[r] -= n;
       c.buildings.push(id);
       c.build = null; c.progress = 0; c.stalled = undefined;
       event(state, 'building', `${c.name} completed ${state.content.buildings[id].name}.`, [c.owner], c.tile);
@@ -1341,20 +1402,11 @@ export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
   for (const p of state.players) {
     for (const k of Object.keys(p.truces)) if (p.truces[Number(k)] <= state.turn) delete p.truces[Number(k)];
     p.ponderMods = p.ponderMods.filter(m => m.until === 0 || m.until >= state.turn);
+    if (p.foodMods) p.foodMods = p.foodMods.filter(m => m.until === 0 || m.until >= state.turn);
   }
   startOfTurnUpkeep(state);
   for (const u of Object.values(state.units)) { u.tempMove = 0; u.startTile = u.tile; u.startCarrier = u.carriedBy; }
-  for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) {
-    // upkeep: strong units eat their own resource; unfed they slow down
-    for (const a of passives(state, u.type, 'upkeep')) {
-      if (a.kind !== 'upkeep') continue;
-      const p = state.players[u.owner];
-      const res = Object.keys(state.content.units[u.type].resources)[0];
-      if (!res) continue;
-      if ((p.resources[res] ?? 0) >= a.amount) p.resources[res] -= a.amount;
-      else { u.tempMove -= 1; u.shield = 0; event(state, 'upkeep', `${state.content.units[u.type].name} went without ${state.content.resources[res].name}: slowed and unwarded this turn.`, [u.owner], u.tile); }
-    }
-  }
+  starve(state);
   for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) if (state.units[u.id]) fire(state, 'turnStart', { player: u.owner, unit: u, depth: 0 });
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) fire(state, 'turnStart', { player: c.owner, city: c, depth: 0 });
   for (const p of state.players) if (p.alive) fire(state, 'turnStart', { player: p.id, depth: 0 });
@@ -1369,8 +1421,22 @@ export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
   return state;
 }
 
-export function supplyCap(state: GameState, pid: number): number {
-  return citiesOf(state, pid).length * state.settings.unitsPerCity + 2;
+/**
+ * Hunger: a realm that eats more Food than it has loses one unit each turn until it fits again
+ * (its newest unit that isn't a settler, or the newest settler if that is all it has). Cities never starve.
+ */
+function starve(state: GameState) {
+  const terr = territory(state);
+  for (const p of state.players) {
+    if (!p.alive) continue;
+    const spare = foodSpare(state, p.id, terr);
+    if (spare >= 0) continue;
+    const mine = unitsOf(state, p.id).filter(u => u.carriedBy === undefined && unitFood(state, u, terr) > 0).sort((a, b) => b.id - a.id);
+    const victim = mine.find(u => u.type !== state.content.settler) ?? mine[0];
+    if (!victim) continue;
+    killUnit(state, victim);
+    event(state, 'starve', `${p.name} has too little Food (${-spare} short): a ${state.content.units[victim.type].name} starved.`, [p.id], victim.tile);
+  }
 }
 
 /** Why a build can't be queued here (null = it can). */

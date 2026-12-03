@@ -123,3 +123,9 @@ Generated content types: **resources** (mapped to terrain), **unit types** (dice
 - **Water grammar:** unit domains land, water, amphibious (−1 per face away from home). Conditions `onWater`, `onLand`, `adjacentToWater`, `inCoastalCity`, `targetIsNaval`. Actions `grantAmphibious`, `carry`, `canAttackWater`, `waterMovement`, `coastalDefense`. Harbors are coastal-only buildings.
 - **Hidden abilities:** an effect whose text names a knowledge, resource or unit type you do not know is hidden entirely. Once known, it appears in the Knowledge tree under its unit or building, marked with what revealed it.
 - **Deposits:** resources sit on tiles; worked when inside a city's territory.
+
+## Food variant (branch `food-economy`, Dec 2026)
+- Ivan asked for one universal resource except the ones made automatically (read as production and thought), called **Food**, that limits how many cities + units a realm can have at once, plus grammar verbs for it.
+- Per-match resources, resource knowledge and resource stockpiles are removed. Food is known from the start.
+- Limit = 3 per city + 1 per Food deposit in territory + buildings (granaries) + techs/effects. Each city eats 1, each unit 1 (some tier-3+ units 2). Over the limit: the newest unit starves each turn.
+- Verbs: harvest, spoil, tribute (now Food for N turns), forage, siege, upkeep (now extra Food). Conditions: hungry, foodSpare N.

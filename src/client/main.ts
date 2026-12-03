@@ -4,7 +4,7 @@ import type { GridShape } from '../core/grid';
 import type { Orders, Topic } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
-import { buildingCard, effectText, esc, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE } from './cards';
+import { buildingCard, effectText, esc, foodChip, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE } from './cards';
 import { resourceSVG } from './ink';
 import { MapRenderer } from './render';
 import { LocalSession, RemoteSession, type Session, type SessionEvent } from './session';
@@ -114,12 +114,12 @@ function drawTop() {
   const me = view.players[view.me];
   $('turn').innerHTML = `${esc(me.name)} · turn ${view.turn}`;
   $('turn').style.color = me.color;
-  const res = Object.values(view.resources).map(r => `<button class="chip res" data-res="${esc(r.id)}" title="${esc(r.name)}: ${r.amount} stored, +${r.income}/turn">${resourceSVG(r.glyph, 14)} ${esc(r.name)} <b>${r.amount}</b>${r.income ? `<small>+${r.income}</small>` : ''}</button>`).join('');
+  const f = view.food, food = view.resources.food;
+  const res = food ? `<button class="chip res ${f.used >= f.cap ? 'full' : ''}" data-res="food" title="${esc(`Food: your cities and units eat ${f.used} of ${f.cap}. Each city eats 1, most units 1, heavy ones 2.`)}">${resourceSVG(food.glyph, 14)} Food <b>${f.used}/${f.cap}</b></button>` : '';
   const pw = view.ponder.power;
   $('resources').innerHTML =
     `<button class="chip ponder ${pw === 0 ? 'zero' : ''} ${currentTopic() ? '' : 'unset'}" id="chip-ponder" title="Pondering ${esc(topicLabel(currentTopic()))} with ${pw} ponder power per turn">∴ ${esc(topicLabel(currentTopic()))} <b>+${pw}</b></button>` +
-    `<span class="chip" title="Units / supply limit">Units <b>${view.supply.used}/${view.supply.cap}</b></span>` +
-    (res || '<span class="chip"><i>no resources known yet</i></span>');
+    res;
   $('resources').querySelectorAll<HTMLButtonElement>('[data-res]').forEach(b => { b.onclick = () => openCard(`res:${b.dataset.res}`); });
   $('chip-ponder').onclick = () => { selection = selection?.kind === 'ponder' ? null : { kind: 'ponder' }; renderPanel(); };
   const end = $<HTMLButtonElement>('btn-end');
@@ -432,23 +432,22 @@ function cityPanel(c: ViewCity): string {
   if (!c.build && !cityBuild.has(c.id)) h += `<p class="warn">This city is producing nothing. Pick something to produce.</p>`;
   if (c.build && c.buildCost) {
     h += `<div class="bar"><div style="width:${Math.min(100, (100 * (c.progress ?? 0)) / c.buildCost)}%"></div></div><p class="muted">${c.progress}/${c.buildCost}</p>`;
-    if (c.stalled) h += `<p class="warn">Stalled: waiting for resources ${resChips(v, buildReq(c.build))}</p>`;
+    if (c.stalled) h += `<p class="warn">Waiting for Food: it eats ${foodChip(v, buildFood(c.build))} and you have ${Math.max(0, v.food.cap - v.food.used)} to spare. Raise your Food limit (a new city, a Food deposit, a granary) or lose a unit.</p>`;
   }
   h += `<div class="opts">`;
   for (const o of c.buildOptions ?? []) {
     const cls = `opt ${o.id === build ? 'sel' : ''} ${o.blocked ? 'blocked' : ''}`;
     h += `<div class="${cls}"><button class="pick" data-build="${esc(o.id)}" ${o.blocked ? 'disabled' : ''}><span class="nm">${o.kind === 'building' ? '⌂ ' : ''}${esc(o.label)}</span>` +
-      `<span class="cost">${o.cost}⚒ ${resChips(v, o.resources)}</span>${o.blocked ? `<span class="why">${esc(o.blocked)}</span>` : ''}</button>` +
+      `<span class="cost">${o.cost}⚒ ${o.kind === 'unit' ? foodChip(v, o.food) : ''}</span>${o.blocked ? `<span class="why">${esc(o.blocked)}</span>` : ''}</button>` +
       `<button class="info" data-card="${esc(o.id)}" aria-label="What is this?" title="What is this?">ⓘ</button></div>`;
   }
   h += `<div class="opt ${!build && cityBuild.has(c.id) ? 'sel' : ''}"><button class="pick" data-build=""><span class="muted">Nothing</span></button></div></div>`;
   return h;
 }
 
-function buildReq(build: string): Record<string, number> {
-  const v = view!;
+function buildFood(build: string): number {
   const [kind, id] = build.split(':');
-  return (kind === 'unit' ? v.unitTypes[id]?.resources : v.buildings[id]?.resources) ?? {};
+  return kind === 'unit' ? view!.unitTypes[id]?.food ?? 1 : 0;
 }
 
 function tilePanel(tile: number): string {
@@ -461,8 +460,7 @@ function tilePanel(tile: number): string {
   const d = v.deposits[tile];
   if (d && v.resources[d]) {
     const r = v.resources[d];
-    h += `<div class="headrow" style="margin-top:8px">${resourceSVG(r.glyph, 30)}<div><b>${esc(r.name)}</b> deposit<br><span class="muted">${city?.mine ? `${esc(city.name)} gathers it: +2 each turn.` : city ? `${esc(v.players[city.owner].name)} holds it.` : 'No city works it. Bring it inside a city\'s territory to gather it.'}</span></div></div>`;
-    if (r.neededBy.length) h += `<h3>Needed by</h3><ul class="abilities">${r.neededBy.map(n => `<li><a href="#" data-card="${n.kind}:${esc(n.id)}">${esc(n.name)}</a>: ${n.amount}</li>`).join('')}</ul>`;
+    h += `<div class="headrow" style="margin-top:8px">${resourceSVG(r.glyph, 30)}<div><b>${esc(r.name)}</b> deposit<br><span class="muted">${city?.mine ? `${esc(city.name)} works it: +1 to your Food limit.` : city ? `${esc(v.players[city.owner].name)} holds it.` : 'No city works it. Bring it inside a city\'s territory to raise your Food limit.'}</span></div></div>`;
     h += `<p><a href="#" data-card="res:${esc(d)}">About ${esc(r.name)}</a></p>`;
   } else h += `<p class="muted">${t === 'water' ? 'Open water. Ships sail here; land units need a ship to cross.' : 'You know of nothing here. Pondering this land may reveal what it holds.'}</p>`;
   return h;
@@ -484,7 +482,7 @@ function ponderPanel(): string {
   // when asking, the choices come first
   h += cur ? power + topics : topics + power;
   h += `<details class="how" ${cur ? '' : 'open'}><summary>How pondering works</summary>
-    <p>Pondering is how your realm discovers things: resources, units, buildings, insights and upgrades.</p>
+    <p>Pondering is how your realm discovers things: units, buildings, insights and upgrades (pondering land can also teach you to grow more Food).</p>
     <p>Choose <b>one topic</b>. Each turn your ponder power is added to it as thought. When enough thought gathers (how much is never shown), you discover something linked to that topic. The topic decides what you can find: the forest leads to things of the forest, your Settler to early units, a discovery to what follows from it.</p>
     <p>Ponder power is 2 for each city, plus or minus some buildings and units. You can switch topics at any time, and the thought already stored in a topic stays there.</p>
     <p>You can ponder the land and water inside your territory, units you can train, buildings you have seen, and anything you have discovered.</p></details>`;
@@ -588,7 +586,7 @@ function techHTML(): string {
   }
   const other = v.upgrades.map((u, i) => ({ u, i })).filter(x => !x.u.subject.unit);
   if (other.length) {
-    h += `<h3>Buildings and resources</h3><ol class="ups">${other.map(({ u, i }) => `<li><a href="#" data-card="tech:${i}"><b>${esc(u.name)}</b></a> <span class="muted">turn ${u.turn}</span>: ${esc(u.changes.join('; '))}</li>`).join('')}</ol>`;
+    h += `<h3>Buildings and Food</h3><ol class="ups">${other.map(({ u, i }) => `<li><a href="#" data-card="tech:${i}"><b>${esc(u.name)}</b></a> <span class="muted">turn ${u.turn}</span>: ${esc(u.changes.join('; '))}</li>`).join('')}</ol>`;
   }
   return h || '<p class="muted pad">You can only train settlers so far.</p>';
 }

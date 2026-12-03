@@ -2,7 +2,7 @@
 import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
-  resourceIncome, supplyCap, territory, topicLabel, unitsOf, visibleTiles,
+  foodBreakdown, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, visibleTiles,
 } from './engine';
 import type { GridSpec } from './grid';
 import type { Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog } from './types';
@@ -16,6 +16,8 @@ export interface ViewUnitType {
   /** true when this player can build it (full stats known) */
   known: boolean;
   cost?: number; resources?: Record<string, number>;
+  /** Food it eats while alive */
+  food: number;
   /** own types: stats before any upgrade, upgrades applied, units alive */
   base?: ViewStats; upgrades?: UpgradeLog[]; alive?: number;
   carry?: number;
@@ -30,6 +32,9 @@ export interface ViewUnit {
 }
 export interface BuildOption {
   id: string; label: string; cost: number; resources: Record<string, number>; kind: 'unit' | 'building';
+  /** Food a unit eats (0 for buildings) */
+  food: number;
+  /** units: enough spare Food to feed it right now */
   affordable: boolean; blocked?: string;
 }
 export interface ViewCity {
@@ -51,7 +56,7 @@ export interface ViewBuilding {
 }
 export interface ViewResource {
   id: string; name: string; terrains: Terrain[]; amount: number; glyph: number;
-  /** per turn from your territory and buildings */
+  /** Food: amount = spare Food, income = your Food limit */
   income: number;
   neededBy: { kind: 'unit' | 'building'; id: string; name: string; amount: number }[];
 }
@@ -82,7 +87,8 @@ export interface PlayerView {
   barren: { topic: Topic; label: string }[];
   events: GameEvent[];
   winner: number | null;
-  supply: { used: number; cap: number };
+  /** the Food limit: what you have, what eats it, and where it comes from */
+  food: { used: number; cap: number; parts: { label: string; amount: number }[]; eaters: { label: string; amount: number }[] };
 }
 
 /** Knowledge, resources and unit types an effect's text names. */
@@ -90,9 +96,7 @@ export function effectRefs(e: Effect): { knowledge: string[]; resources: string[
   const out = { knowledge: [] as string[], resources: [] as string[], units: [] as string[] };
   for (const c of e.conditions) {
     if (c.kind === 'knows') out.knowledge.push(c.knowledge);
-    if (c.kind === 'resourceAtLeast') out.resources.push(c.resource);
   }
-  if (e.action.kind === 'produce') out.resources.push(e.action.resource);
   if (e.target === 'unitsOfType' && e.unitType) out.units.push(e.unitType);
   return out;
 }
@@ -150,6 +154,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       attack: viewDie(st.attack, seen?.attack, full, canSee), defense: viewDie(st.defense, seen?.defense, full, canSee),
       effects: abilities, tags: d.tags, sigil: d.sigil, tier: d.tier, known: own,
       cost: own ? d.cost : undefined, resources: own ? d.resources : undefined,
+      // an upkeep drawback is an ability: foes see only the plain appetite until they study it
+      food: full || studied.includes(id) ? typeFood(state, id) : d.food,
     };
     if (own) {
       vt.base = { attack: d.attack.map(f => ({ value: f.value, effect: f.effect && canSee(f.effect) ? f.effect : undefined })), defense: d.defense.map(f => ({ value: f.value, effect: f.effect && canSee(f.effect) ? f.effect : undefined })), movement: d.movement, domain: d.domain };
@@ -218,7 +224,9 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     };
     for (const e of effects) effectIds.add(e);
   };
-  const resOk = (r: Record<string, number>) => Object.entries(r).every(([k, n]) => (p.resources[k] ?? 0) >= n);
+  const fb = foodBreakdown(state, pid, terr);
+  const used = foodUsed(state, pid, terr);
+  const spare = fb.cap - used;
   const cities: ViewCity[] = [];
   for (const city of Object.values(state.cities)) {
     if (!explored(city.tile)) continue;
@@ -245,14 +253,14 @@ export function viewFor(state: GameState, pid: number): PlayerView {
         addType(u.id);
         const id = `unit:${u.id}`;
         const blocked = buildBlocker(state, p, city, id) ?? undefined;
-        opts.push({ id, label: u.name, cost: buildCost(state, city, id), resources: u.resources, kind: 'unit', affordable: resOk(u.resources), blocked });
+        opts.push({ id, label: u.name, cost: buildCost(state, city, id), resources: {}, kind: 'unit', food: typeFood(state, u.id), affordable: spare >= typeFood(state, u.id), blocked });
       }
       for (const b of Object.values(c.buildings)) if (canBuildBuilding(state, p, b.id)) {
         const id = `building:${b.id}`;
         if (city.buildings.includes(b.id)) continue;
         addB(b.id);
         const blocked = buildBlocker(state, p, city, id) ?? undefined;
-        opts.push({ id, label: b.name, cost: b.cost, resources: b.resources, kind: 'building', affordable: resOk(b.resources), blocked });
+        opts.push({ id, label: b.name, cost: b.cost, resources: {}, kind: 'building', food: 0, affordable: true, blocked });
       }
       vc.buildOptions = opts;
     }
@@ -261,15 +269,20 @@ export function viewFor(state: GameState, pid: number): PlayerView {
   for (const k of p.known) { const b = c.knowledge[k].unlocks.building; if (b) addB(b); }
 
   const known = new Set(everything ? Object.keys(c.resources) : knownResources(state, p));
-  const income = resourceIncome(state, pid, terr);
   const resources: PlayerView['resources'] = {};
   for (const r of known) {
     const d = c.resources[r];
     const neededBy: ViewResource['neededBy'] = [];
-    for (const u of Object.values(c.units)) if (u.resources[r] && canBuildUnit(state, p, u.id)) neededBy.push({ kind: 'unit', id: u.id, name: u.name, amount: u.resources[r] });
-    for (const b of Object.values(c.buildings)) if (b.resources[r] && canBuildBuilding(state, p, b.id)) neededBy.push({ kind: 'building', id: b.id, name: b.name, amount: b.resources[r] });
-    resources[r] = { id: r, name: d.name, terrains: d.terrains, amount: p.resources[r] ?? 0, glyph: d.glyph, income: income[r] ?? 0, neededBy };
+    for (const u of Object.values(c.units)) if (canBuildUnit(state, p, u.id)) neededBy.push({ kind: 'unit', id: u.id, name: u.name, amount: typeFood(state, u.id) });
+    resources[r] = { id: r, name: d.name, terrains: d.terrains, amount: spare, glyph: d.glyph, income: fb.cap, neededBy };
   }
+  const eatGroup = new Map<string, number>();
+  const cityCount = citiesOf(state, pid).length;
+  if (cityCount) eatGroup.set(`${cityCount} ${cityCount === 1 ? 'city' : 'cities'}`, cityCount);
+  const byType = new Map<string, { n: number; food: number }>();
+  for (const u of myUnits) { const g = byType.get(u.type) ?? { n: 0, food: 0 }; g.n++; g.food += unitFood(state, u, terr); byType.set(u.type, g); }
+  for (const [t, g] of [...byType].sort()) eatGroup.set(`${g.n}× ${c.units[t].name}`, g.food);
+  const eaters = [...eatGroup].map(([label, amount]) => ({ label, amount }));
   const knowledge: ViewKnowledge[] = p.known.map(k => {
     const d = c.knowledge[k];
     const effects = keepEffects(d.unlocks.effects ?? []);
@@ -305,7 +318,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     barren: p.barren.map(t => ({ topic: t, label: topicLabel(state, t) })),
     events: state.events.filter(e => !e.players.length || e.players.includes(pid)),
     winner: state.winner,
-    supply: { used: myUnits.length, cap: supplyCap(state, pid) },
+    food: { used, cap: fb.cap, parts: fb.parts, eaters },
   };
 }
 

@@ -1,6 +1,6 @@
 // One test per grammar verb added in the "more verbs" pass.
 import { describe, expect, it } from 'vitest';
-import { fire, foundCity, resolveTurn, spawnUnit, visibleTiles } from '../src/core/engine';
+import { fire, foodCap, foodUsed, foundCity, resolveTurn, spawnUnit, visibleTiles } from '../src/core/engine';
 import type { Action, Content, Die, Effect, GameState, Orders, Terrain, Trigger, Target, UnitTypeDef, Unit } from '../src/core/types';
 import { DEFAULT_SETTINGS } from '../src/gen/game';
 import { viewFor } from '../src/core/view';
@@ -8,7 +8,7 @@ import { describeEffect, validateEffect } from '../src/gen/effects';
 
 const die = (...v: number[]): Die => v.map(value => ({ value }));
 function unitDef(id: string, attack: Die, defense: Die, extra: Partial<UnitTypeDef> = {}): UnitTypeDef {
-  return { id, name: id, attack, defense, movement: 2, ponderPower: 0, canFound: false, domain: 'land', cost: 5, resources: {}, tags: [], effects: [], tier: 1, sigil: 0, ...extra };
+  return { id, name: id, attack, defense, movement: 2, ponderPower: 0, canFound: false, domain: 'land', cost: 5, resources: {}, food: 1, tags: [], effects: [], tier: 1, sigil: 0, ...extra };
 }
 const eff = (id: string, trigger: Trigger, target: Target, action: Action): Effect => ({ id, trigger, conditions: [], action, target, chance: 1, cost: 0, text: id, name: id });
 
@@ -32,6 +32,8 @@ function world(units: UnitTypeDef[] = [], effects: Effect[] = [], rng = 12345): 
     id, name: `P${id}`, color: '#000', alive: true, isAI: false, known: [] as string[], resources: {} as Record<string, number>, ponder: {}, ponderTopic: '', ponderMods: [],
     found: {}, upgrades: [], studied: [], techLevels: {}, unitMods: {}, globalEffects: [] as string[], seenFaces: {}, seenUnitTypes: [],
     explored: new Array(w * h).fill(true), truces: {}, truceCooldown: {}, barren: [],
+    // rules tests run without cities: plenty of Food so nobody starves
+    foodMods: [{ amount: 99, until: 0, source: "test" }],
   });
   const terrain = Array.from({ length: w * h }, (_, i) => (i % w >= 7 ? 'water' : 'plains') as Terrain);
   return {
@@ -214,22 +216,19 @@ describe('unit and city verbs', () => {
     assault(s, 'a', 'd');
     expect(s.units[f.id].attack.map(x => x.value)).toContain(8);
   });
-  it('upkeep eats a resource, and slows the unit when unfed', () => {
-    const s = world([unitDef('big', die(5), die(5), { effects: ['e'], resources: { r0: 4 } })], [eff('e', 'passive', 'self', { kind: 'upkeep', amount: 1 })]);
-    const u = spawnUnit(s, 0, 'big', at(1, 1));
-    s.players[0].resources.r0 = 1;
-    resolveTurn(s, [none(0), none(1)]);
-    expect(s.players[0].resources.r0).toBe(0);
-    expect(s.units[u.id].tempMove).toBe(0);
-    resolveTurn(s, [none(0), none(1)]);
-    expect(s.units[u.id].tempMove).toBe(-1);
+  it('upkeep: the unit eats more Food', () => {
+    const s = world([unitDef('big', die(5), die(5), { effects: ['e'] })], [eff('e', 'passive', 'self', { kind: 'upkeep', amount: 1 })]);
+    spawnUnit(s, 0, 'big', at(1, 1));
+    expect(foodUsed(s, 0)).toBe(2);
   });
-  it('tribute takes the foe\'s resources', () => {
-    const s = world([unitDef('a', die(9), die(1), { effects: ['e'] }), unitDef('d', die(1), die(1))], [eff('e', 'combatWin', 'owner', { kind: 'tribute', amount: 3 })]);
-    s.players[0].known.push('kr'); s.players[1].resources.r0 = 5;
+  it('tribute takes the foe\'s Food for a while', () => {
+    const s = world([unitDef('a', die(9), die(1), { effects: ['e'] }), unitDef('d', die(1), die(1))], [eff('e', 'combatWin', 'owner', { kind: 'tribute', amount: 3, turns: 2 })]);
+    const before = [foodCap(s, 0), foodCap(s, 1)];
     assault(s, 'a', 'd');
-    expect(s.players[0].resources.r0).toBe(3);
-    expect(s.players[1].resources.r0).toBe(2);
+    expect(foodCap(s, 0)).toBe(before[0] + 3);
+    expect(foodCap(s, 1)).toBe(before[1] - 3);
+    for (let i = 0; i < 3; i++) resolveTurn(s, [none(0), none(1)]);
+    expect([foodCap(s, 0), foodCap(s, 1)]).toEqual(before);
   });
   it('plague puts a 1 face on adjacent foes for the turn', () => {
     const s = world([unitDef('p', die(1), die(1), { effects: ['e'] })], [eff('e', 'turnStart', 'self', { kind: 'plague' })]);
@@ -272,7 +271,9 @@ describe('the grammar stays honest', () => {
     const samples: [Trigger, Target, Action][] = [
       ['combatStart', 'self', { kind: 'reroll', keep: 'best' }], ['combatStart', 'enemy', { kind: 'reroll', keep: 'worst' }],
       ['combatStart', 'self', { kind: 'swapDice' }], ['combatLose', 'self', { kind: 'sacrifice' }], ['passive', 'self', { kind: 'ambush' }],
-      ['turnStart', 'self', { kind: 'plague' }], ['combatWin', 'owner', { kind: 'tribute', amount: 2 }],
+      ['turnStart', 'self', { kind: 'plague' }], ['combatWin', 'owner', { kind: 'tribute', amount: 2, turns: 3 }],
+      ['combatWin', 'owner', { kind: 'spoil', amount: 1, turns: 3 }], ['passive', 'self', { kind: 'forage' }], ['passive', 'self', { kind: 'siege', amount: 1 }],
+      ['passive', 'owner', { kind: 'harvest', amount: 1, turns: 0 }], ['combatWin', 'owner', { kind: 'harvest', amount: 2, turns: 3 }],
     ];
     for (const [t, g, a] of samples) {
       const e = eff('x', t, g, a);
