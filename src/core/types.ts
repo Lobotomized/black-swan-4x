@@ -368,6 +368,8 @@ export interface GameSettings {
   cityVision: number;
   /** Food each city gives its realm by itself (deposits, granaries and effects come on top) */
   foodPerCity: number;
+  /** how plentiful Food deposits are: scales their number and size (0.5 scarce .. 2 lavish) */
+  foodAbundance?: number;
   /** Food each worked Food deposit gives while it lasts */
   foodPerDeposit: number;
   /** late-game pressure: from this turn on, every `erosionEvery` turns each city's walls lose their highest face */

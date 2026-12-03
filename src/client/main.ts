@@ -701,6 +701,13 @@ const DEPTHS: { v: number; label: string; tip: string }[] = [
   { v: 5, label: '5', tip: '5 tiers' },
   { v: 6, label: 'deep', tip: '6 tiers: a long climb to the strongest units and discoveries' },
 ];
+let foodAbundance = (() => { const n = Number(localStorage.getItem('blackswan.food')); return [0.5, 1, 1.5, 2].includes(n) ? n : 1; })();
+const FOODS: { v: number; label: string; tip: string }[] = [
+  { v: 0.5, label: 'scarce', tip: 'half as many Food deposits, and they run out twice as fast' },
+  { v: 1, label: 'standard', tip: 'the usual Food deposits' },
+  { v: 1.5, label: 'plentiful', tip: 'half again as many Food deposits, lasting half again as long' },
+  { v: 2, label: 'lavish', tip: 'twice as many Food deposits, lasting twice as long' },
+];
 const BREADTHS: { v: number; label: string; tip: string }[] = [
   { v: 0.6, label: 'narrow', tip: 'about 60% as many units, buildings and discoveries per tier' },
   { v: 1, label: 'standard', tip: 'the usual number per tier' },
@@ -732,6 +739,9 @@ function showMenu() {
     <div class="row"><span class="muted" style="width:64px">Depth</span><span class="seg">${DEPTHS.map(d => `<button data-depth="${d.v}" class="${tree.depth === d.v ? 'on' : ''}" title="${esc(d.tip)}">${d.label}</button>`).join('')}</span></div>
     <div class="row"><span class="muted" style="width:64px">Breadth</span><span class="seg">${BREADTHS.map(d => `<button data-breadth="${d.v}" class="${tree.breadth === d.v ? 'on' : ''}" title="${esc(d.tip)}">${d.label}</button>`).join('')}</span></div>
     <p class="muted" style="font-size:12.5px">Depth: how many tiers of units and discoveries there are to climb. Breadth: how many units, buildings and discoveries each tier holds.</p>
+    <h3>Food</h3>
+    <div class="row"><span class="muted" style="width:64px">Abundance</span><span class="seg">${FOODS.map(d => `<button data-food="${d.v}" class="${foodAbundance === d.v ? 'on' : ''}" title="${esc(d.tip)}">${d.label}</button>`).join('')}</span></div>
+    <p class="muted" style="font-size:12.5px">How many Food deposits the map holds and how long each lasts. Every capital still starts with three.</p>
     <h3>Seed</h3><input class="ink" id="m-seed" placeholder="random" inputmode="numeric" style="width:140px" />
     <div class="row" style="margin-top:18px;justify-content:center"><button class="ink-btn primary" id="m-start">Start on this device</button></div>
     <p class="muted center" style="font-size:12.5px">Two or more humans here play hotseat, passing the device each turn.</p>
@@ -743,6 +753,7 @@ function showMenu() {
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-kind]').forEach(b => { b.onclick = () => { seats[Number(b.dataset.seatKind)].isAI = b.dataset.ai === '1'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-del]').forEach(b => { b.onclick = () => { seats.splice(Number(b.dataset.seatDel), 1); showMenu(); }; });
   const setTree = (t: Partial<TreeShape>) => { tree = clampTree({ ...tree, ...t }); localStorage.setItem('blackswan.tree', JSON.stringify(tree)); showMenu(); };
+  overlay.querySelectorAll<HTMLButtonElement>('[data-food]').forEach(b => { b.onclick = () => { foodAbundance = Number(b.dataset.food); localStorage.setItem('blackswan.food', String(foodAbundance)); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-depth]').forEach(b => { b.onclick = () => setTree({ depth: Number(b.dataset.depth) }); });
   overlay.querySelectorAll<HTMLButtonElement>('[data-breadth]').forEach(b => { b.onclick = () => setTree({ breadth: Number(b.dataset.breadth) }); });
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(b => { b.onclick = () => { shape = b.dataset.shape as GridShape | 'random'; showMenu(); }; });
@@ -751,10 +762,10 @@ function showMenu() {
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
   $('m-start').onclick = () => {
     if (!seats.some(s => !s.isAI)) seats[0].isAI = false;
-    startSession(new LocalSession({ seed: seedOf(), players: seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: shape === 'random' ? undefined : shape, tree }));
+    startSession(new LocalSession({ seed: seedOf(), players: seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: shape === 'random' ? undefined : shape, tree, food: foodAbundance }));
   };
   const server = () => { const u = $<HTMLInputElement>('m-server').value.trim(); localStorage.setItem('blackswan.server', u); return u; };
-  $('m-host').onclick = () => startSession(new RemoteSession(server(), { t: 'create', seed: seedOf(), shape: shape === 'random' ? undefined : shape, tree, players: seats.map(s => ({ name: s.name, isAI: s.isAI })) }));
+  $('m-host').onclick = () => startSession(new RemoteSession(server(), { t: 'create', seed: seedOf(), shape: shape === 'random' ? undefined : shape, tree, food: foodAbundance, players: seats.map(s => ({ name: s.name, isAI: s.isAI })) }));
   $('m-join').onclick = () => startSession(new RemoteSession(server(), { t: 'join', code: $<HTMLInputElement>('m-code').value.trim().toUpperCase(), name: $<HTMLInputElement>('m-name').value.trim() || 'Guest' }));
 }
 

@@ -12,7 +12,7 @@ export const PLAYER_COLORS = ['#8c2b1e', '#24406b', '#3d5e2a', '#6b3d74', '#9a6a
 export const PLAYER_NAMES = ['Crimson', 'Indigo', 'Verdant', 'Violet', 'Ochre', 'Teal'];
 
 export interface PlayerSetup { name?: string; isAI: boolean }
-export interface NewGameOptions { seed: number; players: PlayerSetup[]; shape?: GridShape; /** knowledge tree depth and breadth */ tree?: Partial<TreeShape> }
+export interface NewGameOptions { seed: number; players: PlayerSetup[]; shape?: GridShape; /** knowledge tree depth and breadth */ tree?: Partial<TreeShape>; /** Food abundance: 0.5 scarce .. 2 lavish (1 = standard) */ food?: number }
 
 export const DEFAULT_SETTINGS: GameSettings = {
   buildingSlots: 4,
@@ -25,6 +25,12 @@ export const DEFAULT_SETTINGS: GameSettings = {
   erosionStart: 70,
   erosionEvery: 6,
 };
+
+/** Food abundance multiplier, kept within 0.5 (scarce) .. 2 (lavish). */
+export function clampFood(f?: number): number {
+  const n = Number(f ?? 1);
+  return Number.isFinite(n) ? Math.min(2, Math.max(0.5, n)) : 1;
+}
 
 export function createGame(opts: NewGameOptions): GameState {
   const seed = opts.seed >>> 0;
@@ -39,10 +45,11 @@ export function createGame(opts: NewGameOptions): GameState {
     seenUnitTypes: ['settler'], explored: new Array(map.spec.width * map.spec.height).fill(false), truces: {}, truceCooldown: {}, barren: [],
   }));
   const deposits = placeDeposits(seed, new Grid(map.spec), map.terrain, content, map.starts);
-  const foodDeposits = placeFoodDeposits(seed, new Grid(map.spec), map.terrain, deposits, map.starts);
+  const food = clampFood(opts.food);
+  const foodDeposits = placeFoodDeposits(seed, new Grid(map.spec), map.terrain, deposits, map.starts, food);
   const state: GameState = {
     version: STATE_VERSION, deposits, foodDeposits, seed, turn: 1, rng: Rng.derive(seed, 'play').state, grid: map.spec, terrain: map.terrain, content, players,
-    units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS },
+    units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS, foodAbundance: food },
   };
   gridOf(state);
   map.starts.forEach((tile, i) => foundCity(state, i, tile, true));
@@ -56,10 +63,11 @@ export function createGame(opts: NewGameOptions): GameState {
  * Food deposits: mostly on tiles without a resource deposit, each holding 25-45 turns of harvest.
  * Every capital gets three in its first ring (sharing a tile with a resource if it must), so it can feed a few units at first.
  */
-export function placeFoodDeposits(seed: number, grid: Grid, terrain: Terrain[], deposits: (string | null)[], starts: number[]): number[] {
+export function placeFoodDeposits(seed: number, grid: Grid, terrain: Terrain[], deposits: (string | null)[], starts: number[], abundance = 1): number[] {
   const rng = Rng.derive(seed, 'food');
-  const life = () => rng.range(25, 45);
-  const out = terrain.map((t, i) => (!deposits[i] && rng.chance(t === 'water' ? 0.1 : 0.16) ? life() : 0));
+  // abundance scales both how many deposits there are and how long each lasts
+  const life = () => Math.max(5, Math.round(rng.range(25, 45) * abundance));
+  const out = terrain.map((t, i) => (!deposits[i] && rng.chance(Math.min(0.6, (t === 'water' ? 0.1 : 0.16) * abundance)) ? life() : 0));
   for (const s of starts) {
     const near = grid.within(s, 1).filter(t => t !== s);
     const have = near.filter(t => out[t]).length;

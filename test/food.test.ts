@@ -242,3 +242,25 @@ describe('the AI and Food', () => {
     expect(starved).toBeLessThan(turns / 4);
   });
 });
+
+describe('Food abundance', () => {
+  it('scales how many Food deposits there are and how long they last', () => {
+    const stats = (food: number) => {
+      let n = 0, life = 0;
+      for (let seed = 1; seed <= 6; seed++) {
+        const s = createGame({ seed, players: [{ isAI: true }, { isAI: true }], food });
+        expect(s.settings.foodAbundance).toBe(food);
+        for (const f of s.foodDeposits) if (f) { n++; life += f; }
+      }
+      return { n, avg: life / n };
+    };
+    const scarce = stats(0.5), std = stats(1), lavish = stats(2);
+    expect(scarce.n).toBeLessThan(std.n);
+    expect(lavish.n).toBeGreaterThan(std.n * 1.5);
+    expect(scarce.avg).toBeLessThan(std.avg * 0.7);
+    expect(lavish.avg).toBeGreaterThan(std.avg * 1.6);
+  });
+  it('standard abundance is the default', () => {
+    expect(createGame({ seed: 4, players: [{ isAI: true }, { isAI: true }] }).foodDeposits).toEqual(createGame({ seed: 4, players: [{ isAI: true }, { isAI: true }], food: 1 }).foodDeposits);
+  });
+});

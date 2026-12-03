@@ -14,6 +14,7 @@ Standard/standard generates exactly the same matches as before. In AI-vs-AI test
 ## Food
 
 - **Food is a limit, not a stockpile.** Your Food limit: 2 per city, +2 for each Food deposit inside a city's land, granaries, Food techs and effects. Every city eats 1, every unit eats 1 (some heavy units eat 2). It replaces the old supply limit.
+- **Food abundance** (start screen: scarce ×0.5, standard, plentiful ×1.5, lavish ×2) scales how many Food deposits the map holds and how long each lasts. Every capital still starts with three.
 - **Food deposits run out.** Each holds 25-45 turns of harvest and loses one every turn a city works it (unworked ones keep). You get a warning at 5 turns left (the sheaf gets a red rim); spent ones vanish. Every capital starts with three in its first ring. Hover a deposit to see how many turns it has left.
 - **Known from the start**, unlike the generated resources. The top bar shows `Food used/limit`; tap it for where it comes from and who eats it.
 - **Units wait for Food.** A unit that has its production and resources still waits in the city until there is Food to feed it.
