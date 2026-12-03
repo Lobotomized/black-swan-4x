@@ -89,6 +89,8 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
   if (!out.mechanics.food) out.mechanics.winFood = false; // a Food surplus needs Food
   // a match must be winnable: with every condition off, Conquest comes back on
   if (!WIN_IDS.some(id => out.mechanics[id])) out.mechanics.winConquest = true;
+  // Science needs the visible tree
+  if (!out.mechanics.openTree) out.mechanics.science = false;
   // health battles only exist in turn-by-turn mode
   if (!out.mechanics.sequential) out.mechanics.health = false;
   return out;
@@ -169,7 +171,7 @@ export function createGame(opts: NewGameOptions): GameState {
   if (roaming) placeMonsters(state, setup.monsters);
   const breadthWord = setup.tree.breadth < 0.8 ? 'narrow' : setup.tree.breadth <= 1.2 ? 'standard' : setup.tree.breadth <= 1.7 ? 'wide' : 'vast';
   const foodWord = food < 0.75 ? 'scarce' : food <= 1.2 ? 'standard' : food <= 1.7 ? 'plentiful' : 'lavish';
-  state.events.push({ kind: 'world', turn: 1, players: [], text: `This world: knowledge ${setup.tree.depth} tiers deep, ${breadthWord} (×${setup.tree.breadth}) in breadth; ${setup.mechanics.food ? `Food ${foodWord} (×${food})` : 'no Food (the old supply limit: 4 units per city, plus 2)'}; ${setup.mechanics.fog ? 'fog of war' : 'no fog of war (the whole map is open)'}; ${diplomacyWords(setup.mechanics, setup.tick)}${roaming ? `; ${roaming}` : ''}. To win: ${victoryConditions(state).map(c => c.text).join(' Or: ')}` });
+  state.events.push({ kind: 'world', turn: 1, players: [], text: `This world: knowledge ${setup.tree.depth} tiers deep, ${breadthWord} (×${setup.tree.breadth}) in breadth; ${setup.mechanics.food ? `Food ${foodWord} (×${food})` : 'no Food (the old supply limit: 4 units per city, plus 2)'}; ${setup.mechanics.fog ? 'fog of war' : 'no fog of war (the whole map is open)'}; ${diplomacyWords(setup.mechanics, setup.tick)}${roaming ? `; ${roaming}` : ''}${setup.mechanics.openTree ? `; the knowledge tree is open to all${setup.mechanics.science ? ', and discovery is by Science (pick a goal, research works toward it)' : ''}` : ''}. To win: ${victoryConditions(state).map(c => c.text).join(' Or: ')}` });
   // AI realms start pondering at once; a person is asked to choose
   for (const p of state.players) if (!p.wild) p.ponderTopic = p.isAI ? defaultTopic(state, p) : '';
   for (const p of players) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;

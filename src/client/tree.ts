@@ -144,3 +144,55 @@ export function enablePanZoom(box: HTMLElement, svg: SVGSVGElement) {
   box.addEventListener('wheel', e => { e.preventDefault(); s = Math.max(0.3, Math.min(2.5, s * (e.deltaY < 0 ? 1.12 : 1 / 1.12))); apply(); }, { passive: false });
   return { wasDrag: () => moved };
 }
+
+/**
+ * The visible knowledge tree: every discovery in the match, one column per tier, with a line from each
+ * discovery that can lead to it. Known ones are solid, ones open now are bold, the rest faint.
+ * `goal` and `path` (Science) are drawn in gold.
+ */
+export function atlasSVG(v: PlayerView, goal = '', path: string[] = []): string {
+  const nodes = v.atlas ?? [];
+  const BW = 200, BH = 40, COL = 270, ROW = 54;
+  const kindOrder: Record<string, number> = { resource: 0, unit: 1, building: 2, bonus: 3 };
+  const tiers = [...new Set(nodes.map(n => n.tier))].sort((a, b) => a - b);
+  const pos = new Map<string, { x: number; y: number }>();
+  let maxRows = 0;
+  tiers.forEach((t, ci) => {
+    const col = nodes.filter(n => n.tier === t).sort((a, b) => (kindOrder[a.kind] ?? 9) - (kindOrder[b.kind] ?? 9) || a.name.localeCompare(b.name));
+    col.forEach((n, i) => pos.set(n.id, { x: ci * COL, y: 30 + i * ROW }));
+    maxRows = Math.max(maxRows, col.length);
+  });
+  const width = tiers.length * COL, height = 30 + maxRows * ROW;
+  const onPath = new Set(path);
+  const out: string[] = [`<svg class="tree atlas" xmlns="http://www.w3.org/2000/svg" viewBox="-20 -30 ${width + 40} ${height + 40}" width="${width + 40}" height="${height + 40}"><g class="tree-g">`];
+  tiers.forEach((t, ci) => out.push(`<text x="${ci * COL + BW / 2}" y="-6" text-anchor="middle" font-size="13" fill="#6b4a2b" font-family="Georgia,serif" letter-spacing="2">TIER ${t}</text>`));
+  for (const n of nodes) {
+    const b = pos.get(n.id)!;
+    for (const s of n.sources) {
+      if (!s.via) continue;
+      const a = pos.get(s.via);
+      if (!a) continue;
+      const gold = onPath.has(n.id) && (onPath.has(s.via) || v.atlas!.find(x => x.id === s.via)?.known);
+      const x1 = a.x + BW, y1 = a.y, x2 = b.x, y2 = b.y;
+      const mx = x2 > x1 ? (x1 + x2) / 2 : x1 + 40;
+      out.push(`<path d="M${x1},${y1} C${mx},${y1} ${x2 > x1 ? mx : x2 - 40},${y2} ${x2},${y2}" fill="none" stroke="${gold ? '#b08428' : '#6b4a2b'}" stroke-width="${gold ? 2.6 : 1}" opacity="${gold ? 1 : n.known || n.open ? 0.55 : 0.22}"/>`);
+    }
+  }
+  for (const n of nodes) {
+    const p = pos.get(n.id)!;
+    const col = KIND_COLOR[(n.kind as TreeNode['kind'])] ?? '#6b4a2b';
+    const isGoal = n.id === goal, inPath = onPath.has(n.id);
+    const glyph = n.kind === 'resource' ? undefined : KIND_MARK[n.kind as TreeNode['kind']] ?? '·';
+    const land = n.sources.filter(s => s.topic.startsWith('terrain:')).map(s => s.label.toLowerCase());
+    const sub = n.known ? 'known' : `${n.open ? 'open · ' : ''}${v.research ? `${n.cost} research` : land.length ? `from ${land.join(', ')}` : `tier ${n.tier}`}`;
+    const label = n.name.length > 24 ? n.name.slice(0, 23) + '…' : n.name;
+    out.push(`<g class="tnode click ${n.known ? 'known' : n.open ? 'open' : 'far'}" data-atlas="${esc(n.id)}" opacity="${n.known || n.open || inPath || isGoal ? 1 : 0.5}">
+      <rect x="${p.x}" y="${p.y - BH / 2}" width="${BW}" height="${BH}" rx="5" fill="${n.known ? '#efe2c4' : '#faf3e0'}" stroke="${isGoal || inPath ? '#b08428' : col}" stroke-width="${isGoal ? 3.5 : inPath ? 2.4 : n.open ? 2 : 1}" ${n.known || n.open || isGoal ? '' : 'stroke-dasharray="4 3"'}/>
+      ${glyph ? `<text x="${p.x + 18}" y="${p.y + 5}" text-anchor="middle" font-size="14" fill="${col}">${glyph}</text>` : `<g transform="translate(${p.x + 11},${p.y - 7})">${resourceSVG(0, 14)}</g>`}
+      <text x="${p.x + 32}" y="${p.y - 2}" font-size="13" fill="#2a1d12" font-family="Georgia,serif">${esc(label)}${isGoal ? ' ★' : ''}</text>
+      <text x="${p.x + 32}" y="${p.y + 13}" font-size="10" fill="#6b4a2b" font-style="italic" font-family="Georgia,serif">${esc(sub.length > 32 ? sub.slice(0, 31) + '…' : sub)}</text>
+    </g>`);
+  }
+  out.push('</g></svg>');
+  return out.join('');
+}

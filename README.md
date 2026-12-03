@@ -21,6 +21,8 @@ At least one way to win is always in play: if every victory condition is off or 
 | Diplomacy: peace treaties | On, Off, Random (off by default) | Off: no peace offers; truces from abilities still happen as before |
 | Diplomacy: resource trade | On, Off, Random (off by default) | Off: no resource trading |
 | Diplomacy: knowledge trade | On, Off, Random (off by default) | Off: no trading of discoveries |
+| Visible tree | On, Off (default), Random | Every discovery in the match, and what leads to it, is on the Knowledge screen from turn one ("The whole tree"; "What you found" is the old view) |
+| Discovery (visible tree only) | Pondering (default), Science, Random | Science: pick any discovery on the tree as a goal, however far. Research (the same power as pondering) pays for each missing step on the cheapest way there; refinements can be goals too. Steps cost 1.8× a ponder, since nothing is wasted. Adds the eureka and mentor verbs |
 | Land monsters | On, Off (default), Random | Beasts owned by no one (the Wilds) roam near their lairs and attack units within three tiles. They never take cities |
 | Sea monsters | On, Off (default), Random | The same, on open water |
 | Shore monsters | On, Off (default), Random | Amphibious beasts that lair on the coast |

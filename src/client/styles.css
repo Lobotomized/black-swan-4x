@@ -258,3 +258,5 @@ details.online[open] summary { margin-bottom: 10px; }
 .realm-card { border: 1px solid #c9b48e; border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; background: #f7efdc; }
 .realm-card h2 { margin: 0 0 4px; }
 @media (max-width: 760px) { .diplo-screen { flex-direction: column; } .diplo-side { max-height: none; flex-basis: auto; width: 100%; } }
+.tree-tabs { position: absolute; z-index: 2; top: 8px; right: 12px; background: rgba(250,243,224,.92); padding: 4px; border-radius: 6px; }
+.atlas .tnode.open rect { filter: drop-shadow(0 0 2px rgba(36,64,107,.35)); }

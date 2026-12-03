@@ -5,7 +5,7 @@ import {
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
-  defaultTopic, winOn, vset, centreHolder, stockOf, scoreOf,
+  defaultTopic, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
 } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
@@ -104,7 +104,8 @@ export function decideOrders(state: GameState, pid: number): Orders {
   }
 
   // ---------------- pondering: one topic for the whole realm
-  orders.ponder = choosePonder(state, p, rng);
+  if (scienceOn(state)) { const goal = chooseResearch(state, p, rng); if (goal !== undefined) orders.research = goal; }
+  else orders.ponder = choosePonder(state, p, rng);
 
   // ---------------- diplomacy (only parts that are in play)
   if (anyDiplomacy(state)) orders.diplomacy = diplomacy(state, p, losing);
@@ -417,6 +418,30 @@ function buildingFood(state: GameState, id: string): number {
  * Pick the realm's single ponder topic using only what the player knows. Sticks with a topic that
  * has progress; otherwise prefers stored progress, then cheap broad topics.
  */
+/** Science: keep the goal while it holds; otherwise aim at what is worth most for the research it takes. */
+function chooseResearch(state: GameState, p: PlayerState, rng: Rng): string | undefined {
+  const cur = p.research?.target;
+  if (cur && researchPath(state, p, cur)) return undefined;
+  const c = state.content;
+  const worth = (id: string) => {
+    if (id.startsWith('tech:')) return 2.2;
+    const k = c.knowledge[id];
+    if (k.unlocks.unit) { const u = c.units[k.unlocks.unit]; return 2 + unitValue(u) / 6 + (u.domain === 'water' ? -0.8 : 0); }
+    if (k.unlocks.resource) return 3;
+    if (k.unlocks.building) return 2.4;
+    return 1.6;
+  };
+  let best: string | undefined, bs = -1;
+  for (const id of [...Object.keys(c.knowledge).filter(id => !p.known.includes(id)), ...refinements(state, p)]) {
+    const path = researchPath(state, p, id);
+    if (!path) continue;
+    const cost = path.reduce((s, x) => s + researchCost(state, p, x), 0);
+    const sc = worth(id) / Math.sqrt(cost) * (0.85 + rng.next() * 0.3);
+    if (sc > bs) { bs = sc; best = id; }
+  }
+  return best;
+}
+
 function choosePonder(state: GameState, p: PlayerState, rng: Rng): Topic {
   const cur = p.ponderTopic;
   if (cur && p.ponder[cur] && !p.barren.includes(cur) && canPonder(state, p, cur)) return cur;

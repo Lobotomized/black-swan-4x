@@ -16,7 +16,7 @@ const UNIT_COMBAT: Combo[] = [
   { trigger: 'combatStart', target: 'enemy', actions: ['removeLowestFace', 'reroll', 'blind'] },
   { trigger: 'combatStart', target: 'owner', actions: ['truce', 'envoy'] },
   { trigger: 'combatWin', target: 'self', actions: ['improveFace', 'movement', 'stealFace', 'razeTerrain', 'heal'] },
-  { trigger: 'combatWin', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'ponderPower', 'stealThought', 'forget', 'tribute', 'spoil', 'predict', 'scry', 'stealLore', 'barter'] },
+  { trigger: 'combatWin', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'ponderPower', 'stealThought', 'forget', 'tribute', 'spoil', 'predict', 'scry', 'stealLore', 'barter', 'eureka'] },
   { trigger: 'combatWin', target: 'adjacentFriendly', actions: ['shield'] },
   { trigger: 'combatLose', target: 'self', actions: ['teleport', 'split', 'sacrifice'] },
   { trigger: 'combatLose', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'reveal', 'inspire', 'spoil', 'envoy'] },
@@ -45,10 +45,10 @@ export const COMBOS: Record<Host, Combo[]> = {
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['shield', 'movement'] },
     { trigger: 'buildingBuilt', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'coastalDefense', 'flood', 'drain', 'fog'] },
     { trigger: 'buildingBuilt', target: 'allCities', actions: ['cityDefense'] },
-    { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry', 'prolong', 'barter', 'acclaim'] },
+    { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry', 'prolong', 'barter', 'acclaim', 'eureka'] },
   ],
   global: [
-    { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight', 'tariff', 'scholars', 'bane'] },
+    { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight', 'tariff', 'scholars', 'bane', 'mentor'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'shield'] },
     { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce'] },
     ...UNIT_COMBAT,
@@ -56,7 +56,7 @@ export const COMBOS: Record<Host, Combo[]> = {
     { trigger: 'ponderComplete', target: 'allCities', actions: ['ponderBoost', 'cityDefense'] },
     { trigger: 'ponderComplete', target: 'unitsOfType', actions: ['improveFace', 'shield', 'growDie', 'shrinkDie', 'heal'] },
     { trigger: 'cityFounded', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'ponderBoost', 'flood', 'drain'] },
-    { trigger: 'cityFounded', target: 'owner', actions: ['produce', 'harvest', 'ponderPower', 'prolong'] },
+    { trigger: 'cityFounded', target: 'owner', actions: ['produce', 'harvest', 'ponderPower', 'prolong', 'eureka'] },
     { trigger: 'cityCaptured', target: 'thisCity', actions: ['cityDefense'] },
     { trigger: 'cityCaptured', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'tribute', 'spoil', 'forget', 'stealThought', 'stealLore', 'acclaim'] },
     { trigger: 'buildingBuilt', target: 'thisCity', actions: ['ponderBoost', 'produce', 'cityDefense'] },
@@ -68,7 +68,7 @@ const ONE_SHOT: Trigger[] = ['buildingBuilt', 'cityFounded', 'cityCaptured'];
 const STACKING: ActionKind[] = ['addFace', 'improveFace', 'cityRadius', 'cityDefense', 'coastalDefense', 'stealFace', 'growDie', 'shrinkDie'];
 const WATER_ONLY: ActionKind[] = ['carry', 'waterMovement'];
 /** passives the generator may roll at random (water ones and drawbacks are handed out on purpose) */
-const RANDOM_PASSIVE: ActionKind[] = ['explode', 'convert', 'ambush', 'echo', 'harvest', 'forage', 'siege', 'sight', 'veil', 'tariff', 'scholars', 'toughness', 'pierce', 'regenerate', 'bane'];
+const RANDOM_PASSIVE: ActionKind[] = ['explode', 'convert', 'ambush', 'echo', 'harvest', 'forage', 'siege', 'sight', 'veil', 'tariff', 'scholars', 'toughness', 'pierce', 'regenerate', 'bane', 'mentor'];
 const NEEDS_FOE: ActionKind[] = ['stealThought', 'forget', 'tribute', 'spoil', 'stealFace', 'envoy', 'stealLore'];
 const COMBAT_TRIGGERS: Trigger[] = ['combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
 
@@ -138,6 +138,8 @@ export function actionValue(a: Action): number {
     case 'regenerate': return 1.2 * a.amount;
     case 'acclaim': return 0.5 * a.amount;
     case 'bane': return 0.8 * a.amount;
+    case 'eureka': return 1.5 * a.tier;
+    case 'mentor': return 0.8 * a.amount;
     case 'tame': return 2.5;
     case 'ward': return 1.2 * a.radius;
     case 'split': return 3;
@@ -214,6 +216,8 @@ function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number): Acti
     case 'regenerate': return { kind, amount: rng.range(1, 2) };
     case 'acclaim': return { kind, amount: rng.range(1, 1 + tier) };
     case 'bane': return { kind, amount: rng.range(1, 2) };
+    case 'eureka': return { kind, tier: Math.max(1, Math.min(3, tier)) };
+    case 'mentor': return { kind, amount: rng.range(2, 4) };
     case 'tame': return { kind };
     case 'ward': return { kind, radius: rng.range(1, 2) };
     case 'summon': return { kind, turns: rng.range(2, 3) };
@@ -308,6 +312,7 @@ export function validateEffect(e: Effect, host: Host, domain?: Domain): string[]
   if (['toughness', 'pierce', 'regenerate', 'tame'].includes(a.kind) && (e.trigger !== 'passive' || host !== 'unit')) errs.push(`${a.kind} is a unit trait`);
   if (a.kind === 'ward' && (e.trigger !== 'passive' || host !== 'building')) errs.push('a ward belongs to a building');
   if (a.kind === 'bane' && e.trigger !== 'passive') errs.push('bane is always on');
+  if (a.kind === 'eureka' && COMBAT_TRIGGERS.includes(e.trigger) && e.chance > 0.3) errs.push('a eureka in battle is rare');
   if (a.kind === 'heal' && a.amount < 1) errs.push('no-op heal');
   if (kinds.includes('wounded') && e.trigger === 'ponderComplete') errs.push('wounded needs a unit or a city');
   // Diplomacy
@@ -363,6 +368,7 @@ export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   health: ['heal', 'toughness', 'pierce', 'regenerate'],
   winConquest: [], winDominion: [], winScore: ['acclaim'], winCentre: [], winFood: [], winStock: [],
   monstersLand: ['bane', 'tame', 'ward'], monstersWater: ['bane', 'tame', 'ward'], monstersAmphibious: ['bane', 'tame', 'ward'],
+  openTree: [], science: ['eureka', 'mentor'],
 };
 /** Grammar conditions that belong to an optional mechanic. */
 export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> = {
@@ -376,6 +382,7 @@ export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> =
   health: ['wounded'],
   winConquest: [], winDominion: [], winScore: [], winCentre: ['nearCentre'], winFood: [], winStock: [],
   monstersLand: ['nearMonster'], monstersWater: ['nearMonster'], monstersAmphibious: ['nearMonster'],
+  openTree: [], science: [],
 };
 export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean {
   if (!m) return true;
@@ -416,6 +423,7 @@ export function makeEffect(rng: Rng, host: Host, tier: number, ctx: GenCtx, id: 
     else if (kind === 'plague' && combo.trigger === 'turnStart') chance = 0.3;
     else if (kind === 'stealLore' && combo.trigger !== 'cityCaptured') chance = 0.2;
     else if (kind === 'envoy') chance = 0.25;
+    else if (kind === 'eureka' && COMBAT_TRIGGERS.includes(combo.trigger)) chance = 0.25;
     else if (kind === 'barter' && combo.trigger === 'turnStart') chance = 0.3;
     else if (kind === 'fog' && (combo.trigger === 'turnStart' || combo.trigger === 'enterTile')) chance = 0.12;
     const e: Effect = {
@@ -540,6 +548,8 @@ function actionText(a: Action, tgt: string, n: Namer): string {
     case 'acclaim': return `${tgt === 'you' ? 'your' : tgt + "'s"} score rises by ${a.amount} for good`;
     case 'bane': return `${tgt === 'you' ? 'your units roll' : tgt + ' rolls'} ${a.amount} higher against monsters`;
     case 'tame': return 'a monster it beats is tamed and joins you';
+    case 'eureka': return `a eureka: your current research step is learned at once if it is tier ${a.tier} or lower (otherwise it gains a tier-${a.tier} step's worth)`;
+    case 'mentor': return `discoveries related to ones you know cost ${a.amount} less research`;
     case 'ward': return `monsters will not come within ${a.radius} ${a.radius === 1 ? 'tile' : 'tiles'} of this city's land`;
     case 'prolong': return `every peace you hold lasts ${a.turns} turns longer`;
     case 'envoy': return `an envoy offers the foe peace for ${a.turns} turns`;

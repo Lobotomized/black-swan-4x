@@ -724,6 +724,7 @@ function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
       break;
     }
     case 'acclaim': if (winOn(state, 'winScore')) p.acclaim = (p.acclaim ?? 0) + a.amount; break;
+    case 'eureka': eureka(state, p, a.tier); break;
     case 'scry': addWatch(state, ctx.player, ctxTile(state, ctx), foeOf(ctx), a.turns); break;
     case 'spoil': {
       const f = foeOf(ctx);
@@ -922,6 +923,8 @@ function ensurePonder(state: GameState, p: PlayerState, topic: Topic) {
 }
 
 function addPonder(state: GameState, p: PlayerState, topic: Topic, amount: number) {
+  // Science: every bit of thought goes to the research at hand
+  if (scienceOn(state)) { if (p.alive && amount > 0) (p.research ??= { target: '', progress: 0 }).progress += amount; return; }
   if (!p.alive || amount <= 0 || !topic) return;
   const ps = ensurePonder(state, p, topic);
   ps.progress += amount;
@@ -1051,6 +1054,131 @@ export function topicLabel(state: GameState, topic: Topic): string {
   if (kind === 'knowledge') return c.knowledge[id]?.name ?? id;
   if (kind === 'deal') return `a deal with ${state.players[Number(id)]?.name ?? 'a rival'}`;
   return topic;
+}
+
+// ---------------------------------------------------------------- visible tree and Science (optional)
+
+export const openTreeOn = (state: GameState) => !!state.settings.mechanics?.openTree;
+export const scienceOn = (state: GameState) => !!state.settings.mechanics?.science;
+
+/** The discovery that unlocks a unit or building. */
+function unlockerOf(state: GameState, key: 'unit' | 'building' | 'resource', id: string): string | undefined {
+  return Object.values(state.content.knowledge).find(k => k.unlocks[key] === id)?.id;
+}
+/** Science aims straight at what it wants (no dead ends, no luck), so each step costs more than a ponder. */
+export const SCIENCE_FACTOR = 1.8;
+/** Research a discovery costs (tier cost, less any mentors for related discoveries). Refinements: `tech:topic:level`. */
+export function researchCost(state: GameState, p: PlayerState, id: string): number {
+  if (id.startsWith('tech:')) return Math.round(TIER_COST[Math.min(4, 1 + Number(id.split(':').pop()))] * SCIENCE_FACTOR);
+  const k = state.content.knowledge[id];
+  let cost = Math.round(TIER_COST[k.tier] * SCIENCE_FACTOR);
+  if (k.related.some(r => p.known.includes(r))) for (const e of FOOD_PASSIVE(state, p.globalEffects, 'mentor')) if (e.action.kind === 'mentor') cost -= e.action.amount;
+  return Math.max(2, cost);
+}
+/** Is one of a discovery's sources open to this realm? Land always is; a discovery, unit or building needs knowing it. */
+function sourceOpen(state: GameState, p: PlayerState, topic: Topic): boolean {
+  const [kind, id] = topic.split(':');
+  if (kind === 'terrain' || topic === 'everything') return true;
+  if (kind === 'knowledge') return p.known.includes(id);
+  if (kind === 'unit') return canBuildUnit(state, p, id);
+  if (kind === 'building') return canBuildBuilding(state, p, id);
+  return false;
+}
+/** Can this discovery be researched right now? */
+export function researchable(state: GameState, p: PlayerState, id: string): boolean {
+  if (id.startsWith('tech:')) return refinements(state, p).includes(id);
+  const k = state.content.knowledge[id];
+  if (!k || p.known.includes(id)) return false;
+  return tierAllowed(p, k.tier) && requirementsKnown(state, p, k) && k.sources.some(t => sourceOpen(state, p, t));
+}
+/** Refinements open to research: the next level of every topic whose subject the realm has. */
+export function refinements(state: GameState, p: PlayerState): string[] {
+  const out: string[] = [];
+  for (const topic of Object.keys(state.content.techs).sort()) {
+    const lvl = p.techLevels[topic] ?? 0;
+    const t = techFor(state.content, topic, lvl);
+    if (t && ownsTechSubject(state, p, t.subject)) out.push(`tech:${topic}:${lvl}`);
+  }
+  return out;
+}
+/**
+ * The steps to a goal: every discovery still missing on the cheapest way there, prerequisites first, the goal last.
+ * null if there is no way (or the goal is already known).
+ */
+export function researchPath(state: GameState, p: PlayerState, target: string): string[] | null {
+  if (!target) return null;
+  if (target.startsWith('tech:')) return researchable(state, p, target) ? [target] : null;
+  const c = state.content;
+  const memo = new Map<string, string[] | null>();
+  const plan = (id: string, stack: Set<string>): string[] | null => {
+    if (p.known.includes(id)) return [];
+    if (memo.has(id)) return memo.get(id)!;
+    if (stack.has(id)) return null;
+    stack.add(id);
+    const k = c.knowledge[id];
+    const parts: string[][] = [];
+    // the resources a unit or building needs come first
+    const req = k.unlocks.unit ? c.units[k.unlocks.unit]?.resources : k.unlocks.building ? c.buildings[k.unlocks.building]?.resources : undefined;
+    let ok = true;
+    for (const r of Object.keys(req ?? {})) { const rk = unlockerOf(state, 'resource', r); const pl = rk ? plan(rk, stack) : null; if (!pl) { ok = false; break; } parts.push(pl); }
+    // then the cheapest open source
+    let best: string[] | null = null;
+    if (ok) for (const t of k.sources) {
+      const [kind, sid] = t.split(':');
+      const via = kind === 'terrain' || t === 'everything' ? [] : kind === 'knowledge' ? plan(sid, stack)
+        : kind === 'unit' ? (sid === c.settler ? [] : (u => u ? plan(u, stack) : null)(unlockerOf(state, 'unit', sid)))
+        : kind === 'building' ? (b => b ? plan(b, stack) : null)(unlockerOf(state, 'building', sid)) : null;
+      if (via && (!best || cost(via) < cost(best))) best = via;
+    }
+    stack.delete(id);
+    const out = ok && best ? [...new Set([...parts.flat(), ...best, id])] : null;
+    memo.set(id, out);
+    return out;
+  };
+  const cost = (ids: string[]) => ids.reduce((s, id) => s + TIER_COST[c.knowledge[id].tier], 0);
+  return plan(target, new Set());
+}
+/** What the research works on now: the first open step toward the goal, or (while a tier is still closed) the cheapest open discovery. */
+export function researchStep(state: GameState, p: PlayerState): string | undefined {
+  const goal = p.research?.target;
+  if (!goal) return undefined;
+  const path = researchPath(state, p, goal);
+  if (!path) return undefined;
+  const open = path.find(id => researchable(state, p, id));
+  if (open) return open;
+  // a higher tier opens after enough discoveries: learn the cheapest open one meanwhile
+  const filler = Object.keys(state.content.knowledge).filter(id => researchable(state, p, id))
+    .sort((a, b) => researchCost(state, p, a) - researchCost(state, p, b) || a.localeCompare(b));
+  return filler[0];
+}
+/** End of a round, Science: research gathered goes into the current step; a finished step is learned at once. */
+function advanceResearch(state: GameState, p: PlayerState) {
+  const r = (p.research ??= { target: '', progress: 0 });
+  if (r.target && !r.target.startsWith('tech:') && p.known.includes(r.target)) r.target = '';
+  if (r.target && !researchPath(state, p, r.target)) r.target = '';
+  for (let n = 0; n < 6; n++) {
+    const step = researchStep(state, p);
+    if (!step) break;
+    const cost = researchCost(state, p, step);
+    if (r.progress < cost) break;
+    r.progress -= cost;
+    learn(state, p, step);
+    if (step === r.target) { r.target = ''; break; }
+  }
+}
+function learn(state: GameState, p: PlayerState, id: string) {
+  if (id.startsWith('tech:')) { const parts = id.split(':'); grantTech(state, p, parts.slice(1, -1).join(':'), Number(parts[parts.length - 1])); }
+  else grantKnowledge(state, p, id, 'science');
+  fire(state, 'ponderComplete', { player: p.id, depth: 0 });
+}
+/** eureka: finish the current step at once (if it is of this tier or lower), else push it on. */
+function eureka(state: GameState, p: PlayerState, tier: number) {
+  if (!scienceOn(state)) return;
+  const step = researchStep(state, p);
+  if (!step) return;
+  const t = step.startsWith('tech:') ? Math.min(4, 1 + Number(step.split(':').pop())) : state.content.knowledge[step].tier;
+  if (t <= tier) { learn(state, p, step); if (p.research?.target === step) p.research.target = ''; }
+  else (p.research ??= { target: '', progress: 0 }).progress += TIER_COST[tier];
 }
 
 // ---------------------------------------------------------------- unit placement helpers
@@ -1838,10 +1966,11 @@ export const realtimeOn = (state: GameState) => !sequentialOn(state) && !!state.
 function autoPick(state: GameState, o: Orders, aiOrders: () => Orders) {
   const p = state.players[o.player];
   const idle = citiesOf(state, p.id).filter(c => !c.build && !o.cities.some(co => co.city === c.id && co.build !== undefined));
-  const noTopic = !p.ponderTopic && !o.ponder;
+  const noTopic = scienceOn(state) ? !p.research?.target && !o.research : !p.ponderTopic && !o.ponder;
   if (!idle.length && !noTopic) return;
   const a = aiOrders();
-  if (noTopic && a.ponder) o.ponder = a.ponder;
+  if (noTopic && a.ponder && !scienceOn(state)) o.ponder = a.ponder;
+  if (noTopic && a.research && scienceOn(state)) o.research = a.research;
   for (const c of idle) {
     const pick = a.cities.find(co => co.city === c.id)?.build;
     if (!pick) continue;
@@ -1863,6 +1992,7 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
   for (const [pid, o] of byPlayer) {
     const p = state.players[pid];
     if (o.ponder && canPonder(state, p, o.ponder)) p.ponderTopic = o.ponder;
+    if (scienceOn(state) && o.research !== undefined && (o.research === '' || researchPath(state, p, o.research))) (p.research ??= { target: '', progress: 0 }).target = o.research;
     for (const co of o.cities ?? []) {
       const c = state.cities[co.city];
       if (!c || c.owner !== pid) continue;
@@ -1956,8 +2086,10 @@ function endRound(state: GameState) {
   }
 
   // ---- phase 5: pondering. One topic per player; power comes from cities and modifiers.
+  // Science: the same power goes into research toward each realm's goal instead
+  if (scienceOn(state)) for (const p of state.players) if (p.alive) { addPonder(state, p, '', ponderPowerOf(state, p)); advanceResearch(state, p); }
   for (const p of state.players) {
-    if (!p.alive) continue;
+    if (!p.alive || scienceOn(state)) continue;
     if (p.ponderTopic && !canPonder(state, p, p.ponderTopic)) {
       if (!p.isAI) event(state, 'ponder-lost', `${p.name} can no longer ponder ${topicLabel(state, p.ponderTopic)}. Choose something new to ponder.`, [p.id], undefined, { topic: p.ponderTopic });
       p.ponderTopic = p.isAI ? defaultTopic(state, p) : '';
@@ -1965,7 +2097,7 @@ function endRound(state: GameState) {
     if (p.ponderTopic) addPonder(state, p, p.ponderTopic, ponderPowerOf(state, p));
   }
   for (const p of state.players) {
-    if (!p.alive) continue;
+    if (!p.alive || scienceOn(state)) continue;
     for (const topic of Object.keys(p.ponder).sort()) {
       const ps = p.ponder[topic];
       if (ps && ps.progress >= ps.threshold) {

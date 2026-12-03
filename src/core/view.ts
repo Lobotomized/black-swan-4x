@@ -1,6 +1,6 @@
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import {
-  realmsMet, victoryConditions, type VictoryCondition,
+  openTreeOn, scienceOn, researchable, researchStep, researchPath, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
@@ -54,6 +54,16 @@ export interface ViewKnowledge {
   id: string; name: string; kind: string; text: string; tier: number;
   unlocks: { unit?: string; building?: string; resource?: string; effects?: string[] };
   from: Topic; fromLabel: string; turn: number;
+}
+export interface AtlasNode {
+  id: string; name: string; kind: string; tier: number; text: string; detail: string;
+  /** where it can come from: land, or another discovery (via: the discovery behind a unit or building source) */
+  sources: { topic: Topic; label: string; via?: string }[];
+  known: boolean;
+  /** could be found (pondering) or researched (Science) right now */
+  open: boolean;
+  /** research it costs (Science) */
+  cost: number;
 }
 export interface ViewBuilding {
   id: string; name: string; ponderPower: number; produces: Record<string, number>; effects: string[]; glyph: number;
@@ -127,6 +137,15 @@ export interface PlayerView {
   turnOrder: null | { active: number; step: number };
   /** every way to win in play, with each living realm's progress (public from the first turn) */
   victory: VictoryCondition[];
+  /** Visible knowledge tree: every discovery in the match (null when the tree is hidden) */
+  atlas: null | AtlasNode[];
+  /** Science: the goal, the step at hand, and what can be refined (null when pondering) */
+  research: null | {
+    target: string; targetLabel: string; step?: string; stepLabel?: string; progress: number; cost: number; power: number;
+    /** the steps still missing on the way to the goal, in order */
+    path: string[];
+    refinements: { id: string; name: string; text: string; cost: number }[];
+  };
   /** the tile to hold (Hold the centre), if in play */
   centreTile?: number;
   /** how the match was won */
@@ -376,6 +395,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     diplomacy: diplomacyView(state, pid),
     turnOrder: sequentialOn(state) ? { active: activePlayer(state), step: state.step ?? 0 } : null,
     victory: victoryConditions(state),
+    atlas: openTreeOn(state) ? atlasView(state, p) : null,
+    research: scienceOn(state) ? researchView(state, p) : null,
     centreTile: state.centreTile,
     winReason: state.winReason,
     supply: fed ? undefined : { used: myUnits.length, cap: supplyCap(state, pid) },
@@ -396,6 +417,38 @@ export function topicsFor(state: GameState, pid: number): { topic: Topic; label:
 }
 
 export { citiesOf };
+
+function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
+  const c = state.content;
+  const by = (key: 'unit' | 'building', id: string) => Object.values(c.knowledge).find(k => k.unlocks[key] === id)?.id;
+  const faces = (d: { value: number }[]) => d.map(f => f.value).join('·');
+  return Object.values(c.knowledge).map(k => {
+    const u = k.unlocks.unit ? c.units[k.unlocks.unit] : undefined, b = k.unlocks.building ? c.buildings[k.unlocks.building] : undefined;
+    const need = (r: Record<string, number>) => Object.entries(r).map(([id, n]) => `${n} ${c.resources[id]?.name ?? id}`).join(', ');
+    const detail = u ? `${u.name}: Attack ${faces(u.attack)}, Defense ${faces(u.defense)}, Movement ${u.movement}${u.domain !== 'land' ? `, ${u.domain === 'water' ? 'a ship' : 'goes on land and water'}` : ''}. Costs ${u.cost} production${Object.keys(u.resources).length ? ` and ${need(u.resources)}` : ''}.`
+      : b ? `${b.name}: costs ${b.cost} production${Object.keys(b.resources).length ? ` and ${need(b.resources)}` : ''}${b.ponderPower ? `; ponder power ${b.ponderPower > 0 ? '+' : ''}${b.ponderPower}` : ''}.`
+      : k.unlocks.resource ? `Found in ${c.resources[k.unlocks.resource].terrains.join(' and ')} land.` : '';
+    const sources = k.sources.map(t => {
+      const [kind, id] = t.split(':');
+      const via = kind === 'knowledge' ? id : kind === 'unit' ? by('unit', id) : kind === 'building' ? by('building', id) : undefined;
+      return { topic: t, label: topicLabel(state, t), ...(via ? { via } : {}) };
+    });
+    const open = scienceOn(state) ? researchable(state, p, k.id)
+      : !p.known.includes(k.id) && tierAllowed(p, k.tier) && requirementsKnown(state, p, k) && k.sources.some(t => canPonder(state, p, t));
+    return { id: k.id, name: k.name, kind: k.kind, tier: k.tier, text: k.text, detail, sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id) };
+  });
+}
+function researchView(state: GameState, p: PlayerState): NonNullable<PlayerView['research']> {
+  const r = p.research ?? { target: '', progress: 0 };
+  const label = (id?: string) => !id ? '' : id.startsWith('tech:') ? techFor(state.content, id.split(':').slice(1, -1).join(':'), Number(id.split(':').pop()))?.name ?? id : state.content.knowledge[id]?.name ?? id;
+  const step = researchStep(state, p);
+  return {
+    target: r.target, targetLabel: label(r.target), step, stepLabel: label(step), progress: r.progress, cost: step ? researchCost(state, p, step) : 0,
+    power: ponderPowerOf(state, p),
+    path: (researchPath(state, p, r.target) ?? []).filter(id => id === step || !p.known.includes(id)),
+    refinements: refinements(state, p).map(id => { const t = techFor(state.content, id.split(':').slice(1, -1).join(':'), Number(id.split(':').pop()))!; return { id, name: t.name, text: t.text, cost: researchCost(state, p, id) }; }),
+  };
+}
 
 function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
   if (!anyDiplomacy(state)) return null;

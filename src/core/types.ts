@@ -106,6 +106,9 @@ export type Action =
   | { kind: 'toughness'; amount: number } // passive: this much more health
   | { kind: 'pierce'; amount: number } // passive: every blow it lands does this much more damage
   | { kind: 'regenerate'; amount: number } // passive: mends this much every round, wherever it stands
+  // ---- Science
+  | { kind: 'eureka'; tier: number } // the current research step is learned at once if it is this tier or lower (otherwise it gains that tier's cost)
+  | { kind: 'mentor'; amount: number } // passive: discoveries related to ones you know cost this much less research
   // ---- Roaming monsters
   | { kind: 'bane'; amount: number } // passive: this much more on every roll against a monster
   | { kind: 'tame' } // passive: a monster it beats joins you instead of dying
@@ -291,6 +294,10 @@ export interface Mechanics {
   monstersLand: boolean;
   monstersWater: boolean;
   monstersAmphibious: boolean;
+  /** Visible knowledge tree: every discovery, and what leads to it, is shown from the start */
+  openTree: boolean;
+  /** Science (only with the visible tree): instead of pondering topics, pick any discovery as a goal; research works toward it step by step */
+  science: boolean;
   /** Victory: Hold the centre. Hold the marked centre tile for a number of rounds */
   winCentre: boolean;
   /** Victory: Food surplus. Keep this much spare Food for a number of rounds (needs Food) */
@@ -302,6 +309,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false,
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
+  openTree: false, science: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -412,6 +420,8 @@ export interface PlayerState {
   /** victory progress: consecutive rounds holding dominion / the centre / a Food surplus; acclaim adds to score */
   winTurns?: { dominion: number; centre: number; food: number };
   acclaim?: number;
+  /** Science: the discovery (or refinement) the realm works toward, and the research gathered for the current step */
+  research?: { target: string; progress: number };
   /** the Wilds: the neutral owner of roaming monsters (never alive, never plays) */
   wild?: boolean;
   truces: Record<number, number>; // other player id → turn truce ends
@@ -563,4 +573,4 @@ export interface GameSettings {
 // ---------------- orders ----------------
 export interface UnitOrder { unit: number; path?: number[]; found?: boolean }
 export interface CityOrder { city: number; build?: string | null }
-export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic; diplomacy?: DiploOrder[] }
+export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string }

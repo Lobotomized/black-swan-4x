@@ -9,7 +9,7 @@ import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, r
 import { resourceSVG } from './ink';
 import { MapRenderer } from './render';
 import { LocalSession, RemoteSession, type Session, type SessionEvent } from './session';
-import { buildTree, enablePanZoom, treeSVG } from './tree';
+import { atlasSVG, buildTree, enablePanZoom, treeSVG } from './tree';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -30,6 +30,8 @@ const paths = new Map<number, number[]>();
 const found = new Set<number>();
 const cityBuild = new Map<number, string | null>();
 let ponderChoice: Topic | null = null;
+/** Science: the goal picked this turn (sent with the orders) */
+let researchChoice: string | null = null;
 let submitted = false;
 // diplomacy this turn: answers to offers, and new offers drafted
 const diploAnswers = new Map<number, 'accept' | 'decline'>();
@@ -59,7 +61,7 @@ requestAnimationFrame(frame);
 function startSession(s: Session) {
   session?.close?.();
   session = s;
-  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null;
+  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null;
   view = null;
   closeScreen();
   s.subscribe(onSessionEvent);
@@ -83,7 +85,7 @@ function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     submitted = false;
-    paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null;
+    paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null;
     diploAnswers.clear(); draftOffers = [];
     // keep marching toward stored destinations
     for (const [uid, goal] of [...goals]) {
@@ -114,8 +116,16 @@ function applyView(v: PlayerView) {
 }
 
 // ---------------------------------------------------------------- top bar
-function currentTopic(): Topic { return ponderChoice ?? view!.ponder.topic; }
-function topicLabel(t: Topic) { return t ? view!.ponder.topics.find(x => x.topic === t)?.label ?? t : 'Choose what to ponder'; }
+/** The topic pondered, or (Science) the research goal. */
+function currentTopic(): Topic { return view!.research ? researchChoice ?? view!.research.target : ponderChoice ?? view!.ponder.topic; }
+function goalLabel(id: string): string {
+  const v = view!;
+  return v.atlas?.find(n => n.id === id)?.name ?? v.research?.refinements.find(x => x.id === id)?.name ?? (id === v.research?.target ? v.research.targetLabel : id);
+}
+function topicLabel(t: Topic) {
+  if (view!.research) return t ? goalLabel(t) : 'Choose a research goal';
+  return t ? view!.ponder.topics.find(x => x.topic === t)?.label ?? t : 'Choose what to ponder';
+}
 
 function drawTop() {
   if (!view) return;
@@ -125,7 +135,8 @@ function drawTop() {
   const res = Object.values(view.resources).map(r => `<button class="chip res" data-res="${esc(r.id)}" title="${esc(r.name)}: ${r.amount} stored, +${r.income}/turn">${resourceSVG(r.glyph, 14)} ${esc(r.name)} <b>${r.amount}</b>${r.income ? `<small>+${r.income}</small>` : ''}</button>`).join('');
   const pw = view.ponder.power;
   $('resources').innerHTML =
-    `<button class="chip ponder ${pw === 0 ? 'zero' : ''} ${currentTopic() ? '' : 'unset'}" id="chip-ponder" title="Pondering ${esc(topicLabel(currentTopic()))} with ${pw} ponder power per turn">∴ ${esc(topicLabel(currentTopic()))} <b>+${pw}</b></button>` +
+    (view.research ? `<button class="chip ponder ${pw === 0 ? 'zero' : ''} ${currentTopic() ? '' : 'unset'}" id="chip-ponder" title="Research goal: ${esc(topicLabel(currentTopic()))}, ${pw} research per turn">⚗ ${esc(topicLabel(currentTopic()))} <b>+${pw}</b></button>`
+      : `<button class="chip ponder ${pw === 0 ? 'zero' : ''} ${currentTopic() ? '' : 'unset'}" id="chip-ponder" title="Pondering ${esc(topicLabel(currentTopic()))} with ${pw} ponder power per turn">∴ ${esc(topicLabel(currentTopic()))} <b>+${pw}</b></button>`) +
     (view.food ? `<button class="chip res ${view.food.used >= view.food.cap ? 'full' : ''}" data-res="food" title="${esc(`Food: your cities and units eat ${view.food.used} of ${view.food.cap}. Each city eats 1, most units 1, heavy ones 2.`)}">${foodSVG(14)} Food <b>${view.food.used}/${view.food.cap}</b></button>`
       : view.supply ? `<span class="chip" title="Units / supply limit">Units <b>${view.supply.used}/${view.supply.cap}</b></span>` : '') +
     (res || '<span class="chip"><i>no resources known yet</i></span>');
@@ -155,7 +166,9 @@ $('btn-log').onclick = () => { selection = selection?.kind === 'log' ? null : { 
 
 /** A turn can't end while nothing is being pondered (unless there is nothing you could ponder). */
 function needsPonder(): boolean {
-  return !!view && !currentTopic() && view.ponder.topics.length > 0 && view.players[view.me].alive && view.winner === null;
+  if (!view || currentTopic() || !view.players[view.me].alive || view.winner !== null) return false;
+  if (view.research) return !!view.atlas?.some(n => n.open) || view.research.refinements.length > 0;
+  return view.ponder.topics.length > 0;
 }
 /** Your cities with nothing in production and no choice made this turn ("Nothing" picked on purpose counts as a choice). */
 function idleCities(): ViewCity[] {
@@ -185,6 +198,7 @@ function buildOrders(): Orders {
   const v = view!;
   const orders: Orders = { player: v.me, units: [], cities: [] };
   if (ponderChoice) orders.ponder = ponderChoice;
+  if (researchChoice !== null) orders.research = researchChoice;
   if (v.diplomacy) orders.diplomacy = [...[...diploAnswers].map(([deal, kind]) => ({ kind, deal })), ...draftOffers];
   for (const u of v.units) {
     if (!u.mine) continue;
@@ -557,8 +571,35 @@ function tilePanel(tile: number): string {
   return h;
 }
 
+/** Science: the goal, the step at hand, the way there, and refinements. */
+function sciencePanel(): string {
+  const v = view!, r = v.research!;
+  const goal = currentTopic();
+  const changed = researchChoice !== null && researchChoice !== r.target;
+  let h = `<h2>⚗ Research</h2><div class="meta">${r.power} research per turn · pick any discovery in the tree as your goal</div>`;
+  if (!goal) h += `<p class="warn">Choose a goal. Open the knowledge tree and pick any discovery, however far; research works toward it step by step.</p>`;
+  else {
+    h += `<h3>Goal</h3><p><b>${esc(goalLabel(goal))}</b>${changed ? ' <span class="muted">(from next turn)</span>' : ''}</p>`;
+    if (!changed && r.step) {
+      const pct = Math.min(100, Math.round(100 * r.progress / Math.max(1, r.cost)));
+      h += `<p>Now: <b>${esc(r.stepLabel ?? '')}</b> ${r.progress}/${r.cost}${r.step !== r.target && !r.path.includes(r.step) ? ' <span class="muted">(a higher tier opens after more discoveries; this one fills the wait)</span>' : ''}</p><div class="win-bar"><span style="width:${pct}%;background:#24406b"></span></div>`;
+      if (r.path.length > 1) h += `<p class="muted small">The way there: ${r.path.map(id => esc(goalLabel(id))).join(' → ')}</p>`;
+      const left = r.path.reduce((s, id) => s + (v.atlas?.find(n => n.id === id)?.cost ?? r.cost), 0) - r.progress;
+      if (r.power > 0) h += `<p class="muted small">About ${Math.max(1, Math.ceil(left / r.power))} turns at this pace.</p>`;
+    } else if (!changed && r.power === 0) h += `<p class="warn">Your research is 0 per turn.</p>`;
+  }
+  h += `<div class="chips tight"><button class="ink-btn small primary" id="r-tree">Open the tree</button>${goal ? '<button class="ink-btn small" id="r-clear">Clear the goal</button>' : ''}</div>`;
+  const open = (v.atlas ?? []).filter(n => n.open).sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
+  if (open.length) h += `<h3>Open now</h3><div class="opts">${open.map(n => `<div class="opt ${n.id === goal ? 'sel' : ''}"><button class="pick" data-goal="${esc(n.id)}"><span class="nm">${esc(n.name)}</span><span class="cost">${n.cost} research · tier ${n.tier}</span></button></div>`).join('')}</div>`;
+  if (r.refinements.length) h += `<h3>Refinements</h3><div class="opts">${r.refinements.map(x => `<div class="opt ${x.id === goal ? 'sel' : ''}"><button class="pick" data-goal="${esc(x.id)}" title="${esc(x.text)}"><span class="nm">${esc(x.name)}</span><span class="cost">${x.cost} research · ${esc(x.text)}</span></button></div>`).join('')}</div>`;
+  h += `<h3>Research per turn</h3><ul class="breakdown">${v.ponder.parts.map(p => `<li><span>${esc(p.label)}</span><b class="${p.amount < 0 ? 'neg' : ''}">${p.amount >= 0 ? '+' : '−'}${Math.abs(p.amount)}</b></li>`).join('')}<li class="tot"><span>Total</span><b>${v.ponder.power}</b></li></ul>`;
+  h += `<details class="how"><summary>How Science works</summary><p>Every discovery in the match is on the tree from the start. Pick any of them as your goal. Each turn your research goes into the next missing step on the cheapest way there, and a step is learned as soon as it is paid for. Higher tiers open once you know enough (3 discoveries per tier).</p><p>Research left over carries on to the next step. Effects that add thought add research instead.</p></details>`;
+  return h;
+}
+
 function ponderPanel(): string {
   const v = view!;
+  if (v.research) return sciencePanel();
   const cur = currentTopic();
   let h = `<h2>∴ Pondering</h2><div class="meta">one topic at a time · ${v.ponder.power} ponder power per turn</div>`;
   if (!cur) h += `<p class="warn">Choose what your realm ponders. Each turn your ponder power adds thought to it, and when enough gathers you discover something linked to it.</p>`;
@@ -712,6 +753,9 @@ function wirePanel() {
   if (selection?.kind === 'diplo') wireDiplo();
   if (selection?.kind === 'ponder') {
     panel.querySelectorAll<HTMLButtonElement>('[data-topic]').forEach(b => { b.onclick = () => { ponderChoice = b.dataset.topic!; drawTop(); renderPanel(); }; });
+    panel.querySelectorAll<HTMLButtonElement>('[data-goal]').forEach(b => { b.onclick = () => { researchChoice = b.dataset.goal!; drawTop(); renderPanel(); }; });
+    const rt = document.getElementById('r-tree'); if (rt) rt.onclick = () => { openScreen = 'tree'; renderScreen(); };
+    const rc = document.getElementById('r-clear'); if (rc) rc.onclick = () => { researchChoice = ''; drawTop(); renderPanel(); };
   }
   wireCards(panel);
 }
@@ -726,13 +770,23 @@ function renderScreen() {
   screen.hidden = false;
   if (openScreen === 'diplo') { if (v.diplomacy) renderDiploScreen(); else closeScreen(); return; }
   const title = openScreen === 'tree' ? 'Knowledge' : 'Tech';
-  const sub = openScreen === 'tree' ? `${v.knowledge.length} discoveries, ${v.upgrades.length} upgrades. Only what you know is drawn.` : 'Your units and the upgrades you have made for them';
+  const sub = openScreen === 'tree' ? (v.atlas && treeTab === 'atlas' ? `Every discovery in this match: you know ${v.knowledge.length} of ${v.atlas.length}. ${v.research ? 'Pick any as your goal.' : 'Bold ones are within reach of your pondering.'}` : `${v.knowledge.length} discoveries, ${v.upgrades.length} upgrades. Only what you know is drawn.`) : 'Your units and the upgrades you have made for them';
   screen.innerHTML = `<div class="screen-head"><h1>${title}</h1><span class="muted">${sub}</span><button class="ink-btn small" id="s-close">Close</button></div><div class="screen-body"><div class="screen-main" id="s-main"></div><aside class="screen-card" id="s-card" hidden></aside></div>`;
   $('s-close').onclick = closeScreen;
   const main = $('s-main');
-  if (openScreen === 'tree') {
+  if (openScreen === 'tree' && v.atlas && treeTab === 'atlas') {
+    const goal = v.research ? currentTopic() : '';
+    const path = v.research && goal === v.research.target ? v.research.path : [];
+    main.innerHTML = `${treeTabs()}<div class="tree-box" id="tree-box">${atlasSVG(v, goal, path)}</div>`;
+    wireTreeTabs();
+    const box = $('tree-box');
+    const pz = enablePanZoom(box, box.querySelector('svg')!);
+    box.querySelectorAll<SVGGElement>('[data-atlas]').forEach(n => n.addEventListener('click', () => { if (!pz.wasDrag()) showAtlasCard(n.dataset.atlas!); }));
+  } else if (openScreen === 'tree') {
+    if (v.atlas) { main.innerHTML = treeTabs(); wireTreeTabs(); }
     if (!v.knowledge.length && !v.upgrades.length) { main.innerHTML = `<p class="muted pad">Nothing yet. Choose something to ponder from the ∴ chip at the top.</p>`; return; }
-    main.innerHTML = `<div class="tree-box" id="tree-box">${treeSVG(v, buildTree(v))}</div>`;
+    main.innerHTML = `${v.atlas ? treeTabs() : ''}<div class="tree-box" id="tree-box">${treeSVG(v, buildTree(v))}</div>`;
+    if (v.atlas) wireTreeTabs();
     const box = $('tree-box');
     const pz = enablePanZoom(box, box.querySelector('svg')!);
     box.querySelectorAll<SVGGElement>('.tnode.click').forEach(n => n.addEventListener('click', () => { if (!pz.wasDrag()) showScreenCard(n.dataset.card!); }));
@@ -796,6 +850,30 @@ function renderDiploScreen() {
   if (all) all.onclick = () => { diploFocus = null; renderDiploScreen(); };
   const off = document.getElementById('ds-offer');
   if (off) off.onclick = () => { offerTo = Number(off.dataset.to); closeScreen(); selection = { kind: 'diplo' }; renderPanel(); };
+}
+
+/** Visible tree: the whole tree, or the story of what you found. */
+let treeTab: 'atlas' | 'history' = 'atlas';
+const treeTabs = () => `<div class="chips tight tree-tabs"><button class="chip-opt ${treeTab === 'atlas' ? 'on' : ''}" data-tree-tab="atlas">The whole tree</button><button class="chip-opt ${treeTab === 'history' ? 'on' : ''}" data-tree-tab="history">What you found</button></div>`;
+function wireTreeTabs() { screen.querySelectorAll<HTMLButtonElement>('[data-tree-tab]').forEach(b => { b.onclick = () => { treeTab = b.dataset.treeTab as 'atlas' | 'history'; renderScreen(); }; }); }
+function showAtlasCard(id: string) {
+  const v = view!, n = v.atlas!.find(x => x.id === id)!;
+  const c = $('s-card');
+  c.hidden = false;
+  const kindWord: Record<string, string> = { resource: 'A resource', unit: 'A unit', building: 'A building', bonus: 'An insight' };
+  const from = n.sources.map(s => s.via ? `<a href="#" data-atlas-go="${esc(s.via)}">${esc(s.label)}</a>` : esc(s.label)).join(', ');
+  let h = `<button class="close" id="sc-close" aria-label="Close">×</button><h2>${esc(n.name)}</h2><div class="meta">${kindWord[n.kind] ?? 'A discovery'} · tier ${n.tier}${n.known ? ' · known' : n.open ? ' · open now' : ''}</div>`;
+  if (n.detail) h += `<p>${esc(n.detail)}</p>`;
+  if (n.text && n.text !== n.detail) h += `<p>${esc(n.text)}</p>`;
+  h += `<p class="muted">Comes from: ${from || 'anywhere'}.</p>`;
+  if (v.research && !n.known) {
+    h += `<p>${n.cost} research.</p><button class="ink-btn small primary" id="ac-goal">${currentTopic() === n.id ? 'This is your goal' : 'Make this my goal'}</button>`;
+  } else if (!n.known && !v.research) h += `<p class="muted">${n.open ? 'You could find it now by pondering one of the things it comes from.' : 'Not within reach yet: it needs more of what you know first.'}</p>`;
+  c.innerHTML = h;
+  $('sc-close').onclick = () => { c.hidden = true; };
+  c.querySelectorAll<HTMLAnchorElement>('[data-atlas-go]').forEach(a => { a.onclick = e => { e.preventDefault(); showAtlasCard(a.dataset.atlasGo!); }; });
+  const g = document.getElementById('ac-goal');
+  if (g) g.onclick = () => { researchChoice = n.id; drawTop(); renderScreen(); showAtlasCard(n.id); if (selection?.kind === 'ponder') renderPanel(); };
 }
 
 function showScreenCard(key: string) {
@@ -1048,6 +1126,8 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   monstersLand: { title: 'Land monsters', help: 'Beasts that roam the land near their lairs and attack units that come close. They never take cities.', off: 'Off: no beasts on land.' },
   monstersWater: { title: 'Sea monsters', help: 'Beasts of the open water that attack ships (and coastal units they can reach).', off: 'Off: no beasts at sea.' },
   monstersAmphibious: { title: 'Shore monsters', help: 'Amphibious beasts that lair on the coast and hunt on land and water alike.', off: 'Off: no amphibious beasts.' },
+  openTree: { title: 'Visible tree', help: 'Every discovery in the match, and what leads to each, is shown on the tree from the start.', off: 'Off: the tree shows only what you have found; the rest is unknown.' },
+  science: { title: 'Discovery', help: 'Only with the visible tree. Pondering: pick a topic and find something linked to it. Science: pick any discovery on the tree as a goal, however far; research works toward it step by step.', off: 'Pondering: choose a topic; what it yields is hidden until found.', on: 'Science: choose any goal on the tree; research pays for each step on the way.', labels: ['Science', 'Pondering'] },
   fog: { title: 'Fog of war', help: 'You see only what your units and cities see. Abilities can reveal, hide, blind, scry and veil.', off: 'Off: the whole map, every city and every unit is in plain sight from the first turn.' },
 };
 const TOGGLE_KEY = 'blackswan.mechanics';
@@ -1131,7 +1211,7 @@ function showMenu() {
         <input class="ink" id="m-seed" placeholder="random" inputmode="numeric" value="${esc(seedVal)}" /></div>
       ${toggleRow('fog')}
     </section>
-    <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}</section>
+    <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}${toggleRow('openTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}</div></section>
     <section class="menu-sec"><h2>Diplomacy</h2>
