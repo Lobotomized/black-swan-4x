@@ -3,7 +3,7 @@ import { Rng } from '../core/rng';
 import type {
   Action, BuildingDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, TechDef, Terrain, UnitTypeDef,
 } from '../core/types';
-import { LAND_TERRAINS, TERRAINS } from '../core/types';
+import { clampTree, LAND_TERRAINS, TERRAINS, type TreeShape } from '../core/types';
 import { describeEffect, makeEffect, validateEffect, type GenCtx, type Namer } from './effects';
 import { ADJ, BUILDING_NOUNS, CONCEPTS, ROLE_NOUNS, resourceName, uniqueName } from './names';
 
@@ -35,7 +35,17 @@ function pickFaces(rng: Rng): number {
 
 const dieMean = (d: Die) => d.reduce((s, f) => s + f.value, 0) / d.length;
 
-export function generateContent(seed: number): Content {
+export function generateContent(seed: number, treeShape?: Partial<TreeShape>): Content {
+  const tree = clampTree(treeShape);
+  const { depth, breadth } = tree;
+  /** how many things land in each tier: tier 1 gets `first`, middle tiers `rest`, all scaled by breadth */
+  const perTier = (n: number) => Math.max(1, Math.round(n * breadth));
+  /** tier of the i-th item when tiers 1..top hold perTier(first), perTier(rest), ...; the remainder goes to the top tier */
+  const tierOf = (i: number, first: number, rest: number, top: number) => {
+    let edge = perTier(first);
+    for (let t = 1; t < top; t++) { if (i < edge) return t; edge += perTier(rest); }
+    return top;
+  };
   const rng = Rng.derive(seed, 'content');
   const usedNames = new Set<string>();
   const effects: Record<string, Effect> = {};
@@ -106,21 +116,27 @@ export function generateContent(seed: number): Content {
     });
   }
 
-  const nUnits = rng.range(9, 13);
+  // land units: 4 in tier 1, 3 in each middle tier, and a few (or none) at the top (standard: 9-13 in 4 tiers)
+  let below = perTier(4);
+  for (let t = 2; t < depth; t++) below += perTier(3);
+  const extra = Math.round((rng.range(9, 13) - 10) * breadth);
+  // a custom depth always reaches its top tier; the standard tree keeps its old 9-13 (sometimes no tier-4 unit)
+  const nUnits = Math.max(depth, below + (depth === 4 && breadth === 1 ? extra : Math.max(1, extra)));
   const roles: Role[] = ['striker', 'guard', 'runner', 'sage', 'hybrid'];
   interface Plan { tier: number; role: Role; domain: Domain; home?: 'land' | 'water' }
   const plans: Plan[] = [];
   for (let i = 0; i < nUnits; i++) {
-    const tier = i < 4 ? 1 : i < 7 ? 2 : i < 10 ? 3 : 4;
+    const tier = tierOf(i, 4, 3, depth);
     const role: Role = i < roles.length ? roles[(i + rng.int(5)) % 5] : rng.pick(roles);
     plans.push({ tier, role, domain: 'land' });
   }
   // ships: 2-3 of them, tier 2+; a carrier (runner) is common but not guaranteed
-  const nShips = rng.range(2, 3);
+  const nShips = Math.max(1, Math.round(rng.range(2, 3) * breadth));
   const shipRoles: Role[] = rng.chance(0.75) ? ['runner', rng.pick(['striker', 'guard'] as Role[])] : [rng.pick(['striker', 'guard'] as Role[]), 'hybrid'];
   while (shipRoles.length < nShips) shipRoles.push(rng.pick(['striker', 'guard', 'hybrid'] as Role[]));
-  for (const role of shipRoles) plans.push({ tier: rng.range(2, 3 + (rng.chance(0.3) ? 1 : 0)), role, domain: 'water' });
-  if (rng.chance(0.6)) plans.push({ tier: rng.range(2, 3), role: rng.pick(['striker', 'hybrid', 'runner'] as Role[]), domain: 'amphibious', home: 'land' });
+  shipRoles.length = Math.max(1, Math.min(shipRoles.length, nShips));
+  for (const role of shipRoles) { const hi = 3 + (rng.chance(0.3) ? 1 : 0); plans.push({ tier: rng.range(2, Math.min(depth, hi)), role, domain: 'water' }); }
+  if (rng.chance(0.6)) plans.push({ tier: rng.range(2, Math.min(3, depth)), role: rng.pick(['striker', 'hybrid', 'runner'] as Role[]), domain: 'amphibious', home: 'land' });
 
   plans.forEach((plan, i) => {
     const { tier, role, domain } = plan;
@@ -189,11 +205,12 @@ export function generateContent(seed: number): Content {
 
   // ---------------- buildings
   const buildings: Record<string, BuildingDef> = {};
-  const nB = rng.range(8, 11);
-  const nHarbor = rng.range(1, 2);
+  const nB = Math.max(6, Math.round(rng.range(8, 11) * breadth));
+  const nHarbor = Math.max(1, Math.round(rng.range(1, 2) * Math.min(1.5, breadth)));
+  const topB = Math.max(1, depth - 1);
   const bTypes = ['producer', 'granary', 'study', 'defense', 'growth', 'drill'] as const;
   for (let i = 0; i < nB + nHarbor; i++) {
-    const tier = i < 4 ? 1 : i < 8 ? 2 : 3;
+    const tier = tierOf(i, 4, 4, topB);
     if (i >= nB) {
       // harbor family: coastal cities only
       const id = `b${i}`;
@@ -284,10 +301,10 @@ export function generateContent(seed: number): Content {
   }
 
   // ---------------- bonus knowledge: global effects (new mechanics)
-  const nBonus = rng.range(8, 12);
+  const nBonus = Math.max(3, Math.round(rng.range(8, 12) * breadth));
   const allK = () => Object.keys(knowledge);
   for (let i = 0; i < nBonus; i++) {
-    const tier = 1 + Math.min(3, Math.floor(i / 3));
+    const tier = 1 + Math.min(depth - 1, Math.floor(i / perTier(3)));
     const e = newEffect('global', tier, 1.5 + tier * 1.2);
     if (!e) continue;
     const name = uniqueName(rng, usedNames, () => `${rng.pick(ADJ)} ${rng.pick(CONCEPTS)}`);
@@ -367,7 +384,7 @@ export function generateContent(seed: number): Content {
   }
 
   return {
-    resources, units, buildings, effects, knowledge, techs, terrainResources, settler: 'settler',
+    tree, resources, units, buildings, effects, knowledge, techs, terrainResources, settler: 'settler',
     cityDefense: [{ value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }, { value: 5 }, { value: 6 }],
   };
 }

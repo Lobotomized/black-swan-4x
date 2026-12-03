@@ -11,8 +11,8 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { decideOrders } from '../ai/ai';
 import { resolveTurn } from '../core/engine';
 import type { GridShape } from '../core/grid';
-import type { GameState, Orders } from '../core/types';
-import { STATE_VERSION } from '../core/types';
+import type { GameState, Orders, TreeShape } from '../core/types';
+import { clampTree, STATE_VERSION } from '../core/types';
 import { viewFor } from '../core/view';
 import { createGame, PLAYER_NAMES } from '../gen/game';
 
@@ -27,6 +27,7 @@ interface Room {
   seats: Seat[];
   seed: number;
   shape?: GridShape;
+  tree?: TreeShape;
   state: GameState | null;
   pending: Map<number, Orders>;
 }
@@ -78,7 +79,7 @@ function sendViews(room: Room) {
 function maybeStart(room: Room) {
   if (room.state) return;
   if (room.seats.some(s => !s.isAI && !s.token)) { broadcastLobby(room); return; }
-  room.state = createGame({ seed: room.seed, shape: room.shape, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
+  room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
   saveRoom(room);
   sendViews(room);
 }
@@ -115,6 +116,7 @@ function onMessage(ws: WebSocket, raw: string) {
     const room: Room = {
       code: newCode(), seed: Number(msg.seed) >>> 0 || Math.floor(Math.random() * 2 ** 31),
       shape: ['hex', 'square', 'tri', 'pent', 'hept', 'oct'].includes(String(msg.shape)) ? (msg.shape as GridShape) : undefined,
+      tree: clampTree(msg.tree as Partial<TreeShape> | undefined),
       seats: players.map((p, i) => ({ name: String(p.name || PLAYER_NAMES[i]).slice(0, 16), isAI: !!p.isAI, token: null })),
       state: null, pending: new Map(),
     };

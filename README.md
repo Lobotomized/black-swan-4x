@@ -2,6 +2,15 @@
 
 > **This is the `food-economy` branch**, a different iteration of the game. Everything from `master` stays, including the generated resources. On top of them there is one universal resource, **Food**, which limits how many cities and units a realm can keep at once.
 
+## Knowledge tree depth and breadth
+
+The start screen has two settings for the hidden knowledge tree (remembered between visits, and used for online matches too):
+
+- **Depth** (shallow 2, 3, standard 4, 5, deep 6): how many tiers of units, buildings and discoveries there are. Higher tiers cost more pondering and hold stronger units.
+- **Breadth** (narrow ×0.6, standard ×1, wide ×1.5, vast ×2): how many units, buildings and discoveries each tier holds.
+
+Standard/standard generates exactly the same matches as before. In AI-vs-AI tests every combination from shallow/narrow to deep/vast produced valid trees, and 72 of 72 matches finished (medians 52-111 turns).
+
 ## Food
 
 - **Food is a limit, not a stockpile.** Your Food limit: 2 per city, +2 for each Food deposit inside a city's land, granaries, Food techs and effects. Every city eats 1, every unit eats 1 (some heavy units eat 2). It replaces the old supply limit.

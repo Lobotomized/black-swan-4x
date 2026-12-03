@@ -1,7 +1,8 @@
 // Black Swan client: menus, input, orders and panels on top of the ink map.
 import { Grid } from '../core/grid';
 import type { GridShape } from '../core/grid';
-import type { Orders, Topic } from '../core/types';
+import type { Orders, Topic, TreeShape } from '../core/types';
+import { clampTree, DEFAULT_TREE } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
 import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE } from './cards';
@@ -690,6 +691,22 @@ function showDefeat() {
 interface SeatSetup { name: string; isAI: boolean }
 let seats: SeatSetup[] = [{ name: PLAYER_NAMES[0], isAI: false }, { name: PLAYER_NAMES[1], isAI: true }];
 let shape: GridShape | 'random' = 'random';
+/** knowledge tree shape for the next match (remembered between visits) */
+const savedTree = (() => { try { return clampTree(JSON.parse(localStorage.getItem('blackswan.tree') ?? 'null') ?? undefined); } catch { return { ...DEFAULT_TREE }; } })();
+let tree: TreeShape = savedTree;
+const DEPTHS: { v: number; label: string; tip: string }[] = [
+  { v: 2, label: 'shallow', tip: '2 tiers: the strongest things come early' },
+  { v: 3, label: '3', tip: '3 tiers' },
+  { v: 4, label: 'standard', tip: '4 tiers, the usual game' },
+  { v: 5, label: '5', tip: '5 tiers' },
+  { v: 6, label: 'deep', tip: '6 tiers: a long climb to the strongest units and discoveries' },
+];
+const BREADTHS: { v: number; label: string; tip: string }[] = [
+  { v: 0.6, label: 'narrow', tip: 'about 60% as many units, buildings and discoveries per tier' },
+  { v: 1, label: 'standard', tip: 'the usual number per tier' },
+  { v: 1.5, label: 'wide', tip: 'half again as many per tier' },
+  { v: 2, label: 'vast', tip: 'twice as many per tier' },
+];
 
 function defaultServer(): string {
   const saved = localStorage.getItem('blackswan.server');
@@ -711,6 +728,10 @@ function showMenu() {
     <h3>Players</h3>${seatHtml}
     ${seats.length < 6 ? '<button class="ink-btn small" id="m-add">+ Add player</button>' : ''}
     <h3>Grid</h3><span class="seg">${(['random', 'hex', 'square', 'tri', 'pent', 'hept', 'oct'] as const).map(s => `<button data-shape="${s}" class="${shape === s ? 'on' : ''}">${({ tri: 'triangles', pent: 'pentagons', hept: 'heptagons', oct: 'octagons' } as Record<string, string>)[s] ?? s}</button>`).join('')}</span>
+    <h3>Knowledge tree</h3>
+    <div class="row"><span class="muted" style="width:64px">Depth</span><span class="seg">${DEPTHS.map(d => `<button data-depth="${d.v}" class="${tree.depth === d.v ? 'on' : ''}" title="${esc(d.tip)}">${d.label}</button>`).join('')}</span></div>
+    <div class="row"><span class="muted" style="width:64px">Breadth</span><span class="seg">${BREADTHS.map(d => `<button data-breadth="${d.v}" class="${tree.breadth === d.v ? 'on' : ''}" title="${esc(d.tip)}">${d.label}</button>`).join('')}</span></div>
+    <p class="muted" style="font-size:12.5px">Depth: how many tiers of units and discoveries there are to climb. Breadth: how many units, buildings and discoveries each tier holds.</p>
     <h3>Seed</h3><input class="ink" id="m-seed" placeholder="random" inputmode="numeric" style="width:140px" />
     <div class="row" style="margin-top:18px;justify-content:center"><button class="ink-btn primary" id="m-start">Start on this device</button></div>
     <p class="muted center" style="font-size:12.5px">Two or more humans here play hotseat, passing the device each turn.</p>
@@ -721,16 +742,19 @@ function showMenu() {
   overlay.querySelectorAll<HTMLInputElement>('[data-seat-name]').forEach(inp => { inp.oninput = () => { seats[Number(inp.dataset.seatName)].name = inp.value; }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-kind]').forEach(b => { b.onclick = () => { seats[Number(b.dataset.seatKind)].isAI = b.dataset.ai === '1'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-del]').forEach(b => { b.onclick = () => { seats.splice(Number(b.dataset.seatDel), 1); showMenu(); }; });
+  const setTree = (t: Partial<TreeShape>) => { tree = clampTree({ ...tree, ...t }); localStorage.setItem('blackswan.tree', JSON.stringify(tree)); showMenu(); };
+  overlay.querySelectorAll<HTMLButtonElement>('[data-depth]').forEach(b => { b.onclick = () => setTree({ depth: Number(b.dataset.depth) }); });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-breadth]').forEach(b => { b.onclick = () => setTree({ breadth: Number(b.dataset.breadth) }); });
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(b => { b.onclick = () => { shape = b.dataset.shape as GridShape | 'random'; showMenu(); }; });
   document.getElementById('m-add')?.addEventListener('click', () => { seats.push({ name: PLAYER_NAMES[seats.length], isAI: true }); showMenu(); });
   document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
   $('m-start').onclick = () => {
     if (!seats.some(s => !s.isAI)) seats[0].isAI = false;
-    startSession(new LocalSession({ seed: seedOf(), players: seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: shape === 'random' ? undefined : shape }));
+    startSession(new LocalSession({ seed: seedOf(), players: seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: shape === 'random' ? undefined : shape, tree }));
   };
   const server = () => { const u = $<HTMLInputElement>('m-server').value.trim(); localStorage.setItem('blackswan.server', u); return u; };
-  $('m-host').onclick = () => startSession(new RemoteSession(server(), { t: 'create', seed: seedOf(), shape: shape === 'random' ? undefined : shape, players: seats.map(s => ({ name: s.name, isAI: s.isAI })) }));
+  $('m-host').onclick = () => startSession(new RemoteSession(server(), { t: 'create', seed: seedOf(), shape: shape === 'random' ? undefined : shape, tree, players: seats.map(s => ({ name: s.name, isAI: s.isAI })) }));
   $('m-join').onclick = () => startSession(new RemoteSession(server(), { t: 'join', code: $<HTMLInputElement>('m-code').value.trim().toUpperCase(), name: $<HTMLInputElement>('m-name').value.trim() || 'Guest' }));
 }
 

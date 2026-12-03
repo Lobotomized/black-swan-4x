@@ -2,7 +2,7 @@
 import type { GridShape } from '../core/grid';
 import { defaultTopic, foundCity, gridOf, visibleTiles } from '../core/engine';
 import { Rng } from '../core/rng';
-import type { Content, GameSettings, GameState, PlayerState, Terrain } from '../core/types';
+import type { Content, GameSettings, GameState, PlayerState, Terrain, TreeShape } from '../core/types';
 import { STATE_VERSION } from '../core/types';
 import { Grid } from '../core/grid';
 import { generateContent, validateContent } from './content';
@@ -12,7 +12,7 @@ export const PLAYER_COLORS = ['#8c2b1e', '#24406b', '#3d5e2a', '#6b3d74', '#9a6a
 export const PLAYER_NAMES = ['Crimson', 'Indigo', 'Verdant', 'Violet', 'Ochre', 'Teal'];
 
 export interface PlayerSetup { name?: string; isAI: boolean }
-export interface NewGameOptions { seed: number; players: PlayerSetup[]; shape?: GridShape }
+export interface NewGameOptions { seed: number; players: PlayerSetup[]; shape?: GridShape; /** knowledge tree depth and breadth */ tree?: Partial<TreeShape> }
 
 export const DEFAULT_SETTINGS: GameSettings = {
   buildingSlots: 4,
@@ -28,9 +28,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
 
 export function createGame(opts: NewGameOptions): GameState {
   const seed = opts.seed >>> 0;
-  let content = generateContent(seed);
+  let content = generateContent(seed, opts.tree);
   // regenerate with a derived seed if the structure is broken (rare)
-  for (let i = 1; validateContent(content).length && i < 10; i++) content = generateContent((seed + i * 7919) >>> 0);
+  for (let i = 1; validateContent(content).length && i < 10; i++) content = generateContent((seed + i * 7919) >>> 0, opts.tree);
   const map = generateMap(seed, opts.players.length, opts.shape);
   const players: PlayerState[] = opts.players.map((p, i) => ({
     id: i, name: p.name ?? PLAYER_NAMES[i], color: PLAYER_COLORS[i], alive: true, isAI: p.isAI,

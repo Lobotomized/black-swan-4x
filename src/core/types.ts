@@ -188,7 +188,23 @@ export interface TechDef {
   text: string;
 }
 
+/** How the hidden knowledge tree is generated: how many tiers deep, and how much sits in each tier. */
+export interface TreeShape {
+  /** tiers of units and discoveries (2-6; 4 is the standard game) */
+  depth: number;
+  /** multiplier on units, buildings and discoveries per tier (0.6-2; 1 is the standard game) */
+  breadth: number;
+}
+export const DEFAULT_TREE: TreeShape = { depth: 4, breadth: 1 };
+export function clampTree(t?: Partial<TreeShape>): TreeShape {
+  const d = Math.round(Number(t?.depth ?? DEFAULT_TREE.depth));
+  const b = Number(t?.breadth ?? DEFAULT_TREE.breadth);
+  return { depth: Math.min(6, Math.max(2, Number.isFinite(d) ? d : 4)), breadth: Math.min(2, Math.max(0.6, Number.isFinite(b) ? b : 1)) };
+}
+
 export interface Content {
+  /** the tree shape it was generated with */
+  tree?: TreeShape;
   resources: Record<string, ResourceDef>;
   units: Record<string, UnitTypeDef>;
   buildings: Record<string, BuildingDef>;
