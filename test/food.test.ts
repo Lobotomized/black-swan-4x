@@ -144,9 +144,9 @@ describe('Food: one universal resource', () => {
     const s = world();
     spawnUnit(s, 0, 'foot', at(4, 1));
     const v = viewFor(s, 0);
-    expect(v.food.cap).toBe(3);
-    expect(v.food.used).toBe(2);
-    expect(v.food.eaters.map(e => e.amount).reduce((x, y) => x + y, 0)).toBe(2);
+    expect(v.food!.cap).toBe(3);
+    expect(v.food!.used).toBe(2);
+    expect(v.food!.eaters.map(e => e.amount).reduce((x, y) => x + y, 0)).toBe(2);
     expect(v.cities.find(c => c.mine)!.buildOptions!.find(o => o.id === 'unit:foot')).toMatchObject({ food: 1, affordable: true });
   });
 });
@@ -190,7 +190,7 @@ describe('Food verbs', () => {
     spawnUnit(s, 0, 'ram', at(7, 8));
     expect(cityFood(s, city).total).toBe(1);
     expect(foodCap(s, 1)).toBe(1);
-    expect(viewFor(s, 1).food.parts.some(p => p.amount < 0)).toBe(true);
+    expect(viewFor(s, 1).food!.parts.some(p => p.amount < 0)).toBe(true);
   });
   it('conditions: hungry and well fed', () => {
     const s = world([unitDef('x', { effects: ['hu', 'wf'] })], [

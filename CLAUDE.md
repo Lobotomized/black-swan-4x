@@ -1,0 +1,32 @@
+# Black Swan: working rules
+
+## Every mechanic and option is set from the start menu
+
+Ivan's standing rule: anything that changes how a match plays must be choosable on the start menu, and must offer **Random**. New features follow the same pattern without being asked.
+
+- **Optional mechanics** (whole systems, such as Food) get **On / Off / Random**.
+  - Add the flag to `Mechanics` and `DEFAULT_MECHANICS` in `src/core/types.ts`.
+  - Add the toggle to `TOGGLES` in `src/client/main.ts`. The server passes `mechanics` through.
+  - **Off must leave no trace.** The match plays like the game before the mechanic existed:
+    - no generated content for it (buildings, techs, unit traits);
+    - no grammar verbs or conditions (list them in `MECHANIC_VERBS` in `src/gen/effects.ts`);
+    - no rules in the engine (guard them with a check like `foodOn(state)`);
+    - no UI (the view sends `null`, and the client hides it).
+  - Add a test that generates and plays a match with the mechanic off and finds nothing of it.
+- **Numeric options** (depth, breadth, abundance, ...) get:
+  - **presets** that are ranges rolled at match start (the "soft" choices);
+  - **Random**, which covers the full range;
+  - **Exact**, a typed number (the "strong" choice).
+  - Use `SettingChoice` and `resolveChoice`. Ranges such as `DEPTH_RANGE` live in `src/core/types.ts`; the menu entries are in `SETTINGS` in `src/client/main.ts`.
+- **All rolling happens in `resolveSetup`** (`src/gen/game.ts`), seeded from the match seed:
+  - The same seed and choices always give the same world, so online players agree.
+  - Roll new settings **after** the existing ones, so adding a setting never changes what older settings roll for a seed.
+- **Defaults reproduce the standard game.** Leaving a new option at its default must not change existing matches.
+- **The first Chronicle entry says what was rolled** (the `world` event in `createGame`). Extend it for new settings.
+- **Menu choices are remembered** in `localStorage`, and the README's "Start screen settings" table lists every option.
+
+## Checks before pushing
+
+- `npm test` and `npm run typecheck`.
+- For balance-affecting changes, AI-vs-AI simulations at the extremes of each new option (`npm run sim`).
+- When the menu changes, look at it at desktop and phone width.

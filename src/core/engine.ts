@@ -152,6 +152,12 @@ export const DEPOSIT_YIELD = 2;
 // land they hold, granaries and some effects raise it; every city and every unit eats from it.
 
 export interface FoodPart { label: string; amount: number }
+/** Is the Food mechanic in play? (older saves have no flag: on) */
+export const foodOn = (state: GameState) => state.settings.mechanics?.food !== false;
+/** Without Food: the old supply limit, 4 units per city plus 2. */
+export function supplyCap(state: GameState, pid: number): number {
+  return citiesOf(state, pid).length * (state.settings.unitsPerCity ?? 4) + 2;
+}
 const FOOD_PASSIVE = (state: GameState, ids: string[], kind: Action['kind']) =>
   ids.map(id => state.content.effects[id]).filter(e => e && e.trigger === 'passive' && e.action.kind === kind).map(e => e!);
 
@@ -1380,9 +1386,10 @@ export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
       continue;
     }
     if (kind === 'unit') {
-      // Food: a unit is only raised if its realm can feed it
+      // Food: a unit is only raised if its realm can feed it. Without Food: the old supply limit.
       const need = typeFood(state, id);
-      const spare = foodSpare(state, c.owner, terr);
+      const spare = foodOn(state) ? foodSpare(state, c.owner, terr) : need;
+      if (!foodOn(state) && unitsOf(state, c.owner).length >= supplyCap(state, c.owner)) { c.progress = cost; continue; }
       if (spare < need) {
         c.progress = cost;
         if (c.stalled !== c.build) {
@@ -1466,8 +1473,10 @@ export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
       else { u.tempMove -= 1; u.shield = 0; event(state, 'upkeep', `${state.content.units[u.type].name} went without ${state.content.resources[res].name}: slowed and unwarded this turn.`, [u.owner], u.tile); }
     }
   }
-  depleteFood(state, territory(state));
-  starve(state);
+  if (foodOn(state)) {
+    depleteFood(state, territory(state));
+    starve(state);
+  }
   for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) if (state.units[u.id]) fire(state, 'turnStart', { player: u.owner, unit: u, depth: 0 });
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) fire(state, 'turnStart', { player: c.owner, city: c, depth: 0 });
   for (const p of state.players) if (p.alive) fire(state, 'turnStart', { player: p.id, depth: 0 });

@@ -1,6 +1,6 @@
-# Black Swan: Food variant
+# Black Swan
 
-> **This is the `food-economy` branch**, a different iteration of the game. Everything from `master` stays, including the generated resources. On top of them there is one universal resource, **Food**, which limits how many cities and units a realm can keep at once.
+> **Food** is an optional mechanic (start menu: On / Off / Random). With it on, one universal resource sits on top of the generated resources and limits how many cities and units a realm can keep at once. With it off, the game plays as it did before Food. Every mechanic and option is set from the start menu; see `CLAUDE.md`.
 
 ## Start screen settings
 
@@ -10,6 +10,7 @@ Each of these can be a **preset** (a "soft" choice that covers a range; the matc
 | --- | --- | --- |
 | Knowledge tree depth (tiers) | Shallow 2-3, Standard 3-5, Deep 5-7 | 2-8 |
 | Knowledge tree breadth (units, buildings, discoveries per tier) | Narrow ×0.5-0.8, Standard ×0.8-1.2, Wide ×1.2-1.7, Vast ×1.7-2.5 | ×0.5-3 |
+| Food (the whole mechanic) | On, Off, Random | Off plays like the original game: no Food, supply limit of 4 units per city + 2 |
 | Food abundance (deposits and how long they last) | Scarce ×0.5, Standard ×1, Plentiful ×1.5, Lavish ×2 | ×0.5-2 |
 
 Grid shape and seed also have a random option. Depth 4 and breadth ×1 generate the original standard tree. In AI-vs-AI tests the extremes (depth 2 and 8, breadth ×0.5 and ×3) all produced valid trees and every match finished.

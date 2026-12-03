@@ -1,6 +1,6 @@
 // Effect grammar generator, cost model, validator and describer.
 import type { Rng } from '../core/rng';
-import type { Action, Condition, Domain, Effect, Target, Terrain, Trigger } from '../core/types';
+import type { Action, Condition, Domain, Effect, Mechanics, Target, Terrain, Trigger } from '../core/types';
 import { LAND_TERRAINS } from '../core/types';
 import { ADJ, CONCEPTS } from './names';
 
@@ -143,6 +143,8 @@ export function effectCost(e: Pick<Effect, 'trigger' | 'conditions' | 'action' |
 }
 
 export interface GenCtx {
+  /** optional mechanics in play: verbs of a mechanic that is off are never rolled */
+  mechanics?: Mechanics;
   resources: string[]; // resource ids
   unitTypes: string[];
   knowledge: string[];
@@ -210,7 +212,7 @@ function makeConditions(rng: Rng, trigger: Trigger, ctx: GenCtx, host: Host, dom
   if (unitT && host === 'global' && ctx.tags.length) opts.push(() => ({ kind: 'unitTag', tag: rng.pick(ctx.tags) }));
   if (ctx.knowledge.length) opts.push(() => ({ kind: 'knows', knowledge: rng.pick(ctx.knowledge) }));
   if (ctx.resources.length) opts.push(() => ({ kind: 'resourceAtLeast', resource: rng.pick(ctx.resources), amount: rng.range(3, 10) }));
-  opts.push(() => rng.chance(0.6) ? { kind: 'foodSpare', amount: rng.range(1, 4) } : { kind: 'hungry' });
+  if (ctx.mechanics?.food !== false) opts.push(() => rng.chance(0.6) ? { kind: 'foodSpare', amount: rng.range(1, 4) } : { kind: 'hungry' });
   if (!opts.length) return [];
   const c = rng.pick(opts)();
   return c ? [c] : [];
@@ -289,12 +291,23 @@ export function validateEffect(e: Effect, host: Host, domain?: Domain): string[]
   return errs;
 }
 
+/** Grammar verbs that belong to an optional mechanic. */
+export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
+  food: ['harvest', 'spoil', 'forage', 'siege'],
+};
+export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean {
+  if (!m) return true;
+  return (Object.keys(MECHANIC_VERBS) as (keyof Mechanics)[]).every(id => m[id] || !MECHANIC_VERBS[id].includes(k));
+}
+
 export function makeEffect(rng: Rng, host: Host, tier: number, ctx: GenCtx, id: string, budget = 99, forceAction?: ActionKind, domain?: Domain): Effect | null {
   for (let attempt = 0; attempt < 40; attempt++) {
     // passive water abilities are handed out deliberately by the generator, not rolled at random
+    const allowed = (k: ActionKind) => mechanicAllows(ctx.mechanics, k);
+    if (forceAction && !allowed(forceAction)) return null;
     const combos = forceAction
       ? COMBOS[host].filter(c => c.actions.includes(forceAction))
-      : COMBOS[host].map(c => (c.trigger === 'passive' ? { ...c, actions: c.actions.filter(k => RANDOM_PASSIVE.includes(k)) } : c)).filter(c => c.actions.length);
+      : COMBOS[host].map(c => ({ ...c, actions: c.actions.filter(k => allowed(k) && (c.trigger !== 'passive' || RANDOM_PASSIVE.includes(k))) })).filter(c => c.actions.length);
     if (!combos.length) return null;
     const combo = rng.pick(combos);
     const kind = forceAction ?? rng.pick(combo.actions);

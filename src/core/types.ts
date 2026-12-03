@@ -225,7 +225,23 @@ export function isChoice(c: unknown): c is SettingChoice {
   return c === 'random' || (typeof c === 'number' && Number.isFinite(c)) || (Array.isArray(c) && c.length === 2 && c.every(x => typeof x === 'number' && Number.isFinite(x)));
 }
 
+/**
+ * Optional mechanics, each switched on or off from the start menu (On / Off / Random).
+ * A mechanic that is off must leave no trace: no content, no rules, no UI. Add new ones here.
+ */
+export interface Mechanics {
+  /** Food: one universal resource that limits cities + units (off = the old supply limit) */
+  food: boolean;
+}
+export const DEFAULT_MECHANICS: Mechanics = { food: true };
+export const MECHANIC_IDS = Object.keys(DEFAULT_MECHANICS) as (keyof Mechanics)[];
+/** A start-menu toggle: on, off, or rolled from the seed. */
+export type ToggleChoice = boolean | 'random';
+export const isToggle = (c: unknown): c is ToggleChoice => c === true || c === false || c === 'random';
+
 export interface Content {
+  /** optional mechanics it was generated with */
+  mechanics?: Mechanics;
   /** the tree shape it was generated with */
   tree?: TreeShape;
   resources: Record<string, ResourceDef>;
@@ -391,6 +407,10 @@ export interface GameSettings {
   cityVision: number;
   /** Food each city gives its realm by itself (deposits, granaries and effects come on top) */
   foodPerCity: number;
+  /** optional mechanics in play (missing = all on, for older saves) */
+  mechanics?: Mechanics;
+  /** without Food: how many units each city supports (plus 2) */
+  unitsPerCity: number;
   /** how plentiful Food deposits are: scales their number and size (0.5 scarce .. 2 lavish) */
   foodAbundance?: number;
   /** Food each worked Food deposit gives while it lasts */

@@ -11,8 +11,8 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { decideOrders } from '../ai/ai';
 import { resolveTurn } from '../core/engine';
 import type { GridShape } from '../core/grid';
-import type { GameState, Orders, SettingChoice } from '../core/types';
-import { isChoice, STATE_VERSION } from '../core/types';
+import type { GameState, Mechanics, Orders, SettingChoice, ToggleChoice } from '../core/types';
+import { isChoice, isToggle, MECHANIC_IDS, STATE_VERSION } from '../core/types';
 const choiceOf = (c: unknown): SettingChoice | undefined => (isChoice(c) ? c : undefined);
 import { viewFor } from '../core/view';
 import { createGame, PLAYER_NAMES } from '../gen/game';
@@ -30,6 +30,7 @@ interface Room {
   shape?: GridShape;
   tree?: { depth?: SettingChoice; breadth?: SettingChoice };
   food?: SettingChoice;
+  mechanics?: Partial<Record<keyof Mechanics, ToggleChoice>>;
   state: GameState | null;
   pending: Map<number, Orders>;
 }
@@ -81,7 +82,7 @@ function sendViews(room: Room) {
 function maybeStart(room: Room) {
   if (room.state) return;
   if (room.seats.some(s => !s.isAI && !s.token)) { broadcastLobby(room); return; }
-  room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, food: room.food, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
+  room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, food: room.food, mechanics: room.mechanics, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
   saveRoom(room);
   sendViews(room);
 }
@@ -120,6 +121,7 @@ function onMessage(ws: WebSocket, raw: string) {
       shape: ['hex', 'square', 'tri', 'pent', 'hept', 'oct'].includes(String(msg.shape)) ? (msg.shape as GridShape) : undefined,
       tree: { depth: choiceOf((msg.tree as Record<string, unknown> | undefined)?.depth), breadth: choiceOf((msg.tree as Record<string, unknown> | undefined)?.breadth) },
       food: choiceOf(msg.food),
+      mechanics: Object.fromEntries(MECHANIC_IDS.filter(id => isToggle((msg.mechanics as Record<string, unknown> | undefined)?.[id])).map(id => [id, (msg.mechanics as Record<string, ToggleChoice>)[id]])),
       seats: players.map((p, i) => ({ name: String(p.name || PLAYER_NAMES[i]).slice(0, 16), isAI: !!p.isAI, token: null })),
       state: null, pending: new Map(),
     };

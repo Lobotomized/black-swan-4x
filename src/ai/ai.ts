@@ -2,7 +2,7 @@
 // (dice, movement, effect costs) and only uses information its player could know.
 import {
   buildBlocker, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
-  dieMean, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
+  dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
   defaultTopic,
 } from '../core/engine';
@@ -74,7 +74,8 @@ export function decideOrders(state: GameState, pid: number): Orders {
   const losing = enemiesVisible.length > military.length + 1;
   const income = resourceIncome(state, pid, terr);
   // Food: what's left to feed new units, after what's already queued
-  let spare = foodSpare(state, pid, terr);
+  // without Food, nothing limits what the AI plans here (the engine's supply limit still holds)
+  let spare = foodOn(state) ? foodSpare(state, pid, terr) : 99;
   for (const c of myCities) if (c.build?.startsWith('unit:')) spare -= typeFood(state, c.build.slice(5));
 
   // ---------------- pondering: one topic for the whole realm

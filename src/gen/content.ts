@@ -3,7 +3,7 @@ import { Rng } from '../core/rng';
 import type {
   Action, BuildingDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, TechDef, Terrain, UnitTypeDef,
 } from '../core/types';
-import { clampTree, LAND_TERRAINS, TERRAINS, type TreeShape } from '../core/types';
+import { clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type TreeShape } from '../core/types';
 import { describeEffect, makeEffect, validateEffect, type GenCtx, type Namer } from './effects';
 import { ADJ, BUILDING_NOUNS, CONCEPTS, ROLE_NOUNS, resourceName, uniqueName } from './names';
 
@@ -35,7 +35,9 @@ function pickFaces(rng: Rng): number {
 
 const dieMean = (d: Die) => d.reduce((s, f) => s + f.value, 0) / d.length;
 
-export function generateContent(seed: number, treeShape?: Partial<TreeShape>): Content {
+export function generateContent(seed: number, treeShape?: Partial<TreeShape>, mech: Partial<Mechanics> = {}): Content {
+  const mechanics: Mechanics = { ...DEFAULT_MECHANICS, ...mech };
+  const food = mechanics.food;
   const tree = clampTree(treeShape);
   const { depth, breadth } = tree;
   /** how many things land in each tier: tier 1 gets `first`, middle tiers `rest`, all scaled by breadth */
@@ -88,7 +90,7 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>): C
     knowledge: id => knowledge[id]?.name ?? id,
   };
 
-  const baseCtx = (): GenCtx => ({ resources: resIds, unitTypes: Object.keys(units).filter(u => u !== 'settler'), knowledge: Object.keys(knowledge), tags: ['swift', 'stalwart', 'fierce', 'learned'] });
+  const baseCtx = (): GenCtx => ({ mechanics, resources: resIds, unitTypes: Object.keys(units).filter(u => u !== 'settler'), knowledge: Object.keys(knowledge), tags: ['swift', 'stalwart', 'fierce', 'learned'] });
   const newEffect = (host: Parameters<typeof makeEffect>[1], tier: number, budget?: number, force?: Parameters<typeof makeEffect>[6], domain?: Domain) => {
     const e = makeEffect(rng, host, tier, baseCtx(), `e${effN++}`, budget, force, domain);
     if (e) effects[e.id] = e;
@@ -184,7 +186,7 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>): C
     // a drawback that pays for more: strong land units may eat their own resource every turn
     if (tier >= 2 && domain !== 'water' && rng.chance(0.25)) { const e = newEffect('unit', tier, 99, 'upkeep', domain); if (e) { units[id].effects.push(e.id); ab -= e.cost; } }
     // Food traits: foragers live off the land abroad, besiegers starve the cities they stand by
-    if (domain !== 'water' && rng.chance(0.2)) { const e = newEffect('unit', tier, 99, rng.chance(0.55) ? 'forage' : 'siege', domain); if (e) { units[id].effects.push(e.id); ab -= e.cost; } }
+    if (food && domain !== 'water' && rng.chance(0.2)) { const e = newEffect('unit', tier, 99, rng.chance(0.55) ? 'forage' : 'siege', domain); if (e) { units[id].effects.push(e.id); ab -= e.cost; } }
     // abilities
     for (let k = 0; k < 2 && ab > 0.6; k++) {
       const e = newEffect('unit', tier, ab, undefined, domain);
@@ -208,7 +210,7 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>): C
   const nB = Math.max(6, Math.round(rng.range(8, 11) * breadth));
   const nHarbor = Math.max(1, Math.round(rng.range(1, 2) * Math.min(1.5, breadth)));
   const topB = Math.max(1, depth - 1);
-  const bTypes = ['producer', 'granary', 'study', 'defense', 'growth', 'drill'] as const;
+  const bTypes = (food ? ['producer', 'granary', 'study', 'defense', 'growth', 'drill'] : ['producer', 'study', 'defense', 'growth', 'drill']) as ('producer' | 'granary' | 'study' | 'defense' | 'growth' | 'drill')[];
   for (let i = 0; i < nB + nHarbor; i++) {
     const tier = tierOf(i, 4, 4, topB);
     if (i >= nB) {
@@ -376,7 +378,7 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>): C
 
   // Food techs: pondering a kind of land can teach you to farm, fish or herd it better
   const FOOD_CRAFT: Record<Terrain, string> = { plains: 'Furrow', forest: 'Forage', hills: 'Terrace', mountains: 'Herding', desert: 'Oasis', water: 'Fishing' };
-  for (const t of TERRAINS) {
+  if (food) for (const t of TERRAINS) {
     techs[`terrain:${t}`] = [0, 1].map(lvl => {
       const action: Action = { kind: 'harvest', amount: 1, turns: 0 };
       return { id: `t${tN++}`, name: techName(`${FOOD_CRAFT[t]} Lore`, lvl), topic: `terrain:${t}`, level: lvl, subject: { resource: 'food' }, action, text: techText(action, 'Food') };
@@ -384,7 +386,7 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>): C
   }
 
   return {
-    tree, resources, units, buildings, effects, knowledge, techs, terrainResources, settler: 'settler',
+    tree, mechanics, resources, units, buildings, effects, knowledge, techs, terrainResources, settler: 'settler',
     cityDefense: [{ value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }, { value: 5 }, { value: 6 }],
   };
 }

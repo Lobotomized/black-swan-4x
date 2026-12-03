@@ -210,3 +210,4 @@ details.online[open] summary { margin-bottom: 10px; }
   .chip-opt { padding: 6px 11px; font-size: 14px; }
   .setting-help { min-width: 0; flex-basis: 100%; }
 }
+.disabled-setting { opacity: .45; pointer-events: none; }

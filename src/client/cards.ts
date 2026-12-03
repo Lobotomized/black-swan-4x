@@ -23,12 +23,14 @@ export function foodSVG(size = 16, missing = false): string {
 }
 /** A unit's appetite: the Food mark and how much it eats, dark when you can feed it now. */
 export function foodChip(v: PlayerView, n: number): string {
+  if (!v.food) return '';
   const spare = v.food.cap - v.food.used;
   const st = spare >= n ? 'have' : 'missing';
   return `<span class="rchip ${st}" data-res="food" title="${esc(`Eats ${n} Food (you have ${Math.max(0, spare)} to spare)`)}">${foodSVG(15, st === 'missing')}<b>${n}</b></span>`;
 }
 export function foodCard(v: PlayerView): string {
   const f = v.food;
+  if (!f) return '<p class="muted">There is no Food in this world.</p>';
   let h = `<div class="headrow">${foodSVG(40)}<div><h2>Food</h2><div class="meta">the universal resource: a limit on cities and units</div></div></div>`;
   h += `<p>Food is a limit, not a store. Your realm feeds <b>${f.cap}</b> and eats <b>${f.used}</b>${f.used > f.cap ? ': <b class="warn">too much, a unit starves each turn until it fits</b>' : f.used === f.cap ? ': full, no new units until the limit grows' : `: ${f.cap - f.used} to spare`}.</p>`;
   h += `<h3>Where it comes from</h3><ul class="abilities">${f.parts.map(x => `<li>${esc(x.label)}: ${x.amount > 0 ? '+' : '−'}${Math.abs(x.amount)}</li>`).join('') || '<li class="muted">Nothing.</li>'}</ul>`;
@@ -116,7 +118,7 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
     return h;
   }
   if (t.cost !== undefined) {
-    h += `<h3>Cost</h3><p>${t.cost} production${t.resources && Object.keys(t.resources).length ? ' and:' : '.'}</p>${resStatusLine(v, t.resources)}<p>Eats ${foodChip(v, t.food)} Food for as long as it lives.</p>`;
+    h += `<h3>Cost</h3><p>${t.cost} production${t.resources && Object.keys(t.resources).length ? ' and:' : '.'}</p>${resStatusLine(v, t.resources)}${v.food ? `<p>Eats ${foodChip(v, t.food)} Food for as long as it lives.</p>` : ''}`;
   }
   if (ups.length) {
     h += `<h3>Upgrades</h3><ul class="abilities ups">${ups.map(u => `<li><b>${esc(u.name)}</b> <span class="muted">turn ${u.turn}</span><br>${esc(u.changes.join('; '))}</li>`).join('')}</ul>`;

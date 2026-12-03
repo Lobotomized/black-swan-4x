@@ -2,7 +2,7 @@
 import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
-  resourceIncome, foodBreakdown, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, visibleTiles,
+  resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, visibleTiles,
 } from './engine';
 import type { GridSpec } from './grid';
 import type { Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog } from './types';
@@ -91,7 +91,10 @@ export interface PlayerView {
   /** the Food limit: what you have, what eats it, and where it comes from */
   /** Food limit each worked Food deposit gives */
   foodPerDeposit: number;
-  food: { used: number; cap: number; parts: { label: string; amount: number }[]; eaters: { label: string; amount: number }[] };
+  /** without Food: units / the old supply limit */
+  supply?: { used: number; cap: number };
+  /** null when the Food mechanic is off */
+  food: null | { used: number; cap: number; parts: { label: string; amount: number }[]; eaters: { label: string; amount: number }[] };
 }
 
 /** Knowledge, resources and unit types an effect's text names. */
@@ -158,7 +161,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       id, name: d.name, movement: st.movement, canFound: d.canFound, ponderPower: d.ponderPower, domain: st.domain, home: d.home,
       attack: viewDie(st.attack, seen?.attack, full, canSee), defense: viewDie(st.defense, seen?.defense, full, canSee),
       effects: abilities, tags: d.tags, sigil: d.sigil, tier: d.tier, known: own,
-      cost: own ? d.cost : undefined, resources: own ? d.resources : undefined, food: d.food,
+      cost: own ? d.cost : undefined, resources: own ? d.resources : undefined, food: foodOn(state) ? d.food : 0,
     };
     if (own) {
       vt.base = { attack: d.attack.map(f => ({ value: f.value, effect: f.effect && canSee(f.effect) ? f.effect : undefined })), defense: d.defense.map(f => ({ value: f.value, effect: f.effect && canSee(f.effect) ? f.effect : undefined })), movement: d.movement, domain: d.domain };
@@ -230,7 +233,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
   const resOk = (r: Record<string, number>) => Object.entries(r).every(([k, n]) => (p.resources[k] ?? 0) >= n);
   const fb = foodBreakdown(state, pid, terr);
   const used = foodUsed(state, pid, terr);
-  const spare = fb.cap - used;
+  const fed = foodOn(state);
+  const spare = fed ? fb.cap - used : 99;
   const cities: ViewCity[] = [];
   for (const city of Object.values(state.cities)) {
     if (!explored(city.tile)) continue;
@@ -257,7 +261,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
         addType(u.id);
         const id = `unit:${u.id}`;
         const blocked = buildBlocker(state, p, city, id) ?? undefined;
-        opts.push({ id, label: u.name, cost: buildCost(state, city, id), resources: u.resources, kind: 'unit', food: typeFood(state, u.id), affordable: resOk(u.resources) && spare >= typeFood(state, u.id), blocked });
+        opts.push({ id, label: u.name, cost: buildCost(state, city, id), resources: u.resources, kind: 'unit', food: fed ? typeFood(state, u.id) : 0, affordable: resOk(u.resources) && spare >= typeFood(state, u.id), blocked });
       }
       for (const b of Object.values(c.buildings)) if (canBuildBuilding(state, p, b.id)) {
         const id = `building:${b.id}`;
@@ -326,7 +330,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     events: state.events.filter(e => !e.players.length || e.players.includes(pid)),
     winner: state.winner,
     foodPerDeposit: state.settings.foodPerDeposit,
-    food: { used, cap: fb.cap, parts: fb.parts, eaters },
+    food: fed ? { used, cap: fb.cap, parts: fb.parts, eaters } : null,
+    supply: fed ? undefined : { used: myUnits.length, cap: supplyCap(state, pid) },
   };
 }
 

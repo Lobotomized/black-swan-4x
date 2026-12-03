@@ -2,7 +2,7 @@
 import { Grid } from '../core/grid';
 import type { GridShape } from '../core/grid';
 import type { Orders, SettingChoice, Topic } from '../core/types';
-import { BREADTH_RANGE, DEPTH_RANGE, FOOD_RANGE, isChoice } from '../core/types';
+import { BREADTH_RANGE, DEPTH_RANGE, FOOD_RANGE, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
 import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE } from './cards';
@@ -119,7 +119,8 @@ function drawTop() {
   const pw = view.ponder.power;
   $('resources').innerHTML =
     `<button class="chip ponder ${pw === 0 ? 'zero' : ''} ${currentTopic() ? '' : 'unset'}" id="chip-ponder" title="Pondering ${esc(topicLabel(currentTopic()))} with ${pw} ponder power per turn">∴ ${esc(topicLabel(currentTopic()))} <b>+${pw}</b></button>` +
-    `<button class="chip res ${view.food.used >= view.food.cap ? 'full' : ''}" data-res="food" title="${esc(`Food: your cities and units eat ${view.food.used} of ${view.food.cap}. Each city eats 1, most units 1, heavy ones 2.`)}">${foodSVG(14)} Food <b>${view.food.used}/${view.food.cap}</b></button>` +
+    (view.food ? `<button class="chip res ${view.food.used >= view.food.cap ? 'full' : ''}" data-res="food" title="${esc(`Food: your cities and units eat ${view.food.used} of ${view.food.cap}. Each city eats 1, most units 1, heavy ones 2.`)}">${foodSVG(14)} Food <b>${view.food.used}/${view.food.cap}</b></button>`
+      : view.supply ? `<span class="chip" title="Units / supply limit">Units <b>${view.supply.used}/${view.supply.cap}</b></span>` : '') +
     (res || '<span class="chip"><i>no resources known yet</i></span>');
   $('resources').querySelectorAll<HTMLButtonElement>('[data-res]').forEach(b => { b.onclick = () => openCard(`res:${b.dataset.res}`); });
   $('chip-ponder').onclick = () => { selection = selection?.kind === 'ponder' ? null : { kind: 'ponder' }; renderPanel(); };
@@ -466,13 +467,13 @@ function cityPanel(c: ViewCity): string {
   if (!c.build && !cityBuild.has(c.id)) h += `<p class="warn">This city is producing nothing. Pick something to produce.</p>`;
   if (c.build && c.buildCost) {
     h += `<div class="bar"><div style="width:${Math.min(100, (100 * (c.progress ?? 0)) / c.buildCost)}%"></div></div><p class="muted">${c.progress}/${c.buildCost}</p>`;
-    if (c.stalled) h += `<p class="warn">Stalled: waiting for ${foodShort(v, c.build) ? `Food (it eats ${foodChip(v, buildFood(c.build))}, you have ${Math.max(0, v.food.cap - v.food.used)} to spare)` : `resources ${resChips(v, buildReq(c.build))}`}</p>`;
+    if (c.stalled) h += `<p class="warn">Stalled: waiting for ${foodShort(v, c.build) ? `Food (it eats ${foodChip(v, buildFood(c.build))}, you have ${v.food ? Math.max(0, v.food.cap - v.food.used) : 0} to spare)` : `resources ${resChips(v, buildReq(c.build))}`}</p>`;
   }
   h += `<div class="opts">`;
   for (const o of c.buildOptions ?? []) {
     const cls = `opt ${o.id === build ? 'sel' : ''} ${o.blocked ? 'blocked' : ''}`;
     h += `<div class="${cls}"><button class="pick" data-build="${esc(o.id)}" ${o.blocked ? 'disabled' : ''}><span class="nm">${o.kind === 'building' ? '⌂ ' : ''}${esc(o.label)}</span>` +
-      `<span class="cost">${o.cost}⚒ ${resChips(v, o.resources)}${o.kind === 'unit' ? foodChip(v, o.food) : ''}</span>${o.blocked ? `<span class="why">${esc(o.blocked)}</span>` : ''}</button>` +
+      `<span class="cost">${o.cost}⚒ ${resChips(v, o.resources)}${o.kind === 'unit' && v.food ? foodChip(v, o.food) : ''}</span>${o.blocked ? `<span class="why">${esc(o.blocked)}</span>` : ''}</button>` +
       `<button class="info" data-card="${esc(o.id)}" aria-label="What is this?" title="What is this?">ⓘ</button></div>`;
   }
   h += `<div class="opt ${!build && cityBuild.has(c.id) ? 'sel' : ''}"><button class="pick" data-build=""><span class="muted">Nothing</span></button></div></div>`;
@@ -487,7 +488,7 @@ function buildFood(build: string): number {
 function foodShort(v: PlayerView, build: string): boolean {
   if (!build.startsWith('unit:')) return false;
   const haveRes = Object.entries(buildReq(build)).every(([r, n]) => (v.resources[r]?.amount ?? 0) >= n);
-  return haveRes && v.food.cap - v.food.used < buildFood(build);
+  return !!v.food && haveRes && v.food.cap - v.food.used < buildFood(build);
 }
 
 function buildReq(build: string): Record<string, number> {
@@ -529,7 +530,7 @@ function ponderPanel(): string {
   // when asking, the choices come first
   h += cur ? power + topics : topics + power;
   h += `<details class="how" ${cur ? '' : 'open'}><summary>How pondering works</summary>
-    <p>Pondering is how your realm discovers things: resources, units, buildings, insights and upgrades (pondering land can also teach you to grow more Food).</p>
+    <p>Pondering is how your realm discovers things: resources, units, buildings, insights and upgrades${v.food ? ' (pondering land can also teach you to grow more Food)' : ''}.</p>
     <p>Choose <b>one topic</b>. Each turn your ponder power is added to it as thought. When enough thought gathers (how much is never shown), you discover something linked to that topic. The topic decides what you can find: the forest leads to things of the forest, your Settler to early units, a discovery to what follows from it.</p>
     <p>Ponder power is 2 for each city, plus or minus some buildings and units. You can switch topics at any time, and the thought already stored in a topic stays there.</p>
     <p>You can ponder the land and water inside your territory, units you can train, buildings you have seen, and anything you have discovered.</p></details>`;
@@ -737,6 +738,25 @@ const setup: Record<SettingKey, SettingChoice> = (() => {
   return out;
 })();
 const saveSetup = () => localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
+/** Optional mechanics: each one On / Off / Random on the menu. Add new mechanics here (and in Mechanics in core/types). */
+const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: string }> = {
+  food: { title: 'Food', help: 'One universal resource that limits how many cities and units you can keep. Deposits run out; a hungry realm starves.', off: 'Off: the old game, with a supply limit of 4 units per city plus 2.' },
+};
+const TOGGLE_KEY = 'blackswan.mechanics';
+const toggles: Record<keyof Mechanics, ToggleChoice> = (() => {
+  const out = Object.fromEntries(MECHANIC_IDS.map(id => [id, true])) as Record<keyof Mechanics, ToggleChoice>;
+  try { const saved = JSON.parse(localStorage.getItem(TOGGLE_KEY) ?? '{}'); for (const id of MECHANIC_IDS) if (isToggle(saved[id])) out[id] = saved[id]; } catch { /* keep defaults */ }
+  return out;
+})();
+function toggleRow(id: keyof Mechanics): string {
+  const d = TOGGLES[id], c = toggles[id];
+  const opt = (v: ToggleChoice, label: string) => `<button class="chip-opt ${c === v ? 'on' : ''}" data-toggle="${id}" data-v="${v}">${label}</button>`;
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">${d.title}</span><span class="setting-help">${esc(d.help)}</span></div>
+    <div class="chips">${opt(true, 'On')}${opt(false, 'Off')}${opt('random', 'Random')}</div>
+    <div class="setting-now">${esc(c === true ? 'On.' : c === false ? d.off : 'On or off, decided when the match starts.')}</div>
+  </div>`;
+}
 const sameChoice = (a: SettingChoice, b: SettingChoice) => JSON.stringify(a) === JSON.stringify(b);
 const isExact = (k: SettingKey) => typeof setup[k] === 'number' && !SETTINGS[k].presets.some(p => sameChoice(p.value, setup[k]));
 function describeChoice(k: SettingKey): string {
@@ -788,7 +808,7 @@ function showMenu() {
         <input class="ink" id="m-seed" placeholder="random" inputmode="numeric" value="${esc(seedVal)}" /></div>
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}</section>
-    <section class="menu-sec"><h2>Food</h2>${settingRow('food')}</section>
+    <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <div class="menu-start"><button class="ink-btn primary big" id="m-start">Start on this device</button>
       <div class="setting-help center">Two or more humans here play hotseat, passing the device each turn.</div></div>
     <details class="menu-sec online"><summary><h2>Online</h2></summary>
@@ -803,6 +823,9 @@ function showMenu() {
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-del]').forEach(b => { b.onclick = () => { seats.splice(Number(b.dataset.seatDel), 1); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(b => { b.onclick = () => { shape = b.dataset.shape as GridShape | 'random'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach(b => { b.onclick = () => { const k = b.dataset.set as SettingKey; setup[k] = SETTINGS[k].presets[Number(b.dataset.preset)].value; saveSetup(); showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach(b => {
+    b.onclick = () => { const v = b.dataset.v; toggles[b.dataset.toggle as keyof Mechanics] = v === 'random' ? 'random' : v === 'true'; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
+  });
   overlay.querySelectorAll<HTMLButtonElement>('[data-random]').forEach(b => { b.onclick = () => { setup[b.dataset.set as SettingKey] = 'random'; saveSetup(); showMenu(); }; });
   overlay.querySelectorAll<HTMLInputElement>('[data-exact]').forEach(inp => {
     const k = inp.dataset.exact as SettingKey, d = SETTINGS[k];
@@ -813,7 +836,7 @@ function showMenu() {
   document.getElementById('m-add')?.addEventListener('click', () => { seats.push({ name: PLAYER_NAMES[seats.length], isAI: true }); showMenu(); });
   document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
-  const choices = () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food });
+  const choices = () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, mechanics: { ...toggles } });
   $('m-start').onclick = () => {
     if (!seats.some(s => !s.isAI)) seats[0].isAI = false;
     startSession(new LocalSession({ seed: seedOf(), players: seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: shape === 'random' ? undefined : shape, ...choices() }));

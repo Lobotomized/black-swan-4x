@@ -3,7 +3,7 @@ import type { GridShape } from '../core/grid';
 import { defaultTopic, foundCity, gridOf, visibleTiles } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { Content, GameSettings, GameState, PlayerState, SettingChoice, Terrain, TreeShape } from '../core/types';
-import { BREADTH_RANGE, clampTree, DEFAULT_TREE, DEPTH_RANGE, FOOD_RANGE, resolveChoice } from '../core/types';
+import { BREADTH_RANGE, clampTree, DEFAULT_MECHANICS, DEFAULT_TREE, DEPTH_RANGE, FOOD_RANGE, MECHANIC_IDS, resolveChoice, type Mechanics, type ToggleChoice } from '../core/types';
 import { STATE_VERSION } from '../core/types';
 import { Grid } from '../core/grid';
 import { generateContent, validateContent } from './content';
@@ -15,6 +15,7 @@ export const PLAYER_NAMES = ['Crimson', 'Indigo', 'Verdant', 'Violet', 'Ochre', 
 export interface PlayerSetup { name?: string; isAI: boolean }
 export interface NewGameOptions { seed: number; players: PlayerSetup[]; shape?: GridShape; /** knowledge tree depth and breadth: exact, a range to roll in, or 'random' */ tree?: { depth?: SettingChoice; breadth?: SettingChoice };
   /** Food abundance: 0.5 scarce .. 2 lavish (1 = standard); exact, a range, or 'random' */ food?: SettingChoice;
+  /** optional mechanics: on, off, or 'random' each (missing = on) */ mechanics?: Partial<Record<keyof Mechanics, ToggleChoice>>;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -24,6 +25,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   vision: 2,
   cityVision: 2,
   foodPerCity: 2,
+  unitsPerCity: 4,
   foodPerDeposit: 2,
   erosionStart: 70,
   erosionEvery: 6,
@@ -36,24 +38,31 @@ export function clampFood(f?: number): number {
 }
 
 /** Roll the start-screen choices into exact numbers. Seeded, so every player of a match gets the same world. */
-export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'>): { tree: TreeShape; food: number } {
+export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food' | 'mechanics'>): { tree: TreeShape; food: number; mechanics: Mechanics } {
   const rng = Rng.derive(opts.seed >>> 0, 'setup');
   const next = () => rng.next();
-  return {
+  const out = {
     tree: clampTree({
       depth: resolveChoice(opts.tree?.depth, DEPTH_RANGE, DEFAULT_TREE.depth, 1, next),
       breadth: resolveChoice(opts.tree?.breadth, BREADTH_RANGE, DEFAULT_TREE.breadth, 0.05, next),
     }),
     food: clampFood(resolveChoice(opts.food, FOOD_RANGE, 1, 0.05, next)),
+    mechanics: { ...DEFAULT_MECHANICS },
   };
+  // toggles roll after the numbers, so adding one never changes what the earlier settings roll
+  for (const id of MECHANIC_IDS) {
+    const c = opts.mechanics?.[id];
+    out.mechanics[id] = c === 'random' ? next() < 0.5 : c ?? DEFAULT_MECHANICS[id];
+  }
+  return out;
 }
 
 export function createGame(opts: NewGameOptions): GameState {
   const seed = opts.seed >>> 0;
   const setup = resolveSetup(opts);
-  let content = generateContent(seed, setup.tree);
+  let content = generateContent(seed, setup.tree, setup.mechanics);
   // regenerate with a derived seed if the structure is broken (rare)
-  for (let i = 1; validateContent(content).length && i < 10; i++) content = generateContent((seed + i * 7919) >>> 0, setup.tree);
+  for (let i = 1; validateContent(content).length && i < 10; i++) content = generateContent((seed + i * 7919) >>> 0, setup.tree, setup.mechanics);
   const map = generateMap(seed, opts.players.length, opts.shape);
   const players: PlayerState[] = opts.players.map((p, i) => ({
     id: i, name: p.name ?? PLAYER_NAMES[i], color: PLAYER_COLORS[i], alive: true, isAI: p.isAI,
@@ -63,16 +72,16 @@ export function createGame(opts: NewGameOptions): GameState {
   }));
   const deposits = placeDeposits(seed, new Grid(map.spec), map.terrain, content, map.starts);
   const food = setup.food;
-  const foodDeposits = placeFoodDeposits(seed, new Grid(map.spec), map.terrain, deposits, map.starts, food);
+  const foodDeposits = setup.mechanics.food ? placeFoodDeposits(seed, new Grid(map.spec), map.terrain, deposits, map.starts, food) : new Array<number>(map.terrain.length).fill(0);
   const state: GameState = {
     version: STATE_VERSION, deposits, foodDeposits, seed, turn: 1, rng: Rng.derive(seed, 'play').state, grid: map.spec, terrain: map.terrain, content, players,
-    units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS, foodAbundance: food },
+    units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS, foodAbundance: food, mechanics: { ...setup.mechanics } },
   };
   gridOf(state);
   map.starts.forEach((tile, i) => foundCity(state, i, tile, true));
   const breadthWord = setup.tree.breadth < 0.8 ? 'narrow' : setup.tree.breadth <= 1.2 ? 'standard' : setup.tree.breadth <= 1.7 ? 'wide' : 'vast';
   const foodWord = food < 0.75 ? 'scarce' : food <= 1.2 ? 'standard' : food <= 1.7 ? 'plentiful' : 'lavish';
-  state.events.push({ kind: 'world', turn: 1, players: [], text: `This world: knowledge ${setup.tree.depth} tiers deep, ${breadthWord} (×${setup.tree.breadth}) in breadth; Food ${foodWord} (×${food}).` });
+  state.events.push({ kind: 'world', turn: 1, players: [], text: `This world: knowledge ${setup.tree.depth} tiers deep, ${breadthWord} (×${setup.tree.breadth}) in breadth; ${setup.mechanics.food ? `Food ${foodWord} (×${food})` : 'no Food (the old supply limit: 4 units per city, plus 2)'}.` });
   // AI realms start pondering at once; a person is asked to choose
   for (const p of state.players) p.ponderTopic = p.isAI ? defaultTopic(state, p) : '';
   for (const p of players) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
