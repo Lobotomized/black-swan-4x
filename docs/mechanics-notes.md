@@ -151,3 +151,9 @@ Generated content types: **resources** (mapped to terrain), **unit types** (dice
 - `Mechanics.health` (forced off without sequential): `hp` on units and cities (8 and 12, missing = full). Assault, shore strike, bombard and city assault deal roll difference as damage; a glance does nothing; death or capture at 0. Healing in `healAll` at the round end, blocked by adjacent foes.
 - Verbs: heal, toughness, pierce, regenerate; condition wounded. Some units get one of the passives when health is on.
 - AI-vs-AI, 12 two-player matches: sequential normal 12/12 (median 82), sequential health 6/12 within 200 turns (median 82).
+
+## Real time (optional third turn order)
+
+- `Mechanics.realtime` (forced off with `sequential`), `settings.tickSeconds` (5-30, rolled last in `resolveSetup` from the `tick` choice). Turn order Random with both toggles random picks each of the three with equal odds.
+- The engine is simultaneous play; `playTurn` adds the AI's picks for idle cities and an empty pondering topic for humans (`autoPick`).
+- Clock: `LocalSession` and the server (`schedule` / `resolveNow`) time the turn; views carry `clock {ms, tick}`; clients send `draft` orders as they stand (deduplicated), used if the clock runs out before End turn.

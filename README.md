@@ -13,7 +13,8 @@ Each of these can be a **preset** (a "soft" choice that covers a range; the matc
 | Food (the whole mechanic) | On, Off, Random | Off plays like the original game: no Food, supply limit of 4 units per city + 2 |
 | Food abundance (deposits and how long they last) | Scarce ×0.5, Standard ×1, Plentiful ×1.5, Lavish ×2 | ×0.5-2 |
 | Fog of war (the whole mechanic) | On, Off, Random | Off: the whole map, every city and every unit is visible from turn 1, and no fog verbs are generated |
-| Turn order | Simultaneous (default), One after another, Random | One after another: players move in turn and see each move; production and pondering happen at the end of each round |
+| Turn order | Simultaneous (default), One after another, Real time, Random (one of the three) | One after another: players move in turn and see each move; production and pondering happen at the end of each round. Real time: like simultaneous, but each turn resolves on a timer |
+| Turn every (real time only) | 5 s, 10 s, 20 s, 30 s | Random 5-30 s, or Exact seconds |
 | Battles (turn by turn only) | Normal (default), Health, Random | Health: units 8 and cities 12 health; a blow does attack roll minus defense roll (nothing if that is 0 or less) |
 | Diplomacy: peace treaties | On, Off, Random (off by default) | Off: no peace offers; truces from abilities still happen as before |
 | Diplomacy: resource trade | On, Off, Random (off by default) | Off: no resource trading |
@@ -24,6 +25,8 @@ The Diplomacy section also has quick picks: All on, All off, and **Random subset
 Grid shape and seed also have a random option. Depth 4 and breadth ×1 generate the original standard tree. In AI-vs-AI tests the extremes (depth 2 and 8, breadth ×0.5 and ×3) all produced valid trees and every match finished.
 
 ## Turn by turn and health battles
+
+- **Real time** (a third turn order): everyone plans at once, as in simultaneous play, but the turn resolves when the clock (5-30 seconds, shown in the top bar) runs out. Whatever orders you have given by then are carried out, even without pressing End turn; idle cities and an empty pondering topic get the AI's pick. If every human ends the turn early, it resolves right away and the clock restarts. Online, the server keeps the clock. In hotseat, End turn passes the device to the next player, and there are no handoff screens between turns while the clock runs.
 
 - **Turn order** (start screen): Simultaneous is the original game, where everyone plans and orders resolve together. **One after another**: the first player moves, then the next sees the result and moves, and so on. When the last player has moved, the round ends for everyone: production, pondering, Food, upkeep. Units that are not moving hold still, so every fight is an attack on a unit that stayed put. AIs, hotseat (the device is passed to whoever is up) and online (only the active player can end the turn) all follow the order.
 - **Battles** (only with turn by turn): Normal is the original, where the loser of a fight dies. **Health**: units have 8 health and cities 12. A blow does the attacker's roll minus the defender's roll; if that is 0 or less it glances off and nobody is hurt. The attacker stays on its tile until the defender's health runs out; then it dies (or the city is taken, starting half mended). With no foe next to them, units mend 1 a round in their own land (2 in their own city) and cities mend 1.

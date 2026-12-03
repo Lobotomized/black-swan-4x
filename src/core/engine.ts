@@ -1573,6 +1573,15 @@ function resolveStep(state: GameState, allOrders: Orders[]): GameState {
 export function playTurn(state: GameState, humanOrders: Orders[], ai: (state: GameState, pid: number) => Orders): GameState {
   const need = awaiting(state);
   const orders = humanOrders.filter(o => need.includes(o.player));
+  if (realtimeOn(state)) {
+    // real time: the clock doesn't wait. Whoever sent nothing holds; idle cities and empty pondering get the AI's pick.
+    for (const p of state.players) {
+      if (!p.alive || p.isAI) continue;
+      let o = orders.find(x => x.player === p.id);
+      if (!o) { o = { player: p.id, units: [], cities: [] }; orders.push(o); }
+      autoPick(state, o, () => ai(state, p.id));
+    }
+  }
   for (const pid of need) if (state.players[pid].isAI && !orders.some(o => o.player === pid)) orders.push(ai(state, pid));
   resolveTurn(state, orders);
   if (sequentialOn(state)) {
@@ -1583,6 +1592,23 @@ export function playTurn(state: GameState, humanOrders: Orders[], ai: (state: Ga
     }
   }
   return state;
+}
+
+export const realtimeOn = (state: GameState) => !sequentialOn(state) && !!state.settings.mechanics?.realtime;
+/** Real time: fill in what a player left unchosen (production of idle cities, the pondering topic) with the AI's choice. */
+function autoPick(state: GameState, o: Orders, aiOrders: () => Orders) {
+  const p = state.players[o.player];
+  const idle = citiesOf(state, p.id).filter(c => !c.build && !o.cities.some(co => co.city === c.id && co.build !== undefined));
+  const noTopic = !p.ponderTopic && !o.ponder;
+  if (!idle.length && !noTopic) return;
+  const a = aiOrders();
+  if (noTopic && a.ponder) o.ponder = a.ponder;
+  for (const c of idle) {
+    const pick = a.cities.find(co => co.city === c.id)?.build;
+    if (!pick) continue;
+    const mine = o.cities.find(co => co.city === c.id);
+    if (mine) mine.build = pick; else o.cities.push({ city: c.id, build: pick });
+  }
 }
 
 /** Phases 0-3: diplomacy, standing orders, founding, movement. */

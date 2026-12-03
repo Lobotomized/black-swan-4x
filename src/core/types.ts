@@ -267,8 +267,12 @@ export interface Mechanics {
   sequential: boolean;
   /** Health battles (only with turn-by-turn): units and cities have health; a blow does attack roll minus defense roll */
   health: boolean;
+  /** Real time: like simultaneous turns, but each turn resolves on a timer (never together with turn by turn) */
+  realtime: boolean;
 }
-export const DEFAULT_MECHANICS: Mechanics = { food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false };
+export const DEFAULT_MECHANICS: Mechanics = { food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false };
+/** Real time: seconds between turns. */
+export const TICK_RANGE: [number, number] = [5, 30];
 /** Health battles: base health of units and cities. */
 export const UNIT_HP = 8;
 export const CITY_HP = 12;
@@ -484,6 +488,8 @@ export interface GameSettings {
   foodAbundance?: number;
   /** Food each worked Food deposit gives while it lasts */
   foodPerDeposit: number;
+  /** real time: seconds between turns */
+  tickSeconds?: number;
   /** late-game pressure: from this turn on, every `erosionEvery` turns each city's walls lose their highest face */
   erosionStart: number;
   erosionEvery: number;

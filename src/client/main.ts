@@ -2,7 +2,7 @@
 import { Grid } from '../core/grid';
 import type { GridShape } from '../core/grid';
 import type { DealTerms, DiploOrder, Orders, SettingChoice, Topic } from '../core/types';
-import { BREADTH_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, FOOD_RANGE, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
+import { BREADTH_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, FOOD_RANGE, TICK_RANGE, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
 import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE } from './cards';
@@ -64,7 +64,7 @@ function startSession(s: Session) {
 }
 
 function onSessionEvent(e: SessionEvent) {
-  if (e.type === 'view') return applyView(e.view);
+  if (e.type === 'view') { clockTick = e.clock?.tick ?? 0; clockEndsAt = Date.now() + (e.clock?.ms ?? 0); return applyView(e.view); }
   if (e.type === 'handoff') return showHandoff(e.name, e.color);
   if (e.type === 'waiting') return toast(`Waiting for ${e.waitingFor.join(', ')}…`, 0);
   if (e.type === 'lobby') return showLobby(e);
@@ -170,26 +170,45 @@ function endTurn() {
   if (!view || !session || submitted) return;
   if (needsPonder()) { selection = { kind: 'ponder' }; renderPanel(); return; }
   if (promptIdleCity()) return;
-  const orders: Orders = { player: view.me, units: [], cities: [] };
+  const orders = buildOrders();
+  submitted = true;
+  drawTop();
+  session.submit(orders);
+}
+
+/** The orders as they stand right now. */
+function buildOrders(): Orders {
+  const v = view!;
+  const orders: Orders = { player: v.me, units: [], cities: [] };
   if (ponderChoice) orders.ponder = ponderChoice;
-  if (view.diplomacy) orders.diplomacy = [...[...diploAnswers].map(([deal, kind]) => ({ kind, deal })), ...draftOffers];
-  for (const u of view.units) {
+  if (v.diplomacy) orders.diplomacy = [...[...diploAnswers].map(([deal, kind]) => ({ kind, deal })), ...draftOffers];
+  for (const u of v.units) {
     if (!u.mine) continue;
     const o: Orders['units'][number] = { unit: u.id };
     if (found.has(u.id)) o.found = true;
     else if (paths.get(u.id)?.length) o.path = paths.get(u.id);
     orders.units.push(o);
   }
-  for (const c of view.cities) {
+  for (const c of v.cities) {
     if (!c.mine) continue;
     const o: Orders['cities'][number] = { city: c.id };
     if (cityBuild.has(c.id)) o.build = cityBuild.get(c.id)!;
     orders.cities.push(o);
   }
-  submitted = true;
-  drawTop();
-  session.submit(orders);
+  return orders;
 }
+
+// ---------------------------------------------------------------- real time: countdown, and drafts so moves count without End turn
+let clockEndsAt = 0, clockTick = 0;
+setInterval(() => {
+  const el = $('clock');
+  if (!view || !clockTick || view.winner !== null) { el.hidden = true; return; }
+  const left = Math.max(0, Math.ceil((clockEndsAt - Date.now()) / 1000));
+  el.hidden = false;
+  el.textContent = `⧗ ${left}s`;
+  el.classList.toggle('urgent', left <= 3);
+  if (!submitted && session?.draft && view.players[view.me].alive) session.draft(buildOrders());
+}, 250);
 
 // ---------------------------------------------------------------- pathing (client side, on known tiles)
 function canStand(u: ViewUnit, t: number): boolean {
@@ -809,7 +828,17 @@ let shape: GridShape | 'random' = 'random';
  */
 interface Preset { label: string; value: SettingChoice; tip: string }
 interface SettingDef { key: string; title: string; help: string; presets: Preset[]; full: [number, number]; step: number; dflt: SettingChoice; fmt: (n: number) => string; range: (lo: number, hi: number) => string }
-const SETTINGS: Record<'depth' | 'breadth' | 'food', SettingDef> = {
+const SETTINGS: Record<'depth' | 'breadth' | 'food' | 'tick', SettingDef> = {
+  tick: {
+    key: 'tick', title: 'Turn every', help: 'How long each real-time turn lasts. When the time is up, the turn resolves with whatever orders you have given; idle cities and an empty pondering topic get picked for you.',
+    presets: [
+      { label: '5 s', value: 5, tip: 'frantic' },
+      { label: '10 s', value: 10, tip: 'brisk' },
+      { label: '20 s', value: 20, tip: 'steady' },
+      { label: '30 s', value: 30, tip: 'calm' },
+    ],
+    full: TICK_RANGE, step: 1, dflt: 10, fmt: n => `${n} seconds`, range: (a, b) => `${a}-${b} s`,
+  },
   depth: {
     key: 'depth', title: 'Depth', help: 'How many tiers of units, buildings and discoveries there are to climb. Higher tiers take longer to ponder and hold stronger things.',
     presets: [
@@ -843,7 +872,7 @@ const SETTINGS: Record<'depth' | 'breadth' | 'food', SettingDef> = {
 type SettingKey = keyof typeof SETTINGS;
 const SETUP_KEY = 'blackswan.setup';
 const setup: Record<SettingKey, SettingChoice> = (() => {
-  const out = { depth: SETTINGS.depth.dflt, breadth: SETTINGS.breadth.dflt, food: SETTINGS.food.dflt } as Record<SettingKey, SettingChoice>;
+  const out = { depth: SETTINGS.depth.dflt, breadth: SETTINGS.breadth.dflt, food: SETTINGS.food.dflt, tick: SETTINGS.tick.dflt } as Record<SettingKey, SettingChoice>;
   try { const saved = JSON.parse(localStorage.getItem(SETUP_KEY) ?? '{}'); for (const k of Object.keys(out) as SettingKey[]) if (isChoice(saved[k])) out[k] = saved[k]; } catch { /* keep defaults */ }
   return out;
 })();
@@ -855,6 +884,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   trade: { title: 'Resource trade', help: 'Offer resources for resources (or for peace, or for discoveries).', off: 'Off: no resource trading.' },
   lore: { title: 'Knowledge trade', help: 'Offer discoveries you know for ones a rival knows: units, buildings, resources and insights.', off: 'Off: no trading of discoveries.' },
   sequential: { title: 'Turn order', help: 'Everyone plans at once and orders resolve together, or players take turns one after another and see each move before theirs.', off: 'Everyone plans at once; orders resolve together.', on: 'One after another: each player moves in turn; production and pondering happen at the end of each round.', labels: ['One after another', 'Simultaneous'] },
+  realtime: { title: 'Real time', help: 'Turns resolve on a timer.', off: 'Off.' },
   health: { title: 'Battles', help: 'Only with turn-by-turn play. Normal: the loser of a fight dies. Health: units (8) and cities (12) have health; a blow does the attack roll minus the defense roll.', off: 'Normal: the loser of a fight is destroyed.', on: 'Health: blows wear units and cities down; they mend a little each round.', labels: ['Health', 'Normal'] },
   fog: { title: 'Fog of war', help: 'You see only what your units and cities see. Abilities can reveal, hide, blind, scry and veil.', off: 'Off: the whole map, every city and every unit is in plain sight from the first turn.' },
 };
@@ -864,6 +894,21 @@ const toggles: Record<keyof Mechanics, ToggleChoice> = (() => {
   try { const saved = JSON.parse(localStorage.getItem(TOGGLE_KEY) ?? '{}'); for (const id of MECHANIC_IDS) if (isToggle(saved[id])) out[id] = saved[id]; } catch { /* keep defaults */ }
   return out;
 })();
+/** Turn order is one choice of three (plus Random over all three); it sets the sequential and realtime toggles. */
+const TURN_ORDERS = [
+  { id: 'simultaneous', label: 'Simultaneous', seq: false, rt: false, now: 'Everyone plans at once; orders resolve together when all have ended their turn.' },
+  { id: 'sequential', label: 'One after another', seq: true, rt: false, now: 'Each player moves in turn and sees the moves before theirs; production and pondering happen at the end of each round.' },
+  { id: 'realtime', label: 'Real time', seq: false, rt: true, now: 'Like simultaneous, but the turn resolves on a timer whether or not everyone is done.' },
+  { id: 'random', label: 'Random', seq: 'random', rt: 'random', now: 'One of the three, decided when the match starts.' },
+] as const;
+function turnOrderRow(): string {
+  const cur = TURN_ORDERS.find(o => o.seq === toggles.sequential && o.rt === toggles.realtime) ?? TURN_ORDERS[0];
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">Turn order</span><span class="setting-help">How players take their turns.</span></div>
+    <div class="chips">${TURN_ORDERS.map(o => `<button class="chip-opt ${o === cur ? 'on' : ''}" data-turn-order="${o.id}">${o.label}</button>`).join('')}</div>
+    <div class="setting-now">${esc(cur.now)}</div>
+  </div>`;
+}
 function toggleRow(id: keyof Mechanics): string {
   const d = TOGGLES[id], c = toggles[id];
   const opt = (v: ToggleChoice, label: string) => `<button class="chip-opt ${c === v ? 'on' : ''}" data-toggle="${id}" data-v="${v}">${label}</button>`;
@@ -926,7 +971,7 @@ function showMenu() {
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
-    <section class="menu-sec"><h2>Turns and battles</h2>${toggleRow('sequential')}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}</div></section>
+    <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}</div></section>
     <section class="menu-sec"><h2>Diplomacy</h2>
       <div class="setting"><div class="setting-head"><span class="setting-title">Quick pick</span><span class="setting-help">Each part below is its own On / Off / Random.</span></div>
         <div class="chips"><button class="chip-opt" data-diplo="true">All on</button><button class="chip-opt" data-diplo="false">All off</button><button class="chip-opt" data-diplo="random">Random subset</button></div></div>
@@ -949,6 +994,9 @@ function showMenu() {
   overlay.querySelectorAll<HTMLButtonElement>('[data-diplo]').forEach(b => {
     b.onclick = () => { const v = b.dataset.diplo; for (const id of ['peace', 'trade', 'lore'] as const) toggles[id] = v === 'random' ? 'random' : v === 'true'; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
   });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-turn-order]').forEach(b => {
+    b.onclick = () => { const o = TURN_ORDERS.find(x => x.id === b.dataset.turnOrder)!; toggles.sequential = o.seq; toggles.realtime = o.rt; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
+  });
   overlay.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach(b => {
     b.onclick = () => { const v = b.dataset.v; toggles[b.dataset.toggle as keyof Mechanics] = v === 'random' ? 'random' : v === 'true'; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
   });
@@ -962,7 +1010,7 @@ function showMenu() {
   document.getElementById('m-add')?.addEventListener('click', () => { seats.push({ name: PLAYER_NAMES[seats.length], isAI: true }); showMenu(); });
   document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
-  const choices = () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, mechanics: { ...toggles } });
+  const choices = () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, mechanics: { ...toggles } });
   $('m-start').onclick = () => {
     if (!seats.some(s => !s.isAI)) seats[0].isAI = false;
     startSession(new LocalSession({ seed: seedOf(), players: seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: shape === 'random' ? undefined : shape, ...choices() }));

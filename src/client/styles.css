@@ -229,3 +229,6 @@ details.online[open] summary { margin-bottom: 10px; }
 .deal-log .out-accepted b { color: #3f6a2a; }
 .deal-log .out-declined b, .deal-log .out-fell-through b { color: #8b2a1f; }
 .deal-log .out-lapsed b { color: #7a6a55; }
+/* real time */
+.chip.clock { font-variant-numeric: tabular-nums; min-width: 3.6em; text-align: center; }
+.chip.clock.urgent { color: #fff; background: #8b2a1f; border-color: #8b2a1f; }

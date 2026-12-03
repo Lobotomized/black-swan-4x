@@ -347,6 +347,7 @@ export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   trade: ['tariff', 'barter'],
   lore: ['scholars', 'stealLore'],
   sequential: [],
+  realtime: [],
   health: ['heal', 'toughness', 'pierce', 'regenerate'],
 };
 /** Grammar conditions that belong to an optional mechanic. */
@@ -357,6 +358,7 @@ export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> =
   trade: [],
   lore: [],
   sequential: [],
+  realtime: [],
   health: ['wounded'],
 };
 export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean {

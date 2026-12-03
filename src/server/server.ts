@@ -9,7 +9,7 @@ import { extname, join, normalize } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { decideOrders } from '../ai/ai';
-import { activePlayer, awaiting, cleanDiplomacy, playTurn, resolveTurn, sequentialOn } from '../core/engine';
+import { activePlayer, awaiting, cleanDiplomacy, playTurn, realtimeOn, resolveTurn, sequentialOn } from '../core/engine';
 import type { GridShape } from '../core/grid';
 import type { GameState, Mechanics, Orders, SettingChoice, ToggleChoice } from '../core/types';
 import { isChoice, isToggle, MECHANIC_IDS, STATE_VERSION } from '../core/types';
@@ -30,6 +30,11 @@ interface Room {
   shape?: GridShape;
   tree?: { depth?: SettingChoice; breadth?: SettingChoice };
   food?: SettingChoice;
+  tick?: SettingChoice;
+  /** real time: drafts (orders as they stand) and the turn clock */
+  drafts?: Map<number, Orders>;
+  timer?: ReturnType<typeof setTimeout>;
+  endsAt?: number;
   mechanics?: Partial<Record<keyof Mechanics, ToggleChoice>>;
   state: GameState | null;
   pending: Map<number, Orders>;
@@ -41,7 +46,8 @@ const sockets = new Map<WebSocket, { room: string; seat: number }>();
 function saveRoom(r: Room) {
   try {
     if (!existsSync(SAVES)) mkdirSync(SAVES, { recursive: true });
-    writeFileSync(join(SAVES, `${r.code}.json`), JSON.stringify({ ...r, pending: [...r.pending.entries()] }));
+    const { timer: _t, drafts: _d, endsAt: _e, ...keep } = r;
+    writeFileSync(join(SAVES, `${r.code}.json`), JSON.stringify({ ...keep, pending: [...r.pending.entries()] }));
   } catch (e) { console.warn('save failed', e); }
 }
 function loadRooms() {
@@ -76,13 +82,43 @@ function broadcastLobby(room: Room) {
 
 function sendViews(room: Room) {
   if (!room.state) return;
-  for (const [ws, s] of socketsOf(room)) send(ws, { t: 'view', view: viewFor(room.state, s.seat) });
+  if (realtimeOn(room.state) && !room.timer && room.state.winner === null) schedule(room);
+  for (const [ws, s] of socketsOf(room)) send(ws, { t: 'view', view: viewFor(room.state, s.seat), clock: clockOf(room) });
+}
+
+// ---------------------------------------------------------------- real time: the server keeps the clock
+function clockOf(room: Room): { ms: number; tick: number } | undefined {
+  if (!room.state || !realtimeOn(room.state) || room.endsAt === undefined) return undefined;
+  return { ms: Math.max(0, room.endsAt - Date.now()), tick: room.state.settings.tickSeconds ?? 10 };
+}
+function schedule(room: Room) {
+  if (room.timer) clearTimeout(room.timer);
+  room.timer = undefined;
+  if (!room.state || !realtimeOn(room.state) || room.state.winner !== null) return;
+  const ms = (room.state.settings.tickSeconds ?? 10) * 1000;
+  room.endsAt = Date.now() + ms;
+  room.timer = setTimeout(() => { room.timer = undefined; resolveNow(room); }, ms);
+}
+/** Resolve the turn with what everyone has: submitted orders, else the latest drafts, else holding. */
+function resolveNow(room: Room) {
+  const st = room.state;
+  if (!st || st.winner !== null) return;
+  const orders = humansAlive(room).map(h => room.pending.get(h) ?? room.drafts?.get(h)).filter((o): o is Orders => !!o);
+  playTurn(st, orders, decideOrders);
+  room.pending.clear(); room.drafts?.clear();
+  while (st.winner === null && humansAlive(room).length === 0) resolveTurn(st, st.players.filter(p => p.alive).map(p => decideOrders(st, p.id)));
+  saveRoom(room);
+  schedule(room);
+  sendViews(room);
+}
+function cleanOrders(seat: number, o: Orders): Orders {
+  return { player: seat, units: Array.isArray(o.units) ? o.units : [], cities: Array.isArray(o.cities) ? o.cities : [], ponder: typeof o.ponder === 'string' ? o.ponder : undefined, diplomacy: cleanDiplomacy(o.diplomacy) };
 }
 
 function maybeStart(room: Room) {
   if (room.state) return;
   if (room.seats.some(s => !s.isAI && !s.token)) { broadcastLobby(room); return; }
-  room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, food: room.food, mechanics: room.mechanics, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
+  room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, food: room.food, tick: room.tick, mechanics: room.mechanics, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
   // turn by turn: AIs ahead of the first human take their turns now
   if (sequentialOn(room.state) && room.state.players[activePlayer(room.state)].isAI) playTurn(room.state, [], decideOrders);
   saveRoom(room);
@@ -101,6 +137,7 @@ function tryResolve(room: Room) {
     for (const [ws, s] of socketsOf(room)) if (room.pending.has(s.seat)) send(ws, { t: 'waiting', waitingFor: names });
     return;
   }
+  if (realtimeOn(st)) return resolveNow(room); // everyone ended early: don't wait for the clock
   playTurn(st, [...room.pending.values()], decideOrders);
   room.pending.clear();
   // if no humans remain, let the AIs finish the game
@@ -121,6 +158,7 @@ function onMessage(ws: WebSocket, raw: string) {
       shape: ['hex', 'square', 'tri', 'pent', 'hept', 'oct'].includes(String(msg.shape)) ? (msg.shape as GridShape) : undefined,
       tree: { depth: choiceOf((msg.tree as Record<string, unknown> | undefined)?.depth), breadth: choiceOf((msg.tree as Record<string, unknown> | undefined)?.breadth) },
       food: choiceOf(msg.food),
+      tick: choiceOf(msg.tick),
       mechanics: Object.fromEntries(MECHANIC_IDS.filter(id => isToggle((msg.mechanics as Record<string, unknown> | undefined)?.[id])).map(id => [id, (msg.mechanics as Record<string, ToggleChoice>)[id]])),
       seats: players.map((p, i) => ({ name: String(p.name || PLAYER_NAMES[i]).slice(0, 16), isAI: !!p.isAI, token: null })),
       state: null, pending: new Map(),
@@ -158,8 +196,17 @@ function onMessage(ws: WebSocket, raw: string) {
     const o = msg.orders as Orders;
     if (!o || typeof o !== 'object') return;
     if (!awaiting(room.state).includes(s.seat)) return; // turn by turn: not your turn
-    room.pending.set(s.seat, { player: s.seat, units: Array.isArray(o.units) ? o.units : [], cities: Array.isArray(o.cities) ? o.cities : [], ponder: typeof o.ponder === 'string' ? o.ponder : undefined, diplomacy: cleanDiplomacy(o.diplomacy) });
+    room.pending.set(s.seat, cleanOrders(s.seat, o));
     return tryResolve(room);
+  }
+  if (t === 'draft') {
+    // real time: orders as they stand, used if the clock runs out before the player ends the turn
+    const s = sockets.get(ws);
+    const room = s && rooms.get(s.room);
+    if (!s || !room?.state || !realtimeOn(room.state)) return;
+    const o = msg.orders as Orders;
+    if (!o || typeof o !== 'object') return;
+    (room.drafts ??= new Map()).set(s.seat, cleanOrders(s.seat, o));
   }
 }
 

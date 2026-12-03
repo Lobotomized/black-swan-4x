@@ -151,3 +151,35 @@ describe('health battles', () => {
     for (const k of ['heal', 'toughness', 'pierce', 'regenerate']) expect(seen.has(k), k).toBe(true);
   });
 });
+
+describe('real time', () => {
+  it('turn order Random picks among all three; real time never comes with turn by turn', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const m = resolveSetup({ seed, mechanics: { sequential: 'random', realtime: 'random' } }).mechanics;
+      expect(m.sequential && m.realtime).toBe(false);
+      seen.add(m.sequential ? 'seq' : m.realtime ? 'rt' : 'sim');
+    }
+    expect(seen).toEqual(new Set(['seq', 'rt', 'sim']));
+    expect(resolveSetup({ seed: 1, mechanics: { sequential: true, realtime: true } }).mechanics.realtime).toBe(false);
+  });
+  it('the interval: presets, exact, random within 5-30 s; only real-time matches carry it', () => {
+    expect(resolveSetup({ seed: 1, tick: 20 }).tick).toBe(20);
+    for (let seed = 1; seed <= 20; seed++) { const t = resolveSetup({ seed, tick: 'random' }).tick; expect(t).toBeGreaterThanOrEqual(5); expect(t).toBeLessThanOrEqual(30); }
+    expect(createGame({ seed: 2, players: [{ isAI: true }, { isAI: true }], mechanics: { realtime: true }, tick: 5 }).settings.tickSeconds).toBe(5);
+    expect(createGame({ seed: 2, players: [{ isAI: true }, { isAI: true }] }).settings.tickSeconds).toBeUndefined();
+    const a = resolveSetup({ seed: 5, tree: { depth: 'random', breadth: 'random' }, food: 'random', mechanics: { food: 'random' } });
+    const b = resolveSetup({ seed: 5, tree: { depth: 'random', breadth: 'random' }, food: 'random', mechanics: { food: 'random' }, tick: 'random' });
+    expect(b.tree).toEqual(a.tree); expect(b.food).toBe(a.food); expect(b.mechanics.food).toBe(a.mechanics.food);
+  });
+  it('when the clock runs out, idle cities and an empty pondering topic are picked for you; units hold', () => {
+    const s = createGame({ seed: 7, players: [{ isAI: false }, { isAI: true }], mechanics: { realtime: true } });
+    const p = s.players[0];
+    const city = Object.values(s.cities).find(c => c.owner === 0)!;
+    city.build = null; p.ponderTopic = '';
+    playTurn(s, [], decideOrders); // nothing sent: the timer fired
+    expect(p.ponderTopic).not.toBe('');
+    expect(city.build).not.toBeNull();
+    expect(viewFor(s, 0).turnOrder).toBeNull();
+  });
+});

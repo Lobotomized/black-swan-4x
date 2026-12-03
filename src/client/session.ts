@@ -1,13 +1,13 @@
 // Sessions connect the UI to a game: locally (single player / hotseat) or through the server.
 import { decideOrders } from '../ai/ai';
-import { activePlayer, awaiting, playTurn, sequentialOn } from '../core/engine';
+import { activePlayer, awaiting, playTurn, realtimeOn, sequentialOn } from '../core/engine';
 import type { GameState, Orders } from '../core/types';
 import { STATE_VERSION } from '../core/types';
 import { viewFor, type PlayerView } from '../core/view';
 import { createGame, type NewGameOptions } from '../gen/game';
 
 export type SessionEvent =
-  | { type: 'view'; view: PlayerView }
+  | { type: 'view'; view: PlayerView; /** real time: ms until the turn resolves, and the interval */ clock?: { ms: number; tick: number } }
   | { type: 'handoff'; seat: number; name: string; color: string }
   | { type: 'waiting'; waitingFor: string[] }
   | { type: 'lobby'; code: string; seats: { name: string; isAI: boolean; taken: boolean }[]; you: number }
@@ -17,6 +17,8 @@ export interface Session {
   readonly kind: 'local' | 'remote';
   submit(orders: Orders): void;
   subscribe(fn: (e: SessionEvent) => void): void;
+  /** real time: the orders as they stand right now (used if the clock runs out before End turn) */
+  draft?(orders: Orders): void;
   /** local only: let AIs play out the rest of the game (after the humans are gone) */
   autoplay?(): void;
   close?(): void;
@@ -30,6 +32,10 @@ export class LocalSession implements Session {
   private listeners: ((e: SessionEvent) => void)[] = [];
   private pending = new Map<number, Orders>();
   private seat = 0;
+  /** real time: the shown player's orders as they stand, and the turn clock */
+  private drafts = new Map<number, Orders>();
+  private timer?: ReturnType<typeof setTimeout>;
+  private endsAt = 0;
 
   constructor(opts: NewGameOptions | { resume: GameState }) {
     this.state = 'resume' in opts ? opts.resume : createGame(opts);
@@ -73,7 +79,7 @@ export class LocalSession implements Session {
     if (hs.length > 1) {
       const p = this.state.players[this.seat];
       this.emit({ type: 'handoff', seat: this.seat, name: p.name, color: p.color });
-    } else this.emit({ type: 'view', view: viewFor(this.state, hs[0] ?? this.lastHuman()) });
+    } else this.emitView(hs[0] ?? this.lastHuman());
   }
 
   private lastHuman(): number {
@@ -82,7 +88,25 @@ export class LocalSession implements Session {
   }
 
   /** Called by the UI after a handoff screen is dismissed. */
-  reveal() { this.emit({ type: 'view', view: viewFor(this.state, this.seat) }); }
+  reveal() { this.emitView(this.seat); }
+
+  private emitView(seat: number) {
+    if (realtimeOn(this.state) && this.state.winner === null && !this.timer) this.schedule();
+    this.emit({ type: 'view', view: viewFor(this.state, seat), clock: this.clock() });
+  }
+  private clock() {
+    return realtimeOn(this.state) && this.state.winner === null ? { ms: Math.max(0, this.endsAt - Date.now()), tick: this.state.settings.tickSeconds ?? 10 } : undefined;
+  }
+  private schedule() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
+    if (!realtimeOn(this.state) || this.state.winner !== null || !this.humans().length) return;
+    const ms = (this.state.settings.tickSeconds ?? 10) * 1000;
+    this.endsAt = Date.now() + ms;
+    this.timer = setTimeout(() => { this.timer = undefined; this.resolve(); }, ms);
+  }
+  draft(orders: Orders) { this.drafts.set(orders.player, orders); }
+  close() { if (this.timer) clearTimeout(this.timer); this.timer = undefined; }
 
   submit(orders: Orders) {
     this.pending.set(orders.player, orders);
@@ -97,17 +121,27 @@ export class LocalSession implements Session {
   }
 
   private resolve() {
-    playTurn(this.state, [...this.pending.values()], decideOrders);
-    this.pending.clear();
+    const orders = [...this.pending.values()];
+    // real time: whoever hasn't ended their turn plays the orders they have so far
+    if (realtimeOn(this.state)) for (const [pid, d] of this.drafts) if (!this.pending.has(pid)) orders.push(d);
+    playTurn(this.state, orders, decideOrders);
+    this.pending.clear(); this.drafts.clear();
+    if (realtimeOn(this.state)) this.schedule();
     this.save();
     const hs = this.humans();
     if (this.state.winner !== null) LocalSession.clearSave();
     if (!hs.length) { this.emit({ type: 'view', view: viewFor(this.state, this.lastHuman()) }); return; }
+    if (realtimeOn(this.state)) {
+      // real time: no handoff while the clock runs; whoever holds the device keeps playing
+      if (!hs.includes(this.seat)) this.seat = hs[0];
+      this.emitView(this.seat);
+      return;
+    }
     this.seat = this.nextHuman() ?? hs[0];
     if (hs.length > 1) {
       const p = this.state.players[this.seat];
       this.emit({ type: 'handoff', seat: this.seat, name: p.name, color: p.color });
-    } else this.emit({ type: 'view', view: viewFor(this.state, this.seat) });
+    } else this.emitView(this.seat);
   }
 
   autoplay() {
@@ -134,7 +168,7 @@ export class RemoteSession implements Session {
     this.ws.onmessage = ev => {
       const msg = JSON.parse(String(ev.data));
       let e: SessionEvent | null = null;
-      if (msg.t === 'view') e = { type: 'view', view: msg.view };
+      if (msg.t === 'view') e = { type: 'view', view: msg.view, clock: msg.clock };
       else if (msg.t === 'waiting') e = { type: 'waiting', waitingFor: msg.waitingFor };
       else if (msg.t === 'lobby') {
         e = { type: 'lobby', code: msg.code, seats: msg.seats, you: msg.you };
@@ -151,5 +185,12 @@ export class RemoteSession implements Session {
     for (const e of this.queue.splice(0)) fn(e);
   }
   submit(orders: Orders) { this.ws.send(JSON.stringify({ t: 'orders', orders })); }
+  private lastDraft = '';
+  draft(orders: Orders) {
+    const j = JSON.stringify(orders);
+    if (j === this.lastDraft || this.ws.readyState !== WebSocket.OPEN) return;
+    this.lastDraft = j;
+    this.ws.send(JSON.stringify({ t: 'draft', orders }));
+  }
   close() { this.ws.close(); }
 }
