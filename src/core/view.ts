@@ -418,7 +418,7 @@ function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
     })),
     peaceTurns: PEACE_TURNS,
     history: (state.dealLog ?? []).filter(r => r.from === pid || r.to === pid).reverse(),
-    realms: state.players.filter(x => x.id !== pid).map(x => ({ id: x.id, name: x.name, color: x.color, alive: x.alive, met: met.has(x.id) })),
+    realms: state.players.filter(x => x.id !== pid && !x.wild).map(x => ({ id: x.id, name: x.name, color: x.color, alive: x.alive, met: met.has(x.id) })),
     relations: known.flatMap((a, i) => known.slice(i + 1).filter(b => state.players[a].truces[b] > state.turn).map(b => ({ a, b, until: state.players[a].truces[b] }))),
   };
 }

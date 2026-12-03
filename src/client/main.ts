@@ -2,7 +2,7 @@
 import { Grid } from '../core/grid';
 import type { GridShape } from '../core/grid';
 import type { DealTerms, DiploOrder, Orders, SettingChoice, Topic } from '../core/types';
-import { BREADTH_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
+import { BREADTH_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
 import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE } from './cards';
@@ -911,7 +911,27 @@ let shape: GridShape | 'random' = 'random';
  */
 interface Preset { label: string; value: SettingChoice; tip: string }
 interface SettingDef { key: string; title: string; help: string; presets: Preset[]; full: [number, number]; step: number; dflt: SettingChoice; fmt: (n: number) => string; range: (lo: number, hi: number) => string }
-const SETTINGS: Record<'depth' | 'breadth' | 'food' | 'tick' | keyof VictorySettings, SettingDef> = {
+const SETTINGS: Record<'depth' | 'breadth' | 'food' | 'tick' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+  monsterDensity: {
+    key: 'monsterDensity', title: 'How many', help: 'Lairs per 100 tiles of their ground (land, sea, or the shore). Each lair starts with a beast, and a quiet lair breeds a new one now and then.',
+    presets: [
+      { label: 'Few', value: [0.5, 1.5], tip: '0.5-1.5' },
+      { label: 'Some', value: [1.5, 2.5], tip: '1.5-2.5' },
+      { label: 'Many', value: [3, 4], tip: '3-4' },
+      { label: 'Swarming', value: [5, 6], tip: '5-6' },
+    ],
+    full: MONSTER_DENSITY_RANGE, step: 0.1, dflt: 2, fmt: n => `${n} per 100 tiles`, range: (a, b) => `${a}-${b}`,
+  },
+  monsterStrength: {
+    key: 'monsterStrength', title: 'How strong', help: 'The tier of the beasts (1-5), like the tiers of your own units. Each match rolls beasts of that tier or one below.',
+    presets: [
+      { label: 'Feeble', value: 1, tip: 'tier 1' },
+      { label: 'Fair', value: 2, tip: 'tier 2' },
+      { label: 'Fierce', value: [3, 4], tip: 'tier 3-4' },
+      { label: 'Legendary', value: 5, tip: 'tier 5' },
+    ],
+    full: MONSTER_STRENGTH_RANGE, step: 1, dflt: 2, fmt: n => `tier ${n}`, range: (a, b) => `tier ${a}-${b}`,
+  },
   dominionPct: {
     key: 'dominionPct', title: 'Dominion share', help: 'How much of all land you must hold (in your borders) to win by Dominion.',
     presets: [
@@ -1025,6 +1045,9 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   winCentre: { title: 'Hold the centre', help: 'A tile near the middle of the map is marked. Hold it (a unit on it, or inside your borders) for some rounds in a row.', off: 'Off.' },
   winFood: { title: 'Food surplus', help: 'Needs Food. Keep enough Food to spare for some rounds in a row.', off: 'Off.' },
   winStock: { title: 'Stockpile', help: 'Hold a stockpile of resources at once.', off: 'Off.' },
+  monstersLand: { title: 'Land monsters', help: 'Beasts that roam the land near their lairs and attack units that come close. They never take cities.', off: 'Off: no beasts on land.' },
+  monstersWater: { title: 'Sea monsters', help: 'Beasts of the open water that attack ships (and coastal units they can reach).', off: 'Off: no beasts at sea.' },
+  monstersAmphibious: { title: 'Shore monsters', help: 'Amphibious beasts that lair on the coast and hunt on land and water alike.', off: 'Off: no amphibious beasts.' },
   fog: { title: 'Fog of war', help: 'You see only what your units and cities see. Abilities can reveal, hide, blind, scry and veil.', off: 'Off: the whole map, every city and every unit is in plain sight from the first turn.' },
 };
 const TOGGLE_KEY = 'blackswan.mechanics';
@@ -1116,6 +1139,11 @@ function showMenu() {
         <div class="chips"><button class="chip-opt" data-diplo="true">All on</button><button class="chip-opt" data-diplo="false">All off</button><button class="chip-opt" data-diplo="random">Random subset</button></div></div>
       ${toggleRow('peace')}${toggleRow('trade')}${toggleRow('lore')}
     </section>
+    <section class="menu-sec"><h2>Monsters</h2>
+      <div class="setting-help">Roaming beasts belong to no one. They wander near their lairs and attack nearby units. With any of them on, some units learn to tame them, a building wards them off, and a discovery makes your army better at hunting them.</div>
+      ${toggleRow('monstersLand')}${toggleRow('monstersWater')}${toggleRow('monstersAmphibious')}
+      ${toggles.monstersLand !== false || toggles.monstersWater !== false || toggles.monstersAmphibious !== false ? settingRow('monsterDensity') + settingRow('monsterStrength') : ''}
+    </section>
     <section class="menu-sec"><h2>Victory</h2>
       <div class="setting-help">At least one way to win is always in play: if all are off or roll off, Conquest is used. Every match shows what is in play from turn one.</div>
       ${toggleRow('winConquest')}
@@ -1159,7 +1187,7 @@ function showMenu() {
   document.getElementById('m-add')?.addEventListener('click', () => { seats.push({ name: PLAYER_NAMES[seats.length], isAI: true }); showMenu(); });
   document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
-  const choices = () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, mechanics: { ...toggles }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile } });
+  const choices = () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile } });
   $('m-start').onclick = () => {
     if (!seats.some(s => !s.isAI)) seats[0].isAI = false;
     startSession(new LocalSession({ seed: seedOf(), players: seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: shape === 'random' ? undefined : shape, ...choices() }));

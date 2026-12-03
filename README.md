@@ -21,6 +21,11 @@ At least one way to win is always in play: if every victory condition is off or 
 | Diplomacy: peace treaties | On, Off, Random (off by default) | Off: no peace offers; truces from abilities still happen as before |
 | Diplomacy: resource trade | On, Off, Random (off by default) | Off: no resource trading |
 | Diplomacy: knowledge trade | On, Off, Random (off by default) | Off: no trading of discoveries |
+| Land monsters | On, Off (default), Random | Beasts owned by no one (the Wilds) roam near their lairs and attack units within three tiles. They never take cities |
+| Sea monsters | On, Off (default), Random | The same, on open water |
+| Shore monsters | On, Off (default), Random | Amphibious beasts that lair on the coast |
+| Monsters: how many | Few 0.5-1.5, Some 1.5-2.5, Many 3-4, Swarming 5-6 lairs per 100 tiles of their ground | 0.5-6 (default 2). A quiet lair breeds a new beast now and then, up to 1.5 per lair |
+| Monsters: how strong | Feeble tier 1, Fair tier 2, Fierce tier 3-4, Legendary tier 5 | Tier 1-5 (default 2); beasts of that tier or one below. With any monsters on, the grammar gains bane (rolls higher against monsters), tame (a beaten monster joins you), ward (a building keeps monsters away) and the "near a monster" condition; one unit kind is a born tamer, one building wards, and one discovery gives bane |
 | Victory: Conquest | On (default), Off, Random | Take every rival capital. Off: a fallen capital moves to the realm's oldest city, and a realm ends only when its last city falls |
 | Victory: Dominion | On, Off (default), Random | Hold a share of all land for some rounds in a row |
 | Dominion share | Third 30-40%, Half 45-55%, Most 60-70%, Nearly all 75-80% | 30-80% (default 50%) |

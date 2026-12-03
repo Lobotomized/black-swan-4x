@@ -1,9 +1,9 @@
 // Creates a new match from a seed.
 import type { GridShape } from '../core/grid';
-import { defaultTopic, foundCity, gridOf, pickCentre, victoryConditions, visibleTiles } from '../core/engine';
+import { defaultTopic, foundCity, gridOf, pickCentre, spawnMonster, unitAt, victoryConditions, visibleTiles } from '../core/engine';
 import { Rng } from '../core/rng';
-import type { Content, GameSettings, GameState, PlayerState, SettingChoice, Terrain, TreeShape } from '../core/types';
-import { BREADTH_RANGE, clampTree, DEFAULT_MECHANICS, DEFAULT_TREE, DEPTH_RANGE, FOOD_RANGE, MECHANIC_IDS, TICK_RANGE, DEFAULT_VICTORY, DOMINION_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SURPLUS_RANGE, STOCK_RANGE, WIN_IDS, type VictorySettings, resolveChoice, type Mechanics, type ToggleChoice } from '../core/types';
+import type { Content, Domain, GameSettings, GameState, PlayerState, SettingChoice, Terrain, TreeShape } from '../core/types';
+import { BREADTH_RANGE, clampTree, DEFAULT_MECHANICS, DEFAULT_TREE, DEPTH_RANGE, FOOD_RANGE, MECHANIC_IDS, TICK_RANGE, DEFAULT_VICTORY, DOMINION_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SURPLUS_RANGE, STOCK_RANGE, WIN_IDS, type VictorySettings, DEFAULT_MONSTERS, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type MonsterSettings, resolveChoice, type Mechanics, type ToggleChoice } from '../core/types';
 import { STATE_VERSION } from '../core/types';
 import { Grid } from '../core/grid';
 import { generateContent, validateContent } from './content';
@@ -17,6 +17,7 @@ export interface NewGameOptions { seed: number; players: PlayerSetup[]; shape?: 
   /** Food abundance: 0.5 scarce .. 2 lavish (1 = standard); exact, a range, or 'random' */ food?: SettingChoice;
   /** real time: seconds between turns (5-30); exact, a range, or 'random' */ tick?: SettingChoice;
   /** the numbers of the victory conditions: each exact, a range, or 'random' */ victory?: Partial<Record<keyof VictorySettings, SettingChoice>>;
+  /** roaming monsters: how many and how strong */ monsters?: Partial<Record<keyof MonsterSettings, SettingChoice>>;
   /** optional mechanics: on, off, or 'random' each (missing = on) */ mechanics?: Partial<Record<keyof Mechanics, ToggleChoice>>;
 }
 
@@ -40,7 +41,7 @@ export function clampFood(f?: number): number {
 }
 
 /** Roll the start-screen choices into exact numbers. Seeded, so every player of a match gets the same world. */
-export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food' | 'mechanics' | 'tick' | 'victory'>): { tree: TreeShape; food: number; mechanics: Mechanics; tick: number; victory: VictorySettings } {
+export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food' | 'mechanics' | 'tick' | 'victory' | 'monsters'>): { tree: TreeShape; food: number; mechanics: Mechanics; tick: number; victory: VictorySettings; monsters: MonsterSettings } {
   const rng = Rng.derive(opts.seed >>> 0, 'setup');
   const next = () => rng.next();
   const out = {
@@ -52,6 +53,7 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
     mechanics: { ...DEFAULT_MECHANICS },
     tick: 10,
     victory: { ...DEFAULT_VICTORY },
+    monsters: { ...DEFAULT_MONSTERS },
   };
   // toggles roll after the numbers, so adding one never changes what the earlier settings roll
   const raw: Partial<Record<keyof Mechanics, number>> = {};
@@ -79,12 +81,59 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
     foodSurplus: roll(v.foodSurplus, SURPLUS_RANGE, DEFAULT_VICTORY.foodSurplus, 1),
     stockpile: roll(v.stockpile, STOCK_RANGE, DEFAULT_VICTORY.stockpile, 10),
   };
+  // roaming monsters: how many and how strong, rolled after the victory numbers
+  out.monsters = {
+    density: Math.round(Math.min(MONSTER_DENSITY_RANGE[1], Math.max(MONSTER_DENSITY_RANGE[0], resolveChoice(opts.monsters?.density, MONSTER_DENSITY_RANGE, DEFAULT_MONSTERS.density, 0.1, next))) * 10) / 10,
+    strength: roll(opts.monsters?.strength, MONSTER_STRENGTH_RANGE, DEFAULT_MONSTERS.strength, 1),
+  };
   if (!out.mechanics.food) out.mechanics.winFood = false; // a Food surplus needs Food
   // a match must be winnable: with every condition off, Conquest comes back on
   if (!WIN_IDS.some(id => out.mechanics[id])) out.mechanics.winConquest = true;
   // health battles only exist in turn-by-turn mode
   if (!out.mechanics.sequential) out.mechanics.health = false;
   return out;
+}
+
+function monsterWords(m: Mechanics, ms: MonsterSettings): string {
+  const kinds = [m.monstersLand && 'on land', m.monstersWater && 'at sea', m.monstersAmphibious && 'on both land and sea'].filter(Boolean) as string[];
+  if (!kinds.length) return '';
+  const strong = ['', 'feeble', 'fair', 'fierce', 'dread', 'legendary'][ms.strength];
+  return `roaming monsters ${kinds.join(', ')} (${ms.density} lairs per 100 tiles, ${strong}: tier ${ms.strength})`;
+}
+
+/** Roaming monsters: the Wilds (a neutral owner that never plays) and their lairs, each with a beast on it. */
+function placeMonsters(state: GameState, ms: MonsterSettings) {
+  const m = state.settings.mechanics!;
+  const grid = gridOf(state);
+  const wild = state.players.length;
+  state.players.push({
+    id: wild, name: 'the Wilds', color: '#5a554c', alive: false, isAI: true, wild: true,
+    known: [], resources: {}, ponder: {}, ponderTopic: '', ponderMods: [], found: {}, upgrades: [], studied: [],
+    techLevels: {}, unitMods: {}, globalEffects: [], seenFaces: {}, seenUnitTypes: [], explored: new Array(grid.size).fill(false),
+    truces: {}, truceCooldown: {}, barren: [],
+  });
+  state.wild = wild;
+  state.settings.monsters = { ...ms };
+  state.lairs = [];
+  const rng = Rng.derive(state.seed, 'lairs');
+  const cities = Object.values(state.cities);
+  const water = (t: number) => state.terrain[t] === 'water';
+  const ground: Record<Domain, (t: number) => boolean> = {
+    land: t => !water(t),
+    water: t => water(t),
+    amphibious: t => grid.neighbors(t).some(n => water(n) !== water(t)),
+  };
+  for (const domain of (['land', 'water', 'amphibious'] as Domain[]).filter(d => m[d === 'land' ? 'monstersLand' : d === 'water' ? 'monstersWater' : 'monstersAmphibious'])) {
+    const tiles = rng.shuffle([...Array(grid.size).keys()].filter(ground[domain]));
+    const want = Math.max(1, Math.round(ms.density * tiles.length / 100));
+    for (const t of tiles) {
+      if (state.lairs.filter(l => l.domain === domain).length >= want) break;
+      if (cities.some(c => grid.distance(c.tile, t) < 5) || state.lairs.some(l => grid.distance(l.tile, t) < 3) || unitAt(state, t)) continue;
+      const lair = { tile: t, domain };
+      state.lairs.push(lair);
+      spawnMonster(state, lair, rng);
+    }
+  }
 }
 
 function diplomacyWords(m: Mechanics, tick = 10): string {
@@ -116,11 +165,13 @@ export function createGame(opts: NewGameOptions): GameState {
   gridOf(state);
   map.starts.forEach((tile, i) => foundCity(state, i, tile, true));
   if (setup.mechanics.winCentre) state.centreTile = pickCentre(state);
+  const roaming = monsterWords(setup.mechanics, setup.monsters);
+  if (roaming) placeMonsters(state, setup.monsters);
   const breadthWord = setup.tree.breadth < 0.8 ? 'narrow' : setup.tree.breadth <= 1.2 ? 'standard' : setup.tree.breadth <= 1.7 ? 'wide' : 'vast';
   const foodWord = food < 0.75 ? 'scarce' : food <= 1.2 ? 'standard' : food <= 1.7 ? 'plentiful' : 'lavish';
-  state.events.push({ kind: 'world', turn: 1, players: [], text: `This world: knowledge ${setup.tree.depth} tiers deep, ${breadthWord} (×${setup.tree.breadth}) in breadth; ${setup.mechanics.food ? `Food ${foodWord} (×${food})` : 'no Food (the old supply limit: 4 units per city, plus 2)'}; ${setup.mechanics.fog ? 'fog of war' : 'no fog of war (the whole map is open)'}; ${diplomacyWords(setup.mechanics, setup.tick)}. To win: ${victoryConditions(state).map(c => c.text).join(' Or: ')}` });
+  state.events.push({ kind: 'world', turn: 1, players: [], text: `This world: knowledge ${setup.tree.depth} tiers deep, ${breadthWord} (×${setup.tree.breadth}) in breadth; ${setup.mechanics.food ? `Food ${foodWord} (×${food})` : 'no Food (the old supply limit: 4 units per city, plus 2)'}; ${setup.mechanics.fog ? 'fog of war' : 'no fog of war (the whole map is open)'}; ${diplomacyWords(setup.mechanics, setup.tick)}${roaming ? `; ${roaming}` : ''}. To win: ${victoryConditions(state).map(c => c.text).join(' Or: ')}` });
   // AI realms start pondering at once; a person is asked to choose
-  for (const p of state.players) p.ponderTopic = p.isAI ? defaultTopic(state, p) : '';
+  for (const p of state.players) if (!p.wild) p.ponderTopic = p.isAI ? defaultTopic(state, p) : '';
   for (const p of players) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
   return state;
 }

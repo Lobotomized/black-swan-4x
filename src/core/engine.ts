@@ -379,6 +379,7 @@ function checkCondition(state: GameState, ctx: Ctx, cond: Condition): boolean {
       return !!c && cityHp(state, c) < cityMaxHp(state, c);
     }
     case 'nearCentre': return state.centreTile !== undefined && winOn(state, 'winCentre') && tile !== undefined && gridOf(state).distance(tile, state.centreTile) <= 1;
+    case 'nearMonster': return tile !== undefined && state.wild !== undefined && Object.values(state.units).some(u => u.owner === state.wild && grid.distance(u.tile, tile) <= 2);
     case 'atPeace': return diploOn(state, 'peace') && Object.values(p.truces).some(t => t > state.turn);
     case 'unseen': return fogOn(state) && tile !== undefined && unseenByFoes(state, tile, p.id, ctx.unit);
     case 'moved': return !!ctx.unit && ctx.unit.moved;
@@ -1214,6 +1215,7 @@ function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault
     }
   }
   finishRolls(state, a, b, ra, rb, flags);
+  ra.value += baneOf(state, a, b); rb.value += baneOf(state, b, a);
   const tile = b.tile;
   let out: Outcome;
   const slips = (u: Unit) => flags.escaped.has(u.id) || flags.pushed.has(u.id) || flags.phase.has(u.id) || flags.flee.has(u.id);
@@ -1285,11 +1287,12 @@ function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault
     lose.shield -= 1;
     lose.tile = prevLose; bounce(state, lose, prevLose);
     fate = 'was spared by a ward and fell back';
-  } else if (flags.capture.has(win.id) || converts(state, win.owner, tile)) {
+  } else if (flags.capture.has(win.id) || converts(state, win.owner, tile) || tames(state, win, lose)) {
     for (const c of cargoOf(state, lose)) delete state.units[c.id];
+    const tamed = isMonster(state, lose) && !flags.capture.has(win.id);
     lose.owner = win.owner;
     lose.tile = prevLose; bounce(state, lose, prevLose);
-    fate = flags.capture.has(win.id) ? 'was captured' : 'was won over and joined the victors';
+    fate = flags.capture.has(win.id) ? 'was captured' : tamed ? 'was tamed and joined the victors' : 'was won over and joined the victors';
   } else {
     const rites = lastRites(state, lose, flags, prevLose);
     if (rites) fate = rites;
@@ -1527,6 +1530,7 @@ export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
   const byPlayer = new Map<number, Orders>();
   // canonical order (by player id) so the outcome never depends on submission order
   for (const o of [...allOrders].sort((a, b) => a.player - b.player)) if (state.players[o.player]?.alive) byPlayer.set(o.player, o);
+  if (state.wild !== undefined) byPlayer.set(state.wild, monsterOrders(state));
   act(state, byPlayer);
   endRound(state);
   return state;
@@ -1594,7 +1598,8 @@ export function victoryConditions(state: GameState): VictoryCondition[] {
   const alive = state.players.filter(p => p.alive);
   const terr = territory(state);
   const capitals = Object.values(state.cities).filter(c => c.capital).length;
-  if (conquestOn(state)) out.push({ id: 'conquest', name: 'Conquest', text: 'Take every rival capital: a realm whose capital falls is gone.', progress: alive.map(p => ({ player: p.id, value: state.players.length - capitals, target: state.players.length - 1, label: `${state.players.filter(x => !x.alive).length} of ${state.players.length - 1} rivals gone` })) });
+  const realms = state.players.filter(p => !p.wild);
+  if (conquestOn(state)) out.push({ id: 'conquest', name: 'Conquest', text: 'Take every rival capital: a realm whose capital falls is gone.', progress: alive.map(p => ({ player: p.id, value: realms.length - capitals, target: realms.length - 1, label: `${realms.filter(x => !x.alive).length} of ${realms.length - 1} rivals gone` })) });
   else out.push({ id: 'survival', name: 'Last realm standing', text: 'A realm ends when it loses its last city; a fallen capital just moves. The last realm left wins.', progress: alive.map(p => ({ player: p.id, value: citiesOf(state, p.id).length, target: 0, label: `${citiesOf(state, p.id).length} cities` })) });
   if (winOn(state, 'winDominion')) out.push({ id: 'dominion', name: 'Dominion', text: `Hold ${v.dominionPct}% of all land for ${v.holdTurns} rounds in a row.`, progress: alive.map(p => { const sh = landShare(state, p.id, terr); return { player: p.id, value: p.winTurns?.dominion ?? 0, target: v.holdTurns, label: `${sh}% of the land, held ${p.winTurns?.dominion ?? 0}/${v.holdTurns} rounds` }; }) });
   if (winOn(state, 'winScore')) out.push({ id: 'score', name: 'Score', text: `When turn ${v.scoreTurns} ends, the highest score wins (cities, discoveries, buildings, army, wealth).`, progress: alive.map(p => ({ player: p.id, value: scoreOf(state, p.id), target: 0, label: `score ${scoreOf(state, p.id)} · ${Math.max(0, v.scoreTurns - state.turn + 1)} turns left` })) });
@@ -1626,6 +1631,98 @@ export function realmsMet(state: GameState, p: PlayerState, vis = visibleTiles(s
 function meetRealms(state: GameState, p: PlayerState, vis: Set<number>) {
   const met = realmsMet(state, p, vis);
   if (met.length !== (p.met?.length ?? 0)) p.met = met;
+}
+
+// ---------------------------------------------------------------- roaming monsters (optional)
+
+export const monstersOn = (state: GameState) => state.wild !== undefined;
+export const isMonster = (state: GameState, u: Unit) => state.wild !== undefined && u.owner === state.wild;
+/** Passive bane: extra on every roll against a monster (the unit's own trait, plus realm-wide ones). */
+function baneOf(state: GameState, u: Unit, foe: Unit): number {
+  if (!isMonster(state, foe) || isMonster(state, u)) return 0;
+  let n = 0;
+  for (const a of passives(state, u.type, 'bane')) if (a.kind === 'bane') n += a.amount;
+  for (const e of FOOD_PASSIVE(state, state.players[u.owner].globalEffects, 'bane')) if (e.action.kind === 'bane') n += e.action.amount;
+  return n;
+}
+/** Passive tame: a monster beaten by this unit joins its side. */
+function tames(state: GameState, win: Unit, lose: Unit): boolean {
+  return isMonster(state, lose) && !isMonster(state, win) && passives(state, win.type, 'tame').length > 0;
+}
+/** Tiles monsters keep away from: around cities with a ward. */
+function wardedTiles(state: GameState): Set<number> {
+  const out = new Set<number>();
+  const grid = gridOf(state);
+  for (const c of Object.values(state.cities)) for (const b of c.buildings) for (const id of state.content.buildings[b]?.effects ?? []) {
+    const e = state.content.effects[id];
+    if (e?.trigger === 'passive' && e.action.kind === 'ward') for (const t of grid.within(c.tile, c.radius + e.action.radius)) out.add(t);
+  }
+  return out;
+}
+/**
+ * The monsters' moves: each goes for the nearest unit it can reach within three tiles (never a city,
+ * never into warded land); otherwise it wanders near its lair. Seeded, like everything else.
+ */
+export function monsterOrders(state: GameState): Orders {
+  const wild = state.wild!, grid = gridOf(state);
+  const orders: Orders = { player: wild, units: [], cities: [] };
+  const warded = wardedTiles(state);
+  const rng = Rng.derive(state.seed, `monsters${state.turn}:${state.step ?? 0}`);
+  const free = (u: Unit, t: number) => terrainOk(state, u.domain, t) && !cityAt(state, t) && !warded.has(t);
+  const prey = Object.values(state.units).filter(u => u.owner !== wild && u.carriedBy === undefined && !cityAt(state, u.tile) && !warded.has(u.tile));
+  for (const m of Object.values(state.units).filter(u => u.owner === wild).sort((a, b) => a.id - b.id)) {
+    const reach = moveAllowance(state, m);
+    const near = prey.filter(u => grid.distance(u.tile, m.tile) <= 3 && terrainOk(state, m.domain, u.tile)).sort((a, b) => grid.distance(a.tile, m.tile) - grid.distance(b.tile, m.tile) || a.id - b.id)[0];
+    if (near) {
+      const path = grid.path(m.tile, near.tile, t => t === near.tile || (free(m, t) && !unitAt(state, t)), 8);
+      if (path?.length) { orders.units.push({ unit: m.id, path: path.slice(0, reach) }); continue; }
+    }
+    if (!rng.chance(0.6)) continue;
+    const lair = state.lairs?.filter(l => terrainOk(state, m.domain, l.tile)).sort((a, b) => grid.distance(a.tile, m.tile) - grid.distance(b.tile, m.tile))[0];
+    const steps = grid.neighbors(m.tile).filter(t => free(m, t) && !unitAt(state, t) && (!lair || grid.distance(t, lair.tile) <= 4));
+    if (steps.length) orders.units.push({ unit: m.id, path: [rng.pick(steps)] });
+  }
+  return orders;
+}
+/** Turn by turn: the monsters take their own move at the end of the round. */
+function moveMonsters(state: GameState) {
+  const paths = new Map<number, number[]>();
+  for (const uo of monsterOrders(state).units) {
+    const u = state.units[uo.unit];
+    if (!u || !uo.path) continue;
+    const vp = validPath(state, u, uo.path);
+    if (vp.length) paths.set(u.id, vp);
+  }
+  resolveMovement(state, paths);
+}
+/** Monster kinds that may roam: the domain's beasts at the match's strength (that tier, or one below). */
+function monsterTypes(state: GameState, domain: Domain): UnitTypeDef[] {
+  const k = state.settings.monsters?.strength ?? 2;
+  const all = Object.values(state.content.units).filter(u => u.monster && u.domain === domain);
+  const fit = all.filter(u => u.tier <= k && u.tier >= k - 1);
+  return fit.length ? fit : all;
+}
+/** Put a new monster on a lair (or next to it). */
+export function spawnMonster(state: GameState, lair: { tile: number; domain: Domain }, rng: Rng): Unit | undefined {
+  const types = monsterTypes(state, lair.domain);
+  if (!types.length) return undefined;
+  const grid = gridOf(state);
+  const spot = [lair.tile, ...grid.neighbors(lair.tile)].find(t => terrainOk(state, lair.domain, t) && !unitAt(state, t) && !cityAt(state, t));
+  if (spot === undefined) return undefined;
+  const u = spawnUnit(state, state.wild!, rng.pick(types).id, spot);
+  return u;
+}
+/** End of a round: quiet lairs breed a new monster now and then, up to one and a half per lair. */
+function breedMonsters(state: GameState) {
+  if (state.wild === undefined || !state.lairs?.length) return;
+  const grid = gridOf(state);
+  const rng = Rng.derive(state.seed, `breed${state.turn}`);
+  const count = () => Object.values(state.units).filter(u => u.owner === state.wild).length;
+  for (const l of state.lairs) {
+    if (count() >= Math.ceil(state.lairs.length * 1.5)) break;
+    if (Object.values(state.units).some(u => u.owner === state.wild && grid.distance(u.tile, l.tile) <= 2)) continue;
+    if (rng.chance(0.08)) spawnMonster(state, l, rng);
+  }
 }
 
 /** End of a round: count held rounds, then see whether anyone has won. */
@@ -1700,6 +1797,8 @@ function resolveStep(state: GameState, allOrders: Orders[]): GameState {
     if (alive.length <= 1) { state.winner = alive[0]?.id ?? -1; event(state, 'victory', alive[0] ? `${alive[0].name} stands alone. Victory.` : 'No one remains.', []); return state; }
     state.active = next.id;
   } else {
+    // turn by turn: the monsters move once a round, after everyone
+    if (state.wild !== undefined) moveMonsters(state);
     endRound(state);
     state.active = state.players.find(p => p.alive)?.id ?? 0;
   }
@@ -1915,6 +2014,7 @@ function endRound(state: GameState) {
     depleteFood(state, territory(state));
     starve(state);
   }
+  breedMonsters(state);
   for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) if (state.units[u.id]) fire(state, 'turnStart', { player: u.owner, unit: u, depth: 0 });
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) fire(state, 'turnStart', { player: c.owner, city: c, depth: 0 });
   for (const p of state.players) if (p.alive) fire(state, 'turnStart', { player: p.id, depth: 0 });

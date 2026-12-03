@@ -5,7 +5,7 @@ import type {
 } from '../core/types';
 import { clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type TreeShape } from '../core/types';
 import { describeEffect, makeEffect, validateEffect, type GenCtx, type Namer } from './effects';
-import { ADJ, BUILDING_NOUNS, CONCEPTS, ROLE_NOUNS, resourceName, uniqueName } from './names';
+import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, resourceName, uniqueName } from './names';
 
 export const UNIT_BUDGET = (tier: number) => 7.5 + tier * 2.6;
 
@@ -400,6 +400,45 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
     });
   }
 
+  // ---------------- roaming monsters: generated last, from their own seed, so they never change anything else
+  const roam: Domain[] = [mechanics.monstersLand && 'land', mechanics.monstersWater && 'water', mechanics.monstersAmphibious && 'amphibious'].filter(Boolean) as Domain[];
+  if (roam.length) {
+    const mr = Rng.derive(seed, 'monsters');
+    const mctx = (): GenCtx => ({ ...baseCtx(), unitTypes: Object.keys(units).filter(u => u !== 'settler' && !units[u].monster) });
+    let mN = 0;
+    const mEffect = (host: Parameters<typeof makeEffect>[1], tier: number, budget?: number, force?: Parameters<typeof makeEffect>[6], domain?: Domain) => {
+      const e = makeEffect(mr, host, tier, mctx(), `me${mN++}`, budget, force, domain);
+      if (e) { effects[e.id] = e; e.text = describeEffect(e, namer); }
+      return e;
+    };
+    // the beasts: one or two of each kind at every strength (tier 1-5)
+    for (const domain of roam) for (let tier = 1; tier <= 5; tier++) for (let j = 0; j < (tier <= 3 ? 2 : 1); j++) {
+      const id = `m${domain[0]}${tier}${j}`;
+      const name = uniqueName(mr, usedNames, () => `${mr.pick(ADJ)} ${mr.pick(MONSTER_NOUNS[domain as 'land'])}`);
+      const def: UnitTypeDef = {
+        id, name, attack: makeDie(mr, 1.8 + tier * 1.1, pickFaces(mr)), defense: makeDie(mr, 1.6 + tier * 1.0, pickFaces(mr)),
+        movement: domain === 'land' ? (mr.chance(0.4) ? 2 : 1) : 2, ponderPower: 0, canFound: false, domain, home: domain === 'amphibious' ? 'land' : undefined,
+        cost: 0, resources: {}, food: 1, tags: ['monster'], effects: [], tier, sigil: mr.int(1e9), monster: true,
+      };
+      units[id] = def;
+      // some beasts have a gift from the grammar
+      if (mr.chance(0.5)) { const e = mEffect('unit', tier, 1 + tier, undefined, domain); if (e) def.effects.push(e.id); }
+    }
+    // the realms' answers: a few units are born tamers, a building keeps monsters off, and one discovery makes beast-hunters
+    const tamers = Object.values(units).filter(u => !u.monster && !u.canFound && u.domain !== 'water' && u.tier >= 2);
+    if (tamers.length) { const u = mr.pick(tamers); const e = mEffect('unit', u.tier, 99, 'tame', u.domain); if (e) u.effects.push(e.id); }
+    const bs = Object.values(buildings);
+    if (bs.length) { const b = mr.pick(bs); const e = mEffect('building', b.tier, 99, 'ward'); if (e) b.effects.push(e.id); }
+    const e = mEffect('global', 1, 99, 'bane');
+    if (e) {
+      const name = uniqueName(mr, usedNames, () => `${mr.pick(ADJ)} ${mr.pick(CONCEPTS)}`);
+      e.name = name;
+      const rel = mr.shuffle(Object.keys(knowledge).filter(k => knowledge[k].tier <= 2)).slice(0, 2);
+      const k = addK({ name, tier: 2, kind: 'bonus', unlocks: { effects: [e.id] }, related: rel, sources: [`terrain:${mr.pick([...LAND_TERRAINS])}`, ...rel.map(r => `knowledge:${r}`)], text: e.text });
+      for (const r of rel) knowledge[r].related.push(k.id);
+    }
+  }
+
   return {
     tree, mechanics, resources, units, buildings, effects, knowledge, techs, terrainResources, settler: 'settler',
     cityDefense: [{ value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }, { value: 5 }, { value: 6 }],
@@ -434,7 +473,7 @@ export function validateContent(c: Content): string[] {
   for (const u of Object.values(c.units)) if (!(u.food >= 1)) errs.push(`unit ${u.name} eats no Food`);
   for (const t of LAND_TERRAINS) if (!c.terrainResources[t].length) errs.push(`terrain ${t} yields nothing`);
   for (const u of Object.values(c.units)) if (u.ponderPower < 0 && u.tier < 2) errs.push(`tier-1 unit ${u.name} drains ponder power`);
-  for (const u of Object.values(c.units)) if (u.domain === 'water' && u.tier < 2) errs.push(`ship ${u.name} too early`);
+  for (const u of Object.values(c.units)) if (u.domain === 'water' && u.tier < 2 && !u.monster) errs.push(`ship ${u.name} too early`);
   for (const u of Object.values(c.units)) for (const id of u.effects) if (validateEffect(c.effects[id], 'unit', u.domain).length) errs.push(`unit ${u.name} has invalid ability ${id}`);
   for (const e of Object.values(c.effects)) if (!e.text) errs.push(`effect ${e.id} has no text`);
   return errs;

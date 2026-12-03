@@ -33,6 +33,12 @@ export const ROLE_NOUNS: Record<string, string[]> = {
   hybrid: ['Host', 'Band', 'Company', 'Vanguard', 'Cohort', 'Order'],
   ship: ['Galley', 'Skiff', 'Cog', 'Barque', 'Corsair', 'Ketch', 'Longship', 'Raft'],
 };
+/** Roaming monsters, by where they roam. */
+export const MONSTER_NOUNS: Record<'land' | 'water' | 'amphibious', string[]> = {
+  land: ['Howler', 'Gorehorn', 'Stalker', 'Barrow-thing', 'Ravener', 'Tusker', 'Gloomhound', 'Cairn-troll'],
+  water: ['Deepmaw', 'Reef-coil', 'Tidewyrm', 'Brine-hag', 'Shoal-eater', 'Gulfback'],
+  amphibious: ['Mire-drake', 'Bog-strider', 'Shore-crawler', 'Fen-serpent', 'Marsh-lurker', 'Silt-beast'],
+};
 export const BUILDING_NOUNS: Record<string, string[]> = {
   producer: ['Works', 'Pit', 'Yard', 'Mill', 'Kiln', 'Delve'],
   granary: ['Granary', 'Storehouse', 'Larder', 'Orchard', 'Fold', 'Fishpond'],

@@ -394,6 +394,13 @@ export class MapRenderer {
         ctx.beginPath(); ctx.arc(at.x, at.y, r * 1.85, 0, Math.PI * 2);
         ctx.strokeStyle = INK; ctx.lineWidth = 1.5 * px; ctx.setLineDash([3 * px, 3 * px]); ctx.stroke(); ctx.setLineDash([]);
       }
+      if (type?.tags.includes('monster')) {
+        // a roaming monster: a ring of claws around its sigil
+        const cy = at.y - r * 0.15, n = 10;
+        ctx.beginPath();
+        for (let k = 0; k <= n * 2; k++) { const ang = (Math.PI * k) / n, rr = k % 2 ? r * 1.02 : r * 1.32; const x = at.x + Math.cos(ang) * rr, y = cy + Math.sin(ang) * rr; if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+        ctx.closePath(); ctx.fillStyle = '#7a2e1c'; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
+      }
       drawSigil(ctx, { x: at.x, y: at.y - r * 0.15 }, r, sigilSpec({ ...type, attack: u.attack, defense: u.defense, movement: u.movement }), v.players[u.owner].color);
       if (!u.mine && (u.attack.some(f => !f) || u.defense.some(f => !f))) {
         ctx.font = `bold ${r * 0.9}px Georgia, serif`; ctx.fillStyle = v.players[u.owner].color;

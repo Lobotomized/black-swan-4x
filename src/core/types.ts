@@ -31,6 +31,8 @@ export type Condition =
   | { kind: 'wounded' }
   /** Hold the centre: this happens on (or next to) the centre tile */
   | { kind: 'nearCentre' }
+  /** Roaming monsters: a monster is within two tiles */
+  | { kind: 'nearMonster' }
   | { kind: 'moved' }
   | { kind: 'stayed' }
   | { kind: 'onWater' }
@@ -104,6 +106,10 @@ export type Action =
   | { kind: 'toughness'; amount: number } // passive: this much more health
   | { kind: 'pierce'; amount: number } // passive: every blow it lands does this much more damage
   | { kind: 'regenerate'; amount: number } // passive: mends this much every round, wherever it stands
+  // ---- Roaming monsters
+  | { kind: 'bane'; amount: number } // passive: this much more on every roll against a monster
+  | { kind: 'tame' } // passive: a monster it beats joins you instead of dying
+  | { kind: 'ward'; radius: number } // passive (building): monsters will not come within this many tiles of the city
   // ---- Victory
   | { kind: 'acclaim'; amount: number } // score victory: your score rises by this much for good
   // ---- units and cities
@@ -169,6 +175,8 @@ export interface UnitTypeDef {
   effects: string[]; // effect ids (abilities)
   tier: number;
   sigil: number; // seed for generated sigil
+  /** a roaming monster: never built, never pondered */
+  monster?: boolean;
 }
 
 export interface BuildingDef {
@@ -279,6 +287,10 @@ export interface Mechanics {
   winDominion: boolean;
   /** Victory: Score. When the turn limit is reached, the highest score wins */
   winScore: boolean;
+  /** Roaming monsters on land, at sea, and on both: neutral beasts that wander near their lairs and attack nearby units */
+  monstersLand: boolean;
+  monstersWater: boolean;
+  monstersAmphibious: boolean;
   /** Victory: Hold the centre. Hold the marked centre tile for a number of rounds */
   winCentre: boolean;
   /** Victory: Food surplus. Keep this much spare Food for a number of rounds (needs Food) */
@@ -289,7 +301,14 @@ export interface Mechanics {
 export const DEFAULT_MECHANICS: Mechanics = {
   food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false,
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
+  monstersLand: false, monstersWater: false, monstersAmphibious: false,
 };
+export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
+/** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
+export const MONSTER_DENSITY_RANGE: [number, number] = [0.5, 6];
+export const MONSTER_STRENGTH_RANGE: [number, number] = [1, 5];
+export interface MonsterSettings { density: number; strength: number }
+export const DEFAULT_MONSTERS: MonsterSettings = { density: 2, strength: 2 };
 export const WIN_IDS = ['winConquest', 'winDominion', 'winScore', 'winCentre', 'winFood', 'winStock'] as const;
 /** Victory numbers: ranges for the start menu. */
 export const DOMINION_RANGE: [number, number] = [30, 80]; // % of land
@@ -393,6 +412,8 @@ export interface PlayerState {
   /** victory progress: consecutive rounds holding dominion / the centre / a Food surplus; acclaim adds to score */
   winTurns?: { dominion: number; centre: number; food: number };
   acclaim?: number;
+  /** the Wilds: the neutral owner of roaming monsters (never alive, never plays) */
+  wild?: boolean;
   truces: Record<number, number>; // other player id → turn truce ends
   /** realms this one has met (seen a unit or city of, or dealt with); only kept when diplomacy is in play */
   met?: number[];
@@ -501,6 +522,9 @@ export interface GameState {
   centreTile?: number;
   /** how the match was won */
   winReason?: string;
+  /** Roaming monsters: the Wilds' player id, and the lairs monsters come from */
+  wild?: number;
+  lairs?: { tile: number; domain: Domain }[];
   /** turn-by-turn mode: whose turn it is */
   active?: number;
   /** turn-by-turn mode: how many single-player turns have been played (events are tagged with it) */
@@ -529,6 +553,8 @@ export interface GameSettings {
   tickSeconds?: number;
   /** the numbers of the victory conditions in play */
   victory?: VictorySettings;
+  /** roaming monsters, when any are in play */
+  monsters?: MonsterSettings;
   /** late-game pressure: from this turn on, every `erosionEvery` turns each city's walls lose their highest face */
   erosionStart: number;
   erosionEvery: number;
