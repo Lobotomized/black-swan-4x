@@ -394,6 +394,8 @@ export interface PlayerState {
   winTurns?: { dominion: number; centre: number; food: number };
   acclaim?: number;
   truces: Record<number, number>; // other player id → turn truce ends
+  /** realms this one has met (seen a unit or city of, or dealt with); only kept when diplomacy is in play */
+  met?: number[];
   truceCooldown: Record<number, number>; // other player id → first turn a new truce may start
   /** topics that recently yielded nothing (shown to the player; cleared when knowledge grows a tier) */
   barren: Topic[];

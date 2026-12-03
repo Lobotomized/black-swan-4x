@@ -41,7 +41,9 @@ type Selection =
   | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'card'; key: string; back: Selection }
   | null;
 let selection: Selection = null;
-let openScreen: 'tree' | 'tech' | null = null;
+let openScreen: 'tree' | 'tech' | 'diplo' | null = null;
+/** the diplomacy screen: the realm picked on the ring (its deals only), or null for all */
+let diploFocus: number | null = null;
 
 // ---------------------------------------------------------------- loop
 function frame(now: number) {
@@ -147,7 +149,7 @@ function drawTop() {
 $('btn-end').onclick = () => endTurn();
 $('btn-book').onclick = () => toggleScreen('tree');
 $('btn-tech').onclick = () => toggleScreen('tech');
-$('btn-diplo').onclick = () => { selection = selection?.kind === 'diplo' ? null : { kind: 'diplo' }; renderPanel(); };
+$('btn-diplo').onclick = () => toggleScreen('diplo');
 $('btn-victory').onclick = () => { selection = selection?.kind === 'victory' ? null : { kind: 'victory' }; renderPanel(); };
 $('btn-log').onclick = () => { selection = selection?.kind === 'log' ? null : { kind: 'log' }; renderPanel(); };
 
@@ -715,13 +717,14 @@ function wirePanel() {
 }
 
 // ---------------------------------------------------------------- full screens: knowledge tree, tech
-function toggleScreen(which: 'tree' | 'tech') { if (openScreen === which) closeScreen(); else { openScreen = which; renderScreen(); } }
+function toggleScreen(which: 'tree' | 'tech' | 'diplo') { if (openScreen === which) closeScreen(); else { openScreen = which; renderScreen(); } }
 function closeScreen() { openScreen = null; screen.hidden = true; screen.innerHTML = ''; }
 
 function renderScreen() {
   if (!view || !openScreen) return;
   const v = view;
   screen.hidden = false;
+  if (openScreen === 'diplo') { if (v.diplomacy) renderDiploScreen(); else closeScreen(); return; }
   const title = openScreen === 'tree' ? 'Knowledge' : 'Tech';
   const sub = openScreen === 'tree' ? `${v.knowledge.length} discoveries, ${v.upgrades.length} upgrades. Only what you know is drawn.` : 'Your units and the upgrades you have made for them';
   screen.innerHTML = `<div class="screen-head"><h1>${title}</h1><span class="muted">${sub}</span><button class="ink-btn small" id="s-close">Close</button></div><div class="screen-body"><div class="screen-main" id="s-main"></div><aside class="screen-card" id="s-card" hidden></aside></div>`;
@@ -737,6 +740,62 @@ function renderScreen() {
     main.innerHTML = techHTML();
     wireCards(main);
   }
+}
+
+/** The diplomacy screen: every realm you have met around a table, the peaces between them, and your deals. */
+function renderDiploScreen() {
+  const v = view!, d = v.diplomacy!;
+  const met = d.realms.filter(r => r.met && r.alive);
+  const unmet = d.realms.filter(r => !r.met && r.alive).length;
+  if (diploFocus !== null && !met.some(r => r.id === diploFocus)) diploFocus = null;
+  const seats = [v.me, ...met.map(r => r.id)];
+  const R = 150, C = 200;
+  // you sit at the bottom; the others around the table
+  const pos = new Map(seats.map((id, i) => { const a = Math.PI / 2 + (2 * Math.PI * i) / seats.length; return [id, { x: C + R * Math.cos(a), y: C + R * Math.sin(a) }]; }));
+  const left = (until: number) => until - v.turn;
+  let svg = `<svg class="council" viewBox="-30 -20 460 450" role="img" aria-label="Realms and the peaces between them"><circle cx="${C}" cy="${C}" r="${R - 62}" class="table" />`;
+  for (const rel of d.relations) {
+    const a = pos.get(rel.a)!, b = pos.get(rel.b)!;
+    const lit = diploFocus === null || rel.a === diploFocus || rel.b === diploFocus;
+    svg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="peace-line ${lit ? '' : 'dim'}" />`;
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    svg += `<g class="peace-tag ${lit ? '' : 'dim'}"><rect x="${mx - 30}" y="${my - 11}" width="60" height="22" rx="11" /><text x="${mx}" y="${my + 4}">${left(rel.until)} ${left(rel.until) === 1 ? 'turn' : 'turns'}</text></g>`;
+  }
+  for (const id of seats) {
+    const p = pos.get(id)!, pl = v.players[id];
+    svg += `<g class="seal ${id === v.me ? 'me' : 'click'} ${diploFocus === id ? 'on' : ''}" ${id === v.me ? '' : `data-realm="${id}" tabindex="0" role="button"`}>
+      <circle cx="${p.x}" cy="${p.y}" r="30" style="fill:${pl.color}" /><text x="${p.x}" y="${p.y + 6}" class="initial">${esc(pl.name.slice(0, 1))}</text>
+      <text x="${p.x}" y="${p.y + 48}" class="seal-name">${esc(pl.name)}${id === v.me ? ' (you)' : ''}</text></g>`;
+  }
+  svg += `</svg>`;
+  const name = (id: number) => `<b style="color:${v.players[id].color}">${esc(v.players[id].name)}</b>`;
+  const peaceWith = (id: number) => d.relations.filter(r => r.a === id || r.b === id).map(r => ({ other: r.a === id ? r.b : r.a, until: r.until }));
+  let side = '';
+  if (diploFocus !== null) {
+    const ps = peaceWith(diploFocus), mine = ps.find(x => x.other === v.me), others = ps.filter(x => x.other !== v.me);
+    side += `<div class="realm-card"><h2>${name(diploFocus)}</h2>
+      <p>${mine ? `At peace with you until turn ${mine.until} (${left(mine.until)} turns left).` : 'At war with you.'}</p>
+      <p>${others.length ? `Also at peace with ${others.map(x => `${name(x.other)} (until turn ${x.until})`).join(', ')}.` : 'At peace with no other realm you know.'}</p>
+      <div class="chips tight"><button class="ink-btn small primary" id="ds-offer" data-to="${diploFocus}">Make an offer…</button><button class="ink-btn small" id="ds-all">Show all deals</button></div></div>`;
+  } else side += `<p class="muted">Pick a realm on the table to see only your deals with it.</p>`;
+  const deals = d.history.filter(x => x.outcome === 'accepted' && (diploFocus === null || x.from === diploFocus || x.to === diploFocus));
+  side += `<h3>Your deals${diploFocus !== null ? ` with ${name(diploFocus)}` : ''}</h3>`;
+  side += deals.length ? `<ul class="deal-log">${deals.map(x => `<li><span class="when">T${x.closed}</span> ${x.from === v.me ? `You → ${name(x.to)}` : `${name(x.from)} → you`}: ${esc(x.text)}</li>`).join('')}</ul>` : `<p class="muted">No deals agreed yet.</p>`;
+  const waiting = d.incoming.filter(x => !diploAnswers.has(x.id)).length;
+  screen.innerHTML = `<div class="screen-head"><h1>Diplomacy</h1><span class="muted">${met.length ? `${met.length} ${met.length === 1 ? 'realm' : 'realms'} met` : 'You have met no one yet'}${unmet ? `, ${unmet} not yet met` : ''}. A line is a peace, with the turns it has left; no line means war.</span>
+    <button class="ink-btn small ${waiting ? 'must-ponder' : ''}" id="ds-offers">Offers${waiting ? ` (${waiting})` : ''}</button><button class="ink-btn small" id="s-close">Close</button></div>
+    <div class="screen-body diplo-screen"><div class="screen-main council-box">${svg}</div><aside class="diplo-side">${side}</aside></div>`;
+  $('s-close').onclick = closeScreen;
+  $('ds-offers').onclick = () => { closeScreen(); selection = { kind: 'diplo' }; renderPanel(); };
+  screen.querySelectorAll<SVGGElement>('[data-realm]').forEach(g => {
+    const pick = () => { const id = Number(g.dataset.realm); diploFocus = diploFocus === id ? null : id; renderDiploScreen(); };
+    g.addEventListener('click', pick);
+    g.addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter') pick(); });
+  });
+  const all = document.getElementById('ds-all');
+  if (all) all.onclick = () => { diploFocus = null; renderDiploScreen(); };
+  const off = document.getElementById('ds-offer');
+  if (off) off.onclick = () => { offerTo = Number(off.dataset.to); closeScreen(); selection = { kind: 'diplo' }; renderPanel(); };
 }
 
 function showScreenCard(key: string) {

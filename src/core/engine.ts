@@ -1614,6 +1614,20 @@ function eliminate(state: GameState, pid: number, by?: number) {
   event(state, 'eliminated', `${p.name} is no more.`, []);
 }
 
+/** Realms a player knows of: met before, or seen now (a unit in sight, or a city on known land), or dealt with. */
+export function realmsMet(state: GameState, p: PlayerState, vis = visibleTiles(state, p.id)): number[] {
+  const met = new Set(p.met ?? []);
+  for (const u of Object.values(state.units)) if (u.owner !== p.id && u.carriedBy === undefined && unitSeenBy(state, u, p.id, vis)) met.add(u.owner);
+  for (const c of Object.values(state.cities)) if (c.owner !== p.id && p.explored[c.tile]) met.add(c.owner);
+  for (const r of state.dealLog ?? []) { if (r.from === p.id) met.add(r.to); if (r.to === p.id) met.add(r.from); }
+  for (const d of state.deals ?? []) { if (d.from === p.id) met.add(d.to); if (d.to === p.id) met.add(d.from); }
+  return [...met].sort((a, b) => a - b);
+}
+function meetRealms(state: GameState, p: PlayerState, vis: Set<number>) {
+  const met = realmsMet(state, p, vis);
+  if (met.length !== (p.met?.length ?? 0)) p.met = met;
+}
+
 /** End of a round: count held rounds, then see whether anyone has won. */
 function checkVictory(state: GameState) {
   const v = vset(state);
@@ -1908,6 +1922,7 @@ function endRound(state: GameState) {
     if (!p.alive) continue;
     const vis = visibleTiles(state, p.id);
     for (const t of vis) p.explored[t] = true;
+    if (anyDiplomacy(state)) meetRealms(state, p, vis);
     // seeing enemy units makes their type known (as something you can ponder)
     for (const u of Object.values(state.units)) if (u.carriedBy === undefined && vis.has(u.tile) && !p.seenUnitTypes.includes(u.type)) p.seenUnitTypes.push(u.type);
   }

@@ -203,3 +203,34 @@ describe('diplomacy options', () => {
     expect(b.tree).toEqual(a.tree); expect(b.food).toBe(a.food); expect(b.mechanics.food).toBe(a.mechanics.food); expect(b.mechanics.fog).toBe(a.mechanics.fog);
   });
 });
+
+describe('diplomacy overview', () => {
+  it('lists met realms and every known peace, with turns', async () => {
+    const { createGame } = await import('../src/gen/game');
+    const { viewFor } = await import('../src/core/view');
+    const { resolveTurn } = await import('../src/core/engine');
+    const s = createGame({ seed: 41, players: [{ isAI: true }, { isAI: true }, { isAI: true }], mechanics: { peace: true, fog: false } });
+    const d0 = viewFor(s, 0).diplomacy!;
+    expect(d0.realms.map(r => r.met)).toEqual([true, true]); // no fog: everyone is in sight
+    s.players[1].truces[2] = s.turn + 5; s.players[2].truces[1] = s.turn + 5;
+    expect(viewFor(s, 0).diplomacy!.relations).toEqual([{ a: 1, b: 2, until: s.turn + 5 }]);
+    resolveTurn(s, s.players.map(p => ({ player: p.id, units: [], cities: [] })));
+    expect(s.players[0].met).toEqual([1, 2]);
+  });
+  it('with fog, unmet realms are not shown, and their peaces stay hidden', async () => {
+    const { createGame } = await import('../src/gen/game');
+    const { viewFor } = await import('../src/core/view');
+    const s = createGame({ seed: 41, players: [{ isAI: true }, { isAI: true }, { isAI: true }], mechanics: { peace: true } });
+    const d = viewFor(s, 0).diplomacy!;
+    expect(d.realms.every(r => !r.met)).toBe(true);
+    s.players[1].truces[2] = s.turn + 5; s.players[2].truces[1] = s.turn + 5;
+    expect(viewFor(s, 0).diplomacy!.relations).toEqual([]);
+  });
+  it('no diplomacy: nothing is tracked', async () => {
+    const { createGame } = await import('../src/gen/game');
+    const { resolveTurn } = await import('../src/core/engine');
+    const s = createGame({ seed: 41, players: [{ isAI: true }, { isAI: true }], mechanics: { fog: false } });
+    resolveTurn(s, s.players.map(p => ({ player: p.id, units: [], cities: [] })));
+    expect(s.players.every(p => p.met === undefined)).toBe(true);
+  });
+});

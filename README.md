@@ -48,7 +48,7 @@ Grid shape and seed also have a random option. Depth 4 and breadth ×1 generate 
 
 ## Diplomacy
 
-Three parts, each optional on the start menu (all off by default, so a default match is unchanged). The **Diplomacy** button in the top bar opens a panel where you answer offers and make your own.
+Three parts, each optional on the start menu (all off by default, so a default match is unchanged). The **Diplomacy** button in the top bar opens the diplomacy screen: every realm you have met sits around a table, with a line for each peace between any two of them and the turns it has left (no line means war). Beside it is the list of your agreed deals; pick a realm on the table to see only your deals with it. **Offers** on that screen opens the panel where you answer offers and make your own. A realm counts as met once you have seen one of its units or cities, or dealt with it.
 
 - **Offers**: made when you end your turn; the other realm can accept or decline in either of its next two turns. An accepted deal happens at the start of that turn, before anyone moves. If a side no longer has what it promised, the deal falls through.
 - **Peace treaties**: peace for 3-20 turns. While it holds, neither side can attack the other or enter its cities. After a peace ends, a new one can't be made for 8 turns.

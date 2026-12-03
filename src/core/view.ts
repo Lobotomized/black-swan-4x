@@ -1,6 +1,6 @@
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import {
-  victoryConditions, type VictoryCondition,
+  realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
@@ -89,6 +89,10 @@ export interface ViewDiplomacy {
   peaceTurns: [number, number];
   /** past offers you made or received, newest first */
   history: DealRecord[];
+  /** every other realm, and whether you have met it */
+  realms: { id: number; name: string; color: string; alive: boolean; met: boolean }[];
+  /** peace (or truce) between any two realms you know of, you included: until which turn */
+  relations: { a: number; b: number; until: number }[];
 }
 export interface PlayerView {
   turn: number; me: number; seed: number; grid: GridSpec;
@@ -400,6 +404,8 @@ function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
   const mine = new Set(knownResources(state, p));
   const k = state.content.knowledge;
   const lore = (ids: string[]) => ids.map(id => ({ id, name: k[id].name })).sort((a, b) => a.name.localeCompare(b.name));
+  const met = new Set(realmsMet(state, p));
+  const known = [pid, ...[...met].filter(id => state.players[id].alive)].sort((a, b) => a - b);
   return {
     parts: { peace: diploOn(state, 'peace'), trade: diploOn(state, 'trade'), lore: diploOn(state, 'lore') },
     incoming: (state.deals ?? []).filter(d => d.to === pid && d.made < state.turn).map(vd),
@@ -412,5 +418,7 @@ function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
     })),
     peaceTurns: PEACE_TURNS,
     history: (state.dealLog ?? []).filter(r => r.from === pid || r.to === pid).reverse(),
+    realms: state.players.filter(x => x.id !== pid).map(x => ({ id: x.id, name: x.name, color: x.color, alive: x.alive, met: met.has(x.id) })),
+    relations: known.flatMap((a, i) => known.slice(i + 1).filter(b => state.players[a].truces[b] > state.turn).map(b => ({ a, b, until: state.players[a].truces[b] }))),
   };
 }
