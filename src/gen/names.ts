@@ -29,14 +29,16 @@ export const ROLE_NOUNS: Record<string, string[]> = {
   striker: ['Reaver', 'Lancer', 'Raider', 'Blade', 'Hunter', 'Spear'],
   guard: ['Warden', 'Bulwark', 'Keeper', 'Shield', 'Sentinel', 'Wall'],
   runner: ['Outrider', 'Courier', 'Strider', 'Scout', 'Runner', 'Rider'],
-  thinker: ['Seer', 'Scholar', 'Augur', 'Listener', 'Reader', 'Witness'],
+  sage: ['Seer', 'Scholar', 'Augur', 'Listener', 'Reader', 'Witness'],
   hybrid: ['Host', 'Band', 'Company', 'Vanguard', 'Cohort', 'Order'],
+  ship: ['Galley', 'Skiff', 'Cog', 'Barque', 'Corsair', 'Ketch', 'Longship', 'Raft'],
 };
 export const BUILDING_NOUNS: Record<string, string[]> = {
   producer: ['Works', 'Pit', 'Yard', 'Mill', 'Kiln', 'Delve'],
   study: ['Archive', 'Hall of Echoes', 'Reading Room', 'Spire', 'Cloister', 'Lens'],
   defense: ['Wall', 'Bastion', 'Rampart', 'Ward', 'Palisade', 'Keep'],
-  growth: ['Beacon', 'Market', 'Road House', 'Granary', 'Commons', 'Harbor'],
+  growth: ['Beacon', 'Market', 'Road House', 'Granary', 'Commons', 'Well'],
+  harbor: ['Harbor', 'Quay', 'Wharf', 'Pier', 'Dock', 'Lighthouse'],
   drill: ['Barracks', 'Training Ground', 'Muster', 'Lodge', 'Armory', 'Drill Yard'],
 };
 export const CONCEPTS = ['Insight', 'Doctrine', 'Pact', 'Tide', 'Omen', 'Rite', 'Method', 'Accord', 'Measure', 'Reckoning', 'Custom', 'Habit', 'Principle', 'Canon'];

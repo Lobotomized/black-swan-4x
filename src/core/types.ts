@@ -9,7 +9,9 @@ export const LAND_TERRAINS: Terrain[] = ['plains', 'forest', 'hills', 'mountains
 export type Trigger =
   | 'turnStart' | 'enterTile' | 'combatStart' | 'faceRolled'
   | 'combatWin' | 'combatLose' | 'combatTie'
-  | 'ponderComplete' | 'cityFounded' | 'cityCaptured' | 'buildingBuilt';
+  | 'ponderComplete' | 'cityFounded' | 'cityCaptured' | 'buildingBuilt'
+  /** always-on abilities, read by the rules when needed (ponder power, carrying, ...) */
+  | 'passive';
 
 export type Condition =
   | { kind: 'terrain'; terrain: Terrain }
@@ -18,7 +20,12 @@ export type Condition =
   | { kind: 'knows'; knowledge: string }
   | { kind: 'resourceAtLeast'; resource: string; amount: number }
   | { kind: 'moved' }
-  | { kind: 'stayed' };
+  | { kind: 'stayed' }
+  | { kind: 'onWater' }
+  | { kind: 'onLand' }
+  | { kind: 'adjacentToWater' }
+  | { kind: 'inCoastalCity' }
+  | { kind: 'targetIsNaval' };
 
 export type DieKind = 'attack' | 'defense';
 
@@ -36,7 +43,48 @@ export type Action =
   | { kind: 'captureInstead' } // when this wins, the loser joins instead of dying
   | { kind: 'cityRadius'; amount: number }
   | { kind: 'cityDefense'; value: number } // add a face to city defense die
-  | { kind: 'truce'; turns: number }; // diplomacy option granted by a mechanic
+  | { kind: 'truce'; turns: number } // diplomacy option granted by a mechanic
+  /** raise/lower the owner's ponder power. passive = while the host exists; otherwise for `turns` turns (0 = permanent, techs only) */
+  | { kind: 'ponderPower'; amount: number; turns: number }
+  | { kind: 'grantAmphibious' } // tech: a land unit type may enter water
+  | { kind: 'carry'; amount: number } // passive, water units: carries land units
+  | { kind: 'canAttackWater' } // passive, land units: may strike adjacent water tiles
+  | { kind: 'waterMovement'; amount: number } // passive: extra movement while on water
+  | { kind: 'coastalDefense'; amount: number } // city: +amount to wall rolls against attacks from the water
+  // ---- dice
+  | { kind: 'reroll'; keep: 'best' | 'worst' } // self: reroll, keep the better; enemy: the foe rerolls, keeps the worse
+  | { kind: 'swapDice' } // this fight it rolls its other die
+  | { kind: 'stealFace'; die: DieKind } // takes the foe's best face onto its own die
+  | { kind: 'curseFace'; die: DieKind; turns: number } // adds a 1 face to the target's die (0 turns = for good)
+  | { kind: 'explode' } // a top-face roll rolls again and adds
+  | { kind: 'mirror'; offset: number } // its roll becomes the foe's roll + offset
+  | { kind: 'growDie'; die: DieKind; size: number } // pads the die with copies of its middle face up to size
+  | { kind: 'shrinkDie'; die: DieKind; size: number } // drops lowest faces down to size
+  // ---- knowledge
+  | { kind: 'stealThought'; amount: number } // takes stored thought from the foe's current topic
+  | { kind: 'echo'; amount: number } // passive: when a foe discovers something, your pondering advances
+  | { kind: 'forget'; turns: number } // the foe loses a random discovery for a while
+  | { kind: 'inspire'; turns: number } // the nearest own city's ponder power counts twice for a while
+  // ---- map
+  | { kind: 'teleport' } // instead of dying (or fleeing a fight) it appears in your nearest free city
+  | { kind: 'swap' } // trades places with an adjacent friend, who fights instead
+  | { kind: 'phase' } // slips past the foe to the tile beyond
+  | { kind: 'razeTerrain'; to: Terrain } // the tile becomes another kind of land
+  | { kind: 'flood' } // an adjacent land tile becomes water
+  | { kind: 'drain' } // an adjacent water tile becomes plains
+  | { kind: 'fog'; turns: number; radius: number } // tiles around are hidden from foes
+  // ---- units and cities
+  | { kind: 'split' } // on death leaves a weaker copy behind (once)
+  | { kind: 'summon'; turns: number } // a temporary unit appears next to it
+  | { kind: 'convert'; chance: number } // passive: foes beaten next to it may join you
+  | { kind: 'sacrifice' } // on death its best faces pass to an adjacent friend
+  | { kind: 'upkeep'; amount: number } // passive drawback: costs its build resource every turn
+  | { kind: 'tribute'; amount: number } // takes resources from the foe
+  | { kind: 'plague' } // adjacent foes get a 1 face on both dice this turn
+  // ---- simultaneous turns
+  | { kind: 'ambush' } // passive: a foe moving onto it while it holds still is struck first
+  | { kind: 'predict'; turns: number } // you see what foes build and ponder
+  | { kind: 'decoy'; turns: number }; // a false unit shows up nearby to foes
 
 export type Target =
   | 'self' | 'adjacentFriendly' | 'unitsOfType' | 'thisCity' | 'allCities' | 'enemy' | 'owner';
@@ -56,11 +104,13 @@ export interface Effect {
   name: string;
 }
 
-export interface Face { value: number; effect?: string }
+export interface Face { value: number; effect?: string; /** temporary face: removed at the start of this turn */ until?: number }
 export type Die = Face[];
 
 // ---------------- generated content ----------------
 export interface ResourceDef { id: string; name: string; terrains: Terrain[]; glyph: number }
+
+export type Domain = 'land' | 'water' | 'amphibious';
 
 export interface UnitTypeDef {
   id: string;
@@ -68,9 +118,12 @@ export interface UnitTypeDef {
   attack: Die;
   defense: Die;
   movement: number;
-  canPonder: boolean;
+  /** ponder power modifier while this unit lives (may be negative: a drawback) */
   ponderPower: number;
   canFound: boolean;
+  domain: Domain;
+  /** for amphibious units: the element it is at home in (no penalty there) */
+  home?: 'land' | 'water';
   cost: number; // production
   resources: Record<string, number>;
   tags: string[];
@@ -89,6 +142,12 @@ export interface BuildingDef {
   effects: string[];
   tier: number;
   glyph: number;
+  /** harbor family: only in cities whose territory touches water */
+  coastal?: boolean;
+  /** harbors: extra production per this many water tiles in the territory */
+  waterProduction?: number;
+  /** harbors: water units cost this fraction less here */
+  navalDiscount?: number;
 }
 
 export type KnowledgeKind = 'unit' | 'building' | 'resource' | 'bonus';
@@ -132,6 +191,19 @@ export interface Content {
 // ---------------- game state ----------------
 export type Topic = string; // 'everything' | 'terrain:forest' | 'unit:u3' | 'building:b2' | 'knowledge:k5'
 
+export interface UpgradeLog {
+  topic: Topic;
+  level: number;
+  name: string;
+  text: string;
+  turn: number;
+  subject: { unit?: string; building?: string; resource?: string };
+  /** concrete changes, e.g. "Attack face 3 → 5" */
+  changes: string[];
+}
+
+export interface PonderMod { amount: number; until: number; source: string } // until 0 = permanent
+
 export interface PonderState {
   progress: number;
   /** pre-rolled hidden result: knowledge id or 'tech:<topic>:<level>' or 'none' */
@@ -148,9 +220,18 @@ export interface PlayerState {
   known: string[]; // knowledge ids
   resources: Record<string, number>; // stockpile of known resources
   ponder: Record<Topic, PonderState>;
+  /** the one topic this player is pondering */
+  ponderTopic: Topic;
+  /** temporary and permanent ponder power changes from triggered effects and techs */
+  ponderMods: PonderMod[];
+  /** where and when each known item was found */
+  found: Record<string, { from: Topic; turn: number }>;
+  upgrades: UpgradeLog[];
+  /** enemy unit types this player has pondered: their abilities are known */
+  studied: string[];
   techLevels: Record<Topic, number>;
   /** per-player modified unit dice (tech upgrades) */
-  unitMods: Record<string, { attack: Die; defense: Die; movement: number }>;
+  unitMods: Record<string, { attack: Die; defense: Die; movement: number; domain?: Domain }>;
   globalEffects: string[];
   /** faces seen per unit type: list of face indexes seen, for both dice */
   seenFaces: Record<string, { attack: number[]; defense: number[] }>;
@@ -161,6 +242,10 @@ export interface PlayerState {
   /** topics that recently yielded nothing (shown to the player; cleared when knowledge grows a tier) */
   barren: Topic[];
   eliminatedTurn?: number;
+  /** discoveries lost for a while (forget) */
+  forgotten?: { k: string; until: number }[];
+  /** you see foes' builds and topics until this turn (predict) */
+  foresightUntil?: number;
 }
 
 export interface Unit {
@@ -175,7 +260,19 @@ export interface Unit {
   shield: number;
   startTile: number; // tile at start of current turn
   moved: boolean; // moved during the last resolution
-  ponder?: Topic;
+  domain: Domain;
+  /** id of the friendly water unit carrying this one */
+  carriedBy?: number;
+  /** carrier at the start of the turn (to fall back onto) */
+  startCarrier?: number;
+  /** techs applied to this unit (names), for display */
+  upgrades: number;
+  /** summoned: disappears at the start of this turn */
+  expires?: number;
+  /** a split copy: cannot split again */
+  noSplit?: boolean;
+  /** has already cheated death by teleporting (works once) */
+  teleported?: boolean;
 }
 
 export interface City {
@@ -188,9 +285,12 @@ export interface City {
   buildings: string[];
   build: string | null; // 'unit:<id>' | 'building:<id>'
   progress: number;
-  ponder: Topic;
   defense: Die;
   founded: number;
+  /** +n to wall rolls against attacks from the water */
+  coastalDefense: number;
+  /** production waiting on a missing resource (reported once) */
+  stalled?: string;
 }
 
 export interface GameEvent {
@@ -202,12 +302,17 @@ export interface GameEvent {
   data?: Record<string, unknown>;
 }
 
+export const STATE_VERSION = 3;
+
 export interface GameState {
+  version: number;
   seed: number;
   turn: number;
   rng: number; // rng state
   grid: GridSpec;
   terrain: Terrain[];
+  /** resource deposit per tile (null = none) */
+  deposits: (string | null)[];
   content: Content;
   players: PlayerState[];
   units: Record<number, Unit>;
@@ -216,6 +321,10 @@ export interface GameState {
   events: GameEvent[]; // events from the last resolution
   winner: number | null;
   settings: GameSettings;
+  /** hidden areas (fog): foes can't see these tiles */
+  fog?: { owner: number; tile: number; radius: number; until: number }[];
+  /** false units shown to foes (decoy) */
+  decoys?: { id: number; owner: number; type: string; tile: number; until: number }[];
 }
 
 export interface GameSettings {
@@ -232,6 +341,6 @@ export interface GameSettings {
 }
 
 // ---------------- orders ----------------
-export interface UnitOrder { unit: number; path?: number[]; ponder?: Topic | null; found?: boolean }
-export interface CityOrder { city: number; build?: string | null; ponder?: Topic }
-export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[] }
+export interface UnitOrder { unit: number; path?: number[]; found?: boolean }
+export interface CityOrder { city: number; build?: string | null }
+export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic }

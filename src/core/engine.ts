@@ -4,9 +4,10 @@
 import { Grid } from './grid';
 import { Rng } from './rng';
 import type {
-  Action, City, Condition, Content, Die, Effect, Face, GameEvent, GameState, Orders,
-  PlayerState, Terrain, Topic, Trigger, Unit,
+  Action, City, Condition, Content, Die, Domain, Effect, Face, GameEvent, GameState, Orders,
+  DieKind, KnowledgeDef, PlayerState, Terrain, Topic, Trigger, Unit, UnitTypeDef,
 } from './types';
+import { TERRAINS } from './types';
 
 // ---------------------------------------------------------------- helpers
 
@@ -20,14 +21,56 @@ export function gridOf(state: GameState): Grid {
 export const cloneDie = (d: Die): Die => d.map(f => ({ ...f }));
 export const dieMean = (d: Die): number => d.reduce((s, f) => s + f.value, 0) / Math.max(1, d.length);
 
+/** Land passability (settlers, cities, land units). */
 export function isPassable(state: GameState, tile: number): boolean {
   return state.terrain[tile] !== 'water';
 }
+export const isWater = (state: GameState, tile: number) => state.terrain[tile] === 'water';
 
+/** Can a unit of this domain stand on this tile's terrain? */
+export function terrainOk(state: GameState, domain: Domain, tile: number): boolean {
+  if (domain === 'amphibious') return true;
+  return (state.terrain[tile] === 'water') === (domain === 'water');
+}
+
+/** The unit standing on a tile (units riding a carrier don't count). */
 export function unitAt(state: GameState, tile: number): Unit | undefined {
-  for (const id in state.units) if (state.units[id].tile === tile) return state.units[id];
+  for (const id in state.units) { const u = state.units[id]; if (u.tile === tile && u.carriedBy === undefined) return u; }
   return undefined;
 }
+export const cargoOf = (state: GameState, carrier: Unit) => Object.values(state.units).filter(u => u.carriedBy === carrier.id);
+
+// ---------------------------------------------------------------- passive abilities
+
+function passives(state: GameState, typeId: string, kind: Action['kind']): Action[] {
+  const def = state.content.units[typeId];
+  if (!def) return [];
+  return def.effects.map(id => state.content.effects[id]).filter(e => e && e.trigger === 'passive' && e.action.kind === kind).map(e => e.action);
+}
+const typeOf = (u: Unit | UnitTypeDef | { type: string }) => ('type' in u ? u.type : u.id);
+export function carryCapacity(state: GameState, u: Unit | UnitTypeDef | { type: string }): number {
+  return passives(state, typeOf(u), 'carry').reduce((s, a) => s + (a.kind === 'carry' ? a.amount : 0), 0);
+}
+export function carrySpace(state: GameState, u: Unit): number {
+  return carryCapacity(state, u) - cargoOf(state, u).length;
+}
+export function canStrikeWater(state: GameState, u: { type: string }): boolean {
+  return passives(state, u.type, 'canAttackWater').length > 0;
+}
+export function waterMoveBonus(state: GameState, u: { type: string }): number {
+  return passives(state, u.type, 'waterMovement').reduce((s, a) => s + (a.kind === 'waterMovement' ? a.amount : 0), 0);
+}
+/** Movement this turn, including temporary and water bonuses. */
+export function moveAllowance(state: GameState, u: Unit): number {
+  return u.movement + u.tempMove + (isWater(state, u.tile) && u.carriedBy === undefined ? waterMoveBonus(state, u) : 0);
+}
+/** Amphibious units fight at -1 per face away from their home element. */
+export function elementPenalty(state: GameState, u: Unit): number {
+  if (u.domain !== 'amphibious') return 0;
+  const home = state.content.units[u.type].home ?? 'land';
+  return (isWater(state, u.tile) ? 'water' : 'land') === home ? 0 : 1;
+}
+export function isNaval(u: { domain: Domain }) { return u.domain === 'water'; }
 export function cityAt(state: GameState, tile: number): City | undefined {
   for (const id in state.cities) if (state.cities[id].tile === tile) return state.cities[id];
   return undefined;
@@ -55,17 +98,68 @@ export function cityTiles(state: GameState, city: City, terr = territory(state))
   return grid.within(city.tile, city.radius).filter(t => terr[t] === city.id);
 }
 
-export function playerUnitStats(state: GameState, p: PlayerState, typeId: string) {
+export function playerUnitStats(state: GameState, p: PlayerState, typeId: string): { attack: Die; defense: Die; movement: number; domain: Domain } {
   const mod = p.unitMods[typeId];
   const def = state.content.units[typeId];
-  return mod ?? { attack: def.attack, defense: def.defense, movement: def.movement };
+  return mod ? { ...mod, domain: mod.domain ?? def.domain } : { attack: def.attack, defense: def.defense, movement: def.movement, domain: def.domain };
 }
+
+export function isCoastal(state: GameState, city: City, terr = territory(state)): boolean {
+  return cityTiles(state, city, terr).some(t => isWater(state, t));
+}
+
+export function cityProduction(state: GameState, c: City, tiles: number[]): number {
+  const land = tiles.filter(t => !isWater(state, t)).length;
+  const water = tiles.length - land;
+  let prod = state.settings.cityBaseProduction + Math.floor(land / 3) + Math.floor(water / 4);
+  for (const b of c.buildings) { const w = state.content.buildings[b].waterProduction; if (w) prod += Math.floor(water / w); }
+  return prod;
+}
+
+export function unitCost(state: GameState, c: City | undefined, typeId: string): number {
+  const def = state.content.units[typeId];
+  let cost = def.cost;
+  if (c && def.domain === 'water') {
+    const disc = Math.max(0, ...c.buildings.map(b => state.content.buildings[b].navalDiscount ?? 0));
+    cost = Math.round(cost * (1 - disc));
+  }
+  return cost;
+}
+export function buildCost(state: GameState, c: City | undefined, build: string): number {
+  const [kind, id] = build.split(':');
+  return kind === 'unit' ? unitCost(state, c, id) : state.content.buildings[id].cost;
+}
+export function buildResources(state: GameState, build: string): Record<string, number> {
+  const [kind, id] = build.split(':');
+  return kind === 'unit' ? state.content.units[id].resources : state.content.buildings[id].resources;
+}
+
+/** Resources each city's territory yields per turn, for a player's known resources. */
+export function resourceIncome(state: GameState, pid: number, terr = territory(state)): Record<string, number> {
+  const p = state.players[pid];
+  const known = new Set(knownResources(state, p));
+  const out: Record<string, number> = {};
+  for (const c of citiesOf(state, pid)) {
+    for (const t of cityTiles(state, c, terr)) { const d = state.deposits[t]; if (d && known.has(d)) out[d] = (out[d] ?? 0) + DEPOSIT_YIELD; }
+    for (const b of c.buildings) for (const [r, n] of Object.entries(state.content.buildings[b].produces)) if (known.has(r)) out[r] = (out[r] ?? 0) + n;
+  }
+  return out;
+}
+export const DEPOSIT_YIELD = 2;
 
 export function visibleTiles(state: GameState, playerId: number): Set<number> {
   const grid = gridOf(state);
   const vis = new Set<number>();
   for (const u of unitsOf(state, playerId)) for (const t of grid.within(u.tile, state.settings.vision)) vis.add(t);
   for (const c of citiesOf(state, playerId)) for (const t of grid.within(c.tile, c.radius + state.settings.cityVision)) vis.add(t);
+  // fog laid by others hides tiles, except where you stand
+  for (const f of state.fog ?? []) {
+    if (f.owner === playerId) continue;
+    for (const t of grid.within(f.tile, f.radius)) {
+      const mine = unitAt(state, t)?.owner === playerId || cityAt(state, t)?.owner === playerId;
+      if (!mine) vis.delete(t);
+    }
+  }
   return vis;
 }
 
@@ -95,8 +189,20 @@ interface Ctx {
   tile?: number;
   combat?: CombatFlags;
   depth: number;
+  /** the trigger being fired (some verbs act differently per trigger) */
+  trigger?: Trigger;
+  /** the other realm in this event (e.g. a captured city's former owner) */
+  foe?: number;
 }
-interface CombatFlags { escaped: Set<number>; pushed: Set<number>; capture: Set<number> }
+interface CombatFlags {
+  escaped: Set<number>; pushed: Set<number>; capture: Set<number>;
+  reroll: Map<number, 'best' | 'worst'>; swapDice: Set<number>; mirror: Map<number, number>; extraRoll: Set<number>;
+  swap: Set<number>; phase: Set<number>; flee: Set<number>; teleport: Set<number>; split: Set<number>; sacrifice: Set<number>;
+}
+function newFlags(): CombatFlags {
+  return { escaped: new Set(), pushed: new Set(), capture: new Set(), reroll: new Map(), swapDice: new Set(), mirror: new Map(), extraRoll: new Set(),
+    swap: new Set(), phase: new Set(), flee: new Set(), teleport: new Set(), split: new Set(), sacrifice: new Set() };
+}
 
 const UNIT_SCOPE = new Set(['self', 'adjacentFriendly', 'enemy', 'owner']);
 const CITY_SCOPE = new Set(['thisCity']);
@@ -142,6 +248,14 @@ function checkCondition(state: GameState, ctx: Ctx, cond: Condition): boolean {
     case 'resourceAtLeast': return (p.resources[cond.resource] ?? 0) >= cond.amount;
     case 'moved': return !!ctx.unit && ctx.unit.moved;
     case 'stayed': return !!ctx.unit && !ctx.unit.moved;
+    case 'onWater': return tile !== undefined && isWater(state, tile);
+    case 'onLand': return tile !== undefined && !isWater(state, tile);
+    case 'adjacentToWater': return tile !== undefined && grid.neighbors(tile).some(n => isWater(state, n));
+    case 'inCoastalCity': {
+      const c = ctx.city ?? (tile !== undefined ? cityAt(state, tile) : undefined);
+      return !!c && isCoastal(state, c);
+    }
+    case 'targetIsNaval': return !!ctx.enemy && isNaval(ctx.enemy);
   }
 }
 
@@ -153,11 +267,14 @@ export function fire(state: GameState, trigger: Trigger, ctx: Ctx, only?: Effect
     if (eff.trigger !== trigger) continue;
     if (!eff.conditions.every(c => checkCondition(state, ctx, c))) continue;
     if (eff.chance < 1 && !withRng(state, r => r.chance(eff.chance))) continue;
-    applyEffect(state, eff, ctx);
+    applyEffect(state, eff, { ...ctx, trigger });
   }
 }
 
-function addFace(die: Die, face: Face) { if (die.length < 10) die.push({ ...face }); }
+export const MAX_FACES = 14;
+function addFace(die: Die, face: Face) { if (die.length < MAX_FACES) die.push({ ...face }); }
+const bestIndex = (die: Die) => die.reduce((b, f, i) => (f.value > die[b].value ? i : b), 0);
+const dieOfKind = (u: Unit, d: DieKind) => (d === 'attack' ? u.attack : u.defense);
 export const MAX_FACE = 12;
 function improveFace(die: Die, amount: number) {
   let lo = 0;
@@ -181,25 +298,173 @@ function applyToUnit(state: GameState, u: Unit, a: Action, ctx: Ctx) {
     case 'retreat': if (ctx.combat) ctx.combat.escaped.add(u.id); else bounce(state, u); break;
     case 'push': if (ctx.combat) ctx.combat.pushed.add(u.id); else pushAway(state, u, ctxTile(state, ctx)); break;
     case 'captureInstead': if (ctx.combat) ctx.combat.capture.add(u.id); break;
-    case 'ponderBoost': if (u.ponder) addPonder(state, state.players[u.owner], u.ponder, a.amount); break;
+    case 'ponderBoost': { const p = state.players[u.owner]; addPonder(state, p, p.ponderTopic, a.amount); break; }
     case 'reveal': {
       const viewer = state.players[ctx.player];
       if (a.what === 'faces' && u.owner !== ctx.player) revealFaces(viewer, u);
       if (a.what === 'tiles') revealAround(state, viewer, u.tile, 3);
       break;
     }
+    // dice
+    case 'reroll': ctx.combat?.reroll.set(u.id, a.keep); break;
+    case 'swapDice': ctx.combat?.swapDice.add(u.id); break;
+    case 'mirror': ctx.combat?.mirror.set(u.id, a.offset); break;
+    case 'explode': ctx.combat?.extraRoll.add(u.id); break;
+    case 'stealFace': {
+      const foe = ctx.enemy && ctx.enemy.id !== u.id ? ctx.enemy : undefined;
+      if (!foe) break;
+      const from = dieOfKind(foe, a.die), bi = bestIndex(from);
+      addFace(dieOfKind(u, a.die), { value: from[bi].value });
+      if (state.units[foe.id] && from.length > 2) from.splice(bi, 1);
+      break;
+    }
+    case 'curseFace': addFace(dieOfKind(u, a.die), { value: 1, until: a.turns > 0 ? state.turn + a.turns : undefined }); break;
+    case 'growDie': {
+      const d = dieOfKind(u, a.die);
+      const mid = [...d].sort((x, y) => x.value - y.value)[Math.floor(d.length / 2)].value;
+      while (d.length < Math.min(a.size, MAX_FACES)) d.push({ value: mid });
+      break;
+    }
+    case 'shrinkDie': { const d = dieOfKind(u, a.die); while (d.length > Math.max(2, a.size)) removeLowest(d); break; }
+    // map
+    case 'teleport':
+      if (ctx.trigger === 'combatLose' && ctx.combat) ctx.combat.teleport.add(u.id);
+      else if (ctx.combat) ctx.combat.flee.add(u.id);
+      else teleportHome(state, u);
+      break;
+    case 'swap': ctx.combat?.swap.add(u.id); break;
+    case 'phase': ctx.combat?.phase.add(u.id); break;
+    case 'razeTerrain': if (!isWater(state, u.tile) && a.to !== 'water' && state.terrain[u.tile] !== a.to) state.terrain[u.tile] = a.to; break;
+    case 'fog': addFog(state, u.owner, u.tile, a.radius, a.turns); break;
+    // units
+    case 'split': ctx.combat?.split.add(u.id); break;
+    case 'sacrifice': ctx.combat?.sacrifice.add(u.id); break;
+    case 'summon': summonNear(state, u.owner, u.tile, a.turns); break;
+    case 'plague':
+      for (const n of gridOf(state).neighbors(u.tile)) {
+        const o = unitAt(state, n);
+        if (o && o.owner !== u.owner && atWar(state, o.owner, u.owner)) { addFace(o.attack, { value: 1, until: state.turn + 1 }); addFace(o.defense, { value: 1, until: state.turn + 1 }); }
+      }
+      break;
+    case 'decoy': placeDecoy(state, u.owner, u.type, u.tile, a.turns); break;
     default: break;
   }
 }
+
+// ---------------------------------------------------------------- verb helpers
+
+/** Things that run out at the start of a turn: temporary faces, summons, fog, decoys, forgotten lore. */
+function startOfTurnUpkeep(state: GameState) {
+  const t = state.turn;
+  for (const u of Object.values(state.units)) {
+    if (u.expires !== undefined && u.expires <= t) { killUnit(state, u); continue; }
+    for (const d of [u.attack, u.defense]) for (let i = d.length - 1; i >= 0; i--) if (d[i].until !== undefined && d[i].until! <= t) d.splice(i, 1);
+  }
+  if (state.fog) state.fog = state.fog.filter(f => f.until > t);
+  if (state.decoys) state.decoys = state.decoys.filter(d => d.until > t && !unitAt(state, d.tile));
+  for (const p of state.players) {
+    if (!p.forgotten?.length) continue;
+    for (const f of p.forgotten.filter(f => f.until <= t)) {
+      if (!p.known.includes(f.k)) p.known.push(f.k);
+      for (const e of state.content.knowledge[f.k].unlocks.effects ?? []) if (!p.globalEffects.includes(e)) p.globalEffects.push(e);
+      event(state, 'remember', `${p.name} remembered ${state.content.knowledge[f.k].name}.`, [p.id]);
+    }
+    p.forgotten = p.forgotten.filter(f => f.until > t);
+  }
+}
+
+/** Move a unit to its realm's nearest free city tile. False if there is none. */
+function teleportHome(state: GameState, u: Unit): boolean {
+  const grid = gridOf(state);
+  const cities = citiesOf(state, u.owner).filter(c => placeOk(state, u, c.tile)).sort((a, b) => grid.distance(u.tile, a.tile) - grid.distance(u.tile, b.tile) || a.id - b.id);
+  if (!cities.length) return false;
+  u.tile = cities[0].tile; u.carriedBy = undefined;
+  return true;
+}
+
+function addFog(state: GameState, owner: number, tile: number, radius: number, turns: number) {
+  (state.fog ??= []).push({ owner, tile, radius, until: state.turn + turns });
+}
+
+/** The cheapest unit type this realm can train that can stand near the tile. */
+function summonNear(state: GameState, owner: number, tile: number, turns: number) {
+  const p = state.players[owner];
+  const types = Object.values(state.content.units).filter(t => t.id !== state.content.settler && canBuildUnit(state, p, t.id)).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id));
+  for (const t of types) {
+    const at = freeTileNear(state, tile, { id: -1, owner, domain: t.domain }, 2);
+    if (at === undefined || at === tile) continue;
+    const u = spawnUnit(state, owner, t.id, at);
+    u.expires = state.turn + turns;
+    event(state, 'summon', `${t.name} answered ${p.name}'s call for ${turns} turns.`, [owner], at);
+    return;
+  }
+}
+
+function placeDecoy(state: GameState, owner: number, type: string, tile: number, turns: number) {
+  const at = gridOf(state).neighbors(tile).find(t => terrainOk(state, state.content.units[type].domain, t) && !unitAt(state, t) && !cityAt(state, t) && !(state.decoys ?? []).some(d => d.tile === t));
+  if (at === undefined) return;
+  (state.decoys ??= []).push({ id: -(state.nextId++), owner, type, tile: at, until: state.turn + turns });
+}
+
+/** A unit about to die from a lost fight: teleport, sacrifice, split. Returns the fate text, or null if it simply dies. */
+function lastRites(state: GameState, lose: Unit, flags: CombatFlags, prevLose: number): string | null {
+  if (flags.teleport.has(lose.id) && !lose.teleported) {
+    const from = lose.tile;
+    if (teleportHome(state, lose)) { lose.teleported = true; return 'vanished and reappeared in a city'; }
+    lose.tile = from;
+  }
+  const grid = gridOf(state);
+  if (flags.sacrifice.has(lose.id)) {
+    const friend = grid.neighbors(lose.tile).map(n => unitAt(state, n)).find(o => o && o.owner === lose.owner && o.id !== lose.id);
+    if (friend) { addFace(friend.attack, { value: lose.attack[bestIndex(lose.attack)].value }); addFace(friend.defense, { value: lose.defense[bestIndex(lose.defense)].value }); }
+  }
+  if (flags.split.has(lose.id) && !lose.noSplit) {
+    const at = freeTileNear(state, prevLose, lose, 2);
+    killUnit(state, lose);
+    if (at !== undefined) {
+      const id = state.nextId++;
+      const weak = (d: Die) => d.map(f => ({ value: Math.max(1, f.value - 1), effect: f.effect }));
+      state.units[id] = { ...lose, id, tile: at, attack: weak(lose.attack), defense: weak(lose.defense), shield: 0, carriedBy: undefined, startCarrier: undefined, noSplit: true };
+      return 'was destroyed, but a weaker copy split away';
+    }
+    return null;
+  }
+  return null;
+}
+
+/** Passive 'convert' units of the winner next to the fight tile may turn the loser. */
+function converts(state: GameState, winOwner: number, tile: number): boolean {
+  for (const n of [tile, ...gridOf(state).neighbors(tile)]) {
+    const o = unitAt(state, n);
+    if (!o || o.owner !== winOwner) continue;
+    for (const a of passives(state, o.type, 'convert')) if (a.kind === 'convert' && withRng(state, r => r.chance(a.chance))) return true;
+  }
+  return false;
+}
+
+function foeOf(ctx: Ctx): number | undefined { return ctx.enemy?.owner ?? ctx.enemyCity?.owner ?? ctx.foe; }
 
 function applyToCity(state: GameState, c: City, a: Action) {
   const p = state.players[c.owner];
   switch (a.kind) {
     case 'cityRadius': c.radius = Math.min(4, Math.max(1, c.radius + a.amount)); break;
     case 'cityDefense': addFace(c.defense, { value: a.value }); break;
-    case 'ponderBoost': addPonder(state, p, c.ponder, a.amount); break;
-    case 'produce': if (a.resource in p.resources) p.resources[a.resource] += a.amount; break;
+    case 'ponderBoost': addPonder(state, p, p.ponderTopic, a.amount); break;
+    case 'produce': if (p.known.some(k => state.content.knowledge[k].unlocks.resource === a.resource)) p.resources[a.resource] = (p.resources[a.resource] ?? 0) + a.amount; break;
+    case 'coastalDefense': c.coastalDefense += a.amount; break;
     case 'reveal': if (a.what === 'tiles') revealAround(state, p, c.tile, c.radius + 3); break;
+    case 'flood': case 'drain': {
+      const want = a.kind === 'flood';
+      const grid = gridOf(state);
+      const t = grid.neighbors(c.tile).find(n => isWater(state, n) !== want && !unitAt(state, n) && !cityAt(state, n));
+      if (t !== undefined) {
+        state.terrain[t] = want ? 'water' : 'plains';
+        event(state, 'terrain', `Near ${c.name} the ${want ? 'land sank beneath the water' : 'water drained into new plains'}.`, [], t);
+      }
+      break;
+    }
+    case 'fog': addFog(state, c.owner, c.tile, a.radius, a.turns); break;
+    case 'summon': summonNear(state, c.owner, c.tile, a.turns); break;
     default: break;
   }
 }
@@ -208,11 +473,7 @@ function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
   const p = state.players[ctx.player];
   switch (a.kind) {
     case 'produce': if (p.known.some(k => state.content.knowledge[k].unlocks.resource === a.resource)) p.resources[a.resource] = Math.max(0, (p.resources[a.resource] ?? 0) + a.amount); break;
-    case 'ponderBoost': {
-      const t = ctx.unit?.ponder ?? ctx.city?.ponder;
-      if (t) addPonder(state, p, t, a.amount);
-      break;
-    }
+    case 'ponderBoost': addPonder(state, p, p.ponderTopic, a.amount); break;
     case 'reveal': {
       const tile = ctxTile(state, ctx);
       if (a.what === 'tiles' && tile !== undefined) revealAround(state, p, tile, 4);
@@ -231,6 +492,45 @@ function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
       }
       break;
     }
+    case 'stealThought': {
+      const f = foeOf(ctx);
+      const fp = f !== undefined && f !== ctx.player ? state.players[f] : undefined;
+      const st = fp?.ponderTopic ? fp.ponder[fp.ponderTopic] : undefined;
+      if (!fp || !st || !p.ponderTopic) break;
+      const take = Math.min(a.amount, st.progress);
+      if (take <= 0) break;
+      st.progress -= take;
+      addPonder(state, p, p.ponderTopic, take);
+      event(state, 'thought', `${p.name} took ${take} thought from ${fp.name}.`, [p.id, fp.id]);
+      break;
+    }
+    case 'forget': {
+      const f = foeOf(ctx);
+      const fp = f !== undefined && f !== ctx.player ? state.players[f] : undefined;
+      if (!fp) break;
+      const opts = fp.known.filter(k => !state.content.knowledge[k].unlocks.resource);
+      if (!opts.length) break;
+      const k = withRng(state, rr => rr.pick(opts));
+      fp.known = fp.known.filter(x => x !== k);
+      const effs = state.content.knowledge[k].unlocks.effects ?? [];
+      fp.globalEffects = fp.globalEffects.filter(e => !effs.includes(e));
+      (fp.forgotten ??= []).push({ k, until: state.turn + a.turns });
+      event(state, 'forget', `${fp.name} forgot ${state.content.knowledge[k].name} until turn ${state.turn + a.turns}.`, [fp.id, p.id]);
+      break;
+    }
+    case 'tribute': {
+      const f = foeOf(ctx);
+      const fp = f !== undefined && f !== ctx.player ? state.players[f] : undefined;
+      if (!fp) break;
+      const mine = knownResources(state, p).filter(r => (fp.resources[r] ?? 0) > 0).sort((x, y) => (fp.resources[y] ?? 0) - (fp.resources[x] ?? 0) || x.localeCompare(y));
+      if (!mine.length) break;
+      const res = mine[0], take = Math.min(a.amount, fp.resources[res]);
+      fp.resources[res] -= take; p.resources[res] = (p.resources[res] ?? 0) + take;
+      event(state, 'tribute', `${p.name} took ${take} ${state.content.resources[res].name} from ${fp.name}.`, [p.id, fp.id]);
+      break;
+    }
+    case 'predict': p.foresightUntil = Math.max(p.foresightUntil ?? 0, state.turn + a.turns); break;
+    case 'inspire': p.ponderMods.push({ amount: state.settings.cityPonderPower, until: state.turn + a.turns, source: 'Inspiration' }); break;
     default: break;
   }
 }
@@ -238,6 +538,12 @@ function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
 function applyEffect(state: GameState, eff: Effect, ctx: Ctx) {
   const a = eff.action;
   const sub: Ctx = { ...ctx, depth: ctx.depth + 1 };
+  if (a.kind === 'ponderPower') {
+    // always lands on the owner of the effect, whatever the target
+    const p = state.players[ctx.player];
+    p.ponderMods.push({ amount: a.amount, until: a.turns > 0 ? state.turn + a.turns : 0, source: eff.name || 'an effect' });
+    return;
+  }
   switch (eff.target) {
     case 'self':
       if (ctx.unit && state.units[ctx.unit.id]) applyToUnit(state, ctx.unit, a, sub);
@@ -302,28 +608,54 @@ export function techFor(content: Content, topic: Topic, level: number) {
   return content.techs[topic]?.[level];
 }
 
-/** Can this player ponder this topic at all (ignoring who ponders)? */
+/** Can this player ponder this topic? Targets must be seen or remembered. */
 export function topicKnownToPlayer(state: GameState, p: PlayerState, topic: Topic): boolean {
-  if (topic === 'everything') return true;
   const [kind, id] = topic.split(':');
   switch (kind) {
-    case 'terrain': return true;
-    case 'unit': return p.seenUnitTypes.includes(id);
+    // only land (or water) inside your own territory can be pondered
+    case 'terrain': {
+      if (!(TERRAINS as readonly string[]).includes(id)) return false;
+      const terr = territory(state);
+      return citiesOf(state, p.id).some(c => cityTiles(state, c, terr).some(t => state.terrain[t] === id));
+    }
+    case 'unit': return canBuildUnit(state, p, id); // only your own kinds of unit, never a foe's
     case 'building': return Object.values(state.cities).some(c => c.buildings.includes(id) && (c.owner === p.id || p.explored[c.tile]));
     case 'knowledge': return p.known.includes(id);
   }
   return false;
 }
 
-/** Is the topic reachable from this ponderer's location? Terrain must be nearby. */
-export function canPonderFrom(state: GameState, p: PlayerState, topic: Topic, tile: number, reach: number): boolean {
-  if (!topicKnownToPlayer(state, p, topic)) return false;
-  if (topic.startsWith('terrain:')) {
-    const t = topic.slice(8) as Terrain;
-    return gridOf(state).within(tile, reach).some(x => state.terrain[x] === t);
-  }
-  return true;
+export const canPonder = topicKnownToPlayer;
+
+/** A topic to fall back on: land you hold (stored thought first), then something you know. '' when there is nothing. */
+export function defaultTopic(state: GameState, p: PlayerState): Topic {
+  const opts: Topic[] = [...TERRAINS.map(t => `terrain:${t}`), ...p.known.map(k => `knowledge:${k}`)].filter(t => canPonder(state, p, t));
+  return opts.find(t => (p.ponder[t]?.progress ?? 0) > 0) ?? opts[0] ?? '';
 }
+
+export interface PonderPart { label: string; amount: number }
+/** The player's ponder power and where it comes from. Never below 0. */
+export function ponderBreakdown(state: GameState, p: PlayerState): { total: number; parts: PonderPart[] } {
+  const c = state.content;
+  const parts: PonderPart[] = [];
+  const cities = citiesOf(state, p.id);
+  parts.push({ label: `${cities.length} ${cities.length === 1 ? 'city' : 'cities'}`, amount: cities.length * state.settings.cityPonderPower });
+  const group = new Map<string, number>();
+  const addG = (label: string, n: number) => { if (n) group.set(label, (group.get(label) ?? 0) + n); };
+  for (const city of cities) for (const b of city.buildings) addG(c.buildings[b].name, c.buildings[b].ponderPower);
+  const byType = new Map<string, number>();
+  for (const u of unitsOf(state, p.id)) if (c.units[u.type].ponderPower) byType.set(u.type, (byType.get(u.type) ?? 0) + 1);
+  for (const [t, n] of [...byType].sort()) addG(`${n}× ${c.units[t].name}`, n * c.units[t].ponderPower);
+  for (const id of p.globalEffects) {
+    const e = c.effects[id];
+    if (e && e.trigger === 'passive' && e.action.kind === 'ponderPower') addG(e.name, e.action.amount);
+  }
+  for (const m of p.ponderMods) if (m.until === 0 || m.until >= state.turn) addG(m.until ? `${m.source} (until turn ${m.until})` : m.source, m.amount);
+  for (const [label, amount] of group) parts.push({ label, amount });
+  const total = Math.max(0, parts.reduce((s, x) => s + x.amount, 0));
+  return { total, parts };
+}
+export const ponderPowerOf = (state: GameState, p: PlayerState) => ponderBreakdown(state, p).total;
 
 export function tierAllowed(p: PlayerState, tier: number): boolean {
   return p.known.length >= (tier - 1) * 3;
@@ -336,11 +668,11 @@ function rollPonder(state: GameState, p: PlayerState, topic: Topic): { result: s
   const cands: { id: string; w: number; tier: number }[] = [];
   for (const k of Object.values(c.knowledge)) {
     if (knownSet.has(k.id)) continue;
-    if (topic !== 'everything' && !k.sources.includes(topic)) continue;
+    if (!k.sources.includes(topic)) continue;
     if (!tierAllowed(p, k.tier)) continue;
+    if (!requirementsKnown(state, p, k)) continue;
     const relatedKnown = k.related.filter(r => knownSet.has(r)).length;
     let w = 1 + 3 * relatedKnown;
-    if (topic === 'everything') w *= 1 / k.tier;
     cands.push({ id: k.id, w, tier: k.tier });
   }
   const lvl = p.techLevels[topic] ?? 0;
@@ -349,6 +681,15 @@ function rollPonder(state: GameState, p: PlayerState, topic: Topic): { result: s
   const pick = withRng(state, r => r.weighted(cands, x => x.w));
   if (!pick) return { result: 'none', threshold: Math.round(TIER_COST[1] * topicFactor(topic)) };
   return { result: pick.id, threshold: Math.round(TIER_COST[pick.tier] * topicFactor(topic)) };
+}
+
+/** A unit or building can only be discovered once every resource it needs is known. */
+export function requirementsKnown(state: GameState, p: PlayerState, k: KnowledgeDef): boolean {
+  const c = state.content;
+  const req = k.unlocks.unit ? c.units[k.unlocks.unit]?.resources : k.unlocks.building ? c.buildings[k.unlocks.building]?.resources : undefined;
+  if (!req) return true;
+  const res = new Set(knownResources(state, p));
+  return Object.keys(req).every(r => res.has(r));
 }
 
 function ownsTechSubject(state: GameState, p: PlayerState, s: { unit?: string; building?: string; resource?: string }) {
@@ -368,6 +709,7 @@ function ensurePonder(state: GameState, p: PlayerState, topic: Topic) {
 }
 
 function addPonder(state: GameState, p: PlayerState, topic: Topic, amount: number) {
+  if (!p.alive || amount <= 0 || !topic) return;
   const ps = ensurePonder(state, p, topic);
   ps.progress += amount;
 }
@@ -389,6 +731,7 @@ function grantKnowledge(state: GameState, p: PlayerState, kid: string, topic: To
   const k = state.content.knowledge[kid];
   if (p.known.includes(kid)) return;
   p.known.push(kid);
+  p.found[kid] = { from: topic, turn: state.turn };
   if (p.known.length % 3 === 0) p.barren = [];
   if (k.unlocks.resource) p.resources[k.unlocks.resource] ??= 0;
   if (k.unlocks.effects) for (const e of k.unlocks.effects) if (!p.globalEffects.includes(e)) p.globalEffects.push(e);
@@ -400,22 +743,47 @@ function grantKnowledge(state: GameState, p: PlayerState, kid: string, topic: To
   event(state, 'discovery', `${p.name} discovered ${k.name}.`, [p.id], undefined, { knowledge: kid, topic });
 }
 
+function dieName(d: 'attack' | 'defense') { return d === 'attack' ? 'Attack' : 'Defense'; }
+/** Human-readable differences between two stat blocks. */
+export function statChanges(before: { attack: Die; defense: Die; movement: number; domain: Domain }, after: { attack: Die; defense: Die; movement: number; domain: Domain }): string[] {
+  const out: string[] = [];
+  for (const k of ['attack', 'defense'] as const) {
+    const a = before[k], b = after[k];
+    if (b.length > a.length) for (const f of b.slice(a.length)) out.push(`${dieName(k)} gains a ${f.value} face`);
+    else if (b.length < a.length) out.push(`${dieName(k)} loses a face`);
+    else for (let i = 0; i < a.length; i++) if (a[i].value !== b[i].value) out.push(`${dieName(k)} face ${a[i].value} → ${b[i].value}`);
+  }
+  if (after.movement !== before.movement) out.push(`Movement ${before.movement} → ${after.movement}`);
+  if (after.domain !== before.domain) out.push(after.domain === 'amphibious' ? 'Can now enter water' : `Now ${after.domain}`);
+  return out;
+}
+
 function grantTech(state: GameState, p: PlayerState, topic: Topic, level: number) {
   const tech = techFor(state.content, topic, level);
   if (!tech) return;
   p.techLevels[topic] = level + 1;
   const s = tech.subject;
+  let changes: string[] = [tech.text];
   if (s.unit) {
     const cur = playerUnitStats(state, p, s.unit);
-    const mod = { attack: cloneDie(cur.attack), defense: cloneDie(cur.defense), movement: cur.movement };
-    const fake: Unit = { id: -1, owner: p.id, type: s.unit, tile: 0, attack: mod.attack, defense: mod.defense, movement: mod.movement, tempMove: 0, shield: 0, startTile: 0, moved: false };
-    applyToUnit(state, fake, tech.action, { player: p.id, depth: 0 });
+    const mod = { attack: cloneDie(cur.attack), defense: cloneDie(cur.defense), movement: cur.movement, domain: cur.domain };
+    const fake: Unit = { id: -1, owner: p.id, type: s.unit, tile: 0, attack: mod.attack, defense: mod.defense, movement: mod.movement, tempMove: 0, shield: 0, startTile: 0, moved: false, domain: mod.domain, upgrades: 0 };
+    if (tech.action.kind === 'grantAmphibious') { if (mod.domain === 'land') mod.domain = 'amphibious'; }
+    else applyToUnit(state, fake, tech.action, { player: p.id, depth: 0 });
     mod.movement = fake.movement;
+    changes = statChanges(cur, mod);
+    if (!changes.length) changes = [tech.text];
     p.unitMods[s.unit] = mod;
-    for (const u of unitsOf(state, p.id)) if (u.type === s.unit) applyToUnit(state, u, tech.action, { player: p.id, depth: 0 });
-  } else if (tech.action.kind === 'cityDefense' || tech.action.kind === 'cityRadius') {
+    for (const u of unitsOf(state, p.id)) if (u.type === s.unit) {
+      if (tech.action.kind === 'grantAmphibious') { if (u.domain === 'land') u.domain = 'amphibious'; }
+      else applyToUnit(state, u, tech.action, { player: p.id, depth: 0 });
+      u.upgrades += 1;
+    }
+  } else if (tech.action.kind === 'cityDefense' || tech.action.kind === 'cityRadius' || tech.action.kind === 'coastalDefense') {
     // one-time upgrade to every city the player holds
     for (const c of citiesOf(state, p.id)) applyToCity(state, c, tech.action);
+  } else if (tech.action.kind === 'ponderPower') {
+    p.ponderMods.push({ amount: tech.action.amount, until: 0, source: tech.name });
   } else if (s.building || s.resource) {
     // building/resource techs become permanent per-turn effects for the player
     const effId = `tech:${topic}:${level}`;
@@ -425,11 +793,9 @@ function grantTech(state: GameState, p: PlayerState, topic: Topic, level: number
         target: tech.action.kind === 'produce' ? 'owner' : 'allCities', chance: 1, cost: 0, text: tech.text,
       };
     }
-    if (s.building) {
-      // building techs only apply to cities that have that building: modeled as effect on owner with check at turn start
-      p.globalEffects.push(effId);
-    } else p.globalEffects.push(effId);
+    p.globalEffects.push(effId);
   }
+  p.upgrades.push({ topic, level, name: tech.name, text: tech.text, turn: state.turn, subject: { ...s }, changes });
   event(state, 'tech', `${p.name} refined ${tech.name}.`, [p.id], undefined, { topic, level });
 }
 
@@ -439,19 +805,28 @@ function completePonder(state: GameState, p: PlayerState, topic: Topic) {
   delete p.ponder[topic];
   if (result === 'none') {
     if (!p.barren.includes(topic)) p.barren.push(topic);
-    event(state, 'ponder-empty', `${p.name}'s thinkers found nothing new in ${topicLabel(state, topic)}.`, [p.id], undefined, { topic });
+    event(state, 'ponder-empty', `${p.name} found nothing new in ${topicLabel(state, topic)}.`, [p.id], undefined, { topic });
   } else if (result.startsWith('tech:')) {
     const level = Number(result.split(':').pop());
     grantTech(state, p, topic, level);
   } else grantKnowledge(state, p, result, topic);
-  // pondering an enemy unit type always reveals its faces
+  if (result !== 'none') {
+    // echo: other realms hear of it
+    for (const q of state.players) {
+      if (q.id === p.id || !q.alive || !q.ponderTopic) continue;
+      for (const id of q.globalEffects) { const e = state.content.effects[id]; if (e?.trigger === 'passive' && e.action.kind === 'echo') addPonder(state, q, q.ponderTopic, e.action.amount); }
+    }
+  }
+  // pondering a unit type of your own leaves it fully known
   if (topic.startsWith('unit:')) {
     const u = state.content.units[topic.slice(5)];
     p.seenFaces[u.id] = { attack: u.attack.map((_, i) => i), defense: u.defense.map((_, i) => i) };
+    if (!p.studied.includes(u.id)) p.studied.push(u.id);
   }
 }
 
 export function topicLabel(state: GameState, topic: Topic): string {
+  if (!topic) return 'Nothing';
   if (topic === 'everything') return 'Everything';
   const [kind, id] = topic.split(':');
   const c = state.content;
@@ -464,56 +839,86 @@ export function topicLabel(state: GameState, topic: Topic): string {
 
 // ---------------------------------------------------------------- unit placement helpers
 
-function freeTileNear(state: GameState, from: number, exclude?: Set<number>): number | undefined {
+/** Can this unit stand here (terrain, other units, foreign cities)? */
+function placeOk(state: GameState, u: { id: number; owner: number; domain: Domain }, t: number): boolean {
+  if (!terrainOk(state, u.domain, t)) return false;
+  const o = unitAt(state, t);
+  if (o && o.id !== u.id) return false;
+  const c = cityAt(state, t);
+  return !c || c.owner === u.owner;
+}
+
+function freeTileNear(state: GameState, from: number, u: { id: number; owner: number; domain: Domain }, maxR = 4): number | undefined {
   const grid = gridOf(state);
-  for (let r = 0; r <= 4; r++) {
-    for (const t of grid.within(from, r)) {
-      if (!isPassable(state, t) || unitAt(state, t) || exclude?.has(t)) continue;
-      const c = cityAt(state, t);
-      if (c && c.owner !== undefined) {
-        // can only stand in own city tiles
-        const u0 = unitAt(state, from);
-        if (u0 && c.owner !== u0.owner) continue;
-      }
-      return t;
-    }
-  }
+  for (let r = 0; r <= maxR; r++) for (const t of grid.within(from, r)) if (grid.distance(from, t) === r && placeOk(state, u, t)) return t;
   return undefined;
 }
 
-/** Return a unit to where it started the turn, or the nearest free tile. */
+function embark(u: Unit, carrier: Unit) { u.carriedBy = carrier.id; u.tile = carrier.tile; }
+
+/** Return a unit to where it started the turn (or its carrier), else the nearest free tile. */
 function bounce(state: GameState, u: Unit, prev?: number) {
-  const tryTiles = [u.startTile, prev].filter((x): x is number => x !== undefined);
-  for (const t of tryTiles) {
-    const o = unitAt(state, t);
-    const c = cityAt(state, t);
-    if ((!o || o.id === u.id) && (!c || c.owner === u.owner)) { u.tile = t; return; }
+  if (u.startCarrier !== undefined) {
+    const car = state.units[u.startCarrier];
+    if (car && car.owner === u.owner && (u.carriedBy === car.id || carrySpace(state, car) > 0)) { embark(u, car); return; }
   }
-  const base = u.startTile;
-  const grid = gridOf(state);
-  for (let r = 1; r <= 4; r++) for (const t of grid.within(base, r)) {
-    if (!isPassable(state, t)) continue;
-    const o = unitAt(state, t); const c = cityAt(state, t);
-    if ((!o || o.id === u.id) && (!c || c.owner === u.owner)) { u.tile = t; return; }
-  }
+  u.carriedBy = undefined;
+  for (const t of [u.startTile, prev].filter((x): x is number => x !== undefined)) if (placeOk(state, u, t)) { u.tile = t; return; }
+  const t = freeTileNear(state, u.startTile, u);
+  if (t !== undefined) { u.tile = t; return; }
+  if (!terrainOk(state, u.domain, u.tile)) killUnit(state, u); // nowhere to stand
 }
 
 function pushAway(state: GameState, u: Unit, from?: number) {
   const grid = gridOf(state);
-  const opts = grid.neighbors(u.tile).filter(t => isPassable(state, t) && !unitAt(state, t) && !cityAt(state, t));
+  const opts = grid.neighbors(u.tile).filter(t => terrainOk(state, u.domain, t) && !unitAt(state, t) && !cityAt(state, t));
   opts.sort((a, b) => (from !== undefined ? grid.distance(from, b) - grid.distance(from, a) : 0) || a - b);
   if (opts.length) u.tile = opts[0];
 }
 
 // ---------------------------------------------------------------- combat
 
-export interface Roll { face: Face; index: number }
-function roll(state: GameState, die: Die): Roll {
+export interface Roll { face: Face; index: number; value: number }
+function roll(state: GameState, die: Die, penalty = 0): Roll {
   const index = withRng(state, r => r.int(die.length));
-  return { face: die[index], index };
+  return { face: die[index], index, value: Math.max(0, die[index].value - penalty) };
 }
 
-function killUnit(state: GameState, u: Unit) { delete state.units[u.id]; }
+/** One combatant's roll with this fight's modifiers: swapped dice, rerolls, exploding top faces. */
+function combatRoll(state: GameState, u: Unit, kind: DieKind, flags: CombatFlags): Roll & { die: DieKind } {
+  const d: DieKind = flags.swapDice.has(u.id) ? (kind === 'attack' ? 'defense' : 'attack') : kind;
+  const die = dieOfKind(u, d), pen = elementPenalty(state, u);
+  let r = roll(state, die, pen);
+  const keep = flags.reroll.get(u.id);
+  if (keep) { const r2 = roll(state, die, pen); if (keep === 'best' ? r2.value > r.value : r2.value < r.value) r = r2; }
+  // passive explode: the top face rolls again and adds
+  if (passives(state, u.type, 'explode').length && r.face.value >= Math.max(...die.map(f => f.value))) r = { ...r, value: r.value + roll(state, die, pen).value };
+  return { ...r, die: d };
+}
+/** After face effects: extra rolls and mirrors. */
+function finishRolls(state: GameState, a: Unit, b: Unit, ra: Roll & { die: DieKind }, rb: Roll & { die: DieKind }, flags: CombatFlags) {
+  if (flags.extraRoll.has(a.id)) ra.value += roll(state, dieOfKind(a, ra.die), elementPenalty(state, a)).value;
+  if (flags.extraRoll.has(b.id)) rb.value += roll(state, dieOfKind(b, rb.die), elementPenalty(state, b)).value;
+  const ma = flags.mirror.get(a.id), mb = flags.mirror.get(b.id);
+  if (ma !== undefined && mb === undefined) ra.value = Math.max(0, rb.value + ma);
+  else if (mb !== undefined && ma === undefined) rb.value = Math.max(0, ra.value + mb);
+}
+
+/** The tile beyond `tile` as seen from `from`, where u could stand. */
+function tileBeyond(state: GameState, u: Unit, tile: number, from: number): number | undefined {
+  const grid = gridOf(state);
+  const opts = grid.neighbors(tile).filter(t => t !== from && placeOk(state, u, t) && !(cityAt(state, t) && cityAt(state, t)!.owner !== u.owner));
+  // straightest line through: the step that best continues the direction of travel
+  const c0 = grid.center(from), c1 = grid.center(tile);
+  const along = (t: number) => { const c2 = grid.center(t); return (c2.x - c1.x) * (c1.x - c0.x) + (c2.y - c1.y) * (c1.y - c0.y); };
+  opts.sort((x, y) => along(y) - along(x) || x - y);
+  return opts[0];
+}
+
+function killUnit(state: GameState, u: Unit) {
+  delete state.units[u.id];
+  for (const c of cargoOf(state, u)) delete state.units[c.id]; // cargo goes down with its carrier
+}
 
 type Outcome = 'a' | 'b' | 'tie' | 'escape';
 
@@ -522,17 +927,34 @@ type Outcome = 'a' | 'b' | 'tie' | 'escape';
  * 'assault' = b was already there (b defends; ties go to b).
  */
 function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault', prevA: number, prevB: number): Outcome {
-  const flags: CombatFlags = { escaped: new Set(), pushed: new Set(), capture: new Set() };
+  const flags = newFlags();
   const pa = state.players[a.owner], pb = state.players[b.owner];
   for (const p of [pa, pb]) for (const u of [a, b]) if (!p.seenUnitTypes.includes(u.type)) p.seenUnitTypes.push(u.type);
+  // ambush: a unit holding still strikes first at whoever walks in
+  if (mode === 'assault' && !b.moved && passives(state, b.type, 'ambush').length) {
+    const sa = roll(state, b.attack, elementPenalty(state, b)), sd = roll(state, a.defense, elementPenalty(state, a));
+    if (sa.value > sd.value) {
+      const who = state.content.units[a.type].name;
+      if (a.shield > 0) { a.shield--; bounce(state, a, prevA); event(state, 'combat', `${state.content.units[b.type].name} (${pb.name}) ambushed ${who}: ${sa.value} vs ${sd.value}; a ward saved it.`, [a.owner, b.owner], b.tile); return 'b'; }
+      killUnit(state, a);
+      event(state, 'combat', `${state.content.units[b.type].name} (${pb.name}) ambushed ${who} (${pa.name}): ${sa.value} vs ${sd.value}. ${who} was destroyed.`, [a.owner, b.owner], b.tile, { a: a.id, b: b.id, out: 'b', mode: 'ambush' });
+      return 'b';
+    }
+  }
   fire(state, 'combatStart', { player: a.owner, unit: a, enemy: b, combat: flags, depth: 0 });
   fire(state, 'combatStart', { player: b.owner, unit: b, enemy: a, combat: flags, depth: 0 });
   if (!state.units[a.id] || !state.units[b.id]) return state.units[a.id] ? 'a' : 'b';
+  // swap: the unit holding the tile trades places with an adjacent friend, who fights instead
+  if (mode === 'assault' && flags.swap.has(b.id)) {
+    const grid = gridOf(state);
+    const f = grid.neighbors(b.tile).map(n => unitAt(state, n)).find(o => o && o.owner === b.owner && o.id !== a.id && terrainOk(state, o.domain, b.tile) && terrainOk(state, b.domain, o.tile));
+    if (f) { const ft = f.tile; f.tile = b.tile; b.tile = ft; prevB = ft; b = f; fire(state, 'combatStart', { player: b.owner, unit: b, enemy: a, combat: flags, depth: 1 }); }
+  }
   const bDie: 'attack' | 'defense' = mode === 'clash' ? 'attack' : 'defense';
-  const ra = roll(state, a.attack);
-  const rb = roll(state, bDie === 'attack' ? b.attack : b.defense);
-  seeFace(pb, a, 'attack', ra.index); seeFace(pa, a, 'attack', ra.index);
-  seeFace(pa, b, bDie, rb.index); seeFace(pb, b, bDie, rb.index);
+  const ra = combatRoll(state, a, 'attack', flags);
+  const rb = combatRoll(state, b, bDie, flags);
+  seeFace(pb, a, ra.die, ra.index); seeFace(pa, a, ra.die, ra.index);
+  seeFace(pa, b, rb.die, rb.index); seeFace(pb, b, rb.die, rb.index);
   // face effects
   for (const [u, r, e] of [[a, ra, b], [b, rb, a]] as const) {
     if (r.face.effect) {
@@ -540,30 +962,37 @@ function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault
       if (eff) fire(state, 'faceRolled', { player: u.owner, unit: u, enemy: e, combat: flags, depth: 0 }, [eff]);
     }
   }
+  finishRolls(state, a, b, ra, rb, flags);
   const tile = b.tile;
   let out: Outcome;
-  if (flags.escaped.has(a.id) || flags.escaped.has(b.id) || flags.pushed.has(a.id) || flags.pushed.has(b.id)) out = 'escape';
-  else if (ra.face.value > rb.face.value) out = 'a';
-  else if (rb.face.value > ra.face.value) out = 'b';
+  const slips = (u: Unit) => flags.escaped.has(u.id) || flags.pushed.has(u.id) || flags.phase.has(u.id) || flags.flee.has(u.id);
+  if (slips(a) || slips(b)) out = 'escape';
+  else if (ra.value > rb.value) out = 'a';
+  else if (rb.value > ra.value) out = 'b';
   else out = mode === 'assault' ? 'b' : 'tie';
 
   const names = `${state.content.units[a.type].name} (${pa.name}) vs ${state.content.units[b.type].name} (${pb.name})`;
-  const rollText = `${ra.face.value} vs ${rb.face.value}`;
-  const data = { a: a.id, b: b.id, ra: ra.face.value, rb: rb.face.value, aType: a.type, bType: b.type, aOwner: a.owner, bOwner: b.owner, mode };
+  const rollText = `${ra.value} vs ${rb.value}`;
+  const data = { a: a.id, b: b.id, ra: ra.value, rb: rb.value, aType: a.type, bType: b.type, aOwner: a.owner, bOwner: b.owner, mode };
 
   if (out === 'escape') {
     if (flags.escaped.has(a.id)) bounce(state, a, prevA);
     if (flags.escaped.has(b.id)) bounce(state, b, prevB);
     if (flags.pushed.has(a.id)) { a.tile = prevA; pushAway(state, a, tile); }
     if (flags.pushed.has(b.id)) { b.tile = prevB; pushAway(state, b, tile); }
+    // phase: the mover slips past to the tile beyond; a holder just steps aside
+    if (flags.phase.has(a.id) && state.units[a.id]) { const t = tileBeyond(state, a, tile, prevA); if (t !== undefined) { a.tile = t; a.carriedBy = undefined; } else bounce(state, a, prevA); }
+    if (flags.phase.has(b.id) && state.units[b.id]) bounce(state, b, prevB);
+    // flee: vanish to the nearest city
+    for (const [u, prev] of [[a, prevA], [b, prevB]] as const) if (flags.flee.has(u.id) && state.units[u.id] && !teleportHome(state, u)) bounce(state, u, prev);
     // if both still share a tile, the mover falls back
-    if (a.tile === b.tile) bounce(state, a, prevA);
+    if (state.units[a.id] && state.units[b.id] && a.tile === b.tile) bounce(state, a, prevA);
     event(state, 'combat', `${names}: ${rollText}, one side slipped away.`, [a.owner, b.owner], tile, { ...data, out });
     return out;
   }
   if (out === 'tie') {
     bounce(state, a, prevA); bounce(state, b, prevB);
-    if (a.tile === b.tile) bounce(state, b, prevB);
+    if (state.units[a.id] && state.units[b.id] && a.tile === b.tile) bounce(state, b, prevB);
     fire(state, 'combatTie', { player: a.owner, unit: a, enemy: b, depth: 0 });
     fire(state, 'combatTie', { player: b.owner, unit: b, enemy: a, depth: 0 });
     event(state, 'combat', `${names}: ${rollText}, a standoff; both fell back.`, [a.owner, b.owner], tile, { ...data, out });
@@ -578,24 +1007,93 @@ function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault
     lose.shield -= 1;
     lose.tile = prevLose; bounce(state, lose, prevLose);
     fate = 'was spared by a ward and fell back';
-  } else if (flags.capture.has(win.id)) {
+  } else if (flags.capture.has(win.id) || converts(state, win.owner, tile)) {
+    for (const c of cargoOf(state, lose)) delete state.units[c.id];
     lose.owner = win.owner;
     lose.tile = prevLose; bounce(state, lose, prevLose);
-    fate = 'was captured';
-  } else killUnit(state, lose);
+    fate = flags.capture.has(win.id) ? 'was captured' : 'was won over and joined the victors';
+  } else {
+    const rites = lastRites(state, lose, flags, prevLose);
+    if (rites) fate = rites;
+    else killUnit(state, lose);
+  }
   if (state.units[lose.id] && lose.tile === win.tile) killUnit(state, lose);
   event(state, 'combat', `${names}: ${rollText}. ${state.content.units[lose.type].name} ${fate}.`, [a.owner, b.owner], tile, { ...data, out });
   return out;
 }
 
+/**
+ * A strike across the shoreline: a water unit against a unit on adjacent land, or a land unit with
+ * the ability against a unit on adjacent water. Neither side moves; attack vs defense, ties to the defender.
+ */
+function strike(state: GameState, a: Unit, b: Unit) {
+  const pa = state.players[a.owner], pb = state.players[b.owner];
+  for (const p of [pa, pb]) for (const u of [a, b]) if (!p.seenUnitTypes.includes(u.type)) p.seenUnitTypes.push(u.type);
+  const flags = newFlags();
+  fire(state, 'combatStart', { player: a.owner, unit: a, enemy: b, combat: flags, depth: 0 });
+  fire(state, 'combatStart', { player: b.owner, unit: b, enemy: a, combat: flags, depth: 0 });
+  if (!state.units[a.id] || !state.units[b.id]) return;
+  const ra = combatRoll(state, a, 'attack', flags);
+  const rb = combatRoll(state, b, 'defense', flags);
+  seeFace(pb, a, ra.die, ra.index); seeFace(pa, a, ra.die, ra.index);
+  seeFace(pa, b, rb.die, rb.index); seeFace(pb, b, rb.die, rb.index);
+  for (const [u, r, e] of [[a, ra, b], [b, rb, a]] as const) {
+    if (r.face.effect) {
+      const eff = state.content.effects[r.face.effect];
+      if (eff) fire(state, 'faceRolled', { player: u.owner, unit: u, enemy: e, combat: flags, depth: 0 }, [eff]);
+    }
+  }
+  const names = `${state.content.units[a.type].name} (${pa.name}) struck ${state.content.units[b.type].name} (${pb.name})`;
+  const data = { a: a.id, b: b.id, ra: ra.value, rb: rb.value, aType: a.type, bType: b.type, aOwner: a.owner, bOwner: b.owner, mode: 'strike' };
+  finishRolls(state, a, b, ra, rb, flags);
+  if (flags.escaped.size || flags.pushed.size || flags.phase.size || flags.flee.size) {
+    for (const u of [a, b]) if (flags.flee.has(u.id) && state.units[u.id]) teleportHome(state, u);
+    event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}, the target slipped away.`, [a.owner, b.owner], b.tile, { ...data, out: 'escape' });
+    return;
+  }
+  const aWins = ra.value > rb.value;
+  const [win, lose] = aWins ? [a, b] : [b, a];
+  fire(state, 'combatWin', { player: win.owner, unit: win, enemy: lose, combat: flags, depth: 0 });
+  fire(state, 'combatLose', { player: lose.owner, unit: lose, enemy: win, combat: flags, depth: 0 });
+  let fate = 'was destroyed';
+  if (!state.units[lose.id]) fate = 'is gone';
+  else if (lose.shield > 0) { lose.shield -= 1; fate = 'was spared by a ward'; }
+  else { const rites = lastRites(state, lose, flags, lose.tile); if (rites) fate = rites; else killUnit(state, lose); }
+  event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}. ${state.content.units[lose.type].name} ${fate}.`, [a.owner, b.owner], b.tile, { ...data, out: aWins ? 'a' : 'b' });
+}
+
+/** A water unit bombards a coastal city: it can crack walls, never take the city. */
+function bombardCity(state: GameState, u: Unit, city: City) {
+  const pa = state.players[u.owner], pd = state.players[city.owner];
+  const ra = roll(state, u.attack, elementPenalty(state, u));
+  const rd = roll(state, city.defense);
+  const dv = rd.value + city.coastalDefense;
+  seeFace(pd, u, 'attack', ra.index);
+  if (!pd.seenUnitTypes.includes(u.type)) pd.seenUnitTypes.push(u.type);
+  const text = `${state.content.units[u.type].name} (${pa.name}) bombarded ${city.name}: ${ra.value} vs ${dv}.`;
+  if (ra.value > dv) {
+    let cracked = false;
+    if (city.defense.length > 3) {
+      let hi = 0;
+      for (let i = 1; i < city.defense.length; i++) if (city.defense[i].value > city.defense[hi].value) hi = i;
+      city.defense.splice(hi, 1);
+      cracked = true;
+    }
+    event(state, 'siege', `${text} ${cracked ? 'A wall face crumbled.' : 'The walls are already at their weakest.'}`, [u.owner, city.owner], city.tile, { city: city.id, win: true, bombard: true });
+  } else {
+    if (u.shield > 0) u.shield--; else killUnit(state, u);
+    event(state, 'siege', `${text} The shore guns answered.`, [u.owner, city.owner], city.tile, { city: city.id, win: false, bombard: true });
+  }
+}
+
 function cityAssault(state: GameState, u: Unit, city: City, prev: number): boolean {
   const pa = state.players[u.owner], pd = state.players[city.owner];
-  const ra = roll(state, u.attack);
+  const ra = roll(state, u.attack, elementPenalty(state, u));
   const rd = roll(state, city.defense);
   seeFace(pd, u, 'attack', ra.index);
   if (!pd.seenUnitTypes.includes(u.type)) pd.seenUnitTypes.push(u.type);
-  const win = ra.face.value > rd.face.value; // ties go to the defender
-  const text = `${state.content.units[u.type].name} (${pa.name}) assaulted ${city.name}: ${ra.face.value} vs ${rd.face.value}.`;
+  const win = ra.value > rd.value; // ties go to the defender
+  const text = `${state.content.units[u.type].name} (${pa.name}) assaulted ${city.name}: ${ra.value} vs ${rd.value}.`;
   if (!win) {
     if (u.shield > 0) { u.shield--; bounce(state, u, prev); } else killUnit(state, u);
     event(state, 'siege', `${text} The walls held.`, [u.owner, city.owner], city.tile, { city: city.id, win: false });
@@ -608,7 +1106,7 @@ function cityAssault(state: GameState, u: Unit, city: City, prev: number): boole
   } else {
     captureCity(state, city, u.owner);
     event(state, 'siege', `${text} ${city.name} was captured.`, [u.owner, pd.id], city.tile, { city: city.id, win: true });
-    fire(state, 'cityCaptured', { player: u.owner, unit: u, city, depth: 0 });
+    fire(state, 'cityCaptured', { player: u.owner, unit: u, city, foe: pd.id, depth: 0 });
   }
   return true;
 }
@@ -617,7 +1115,7 @@ function captureCity(state: GameState, city: City, to: number) {
   city.owner = to;
   city.build = null;
   city.progress = 0;
-  city.ponder = 'everything';
+  city.stalled = undefined;
 }
 
 function destroyCapital(state: GameState, city: City, by: number) {
@@ -626,22 +1124,32 @@ function destroyCapital(state: GameState, city: City, by: number) {
   const p = state.players[loser];
   p.alive = false;
   p.eliminatedTurn = state.turn;
-  for (const u of unitsOf(state, loser)) killUnit(state, u);
+  for (const u of unitsOf(state, loser)) if (state.units[u.id]) killUnit(state, u);
   for (const c of citiesOf(state, loser)) captureCity(state, c, by);
 }
 
 // ---------------------------------------------------------------- orders validation
 
+/**
+ * Trim a requested path to what the unit may try. Besides normal steps, the last step may be:
+ * a land unit boarding a friendly carrier on water, a strike across the shore (water units onto land,
+ * land units with the ability onto water). Whether that happens is decided when the step resolves.
+ */
 export function validPath(state: GameState, u: Unit, path: number[]): number[] {
   const grid = gridOf(state);
   const out: number[] = [];
   let cur = u.tile;
-  const max = u.movement + u.tempMove;
+  const max = moveAllowance(state, u);
   for (const t of path) {
     if (out.length >= max) break;
-    if (!grid.isAdjacent(cur, t) || !isPassable(state, t)) break;
-    out.push(t);
-    cur = t;
+    if (!grid.isAdjacent(cur, t)) break;
+    if (terrainOk(state, u.domain, t)) { out.push(t); cur = t; continue; }
+    const water = isWater(state, t);
+    if (u.domain === 'land' && water) {
+      const car = unitAt(state, t);
+      if ((car && car.owner === u.owner && carryCapacity(state, car) > 0) || canStrikeWater(state, u)) out.push(t);
+    } else if (u.domain === 'water' && !water) out.push(t);
+    break;
   }
   return out;
 }
@@ -666,7 +1174,7 @@ export function foundCity(state: GameState, owner: number, tile: number, capital
   const id = state.nextId++;
   const city: City = {
     id, owner, tile, name: cityName(state), capital, radius: 1, buildings: [], build: null, progress: 0,
-    ponder: 'everything', defense: cloneDie(state.content.cityDefense), founded: state.turn,
+    defense: cloneDie(state.content.cityDefense), founded: state.turn, coastalDefense: 0,
   };
   if (capital) city.defense.push({ value: 6 });
   state.cities[id] = city;
@@ -680,12 +1188,20 @@ export function spawnUnit(state: GameState, owner: number, typeId: string, tile:
   const id = state.nextId++;
   const u: Unit = {
     id, owner, type: typeId, tile, attack: cloneDie(st.attack), defense: cloneDie(st.defense), movement: st.movement,
-    tempMove: 0, shield: 0, startTile: tile, moved: false,
+    tempMove: 0, shield: 0, startTile: tile, moved: false, domain: st.domain,
+    upgrades: (p.upgrades ?? []).filter(x => x.subject.unit === typeId).length,
   };
   state.units[id] = u;
   if (!p.seenUnitTypes.includes(typeId)) p.seenUnitTypes.push(typeId);
   p.seenFaces[typeId] = { attack: u.attack.map((_, i) => i), defense: u.defense.map((_, i) => i) };
   return u;
+}
+
+/** Where a newly built unit appears: the city tile for land units, nearby water for ships. */
+function spawnTile(state: GameState, c: City, def: UnitTypeDef, owner: number): number | undefined {
+  const probe = { id: -1, owner, domain: def.domain };
+  if (def.domain !== 'water' && placeOk(state, probe, c.tile)) return c.tile;
+  return freeTileNear(state, c.tile, probe, c.radius + 1);
 }
 
 // ---------------------------------------------------------------- the turn
@@ -698,28 +1214,24 @@ export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
   // canonical order (by player id) so the outcome never depends on submission order
   for (const o of [...allOrders].sort((a, b) => a.player - b.player)) if (state.players[o.player]?.alive) byPlayer.set(o.player, o);
 
-  // ---- phase 1: standing orders (ponder topics, builds)
+  // ---- phase 1: standing orders (ponder topic, builds)
   const paths = new Map<number, number[]>();
   const founders: Unit[] = [];
   for (const [pid, o] of byPlayer) {
     const p = state.players[pid];
-    for (const co of o.cities) {
+    if (o.ponder && canPonder(state, p, o.ponder)) p.ponderTopic = o.ponder;
+    for (const co of o.cities ?? []) {
       const c = state.cities[co.city];
       if (!c || c.owner !== pid) continue;
       if (co.build !== undefined) {
-        if (co.build === null) { c.build = null; c.progress = 0; }
-        else if (isBuildable(state, p, c, co.build) && co.build !== c.build) { c.build = co.build; c.progress = 0; }
+        if (co.build === null) { c.build = null; c.progress = 0; c.stalled = undefined; }
+        else if (isBuildable(state, p, c, co.build) && co.build !== c.build) { c.build = co.build; c.progress = 0; c.stalled = undefined; }
       }
-      if (co.ponder && canPonderFrom(state, p, co.ponder, c.tile, c.radius + 1)) c.ponder = co.ponder;
     }
-    for (const uo of [...o.units].sort((a, b) => a.unit - b.unit)) {
+    for (const uo of [...(o.units ?? [])].sort((a, b) => a.unit - b.unit)) {
       const u = state.units[uo.unit];
       if (!u || u.owner !== pid) continue;
-      if (uo.ponder !== undefined) {
-        const def = state.content.units[u.type];
-        u.ponder = uo.ponder && def.canPonder && canPonderFrom(state, p, uo.ponder, u.tile, 2) ? uo.ponder : undefined;
-      }
-      if (uo.found && state.content.units[u.type].canFound) founders.push(u);
+      if (uo.found && state.content.units[u.type].canFound && u.carriedBy === undefined) founders.push(u);
       else if (uo.path && uo.path.length) {
         const vp = validPath(state, u, uo.path);
         if (vp.length) paths.set(u.id, vp);
@@ -743,59 +1255,56 @@ export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
 
   // ---- phase 4: production and resources
   const terr = territory(state);
+  for (const p of state.players) if (p.alive) {
+    for (const [r, n] of Object.entries(resourceIncome(state, p.id, terr))) p.resources[r] = (p.resources[r] ?? 0) + n;
+  }
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) {
     const p = state.players[c.owner];
     const tiles = cityTiles(state, c, terr);
-    // resources: every owned tile whose terrain yields a known resource gives 1
-    const known = new Set(knownResources(state, p));
-    for (const t of tiles) for (const r of state.content.terrainResources[state.terrain[t]]) if (known.has(r)) p.resources[r] = (p.resources[r] ?? 0) + 1;
-    for (const b of c.buildings) for (const [r, n] of Object.entries(state.content.buildings[b].produces)) if (known.has(r)) p.resources[r] = (p.resources[r] ?? 0) + n;
     if (!c.build) continue;
-    c.progress += state.settings.cityBaseProduction + Math.floor(tiles.filter(t => state.terrain[t] !== 'water').length / 3);
+    if (!isBuildable(state, p, c, c.build)) { c.build = null; c.progress = 0; c.stalled = undefined; continue; }
+    c.progress += cityProduction(state, c, tiles);
     const [kind, id] = c.build.split(':');
-    const cost = kind === 'unit' ? state.content.units[id].cost : state.content.buildings[id].cost;
-    const res = kind === 'unit' ? state.content.units[id].resources : state.content.buildings[id].resources;
+    const cost = buildCost(state, c, c.build);
+    const res = buildResources(state, c.build);
     if (c.progress < cost) continue;
-    if (!Object.entries(res).every(([r, n]) => (p.resources[r] ?? 0) >= n)) { c.progress = cost; continue; }
+    const missing = Object.entries(res).filter(([r, n]) => (p.resources[r] ?? 0) < n);
+    if (missing.length) {
+      c.progress = cost;
+      if (c.stalled !== c.build) {
+        c.stalled = c.build;
+        const what = kind === 'unit' ? state.content.units[id].name : state.content.buildings[id].name;
+        const need = missing.map(([r, n]) => `${n} ${state.content.resources[r].name} (have ${p.resources[r] ?? 0})`).join(', ');
+        event(state, 'stalled', `Production of ${what} in ${c.name} stalled: needs ${need}.`, [c.owner], c.tile, { city: c.id, resources: missing.map(m => m[0]) });
+      }
+      continue;
+    }
     if (kind === 'unit') {
       if (unitsOf(state, c.owner).length >= supplyCap(state, c.owner)) { c.progress = cost; continue; }
-      const t = unitAt(state, c.tile) ? freeTileNear(state, c.tile) : c.tile;
+      const t = spawnTile(state, c, state.content.units[id], c.owner);
       if (t === undefined) { c.progress = cost; continue; }
       for (const [r, n] of Object.entries(res)) p.resources[r] -= n;
       spawnUnit(state, c.owner, id, t);
-      c.progress = 0;
+      c.progress = 0; c.stalled = undefined;
       if (id === state.content.settler) c.build = null;
     } else {
       if (c.buildings.length >= state.settings.buildingSlots || c.buildings.includes(id)) { c.build = null; c.progress = 0; continue; }
       for (const [r, n] of Object.entries(res)) p.resources[r] -= n;
       c.buildings.push(id);
-      c.build = null; c.progress = 0;
+      c.build = null; c.progress = 0; c.stalled = undefined;
       event(state, 'building', `${c.name} completed ${state.content.buildings[id].name}.`, [c.owner], c.tile);
       fire(state, 'buildingBuilt', { player: c.owner, city: c, depth: 0 });
     }
   }
 
-  // ---- phase 5: pondering (all contributions first, then completions)
-  const contrib = new Map<string, number>(); // `${player}|${topic}`
-  const add = (pid: number, t: Topic, n: number) => contrib.set(`${pid}|${t}`, (contrib.get(`${pid}|${t}`) ?? 0) + n);
-  for (const c of Object.values(state.cities)) {
-    const p = state.players[c.owner];
-    if (!canPonderFrom(state, p, c.ponder, c.tile, c.radius + 1)) c.ponder = 'everything';
-    let power = state.settings.cityPonderPower;
-    for (const b of c.buildings) power += state.content.buildings[b].ponderPower;
-    add(c.owner, c.ponder, power);
-  }
-  for (const u of Object.values(state.units)) {
-    if (!u.ponder || u.moved) continue;
-    const def = state.content.units[u.type];
-    if (!def.canPonder) continue;
-    add(u.owner, u.ponder, def.ponderPower);
-  }
-  for (const key of [...contrib.keys()].sort()) {
-    const [pidS, topic] = [key.slice(0, key.indexOf('|')), key.slice(key.indexOf('|') + 1)];
-    const p = state.players[Number(pidS)];
+  // ---- phase 5: pondering. One topic per player; power comes from cities and modifiers.
+  for (const p of state.players) {
     if (!p.alive) continue;
-    addPonder(state, p, topic, contrib.get(key)!);
+    if (p.ponderTopic && !canPonder(state, p, p.ponderTopic)) {
+      if (!p.isAI) event(state, 'ponder-lost', `${p.name} can no longer ponder ${topicLabel(state, p.ponderTopic)}. Choose something new to ponder.`, [p.id], undefined, { topic: p.ponderTopic });
+      p.ponderTopic = p.isAI ? defaultTopic(state, p) : '';
+    } else if (!p.ponderTopic && p.isAI) p.ponderTopic = defaultTopic(state, p);
+    if (p.ponderTopic) addPonder(state, p, p.ponderTopic, ponderPowerOf(state, p));
   }
   for (const p of state.players) {
     if (!p.alive) continue;
@@ -829,17 +1338,32 @@ export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
 
   // ---- phase 7: next turn begins
   state.turn += 1;
-  for (const p of state.players) for (const k of Object.keys(p.truces)) if (p.truces[Number(k)] <= state.turn) delete p.truces[Number(k)];
-  for (const u of Object.values(state.units)) { u.tempMove = 0; u.startTile = u.tile; }
+  for (const p of state.players) {
+    for (const k of Object.keys(p.truces)) if (p.truces[Number(k)] <= state.turn) delete p.truces[Number(k)];
+    p.ponderMods = p.ponderMods.filter(m => m.until === 0 || m.until >= state.turn);
+  }
+  startOfTurnUpkeep(state);
+  for (const u of Object.values(state.units)) { u.tempMove = 0; u.startTile = u.tile; u.startCarrier = u.carriedBy; }
+  for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) {
+    // upkeep: strong units eat their own resource; unfed they slow down
+    for (const a of passives(state, u.type, 'upkeep')) {
+      if (a.kind !== 'upkeep') continue;
+      const p = state.players[u.owner];
+      const res = Object.keys(state.content.units[u.type].resources)[0];
+      if (!res) continue;
+      if ((p.resources[res] ?? 0) >= a.amount) p.resources[res] -= a.amount;
+      else { u.tempMove -= 1; u.shield = 0; event(state, 'upkeep', `${state.content.units[u.type].name} went without ${state.content.resources[res].name}: slowed and unwarded this turn.`, [u.owner], u.tile); }
+    }
+  }
   for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) if (state.units[u.id]) fire(state, 'turnStart', { player: u.owner, unit: u, depth: 0 });
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) fire(state, 'turnStart', { player: c.owner, city: c, depth: 0 });
   for (const p of state.players) if (p.alive) fire(state, 'turnStart', { player: p.id, depth: 0 });
   for (const p of state.players) {
     if (!p.alive) continue;
-    for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
-    // seeing enemy units makes their type known (as something you can ponder)
     const vis = visibleTiles(state, p.id);
-    for (const u of Object.values(state.units)) if (vis.has(u.tile) && !p.seenUnitTypes.includes(u.type)) p.seenUnitTypes.push(u.type);
+    for (const t of vis) p.explored[t] = true;
+    // seeing enemy units makes their type known (as something you can ponder)
+    for (const u of Object.values(state.units)) if (u.carriedBy === undefined && vis.has(u.tile) && !p.seenUnitTypes.includes(u.type)) p.seenUnitTypes.push(u.type);
   }
   for (const u of Object.values(state.units)) u.moved = false;
   return state;
@@ -849,11 +1373,27 @@ export function supplyCap(state: GameState, pid: number): number {
   return citiesOf(state, pid).length * state.settings.unitsPerCity + 2;
 }
 
-export function isBuildable(state: GameState, p: PlayerState, c: City, build: string): boolean {
+/** Why a build can't be queued here (null = it can). */
+export function buildBlocker(state: GameState, p: PlayerState, c: City, build: string): string | null {
   const [kind, id] = build.split(':');
-  if (kind === 'unit') return !!state.content.units[id] && canBuildUnit(state, p, id);
-  if (kind === 'building') return !!state.content.buildings[id] && canBuildBuilding(state, p, id) && !c.buildings.includes(id) && c.buildings.length < state.settings.buildingSlots;
-  return false;
+  if (kind === 'unit') {
+    const def = state.content.units[id];
+    if (!def || !canBuildUnit(state, p, id)) return 'unknown';
+    if (def.domain === 'water' && !isCoastal(state, c)) return 'needs a coastal city';
+    return null;
+  }
+  if (kind === 'building') {
+    const b = state.content.buildings[id];
+    if (!b || !canBuildBuilding(state, p, id)) return 'unknown';
+    if (c.buildings.includes(id)) return 'already built here';
+    if (c.buildings.length >= state.settings.buildingSlots) return 'no free building slot';
+    if (b.coastal && !isCoastal(state, c)) return 'needs a coastal city';
+    return null;
+  }
+  return 'unknown';
+}
+export function isBuildable(state: GameState, p: PlayerState, c: City, build: string): boolean {
+  return buildBlocker(state, p, c, build) === null;
 }
 
 // ---------------------------------------------------------------- movement
@@ -876,21 +1416,44 @@ function resolveMovement(state: GameState, paths: Map<number, number[]>) {
     }
     if (!intents.size) break;
 
+    // steps across the shoreline: boarding a carrier, or striking without moving
+    for (const id of [...intents.keys()].sort((a, b) => a - b)) {
+      const u = state.units[id];
+      const t = intents.get(id)!;
+      if (!u || terrainOk(state, u.domain, t)) continue;
+      intents.delete(id); remaining.delete(id);
+      const holder = unitAt(state, t);
+      if (u.domain === 'land' && holder && holder.owner === u.owner) {
+        if (carrySpace(state, holder) > 0 && !intents.has(holder.id)) embark(u, holder);
+        continue;
+      }
+      if (holder && holder.owner !== u.owner && atWar(state, u.owner, holder.owner)) {
+        if (u.domain === 'water' || canStrikeWater(state, u)) strike(state, u, holder);
+        continue;
+      }
+      const city = cityAt(state, t);
+      if (u.domain === 'water' && city && city.owner !== u.owner && atWar(state, u.owner, city.owner)) bombardCity(state, u, city);
+    }
+
     // friendly blocking: a unit can't enter a tile held by a friendly unit that isn't leaving,
     // and two friendlies can't enter the same tile (lower id goes first; same player so no bias).
     let changed = true;
     while (changed) {
       changed = false;
       const claims = new Map<number, number[]>();
-      for (const [id, t] of intents) (claims.get(t) ?? claims.set(t, []).get(t)!).push(id);
+      for (const [id, t] of [...intents]) {
+        if (!state.units[id]) { intents.delete(id); remaining.delete(id); continue; }
+        (claims.get(t) ?? claims.set(t, []).get(t)!).push(id);
+      }
       for (const [id, t] of [...intents]) {
         const u = state.units[id];
+        if (!u) { intents.delete(id); remaining.delete(id); changed = true; continue; }
         const holder = unitAt(state, t);
         const holderLeaving = holder && intents.has(holder.id);
         if (holder && holder.owner === u.owner && !holderLeaving) { intents.delete(id); remaining.delete(id); changed = true; continue; }
         const c = cityAt(state, t);
         if (c && c.owner !== u.owner && !atWar(state, u.owner, c.owner)) { intents.delete(id); remaining.delete(id); changed = true; continue; }
-        const sameOwnerClaims = (claims.get(t) ?? []).filter(o => state.units[o].owner === u.owner).sort((a, b) => a - b);
+        const sameOwnerClaims = (claims.get(t) ?? []).filter(o => state.units[o]?.owner === u.owner).sort((a, b) => a - b);
         if (sameOwnerClaims[0] !== id) { intents.delete(id); remaining.delete(id); changed = true; }
       }
     }
@@ -903,6 +1466,7 @@ function resolveMovement(state: GameState, paths: Map<number, number[]>) {
     for (const id of ids) {
       if (fought.has(id) || !state.units[id]) continue;
       const u = state.units[id];
+      if (u.carriedBy !== undefined) continue;
       const t = intents.get(id)!;
       const other = unitAt(state, t);
       if (!other || fought.has(other.id) || other.owner === u.owner) continue;
@@ -919,10 +1483,11 @@ function resolveMovement(state: GameState, paths: Map<number, number[]>) {
       }
     }
 
-    // apply moves
+    // apply moves (units stepping off a carrier disembark)
     for (const [id, t] of intents) {
       const u = state.units[id];
       if (!u) continue;
+      u.carriedBy = undefined;
       u.tile = t;
       const p = remaining.get(id);
       if (p) p.shift();
@@ -930,12 +1495,11 @@ function resolveMovement(state: GameState, paths: Map<number, number[]>) {
 
     // collisions per tile
     const byTile = new Map<number, Unit[]>();
-    for (const u of Object.values(state.units)) (byTile.get(u.tile) ?? byTile.set(u.tile, []).get(u.tile)!).push(u);
+    for (const u of Object.values(state.units)) if (u.carriedBy === undefined) (byTile.get(u.tile) ?? byTile.set(u.tile, []).get(u.tile)!).push(u);
     for (const [tile, us] of [...byTile].sort((a, b) => a[0] - b[0])) {
       const city = cityAt(state, tile);
       const owners = new Set(us.map(u => u.owner));
       if (owners.size > 1) {
-        // truce: no fighting, movers fall back
         const movers = us.filter(u => intents.has(u.id));
         const holders = us.filter(u => !intents.has(u.id));
         let holder: Unit | undefined = holders[0];
@@ -949,19 +1513,26 @@ function resolveMovement(state: GameState, paths: Map<number, number[]>) {
           if (!atWar(state, m.owner, holder.owner)) { bounce(state, m, prevTile.get(m.id)); continue; }
           const mode = holder === holders[0] && holderStayed ? 'assault' : 'clash';
           const res = unitCombat(state, m, holder, mode, prevTile.get(m.id) ?? m.startTile, prevTile.get(holder.id) ?? holder.startTile);
-          if (res === 'a') holder = state.units[m.id];
-          else if (res === 'b') holder = state.units[holder.id] ? holder : undefined;
-          else holder = state.units[holder.id] && state.units[holder.id].tile === tile ? holder : undefined;
+          void res;
+          holder = unitAt(state, tile); // whoever stands on the tile now (a swap may have changed who that is)
           if (holder) remaining.delete(holder.id);
         }
       }
       // enemy city on this tile: the unit standing here assaults it
-      const occupant = us.find(u => state.units[u.id] && state.units[u.id].tile === tile);
+      const occupant = us.find(u => state.units[u.id] && state.units[u.id].tile === tile && state.units[u.id].carriedBy === undefined);
       if (city && occupant && occupant.owner !== city.owner && state.cities[city.id]) {
         remaining.delete(occupant.id);
         if (atWar(state, occupant.owner, city.owner)) cityAssault(state, occupant, city, prevTile.get(occupant.id) ?? occupant.startTile);
         else bounce(state, occupant, prevTile.get(occupant.id));
       }
+    }
+
+    // cargo rides with its carrier
+    for (const u of Object.values(state.units)) {
+      if (u.carriedBy === undefined) continue;
+      const car = state.units[u.carriedBy];
+      if (!car || car.owner !== u.owner) delete state.units[u.id];
+      else u.tile = car.tile;
     }
 
     // enter-tile triggers for units that actually arrived

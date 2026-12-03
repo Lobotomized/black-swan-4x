@@ -1,9 +1,10 @@
-// Map generation: random grid shape, fixed terrain set, connected land, fair capital placement.
+// Map generation: random grid shape, fixed terrain set, seas, lakes and islands,
+// fair capital placement. Every capital sits on the same landmass, so no war ever needs a ship.
 import { Grid, type GridShape, type GridSpec } from '../core/grid';
 import { Rng } from '../core/rng';
 import type { Terrain } from '../core/types';
 
-export interface MapResult { spec: GridSpec; terrain: Terrain[]; starts: number[] }
+export interface MapResult { spec: GridSpec; terrain: Terrain[]; starts: number[]; /** land component id per tile (-1 water); 0 = main landmass */ landmass: number[] }
 
 function noiseField(rng: Rng, grid: Grid, octaves: number[]): number[] {
   const out = new Array(grid.size).fill(0);
@@ -27,10 +28,13 @@ function noiseField(rng: Rng, grid: Grid, octaves: number[]): number[] {
 
 export function generateMap(seed: number, players: number, forceShape?: GridShape): MapResult {
   const rng = Rng.derive(seed, 'map');
-  const shape: GridShape = forceShape ?? rng.pick(['square', 'hex', 'tri'] as const);
-  const target = players <= 2 ? 55 + players * 34 : 70 + players * 24;
+  const shape: GridShape = forceShape ?? rng.pick(['square', 'hex', 'tri', 'pent', 'hept', 'oct'] as const);
+  // ~30% of tiles are water now; scale up so there is about as much land as before
+  const target = Math.round(players <= 2 ? (55 + players * 34) * 1.15 : (70 + players * 24) * 1.05);
   let width: number, height: number;
   if (shape === 'tri') { height = Math.round(Math.sqrt(target * 1.15 / 2.2)); width = Math.round((target * 1.15) / height); }
+  else if (shape === 'oct') { const t = target * 1.4; height = Math.round(Math.sqrt(t / 1.4)); width = Math.round(t / height); } // diagonal steps shorten trips
+  else if (shape === 'pent') { height = Math.round(Math.sqrt(target / 2.8)); width = Math.round(target / height); }
   else { height = Math.round(Math.sqrt(target / 1.4)); width = Math.round(target / height); }
   const spec: GridSpec = { shape, width, height };
   const grid = new Grid(spec);
@@ -42,7 +46,7 @@ export function generateMap(seed: number, players: number, forceShape?: GridShap
     const terrain: Terrain[] = [];
     // sort elevation to set exact water fraction
     const sorted = [...elev].sort((a, z) => a - z);
-    const waterCut = sorted[Math.floor(sorted.length * 0.16)];
+    const waterCut = sorted[Math.floor(sorted.length * rng.range(25, 33) / 100)];
     const mountCut = sorted[Math.floor(sorted.length * 0.92)];
     const hillCut = sorted[Math.floor(sorted.length * 0.78)];
     const ms = [...moist].sort((a, z) => a - z);
@@ -50,7 +54,7 @@ export function generateMap(seed: number, players: number, forceShape?: GridShap
     for (let i = 0; i < grid.size; i++) {
       const c = grid.center(i);
       const edge = Math.min(c.x, c.y, b.w - c.x, b.h - c.y);
-      const e = elev[i] - (edge < 1.2 ? 0.08 : 0);
+      const e = elev[i] - (edge < 1.2 ? 0.05 : 0);
       if (e < waterCut) terrain.push('water');
       else if (e > mountCut) terrain.push('mountains');
       else if (e > hillCut) terrain.push('hills');
@@ -58,22 +62,28 @@ export function generateMap(seed: number, players: number, forceShape?: GridShap
       else if (moist[i] < dryCut) terrain.push('desert');
       else terrain.push('plains');
     }
-    // keep only the largest land component
+    // land components: the largest is the main landmass (all capitals); small ones stay as islands
     const comp = new Int32Array(grid.size).fill(-1);
-    let best = -1, bestSize = 0, n = 0;
+    const sizes: number[] = [];
     for (let i = 0; i < grid.size; i++) {
       if (terrain[i] === 'water' || comp[i] >= 0) continue;
+      const n = sizes.length;
       const q = [i]; comp[i] = n;
       for (let k = 0; k < q.length; k++) for (const nb of grid.neighbors(q[k])) if (terrain[nb] !== 'water' && comp[nb] < 0) { comp[nb] = n; q.push(nb); }
-      if (q.length > bestSize) { bestSize = q.length; best = n; }
-      n++;
+      sizes.push(q.length);
     }
-    for (let i = 0; i < grid.size; i++) if (terrain[i] !== 'water' && comp[i] !== best) terrain[i] = 'water';
-    if (bestSize < grid.size * 0.6) continue;
+    const best = sizes.indexOf(Math.max(...sizes));
+    const landTotal = sizes.reduce((a, z) => a + z, 0);
+    if (sizes[best] < landTotal * 0.7 || sizes[best] < grid.size * 0.5) continue;
+    // islands of a single tile are just noise: drown them
+    for (let i = 0; i < grid.size; i++) if (comp[i] >= 0 && sizes[comp[i]] < 2) { terrain[i] = 'water'; comp[i] = -1; }
+    const order = [best, ...sizes.map((_, k) => k).filter(k => k !== best)];
+    const remap = new Map(order.map((k, j) => [k, j]));
+    const landmass = Array.from(comp, c => (c < 0 ? -1 : remap.get(c)!));
 
-    // capitals: good sites, spread far apart (farthest-point), no player favored
-    const land = [...Array(grid.size).keys()].filter(i => terrain[i] !== 'water' && terrain[i] !== 'mountains');
-    const good = land.filter(i => grid.within(i, 2).filter(t => terrain[t] !== 'water').length >= grid.within(i, 2).length * 0.75 && grid.within(i, 2).length >= 7);
+    // capitals: good sites on the main landmass, spread far apart (farthest-point), no player favored
+    const land = [...Array(grid.size).keys()].filter(i => landmass[i] === 0 && terrain[i] !== 'mountains');
+    const good = land.filter(i => grid.within(i, 2).filter(t => terrain[t] !== 'water').length >= grid.within(i, 2).length * 0.7 && grid.within(i, 2).length >= 7);
     if (good.length < players * 3) continue;
     const starts = [rng.pick(good)];
     while (starts.length < players) {
@@ -92,7 +102,7 @@ export function generateMap(seed: number, players: number, forceShape?: GridShap
     if (players > 1 && minD < 5) continue;
     // make sure every capital sits next to a few different terrains
     rng.shuffle(starts);
-    return { spec, terrain, starts };
+    return { spec, terrain, starts, landmass };
   }
   throw new Error('map generation failed');
 }

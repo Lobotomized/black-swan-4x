@@ -1,8 +1,10 @@
 // Creates a new match from a seed.
 import type { GridShape } from '../core/grid';
-import { foundCity, gridOf, visibleTiles } from '../core/engine';
+import { defaultTopic, foundCity, gridOf, visibleTiles } from '../core/engine';
 import { Rng } from '../core/rng';
-import type { GameSettings, GameState, PlayerState } from '../core/types';
+import type { Content, GameSettings, GameState, PlayerState, Terrain } from '../core/types';
+import { STATE_VERSION } from '../core/types';
+import { Grid } from '../core/grid';
 import { generateContent, validateContent } from './content';
 import { generateMap } from './map';
 
@@ -31,15 +33,39 @@ export function createGame(opts: NewGameOptions): GameState {
   const map = generateMap(seed, opts.players.length, opts.shape);
   const players: PlayerState[] = opts.players.map((p, i) => ({
     id: i, name: p.name ?? PLAYER_NAMES[i], color: PLAYER_COLORS[i], alive: true, isAI: p.isAI,
-    known: [], resources: {}, ponder: {}, techLevels: {}, unitMods: {}, globalEffects: [], seenFaces: {},
+    known: [], resources: {}, ponder: {}, ponderTopic: '', ponderMods: [], found: {}, upgrades: [], studied: [],
+    techLevels: {}, unitMods: {}, globalEffects: [], seenFaces: {},
     seenUnitTypes: ['settler'], explored: new Array(map.spec.width * map.spec.height).fill(false), truces: {}, truceCooldown: {}, barren: [],
   }));
+  const deposits = placeDeposits(seed, new Grid(map.spec), map.terrain, content, map.starts);
   const state: GameState = {
-    seed, turn: 1, rng: Rng.derive(seed, 'play').state, grid: map.spec, terrain: map.terrain, content, players,
+    version: STATE_VERSION, deposits, seed, turn: 1, rng: Rng.derive(seed, 'play').state, grid: map.spec, terrain: map.terrain, content, players,
     units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS },
   };
   gridOf(state);
   map.starts.forEach((tile, i) => foundCity(state, i, tile, true));
+  // AI realms start pondering at once; a person is asked to choose
+  for (const p of state.players) p.ponderTopic = p.isAI ? defaultTopic(state, p) : '';
   for (const p of players) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
   return state;
+}
+
+/**
+ * Resource deposits: a share of the tiles whose terrain can yield a resource carry one.
+ * Every capital gets at least two land deposits nearby so no start is barren.
+ */
+export function placeDeposits(seed: number, grid: Grid, terrain: Terrain[], content: Content, starts: number[]): (string | null)[] {
+  const rng = Rng.derive(seed, 'deposits');
+  const out: (string | null)[] = terrain.map(t => {
+    const rs = content.terrainResources[t];
+    if (!rs.length) return null;
+    return rng.chance(t === 'water' ? 0.22 : 0.42) ? rng.pick(rs) : null;
+  });
+  for (const s of starts) {
+    const near = grid.within(s, 2).filter(t => t !== s && terrain[t] !== 'water');
+    const have = near.filter(t => out[t]).length;
+    const empty = rng.shuffle(near.filter(t => !out[t] && content.terrainResources[terrain[t]].length));
+    for (let k = 0; k < 2 - have && k < empty.length; k++) out[empty[k]] = rng.pick(content.terrainResources[terrain[empty[k]]]);
+  }
+  return out;
 }

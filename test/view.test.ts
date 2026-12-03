@@ -5,7 +5,7 @@ import { createGame } from '../src/gen/game';
 import { decideOrders } from '../src/ai/ai';
 
 describe('information hiding', () => {
-  it('a player never sees unexplored terrain, hidden thresholds, or unseen enemy faces', () => {
+  it('a player never sees unexplored terrain, hidden thresholds, or unseen face abilities', () => {
     const s = createGame({ seed: 21, players: [{ isAI: true }, { isAI: true }] });
     for (let t = 0; t < 15; t++) resolveTurn(s, s.players.map(p => decideOrders(s, p.id)));
     const v = viewFor(s, 0);
@@ -16,7 +16,7 @@ describe('information hiding', () => {
     expect(json).not.toContain('"result"');
     // the full knowledge graph is never shipped
     expect(v.knowledge.length).toBe(p.known.length);
-    // enemy unit placed in view with no seen faces shows only unknown faces
+    // enemy face values are visible, but a face's ability stays hidden until seen
     const enemyCap = Object.values(s.cities).find(c => c.owner === 1)!;
     const u = spawnUnit(s, 1, Object.keys(s.content.units).find(id => id !== 'settler')!, enemyCap.tile);
     s.players[0].seenFaces[u.type] = { attack: [], defense: [] };
@@ -27,7 +27,10 @@ describe('information hiding', () => {
     void scout;
     const v2 = viewFor(s, 0);
     const seen = v2.units.find(x => x.id === u.id);
-    if (seen) expect(seen.attack.every(f => f === null)).toBe(true);
+    if (seen) {
+      expect(seen.attack.map(f => f?.value)).toEqual(u.attack.map(f => f.value));
+      seen.attack.forEach((f, i) => { if (u.attack[i].effect && !s.players[0].known.length) expect(f?.effect).toBeUndefined(); });
+    }
   });
   it('the game over view reveals the map', () => {
     const s = createGame({ seed: 4, players: [{ isAI: true }, { isAI: true }] });

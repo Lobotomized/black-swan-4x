@@ -4,17 +4,19 @@ import type { GridShape } from '../core/grid';
 import type { Orders, Topic } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
-import { faceSVG, sigilSVG, sigilSpec } from './ink';
+import { buildingCard, effectText, esc, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE } from './cards';
+import { resourceSVG } from './ink';
 import { MapRenderer } from './render';
 import { LocalSession, RemoteSession, type Session, type SessionEvent } from './session';
+import { buildTree, enablePanZoom, treeSVG } from './tree';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 const canvas = $<HTMLCanvasElement>('map');
 const renderer = new MapRenderer(canvas);
 const panel = $('panel');
 const overlay = $('overlay');
+const screen = $('screen');
 const topbar = $('topbar');
 
 let session: Session | null = null;
@@ -25,13 +27,16 @@ let grid: Grid | null = null;
 const goals = new Map<number, number>(); // unit → destination tile (kept across turns)
 const paths = new Map<number, number[]>();
 const found = new Set<number>();
-const unitPonder = new Map<number, Topic | null>();
 const cityBuild = new Map<number, string | null>();
-const cityPonder = new Map<number, Topic>();
+let ponderChoice: Topic | null = null;
 let submitted = false;
 
-type Selection = { kind: 'unit'; id: number } | { kind: 'city'; id: number } | { kind: 'tile'; tile: number } | { kind: 'book' } | { kind: 'log' } | null;
+type Selection =
+  | { kind: 'unit'; id: number } | { kind: 'city'; id: number } | { kind: 'tile'; tile: number }
+  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'card'; key: string; back: Selection }
+  | null;
 let selection: Selection = null;
+let openScreen: 'tree' | 'tech' | null = null;
 
 // ---------------------------------------------------------------- loop
 function frame(now: number) {
@@ -47,8 +52,9 @@ requestAnimationFrame(frame);
 function startSession(s: Session) {
   session?.close?.();
   session = s;
-  goals.clear(); paths.clear(); found.clear(); unitPonder.clear(); cityBuild.clear(); cityPonder.clear();
+  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null;
   view = null;
+  closeScreen();
   s.subscribe(onSessionEvent);
 }
 
@@ -70,7 +76,7 @@ function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     submitted = false;
-    paths.clear(); found.clear(); unitPonder.clear(); cityBuild.clear(); cityPonder.clear();
+    paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null;
     // keep marching toward stored destinations
     for (const [uid, goal] of [...goals]) {
       const u = v.units.find(x => x.id === uid && x.mine);
@@ -89,45 +95,80 @@ function applyView(v: PlayerView) {
   if (sel?.kind === 'city' && !v.cities.some(c => c.id === sel.id)) selection = null;
   renderer.plannedPaths = paths;
   drawTop();
-  if (newTurn && v.events.length && v.turn > 1) selection = selection ?? { kind: 'log' };
+  if (newTurn && v.events.length && v.turn > 1 && (!selection || selection.kind === 'log')) selection = { kind: 'log' };
+  // nothing chosen to ponder: ask, and explain how it works
+  if (newTurn && !currentTopic() && v.players[v.me].alive && v.winner === null) selection = { kind: 'ponder' };
+  else if (newTurn && v.turn > 1 && idleCities().length && (!selection || selection.kind === 'log')) { const c = idleCities()[0]; selection = { kind: 'city', id: c.id }; }
   renderPanel();
+  if (openScreen) renderScreen();
   if (v.winner !== null) showGameOver();
   else if (!v.players[v.me].alive) showDefeat();
 }
 
 // ---------------------------------------------------------------- top bar
+function currentTopic(): Topic { return ponderChoice ?? view!.ponder.topic; }
+function topicLabel(t: Topic) { return t ? view!.ponder.topics.find(x => x.topic === t)?.label ?? t : 'Choose what to ponder'; }
+
 function drawTop() {
   if (!view) return;
   const me = view.players[view.me];
   $('turn').innerHTML = `${esc(me.name)} · turn ${view.turn}`;
   $('turn').style.color = me.color;
-  const res = Object.values(view.resources).map(r => `<span class="chip" title="${esc(r.name)}, from ${r.terrains.join(' & ')}">${esc(r.name)} <b>${r.amount}</b></span>`).join('');
-  $('resources').innerHTML = `<span class="chip" title="Units / supply limit">Units <b>${view.supply.used}/${view.supply.cap}</b></span>` + (res || '<span class="chip"><i>no resources known yet</i></span>');
+  const res = Object.values(view.resources).map(r => `<button class="chip res" data-res="${esc(r.id)}" title="${esc(r.name)}: ${r.amount} stored, +${r.income}/turn">${resourceSVG(r.glyph, 14)} ${esc(r.name)} <b>${r.amount}</b>${r.income ? `<small>+${r.income}</small>` : ''}</button>`).join('');
+  const pw = view.ponder.power;
+  $('resources').innerHTML =
+    `<button class="chip ponder ${pw === 0 ? 'zero' : ''} ${currentTopic() ? '' : 'unset'}" id="chip-ponder" title="Pondering ${esc(topicLabel(currentTopic()))} with ${pw} ponder power per turn">∴ ${esc(topicLabel(currentTopic()))} <b>+${pw}</b></button>` +
+    `<span class="chip" title="Units / supply limit">Units <b>${view.supply.used}/${view.supply.cap}</b></span>` +
+    (res || '<span class="chip"><i>no resources known yet</i></span>');
+  $('resources').querySelectorAll<HTMLButtonElement>('[data-res]').forEach(b => { b.onclick = () => openCard(`res:${b.dataset.res}`); });
+  $('chip-ponder').onclick = () => { selection = selection?.kind === 'ponder' ? null : { kind: 'ponder' }; renderPanel(); };
   const end = $<HTMLButtonElement>('btn-end');
   end.disabled = submitted || view.winner !== null || !me.alive;
-  end.textContent = submitted ? 'Waiting…' : 'End turn';
+  const mustPick = needsPonder(), idle = idleCities().length;
+  end.textContent = submitted ? 'Waiting…' : mustPick ? 'Pick what to ponder' : idle ? 'Next' : 'End turn';
+  end.title = !submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : '';
+  end.classList.toggle('must-ponder', (mustPick || !!idle) && !submitted);
 }
 
 $('btn-end').onclick = () => endTurn();
-$('btn-book').onclick = () => { selection = selection?.kind === 'book' ? null : { kind: 'book' }; renderPanel(); };
+$('btn-book').onclick = () => toggleScreen('tree');
+$('btn-tech').onclick = () => toggleScreen('tech');
 $('btn-log').onclick = () => { selection = selection?.kind === 'log' ? null : { kind: 'log' }; renderPanel(); };
 
+/** A turn can't end while nothing is being pondered (unless there is nothing you could ponder). */
+function needsPonder(): boolean {
+  return !!view && !currentTopic() && view.ponder.topics.length > 0 && view.players[view.me].alive && view.winner === null;
+}
+/** Your cities with nothing in production and no choice made this turn ("Nothing" picked on purpose counts as a choice). */
+function idleCities(): ViewCity[] {
+  if (!view || view.winner !== null || !view.players[view.me].alive) return [];
+  return view.cities.filter(c => c.mine && !c.build && !cityBuild.has(c.id) && (c.buildOptions ?? []).some(o => !o.blocked));
+}
+function promptIdleCity(): boolean {
+  const c = idleCities()[0];
+  if (!c) return false;
+  selection = { kind: 'city', id: c.id };
+  renderer.centerOn(c.tile);
+  renderPanel();
+  return true;
+}
 function endTurn() {
   if (!view || !session || submitted) return;
+  if (needsPonder()) { selection = { kind: 'ponder' }; renderPanel(); return; }
+  if (promptIdleCity()) return;
   const orders: Orders = { player: view.me, units: [], cities: [] };
+  if (ponderChoice) orders.ponder = ponderChoice;
   for (const u of view.units) {
     if (!u.mine) continue;
     const o: Orders['units'][number] = { unit: u.id };
     if (found.has(u.id)) o.found = true;
     else if (paths.get(u.id)?.length) o.path = paths.get(u.id);
-    if (unitPonder.has(u.id)) o.ponder = unitPonder.get(u.id)!;
     orders.units.push(o);
   }
   for (const c of view.cities) {
     if (!c.mine) continue;
     const o: Orders['cities'][number] = { city: c.id };
     if (cityBuild.has(c.id)) o.build = cityBuild.get(c.id)!;
-    if (cityPonder.has(c.id)) o.ponder = cityPonder.get(c.id)!;
     orders.cities.push(o);
   }
   submitted = true;
@@ -135,12 +176,40 @@ function endTurn() {
   session.submit(orders);
 }
 
-// ---------------------------------------------------------------- pathing (client side, on known land)
+// ---------------------------------------------------------------- pathing (client side, on known tiles)
+function canStand(u: ViewUnit, t: number): boolean {
+  const ter = view!.terrain[t];
+  if (!ter) return false;
+  if (u.domain === 'amphibious') return true;
+  return (ter === 'water') === (u.domain === 'water');
+}
+/** A last step that isn't a normal move: boarding a carrier, or a strike across the shore. */
+function specialStep(u: ViewUnit, t: number): string | null {
+  const v = view!;
+  const ter = v.terrain[t];
+  if (!ter || canStand(u, t)) return null;
+  const there = v.units.find(x => x.tile === t && x.carriedBy === undefined);
+  const city = v.cities.find(c => c.tile === t);
+  if (u.domain === 'land' && ter === 'water') {
+    if (there?.mine && (there.carrySpace ?? 0) > 0) return 'board';
+    if (there && !there.mine && v.unitTypes[u.type]?.strikesWater) return 'strike';
+  }
+  if (u.domain === 'water' && ter !== 'water') {
+    if (there && !there.mine) return 'strike';
+    if (city && !city.mine) return 'bombard';
+  }
+  return null;
+}
 function planPath(u: ViewUnit, goal: number): number[] {
   if (!view || !grid) return [];
   const v = view;
-  const p = grid.path(u.tile, goal, t => v.terrain[t] !== 'water' && !v.cities.some(c => c.tile === t && !c.mine));
-  return p ? p.slice(0, u.movement) : [];
+  const pass = (t: number) => (t === goal && specialStep(u, t) !== null) || (canStand(u, t) && !v.cities.some(c => c.tile === t && !c.mine && t !== goal));
+  const p = grid.path(u.tile, goal, pass);
+  if (!p) return [];
+  // a special step always ends the path
+  const out: number[] = [];
+  for (const t of p.slice(0, u.movement)) { out.push(t); if (!canStand(u, t)) break; }
+  return out;
 }
 
 function reachableFrom(u: ViewUnit): Set<number> {
@@ -151,8 +220,10 @@ function reachableFrom(u: ViewUnit): Set<number> {
   for (let d = 0; d < u.movement; d++) {
     const next: number[] = [];
     for (const t of frontier) for (const n of grid.neighbors(t)) {
-      if (seen.has(n) || view.terrain[n] === 'water') continue;
-      seen.add(n); out.add(n); next.push(n);
+      if (seen.has(n)) continue;
+      seen.add(n);
+      if (canStand(u, n)) { out.add(n); next.push(n); }
+      else if (specialStep(u, n)) out.add(n);
     }
     frontier = next;
   }
@@ -193,6 +264,7 @@ canvas.addEventListener('pointermove', e => {
   }
   pointers.set(e.pointerId, cur);
 });
+canvas.addEventListener('pointerleave', () => { renderer.hoverTile = null; });
 const up = (e: PointerEvent) => {
   const had = pointers.has(e.pointerId);
   pointers.delete(e.pointerId);
@@ -212,23 +284,24 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 window.addEventListener('keydown', e => {
   if ((e.target as HTMLElement).tagName === 'INPUT') return;
-  if (e.key === 'Enter') endTurn();
-  if (e.key === 'Escape') { selection = null; renderPanel(); }
+  if (e.key === 'Enter' && !openScreen) endTurn();
+  if (e.key === 'Escape') { if (openScreen) closeScreen(); else { selection = null; renderPanel(); } }
 });
 
 function onTap(tile: number) {
   if (!view) return;
   const v = view;
-  const unit = v.units.find(u => u.tile === tile);
+  const unit = v.units.find(u => u.tile === tile && u.carriedBy === undefined);
   const city = v.cities.find(c => c.tile === tile);
   if (selection?.kind === 'unit') {
     const sel = v.units.find(u => u.id === (selection as { id: number }).id);
-    if (sel && sel.mine && tile !== sel.tile && !(unit && unit.mine) && !submitted) {
+    const boarding = sel && unit?.mine && specialStep(sel, tile) === 'board';
+    if (sel && sel.mine && tile !== sel.tile && (!(unit && unit.mine) || boarding) && !submitted) {
       // order a move
       found.delete(sel.id);
       const p = planPath(sel, tile);
-      if (p.length) { paths.set(sel.id, p); goals.set(sel.id, tile); }
-      else toast('No known way there.', 2000);
+      if (p.length) { paths.set(sel.id, p); if (canStand(sel, tile)) goals.set(sel.id, tile); else goals.delete(sel.id); }
+      else toast(sel.domain === 'water' ? 'No known waterway there.' : 'No known way there.', 2000);
       renderPanel();
       return;
     }
@@ -241,6 +314,12 @@ function onTap(tile: number) {
 }
 
 // ---------------------------------------------------------------- panels
+function openCard(key: string) {
+  const back = selection?.kind === 'card' ? selection.back : selection;
+  selection = { kind: 'card', key, back };
+  renderPanel();
+}
+
 function renderPanel() {
   renderer.selectedUnit = selection?.kind === 'unit' ? selection.id : null;
   renderer.selectedCity = selection?.kind === 'city' ? selection.id : null;
@@ -258,8 +337,9 @@ function renderPanel() {
     if (!c) { panel.hidden = true; return; }
     html += cityPanel(c);
   } else if (selection.kind === 'tile') html += tilePanel(selection.tile);
-  else if (selection.kind === 'book') html += bookPanel();
   else if (selection.kind === 'log') html += logPanel();
+  else if (selection.kind === 'ponder') html += ponderPanel();
+  else if (selection.kind === 'card') html += cardPanel(selection.key, selection.back);
   panel.innerHTML = html;
   $('pclose').onclick = () => { selection = null; renderPanel(); };
   wirePanel();
@@ -277,126 +357,243 @@ function keepSelectionVisible() {
   if (p.y > top - 60) renderer.pan(0, (top * 0.45) - p.y);
 }
 
-function effectText(id?: string) { return id && view?.effects[id] ? view.effects[id].text : ''; }
+function cardHTML(key: string): string {
+  const v = view!;
+  const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+  if (kind === 'unit') return unitCard(v, id);
+  if (kind === 'building') {
+    const city = selection?.kind === 'card' && selection.back?.kind === 'city' ? v.cities.find(c => c.id === (selection as { back: { id: number } }).back.id) : undefined;
+    return buildingCard(v, id, city ? { used: city.buildings.length, max: 4 } : undefined);
+  }
+  if (kind === 'res') return resourceCard(v, id);
+  if (kind === 'know') return knowledgeCard(v, id, cardHTML);
+  if (kind === 'topic') {
+    const led = v.knowledge.filter(k => k.from === id);
+    const label = id.startsWith('terrain:') ? id.slice(8)[0].toUpperCase() + id.slice(9) : id;
+    return `<h2>◌ ${esc(label)}</h2><div class="meta">a topic you pondered</div><p>Pondering the ${esc(label.toLowerCase())} itself does nothing. It is a place to look for discoveries.</p>` +
+      (led.length ? `<h3>It led to</h3><ul class="abilities">${led.map(k => `<li><a href="#" data-card="know:${esc(k.id)}">${esc(k.name)}</a>: ${esc(knowledgeDoes(v, k.id)[0]?.text ?? DOES_NOTHING_ALONE)}</li>`).join('')}</ul>` : '');
+  }
+  if (kind === 'tech') {
+    const u = v.upgrades[Number(id)];
+    if (!u) return '';
+    const subj = u.subject.unit ? v.unitTypes[u.subject.unit]?.name : u.subject.building ? v.buildings[u.subject.building]?.name : u.subject.resource ? v.resources[u.subject.resource]?.name : '';
+    return `<h2>▲ ${esc(u.name)}</h2><div class="meta">upgrade${subj ? ` of ${esc(subj)}` : ''} · turn ${u.turn}</div><ul class="abilities">${u.changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` +
+      (u.subject.unit ? `<p><a href="#" data-card="unit:${esc(u.subject.unit)}">See ${esc(subj ?? 'the unit')}</a></p>` : '');
+  }
+  if (kind === 'effect') {
+    const e = v.effects[id];
+    if (!e) return '';
+    const host = Object.values(v.unitTypes).find(t => t.effects.includes(id) || [...t.attack, ...t.defense].some(f => f?.effect === id));
+    const hostB = Object.values(v.buildings).find(b => b.effects.includes(id));
+    return `<h2>∴ ${esc(e.name || 'Ability')}</h2><div class="meta">${host ? `ability of ${esc(host.name)}` : hostB ? `effect of ${esc(hostB.name)}` : 'ability'}${e.gatedBy.length ? ` · revealed by ${esc(e.gatedBy.map(g => v.knowledge.find(k => k.id === g)?.name ?? '').join(', '))}` : ''}</div><p>${esc(e.text)}</p>` +
+      (host ? `<p><a href="#" data-card="unit:${esc(host.id)}">See ${esc(host.name)}</a></p>` : hostB ? `<p><a href="#" data-card="building:${esc(hostB.id)}">See ${esc(hostB.name)}</a></p>` : '');
+  }
+  return '';
+}
 
-function diceRow(faces: ({ value: number; effect?: string } | null)[]) {
-  return `<div class="dice">${faces.map(f => `<span title="${f?.effect ? esc(effectText(f.effect)) : ''}">${faceSVG(f, f?.effect ? view!.effects[f.effect]?.kind : undefined)}</span>`).join('')}</div>`;
+function cardPanel(key: string, back: Selection): string {
+  const backLabel = back?.kind === 'city' ? view!.cities.find(c => c.id === back.id)?.name : back?.kind === 'unit' ? 'unit' : back?.kind === 'tile' ? 'tile' : back?.kind === 'ponder' ? 'pondering' : null;
+  return (backLabel ? `<button class="back" id="pback">‹ ${esc(backLabel)}</button>` : '') + cardHTML(key);
 }
 
 function unitPanel(u: ViewUnit): string {
   const v = view!;
   const t = v.unitTypes[u.type];
-  const owner = v.players[u.owner];
-  const spec = sigilSpec({ ...t, attack: u.attack, defense: u.defense, movement: u.movement });
-  let h = `<div class="headrow">${sigilSVG(spec, owner.color)}<div><h2>${esc(t.name)}</h2><div class="meta">${u.mine ? 'yours' : esc(owner.name)} · movement ${u.movement}${t.canPonder ? ' · can ponder' : ''}${u.shield ? ' · warded' : ''}</div></div></div>`;
-  h += `<h3>Attack die</h3>${diceRow(u.attack)}<h3>Defense die</h3>${diceRow(u.defense)}`;
-  const faceEffects = [...u.attack, ...u.defense].filter(f => f?.effect).map(f => f!.effect!);
-  const abil = [...t.effects, ...new Set(faceEffects)].map(e => effectText(e)).filter(Boolean);
-  if (abil.length) h += `<h3>Abilities</h3><ul class="abilities">${abil.map(a => `<li>${esc(a)}</li>`).join('')}</ul>`;
-  if (!u.mine) {
-    const hidden = [...u.attack, ...u.defense].filter(f => !f).length;
-    if (hidden) h += `<p class="muted">${hidden} faces unknown. Watch it fight, or ponder on it to learn more.</p>`;
-    return h;
-  }
+  let h = unitCard(v, u.type, u);
+  if (u.carriedBy !== undefined) h += `<p class="muted">Aboard a ship. Tap the shore next to it to step off.</p>`;
+  if (u.cargo.length) h += `<p class="muted">Carrying ${u.cargo.map(id => esc(v.unitTypes[v.units.find(x => x.id === id)?.type ?? '']?.name ?? 'a unit')).join(', ')}.</p>`;
+  if (!u.mine) return h;
   h += `<h3>Orders</h3>`;
   const p = paths.get(u.id);
-  h += `<p class="muted">${found.has(u.id) ? 'Will found a city here.' : p?.length ? `Marching ${p.length} step${p.length > 1 ? 's' : ''}${goals.get(u.id) !== p[p.length - 1] ? ' toward its destination' : ''}.` : 'Holding. Tap a tile to move.'}</p>`;
+  const last = p?.length ? p[p.length - 1] : undefined;
+  const special = last !== undefined ? specialStep(u, last) : null;
+  const what = special === 'board' ? 'then board the ship' : special === 'strike' ? 'then strike across the shore' : special === 'bombard' ? 'then bombard the city' : '';
+  h += `<p class="muted">${found.has(u.id) ? 'Will found a city here.' : p?.length ? `Moving ${p.length} step${p.length > 1 ? 's' : ''}${what ? ', ' + what : goals.get(u.id) !== last ? ' toward its destination' : ''}.` : `Holding. Tap a tile to move${t.carry ? '' : u.domain === 'water' ? ', or an enemy on the shore to strike it' : ''}.`}</p>`;
   h += `<div class="row">`;
   if (p?.length) h += `<button class="ink-btn small" id="u-hold">Hold</button>`;
-  if (t.canFound) h += `<button class="ink-btn small" id="u-found" ${u.canFoundHere ? '' : 'disabled title="Too close to another city, or water"'}>Found city here</button>`;
+  if (t.canFound) h += `<button class="ink-btn small" id="u-found" ${u.canFoundHere ? '' : 'disabled title="Too close to another city, or not on land"'}>Found city here</button>`;
   h += `</div>`;
-  if (t.canPonder && u.canPonderTopics) {
-    const cur = unitPonder.has(u.id) ? unitPonder.get(u.id) : u.ponder;
-    h += `<h3>Ponder</h3><select class="ink" id="u-ponder"><option value="">Not pondering</option>${u.canPonderTopics.map(o => `<option value="${esc(o.topic)}" ${o.topic === cur ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
-    h += `<p class="muted">Pondering only advances on turns the unit does not move.</p>`;
-  }
   return h;
 }
 
 function cityPanel(c: ViewCity): string {
   const v = view!;
   const owner = v.players[c.owner];
-  let h = `<h2 style="color:${owner.color}">${esc(c.name)}</h2><div class="meta">${c.capital ? 'capital · ' : ''}${c.mine ? 'yours' : esc(owner.name)} · reach ${c.radius}</div>`;
-  h += `<h3>Walls</h3>${diceRow(c.defense)}`;
-  if (c.buildings.length) h += `<h3>Buildings</h3><ul class="abilities">${c.buildings.map(b => { const d = v.buildings[b]; return `<li><b>${esc(d?.name ?? b)}</b>${d ? buildingDesc(d) : ''}</li>`; }).join('')}</ul>`;
-  if (!c.mine) return h;
+  let h = `<h2 style="color:${owner.color}">${esc(c.name)}</h2><div class="meta">${c.capital ? 'capital · ' : ''}${c.mine ? 'yours' : esc(owner.name)} · reach ${c.radius} (highlighted)${c.coastal ? ' · coastal' : ''}</div>`;
+  h += `<h3>Walls</h3>${diceRow(v, c.defense)}${c.coastalDefense ? `<p class="muted">+${c.coastalDefense} against attacks from the water.</p>` : ''}`;
+  if (c.buildings.length) h += `<h3>Buildings</h3><div class="opts">${c.buildings.map(b => `<button class="opt" data-card="building:${esc(b)}"><span>⌂ ${esc(v.buildings[b]?.name ?? b)}</span><span class="info">ⓘ</span></button>`).join('')}</div>`;
+  if (!c.mine) {
+    const ponders = v.players[c.owner]?.ponders;
+    if (c.foreseen || ponders) h += `<h3>Foresight</h3><p>${c.foreseen ? `Building <b>${esc(c.foreseen)}</b>. ` : 'Building nothing. '}${ponders ? `${esc(v.players[c.owner].name)} ponders <b>${esc(ponders)}</b>.` : ''}</p><p class="muted">You see this until turn ${v.foresight}.</p>`;
+    return h;
+  }
   const build = cityBuild.has(c.id) ? cityBuild.get(c.id) : c.build;
   h += `<h3>Production · ${c.production}/turn</h3>`;
-  if (c.build && c.buildCost) h += `<div class="bar"><div style="width:${Math.min(100, (100 * (c.progress ?? 0)) / c.buildCost)}%"></div></div><p class="muted">${c.progress}/${c.buildCost}</p>`;
+  if (!c.build && !cityBuild.has(c.id)) h += `<p class="warn">This city is producing nothing. Pick something to produce.</p>`;
+  if (c.build && c.buildCost) {
+    h += `<div class="bar"><div style="width:${Math.min(100, (100 * (c.progress ?? 0)) / c.buildCost)}%"></div></div><p class="muted">${c.progress}/${c.buildCost}</p>`;
+    if (c.stalled) h += `<p class="warn">Stalled: waiting for resources ${resChips(v, buildReq(c.build))}</p>`;
+  }
   h += `<div class="opts">`;
   for (const o of c.buildOptions ?? []) {
-    const res = Object.entries(o.resources).map(([r, n]) => `${n} ${esc(v.resources[r]?.name ?? '?')}`).join(', ');
-    h += `<button class="opt ${o.id === build ? 'sel' : ''} ${o.affordable ? '' : 'unaff'}" data-build="${esc(o.id)}"><span>${o.kind === 'building' ? '⌂ ' : ''}${esc(o.label)}</span><span class="cost">${o.cost}⚒${res ? ' · ' + res : ''}</span></button>`;
+    const cls = `opt ${o.id === build ? 'sel' : ''} ${o.blocked ? 'blocked' : ''}`;
+    h += `<div class="${cls}"><button class="pick" data-build="${esc(o.id)}" ${o.blocked ? 'disabled' : ''}><span class="nm">${o.kind === 'building' ? '⌂ ' : ''}${esc(o.label)}</span>` +
+      `<span class="cost">${o.cost}⚒ ${resChips(v, o.resources)}</span>${o.blocked ? `<span class="why">${esc(o.blocked)}</span>` : ''}</button>` +
+      `<button class="info" data-card="${esc(o.id)}" aria-label="What is this?" title="What is this?">ⓘ</button></div>`;
   }
-  h += `<button class="opt ${!build ? 'sel' : ''}" data-build=""><span class="muted">Nothing</span></button></div>`;
-  if (build) {
-    const [kind, id] = build.split(':');
-    if (kind === 'unit' && v.unitTypes[id]) { const t = v.unitTypes[id]; h += `<p class="muted">${esc(t.name)}: attack ${t.attack.map(f => f?.value ?? '?').join('·')}, defense ${t.defense.map(f => f?.value ?? '?').join('·')}, move ${t.movement}${t.effects.length ? '. ' + t.effects.map(e => esc(effectText(e))).join(' ') : ''}</p>`; }
-    if (kind === 'building' && v.buildings[id]) h += `<p class="muted">${buildingDesc(v.buildings[id])}</p>`;
-  }
-  const ponder = cityPonder.get(c.id) ?? c.ponder;
-  h += `<h3>Ponder · ${c.ponderPower}/turn</h3><select class="ink" id="c-ponder">${(c.ponderTopics ?? []).map(o => `<option value="${esc(o.topic)}" ${o.topic === ponder ? 'selected' : ''}>${esc(o.label)}${v.barren.some(b => b.topic === o.topic) ? ' (nothing found last time)' : ''}</option>`).join('')}</select>`;
-  const prog = v.pondering.find(p => p.topic === ponder);
-  h += `<p class="muted">${prog ? `${prog.progress} thought invested. How much more it needs is unknowable.` : 'A fresh topic.'}</p>`;
+  h += `<div class="opt ${!build && cityBuild.has(c.id) ? 'sel' : ''}"><button class="pick" data-build=""><span class="muted">Nothing</span></button></div></div>`;
   return h;
 }
 
-function buildingDesc(d: PlayerView['buildings'][string]): string {
-  const parts: string[] = [];
-  if (d.ponderPower) parts.push(`+${d.ponderPower} pondering`);
-  for (const [r, n] of Object.entries(d.produces)) parts.push(`+${n} ${view!.resources[r]?.name ?? 'an unknown resource'}`);
-  for (const e of d.effects) parts.push(effectText(e));
-  return parts.length ? `: ${esc(parts.join('. '))}` : '';
+function buildReq(build: string): Record<string, number> {
+  const v = view!;
+  const [kind, id] = build.split(':');
+  return (kind === 'unit' ? v.unitTypes[id]?.resources : v.buildings[id]?.resources) ?? {};
 }
 
 function tilePanel(tile: number): string {
   const v = view!;
   const t = v.terrain[tile];
   if (!t) return `<h2>Terra Incognita</h2><p class="muted">No one you know has seen this place.</p>`;
-  const res = Object.values(v.resources).filter(r => r.terrains.includes(t)).map(r => r.name);
   const cid = v.owner[tile];
   const city = v.cities.find(c => c.id === cid);
-  return `<h2>${t[0].toUpperCase() + t.slice(1)}</h2><div class="meta">${city ? `land of ${esc(city.name)}` : 'unclaimed'}${v.visible[tile] ? '' : ' · remembered'}</div>` +
-    `<p>${t === 'water' ? 'Impassable water.' : res.length ? `Yields ${esc(res.join(', '))} to a city that owns it.` : 'You know of nothing this land yields. Ponder on it to find out.'}</p>`;
+  let h = `<h2>${t[0].toUpperCase() + t.slice(1)}</h2><div class="meta">${city ? `land of ${esc(city.name)}${city.mine ? ' (yours)' : ''}` : 'unclaimed'}${v.visible[tile] ? '' : ' · remembered'}</div>`;
+  const d = v.deposits[tile];
+  if (d && v.resources[d]) {
+    const r = v.resources[d];
+    h += `<div class="headrow" style="margin-top:8px">${resourceSVG(r.glyph, 30)}<div><b>${esc(r.name)}</b> deposit<br><span class="muted">${city?.mine ? `${esc(city.name)} gathers it: +2 each turn.` : city ? `${esc(v.players[city.owner].name)} holds it.` : 'No city works it. Bring it inside a city\'s territory to gather it.'}</span></div></div>`;
+    if (r.neededBy.length) h += `<h3>Needed by</h3><ul class="abilities">${r.neededBy.map(n => `<li><a href="#" data-card="${n.kind}:${esc(n.id)}">${esc(n.name)}</a>: ${n.amount}</li>`).join('')}</ul>`;
+    h += `<p><a href="#" data-card="res:${esc(d)}">About ${esc(r.name)}</a></p>`;
+  } else h += `<p class="muted">${t === 'water' ? 'Open water. Ships sail here; land units need a ship to cross.' : 'You know of nothing here. Pondering this land may reveal what it holds.'}</p>`;
+  return h;
 }
 
-function bookPanel(): string {
+function ponderPanel(): string {
   const v = view!;
-  let h = `<h2>Knowledge</h2><div class="meta">${v.knowledge.length} discoveries. The rest is unknown to everyone.</div>`;
-  if (!v.knowledge.length) h += `<p class="muted">Nothing yet. Set your cities to ponder on the land around them, or on Everything.</p>`;
-  const kinds: [string, string][] = [['resource', 'Resources'], ['unit', 'Units'], ['building', 'Buildings'], ['bonus', 'Insights']];
-  for (const [k, label] of kinds) {
-    const ks = v.knowledge.filter(x => x.kind === k);
-    if (!ks.length) continue;
-    h += `<h3>${label}</h3><ul class="abilities">${ks.map(x => `<li><b>${esc(x.name)}</b>. ${esc(x.text)}</li>`).join('')}</ul>`;
+  const cur = currentTopic();
+  let h = `<h2>∴ Pondering</h2><div class="meta">one topic at a time · ${v.ponder.power} ponder power per turn</div>`;
+  if (!cur) h += `<p class="warn">Choose what your realm ponders. Each turn your ponder power adds thought to it, and when enough gathers you discover something linked to it.</p>`;
+  let power = `<h3>Ponder power</h3><ul class="breakdown">${v.ponder.parts.map(p => `<li><span>${esc(p.label)}</span><b class="${p.amount < 0 ? 'neg' : ''}">${p.amount >= 0 ? '+' : '−'}${Math.abs(p.amount)}</b></li>`).join('')}<li class="tot"><span>Total</span><b>${v.ponder.power}</b></li></ul>`;
+  if (v.ponder.power === 0) power += `<p class="warn">Your ponder power is 0: no thought advances until it rises.</p>`;
+  let topics = `<h3>Topic</h3><div class="opts">`;
+  for (const t of v.ponder.topics) {
+    const barren = v.barren.some(b => b.topic === t.topic);
+    topics += `<div class="opt ${t.topic === cur ? 'sel' : ''}"><button class="pick" data-topic="${esc(t.topic)}"><span class="nm">${esc(t.label)}</span><span class="cost">${t.progress ? `${t.progress} thought stored` : ''}${barren ? ' · yielded nothing last time' : ''}</span></button></div>`;
   }
-  if (v.pondering.length) h += `<h3>Being pondered</h3><ul class="abilities">${v.pondering.map(p => `<li>${esc(p.label)}: ${p.progress} thought</li>`).join('')}</ul>`;
-  if (v.barren.length) h += `<h3>Yielded nothing (for now)</h3><p class="muted">${v.barren.map(b => esc(b.label)).join(', ')}</p>`;
+  topics += `</div>`;
+  // when asking, the choices come first
+  h += cur ? power + topics : topics + power;
+  h += `<details class="how" ${cur ? '' : 'open'}><summary>How pondering works</summary>
+    <p>Pondering is how your realm discovers things: resources, units, buildings, insights and upgrades.</p>
+    <p>Choose <b>one topic</b>. Each turn your ponder power is added to it as thought. When enough thought gathers (how much is never shown), you discover something linked to that topic. The topic decides what you can find: the forest leads to things of the forest, your Settler to early units, a discovery to what follows from it.</p>
+    <p>Ponder power is 2 for each city, plus or minus some buildings and units. You can switch topics at any time, and the thought already stored in a topic stays there.</p>
+    <p>You can ponder the land and water inside your territory, units you can train, buildings you have seen, and anything you have discovered.</p></details>`;
   return h;
 }
 
 function logPanel(): string {
   const v = view!;
-  const evs = v.events.filter(e => e.kind !== 'erosion' || true);
-  return `<h2>Chronicle</h2><div class="meta">what happened at the end of turn ${v.turn - 1}</div><div class="log">${evs.length ? evs.map(e => `<p>${esc(e.text)}</p>`).join('') : '<p class="muted">A quiet turn.</p>'}</div>`;
+  return `<h2>Chronicle</h2><div class="meta">what happened at the end of turn ${v.turn - 1}</div><div class="log">${v.events.length ? v.events.map(e => {
+    const kid = e.kind === 'discovery' && typeof e.data?.knowledge === 'string' ? e.data.knowledge : '';
+    const does = kid ? knowledgeDoes(v, kid) : [];
+    const what = kid ? ` <a href="#" data-card="know:${esc(kid)}">${esc(does.length ? does[0].text : DOES_NOTHING_ALONE)}</a>` : '';
+    return `<p class="${e.kind === 'stalled' ? 'warn' : ''}">${esc(e.text)}${what}</p>`;
+  }).join('') : '<p class="muted">A quiet turn.</p>'}</div>`;
+}
+
+function wireCards(root: HTMLElement) {
+  root.querySelectorAll<HTMLElement>('[data-card]').forEach(b => {
+    if (!b.dataset.card) return;
+    b.onclick = e => { e.preventDefault(); e.stopPropagation(); if (openScreen) showScreenCard(b.dataset.card!); else openCard(b.dataset.card!); };
+  });
+  root.querySelectorAll<HTMLElement>('.rchip[data-res]').forEach(b => {
+    if (!b.dataset.res) return;
+    b.onclick = e => { e.preventDefault(); e.stopPropagation(); if (openScreen) showScreenCard(`res:${b.dataset.res}`); else openCard(`res:${b.dataset.res}`); };
+  });
 }
 
 function wirePanel() {
-  const v = view!;
   const hold = document.getElementById('u-hold');
   if (hold && selection?.kind === 'unit') { const id = selection.id; hold.onclick = () => { paths.delete(id); goals.delete(id); renderPanel(); }; }
   const fb = document.getElementById('u-found');
   if (fb && selection?.kind === 'unit') { const id = selection.id; fb.onclick = () => { found.add(id); paths.delete(id); goals.delete(id); renderPanel(); }; }
-  const up = document.getElementById('u-ponder') as HTMLSelectElement | null;
-  if (up && selection?.kind === 'unit') { const id = selection.id; up.onchange = () => { unitPonder.set(id, up.value || null); if (up.value) { paths.delete(id); goals.delete(id); } renderPanel(); }; }
-  const cp = document.getElementById('c-ponder') as HTMLSelectElement | null;
-  if (cp && selection?.kind === 'city') { const id = selection.id; cp.onchange = () => { cityPonder.set(id, cp.value); renderPanel(); }; }
+  const back = document.getElementById('pback');
+  if (back && selection?.kind === 'card') { const b = selection.back; back.onclick = () => { selection = b; renderPanel(); }; }
   if (selection?.kind === 'city') {
     const id = selection.id;
-    panel.querySelectorAll<HTMLButtonElement>('[data-build]').forEach(b => { b.onclick = () => { cityBuild.set(id, b.dataset.build || null); renderPanel(); }; });
+    panel.querySelectorAll<HTMLButtonElement>('[data-build]').forEach(b => { b.onclick = () => { cityBuild.set(id, b.dataset.build || null); drawTop(); renderPanel(); }; });
   }
-  void v;
+  if (selection?.kind === 'ponder') {
+    panel.querySelectorAll<HTMLButtonElement>('[data-topic]').forEach(b => { b.onclick = () => { ponderChoice = b.dataset.topic!; drawTop(); renderPanel(); }; });
+  }
+  wireCards(panel);
 }
+
+// ---------------------------------------------------------------- full screens: knowledge tree, tech
+function toggleScreen(which: 'tree' | 'tech') { if (openScreen === which) closeScreen(); else { openScreen = which; renderScreen(); } }
+function closeScreen() { openScreen = null; screen.hidden = true; screen.innerHTML = ''; }
+
+function renderScreen() {
+  if (!view || !openScreen) return;
+  const v = view;
+  screen.hidden = false;
+  const title = openScreen === 'tree' ? 'Knowledge' : 'Tech';
+  const sub = openScreen === 'tree' ? `${v.knowledge.length} discoveries, ${v.upgrades.length} upgrades. Only what you know is drawn.` : 'Your units and the upgrades you have made for them';
+  screen.innerHTML = `<div class="screen-head"><h1>${title}</h1><span class="muted">${sub}</span><button class="ink-btn small" id="s-close">Close</button></div><div class="screen-body"><div class="screen-main" id="s-main"></div><aside class="screen-card" id="s-card" hidden></aside></div>`;
+  $('s-close').onclick = closeScreen;
+  const main = $('s-main');
+  if (openScreen === 'tree') {
+    if (!v.knowledge.length && !v.upgrades.length) { main.innerHTML = `<p class="muted pad">Nothing yet. Choose something to ponder from the ∴ chip at the top.</p>`; return; }
+    main.innerHTML = `<div class="tree-box" id="tree-box">${treeSVG(v, buildTree(v))}</div>`;
+    const box = $('tree-box');
+    const pz = enablePanZoom(box, box.querySelector('svg')!);
+    box.querySelectorAll<SVGGElement>('.tnode.click').forEach(n => n.addEventListener('click', () => { if (!pz.wasDrag()) showScreenCard(n.dataset.card!); }));
+  } else {
+    main.innerHTML = techHTML();
+    wireCards(main);
+  }
+}
+
+function showScreenCard(key: string) {
+  const c = $('s-card');
+  c.hidden = false;
+  c.innerHTML = `<button class="close" id="sc-close" aria-label="Close">×</button>` + cardHTML(key);
+  $('sc-close').onclick = () => { c.hidden = true; };
+  wireCards(c);
+}
+
+function techHTML(): string {
+  const v = view!;
+  const mine = Object.values(v.unitTypes).filter(t => t.known).sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
+  const groups: [string, typeof mine][] = [['Land', mine.filter(t => t.domain === 'land')], ['Amphibious', mine.filter(t => t.domain === 'amphibious')], ['Ships', mine.filter(t => t.domain === 'water')]];
+  const faces = (d: ({ value: number } | null)[]) => d.map(f => f?.value ?? '?').join('·');
+  let h = '';
+  for (const [label, list] of groups) {
+    if (!list.length) continue;
+    h += `<h3>${label}</h3><div class="tech-grid">`;
+    for (const t of list) {
+      const ups = t.upgrades ?? [];
+      h += `<div class="tech-row ${ups.length ? 'has-up' : ''}"><div class="tr-head"><a href="#" data-card="unit:${esc(t.id)}"><b>${esc(t.name)}</b></a> <span class="muted">tier ${t.tier} · ${t.alive ?? 0} alive</span>${ups.length ? ` <span class="badge">${ups.length} upgrade${ups.length > 1 ? 's' : ''}</span>` : ''}</div>`;
+      if (t.base) {
+        const changed = ups.length > 0;
+        h += `<table class="tstats"><tr><th></th><th>Attack</th><th>Defense</th><th>Move</th></tr>` +
+          `<tr><td>${changed ? 'base' : 'stats'}</td><td>${faces(t.base.attack)}</td><td>${faces(t.base.defense)}</td><td>${t.base.movement}</td></tr>` +
+          (changed ? `<tr class="now"><td>now</td><td>${faces(t.attack)}</td><td>${faces(t.defense)}</td><td>${t.movement}</td></tr>` : '') + `</table>`;
+      }
+      if (ups.length) h += `<ol class="ups">${ups.map(u => `<li><b>${esc(u.name)}</b> <span class="muted">turn ${u.turn}</span>: ${esc(u.changes.join('; '))}</li>`).join('')}</ol>`;
+      else h += `<p class="muted small">No upgrades yet. Ponder this unit (or its lore) to refine it.</p>`;
+      h += `</div>`;
+    }
+    h += `</div>`;
+  }
+  const other = v.upgrades.map((u, i) => ({ u, i })).filter(x => !x.u.subject.unit);
+  if (other.length) {
+    h += `<h3>Buildings and resources</h3><ol class="ups">${other.map(({ u, i }) => `<li><a href="#" data-card="tech:${i}"><b>${esc(u.name)}</b></a> <span class="muted">turn ${u.turn}</span>: ${esc(u.changes.join('; '))}</li>`).join('')}</ol>`;
+  }
+  return h || '<p class="muted pad">You can only train settlers so far.</p>';
+}
+
+void effectText;
 
 // ---------------------------------------------------------------- toasts
 let toastTimer = 0;
@@ -409,10 +606,10 @@ function toast(msg: string, ms = 2500) {
 function hideToast() { $('toast').hidden = true; }
 
 // ---------------------------------------------------------------- overlays: menu, handoff, lobby, game over
-function showOverlay(html: string) { overlay.innerHTML = `<div class="sheet">${html}</div>`; overlay.hidden = false; }
+function showOverlay(html: string) { closeScreen(); overlay.innerHTML = `<div class="sheet">${html}</div>`; overlay.hidden = false; }
 
 function showHandoff(name: string, color: string) {
-  topbar.hidden = true; panel.hidden = true;
+  topbar.hidden = true; panel.hidden = true; closeScreen();
   view = null;
   renderer.view = null;
   showOverlay(`<h1 style="color:${color}">${esc(name)}</h1><div class="tag">Pass the device to ${esc(name)}. Others, look away.</div><div class="center"><button class="ink-btn primary" id="h-go">I am ${esc(name)}</button></div>`);
@@ -469,7 +666,7 @@ function showMenu() {
     ${saved && saved.winner === null ? `<div class="center"><button class="ink-btn primary" id="m-continue">Continue saved match (turn ${saved.turn})</button></div>` : ''}
     <h3>Players</h3>${seatHtml}
     ${seats.length < 6 ? '<button class="ink-btn small" id="m-add">+ Add player</button>' : ''}
-    <h3>Grid</h3><span class="seg">${(['random', 'hex', 'square', 'tri'] as const).map(s => `<button data-shape="${s}" class="${shape === s ? 'on' : ''}">${s === 'tri' ? 'triangles' : s}</button>`).join('')}</span>
+    <h3>Grid</h3><span class="seg">${(['random', 'hex', 'square', 'tri', 'pent', 'hept', 'oct'] as const).map(s => `<button data-shape="${s}" class="${shape === s ? 'on' : ''}">${({ tri: 'triangles', pent: 'pentagons', hept: 'heptagons', oct: 'octagons' } as Record<string, string>)[s] ?? s}</button>`).join('')}</span>
     <h3>Seed</h3><input class="ink" id="m-seed" placeholder="random" inputmode="numeric" style="width:140px" />
     <div class="row" style="margin-top:18px;justify-content:center"><button class="ink-btn primary" id="m-start">Start on this device</button></div>
     <p class="muted center" style="font-size:12.5px">Two or more humans here play hotseat, passing the device each turn.</p>

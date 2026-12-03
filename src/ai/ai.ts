@@ -1,20 +1,18 @@
 // A generic AI. It never reads hand-authored strategy: it judges generated content by its parts
 // (dice, movement, effect costs) and only uses information its player could know.
 import {
-  canBuildBuilding, canBuildUnit, canFoundAt, canPonderFrom, cityAt, citiesOf, dieMean, gridOf, isBuildable,
-  isPassable, knownResources, territory, unitAt, unitsOf, visibleTiles,
+  buildBlocker, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
+  dieMean, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, territory, terrainOk, unitAt, unitsOf,
+  visibleTiles,
+  defaultTopic,
 } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { City, CityOrder, Die, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
-import { LAND_TERRAINS } from '../core/types';
+import { TERRAINS } from '../core/types';
 
-/** Estimated die for an enemy unit, using only faces this player has seen. */
-export function perceivedDie(p: PlayerState, u: Unit, kind: 'attack' | 'defense'): number[] {
-  const seen = p.seenFaces[u.type]?.[kind] ?? [];
-  const die = kind === 'attack' ? u.attack : u.defense;
-  const known = seen.filter(i => i < die.length).map(i => die[i].value);
-  const guess = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 3.5;
-  return die.map((_, i) => (seen.includes(i) ? die[i].value : guess));
+/** An enemy unit's die: every face value is visible to everyone. */
+export function perceivedDie(_p: PlayerState, u: Unit, kind: 'attack' | 'defense'): number[] {
+  return (kind === 'attack' ? u.attack : u.defense).map(f => f.value);
 }
 
 /** P(roll of a > roll of b), with ties counted per tieWins. */
@@ -32,6 +30,26 @@ function effectsCost(state: GameState, def: UnitTypeDef): number {
   return def.effects.reduce((s, id) => s + (state.content.effects[id]?.cost ?? 0), 0);
 }
 
+const isSage = (state: GameState, u: Unit) => state.content.units[u.type].ponderPower > 0 && dieMean(u.attack) < 4;
+
+/** Connected land component ids (−1 water), cached per map. */
+const landCache = new WeakMap<object, Int32Array>();
+function landmasses(state: GameState): Int32Array {
+  let comp = landCache.get(state.terrain);
+  if (comp) return comp;
+  const grid = gridOf(state);
+  comp = new Int32Array(grid.size).fill(-1);
+  let n = 0;
+  for (let i = 0; i < grid.size; i++) {
+    if (isWater(state, i) || comp[i] >= 0) continue;
+    const q = [i]; comp[i] = n;
+    for (let k = 0; k < q.length; k++) for (const nb of grid.neighbors(q[k])) if (!isWater(state, nb) && comp[nb] < 0) { comp[nb] = n; q.push(nb); }
+    n++;
+  }
+  landCache.set(state.terrain, comp);
+  return comp;
+}
+
 export function decideOrders(state: GameState, pid: number): Orders {
   const p = state.players[pid];
   const orders: Orders = { player: pid, units: [], cities: [] };
@@ -41,54 +59,65 @@ export function decideOrders(state: GameState, pid: number): Orders {
   const vis = visibleTiles(state, pid);
   const myCities = citiesOf(state, pid);
   const myUnits = unitsOf(state, pid);
-  const capital = myCities.find(c => c.capital) ?? myCities[0];
   const settlerId = state.content.settler;
-  const enemiesVisible = Object.values(state.units).filter(u => u.owner !== pid && vis.has(u.tile));
+  const enemiesVisible = Object.values(state.units).filter(u => u.owner !== pid && u.carriedBy === undefined && vis.has(u.tile));
   const enemyCities = Object.values(state.cities).filter(c => c.owner !== pid && p.explored[c.tile]);
-  // at most one dedicated thinker per city; every other unit fights
-  const thinkers = new Set(myUnits.filter(u => state.content.units[u.type].canPonder && dieMean(u.attack) < 3.5)
-    .sort((a, b) => dieMean(a.attack) - dieMean(b.attack) || a.id - b.id).slice(0, myCities.length).map(u => u.id));
-  const military = myUnits.filter(u => u.type !== settlerId && !thinkers.has(u.id));
+  const sages = new Set(myUnits.filter(u => isSage(state, u)).map(u => u.id));
+  const military = myUnits.filter(u => u.type !== settlerId && !sages.has(u.id) && u.domain !== 'water');
+  const ships = myUnits.filter(u => u.domain === 'water');
   const settlers = myUnits.filter(u => u.type === settlerId);
   const nPlayers = state.players.filter(x => x.alive).length;
   const landTiles = state.terrain.filter(t => t !== 'water').length;
   const targetCities = Math.max(2, Math.min(5, Math.round(landTiles / (nPlayers * 22))));
   const claimed = new Set<number>();
+  const terr = territory(state);
+  const losing = enemiesVisible.length > military.length + 1;
+  const income = resourceIncome(state, pid, terr);
+
+  // ---------------- pondering: one topic for the whole realm
+  orders.ponder = choosePonder(state, p, rng);
 
   // ---------------- cities: production
   const settlersQueued = myCities.filter(c => c.build === `unit:${settlerId}`).length;
+  const islandSites = islandTargets(state, p);
+  const nearWater = (t: number) => grid.neighbors(t).some(n => isWater(state, n));
+  const navalReason = enemyCities.some(c => nearWater(c.tile)) || enemiesVisible.some(e => e.domain === 'water' || nearWater(e.tile)) || islandSites.length > 0 || state.turn > 25;
   for (const c of myCities) {
     const o: CityOrder = { city: c.id };
     const threatened = enemiesVisible.some(e => grid.distance(e.tile, c.tile) <= 3);
-    if (!c.build || (threatened && c.build === `unit:${settlerId}`)) o.build = chooseBuild(state, p, c, {
+    // a stalled build whose resource isn't coming in is abandoned
+    const stuck = !!c.build && c.stalled === c.build && Object.entries(buildResources(state, c.build)).some(([r, n]) => (p.resources[r] ?? 0) < n && !(income[r] > 0));
+    if (!c.build || stuck || (threatened && c.build === `unit:${settlerId}`)) o.build = chooseBuild(state, p, c, {
       wantSettler: !threatened && myCities.length + settlers.length + settlersQueued < targetCities && state.turn < 40 && (c.capital || myCities.length > 2),
-      militaryCount: military.length, threatened, targetCities,
+      militaryCount: military.length, threatened, targetCities, losing,
+      wantShip: navalReason && ships.length < Math.min(3, 1 + Math.floor(military.length / 5)) && isCoastal(state, c, terr),
+      income,
+      wantCarrier: islandSites.length > 0 && !ships.some(s => carryCapacity(state, s) > 0) && myCities.length + settlers.length >= targetCities - 1,
     });
-    // pondering
-    o.ponder = choosePonder(state, p, c.tile, c.radius + 1, c.ponder, rng, 'city');
     orders.cities.push(o);
   }
 
   // ---------------- units
   const occupiedTargets = new Set<number>();
+  const comp = landmasses(state);
   for (const u of myUnits) {
     const def = state.content.units[u.type];
     const uo: UnitOrder = { unit: u.id };
     if (def.canFound) {
-      if (canFoundAt(state, u.tile) && siteScore(state, p, u.tile) > 0 && !enemiesVisible.some(e => grid.distance(e.tile, u.tile) <= 2)) { uo.found = true; orders.units.push(uo); continue; }
-      const site = bestSite(state, p, u, claimed);
-      if (site !== undefined) {
-        claimed.add(site);
-        uo.path = pathTo(state, u, site, pid);
-      }
+      orderSettler(state, p, u, uo, claimed, enemiesVisible, islandSites, comp);
       orders.units.push(uo);
       continue;
     }
-    if (thinkers.has(u.id)) {
-      // stay home and think
+    if (u.domain === 'water') {
+      orderShip(state, p, u, uo, enemiesVisible, enemyCities, myCities, islandSites, comp);
+      orders.units.push(uo);
+      continue;
+    }
+    if (u.carriedBy !== undefined) { orders.units.push(uo); continue; } // ride along
+    if (sages.has(u.id)) {
+      // stay home, behind the walls
       const home = nearestOwnCity(state, pid, u.tile);
       if (home && grid.distance(home.tile, u.tile) > 1) uo.path = pathTo(state, u, home.tile, pid, true);
-      else uo.ponder = choosePonder(state, p, u.tile, 2, u.ponder, rng, 'unit');
       orders.units.push(uo);
       continue;
     }
@@ -99,7 +128,7 @@ export function decideOrders(state: GameState, pid: number): Orders {
       const path = pathTo(state, u, target, pid);
       // don't walk into a fight we expect to lose badly
       const safe: number[] = [];
-      for (const t of path.slice(0, u.movement + u.tempMove)) {
+      for (const t of path.slice(0, moveAllowance(state, u))) {
         const enemy = unitAt(state, t);
         const ecity = cityAt(state, t);
         if (enemy && enemy.owner !== pid) {
@@ -114,14 +143,129 @@ export function decideOrders(state: GameState, pid: number): Orders {
           if (pw >= 0.3 || military.length > 4) safe.push(t);
           break;
         }
+        if (!terrainOk(state, u.domain, t)) break;
         safe.push(t);
       }
       if (safe.length) uo.path = safe;
     }
-    if (def.canPonder && !uo.path) uo.ponder = choosePonder(state, p, u.tile, 2, u.ponder, rng, 'unit');
     orders.units.push(uo);
   }
   return orders;
+}
+
+// ---------------------------------------------------------------- settlers and islands
+
+/** Good city sites on landmasses other than ours, that we have seen. */
+function islandTargets(state: GameState, p: PlayerState): number[] {
+  const comp = landmasses(state);
+  const mine = new Set(citiesOf(state, p.id).map(c => comp[c.tile]));
+  const grid = gridOf(state);
+  const out: number[] = [];
+  for (let t = 0; t < grid.size; t++) {
+    if (!p.explored[t] || comp[t] < 0 || mine.has(comp[t]) || !canFoundAt(state, t)) continue;
+    if (Object.values(state.cities).some(c => comp[c.tile] === comp[t])) continue;
+    if (grid.within(t, 1).filter(x => !isWater(state, x)).length < 3) continue;
+    out.push(t);
+  }
+  return out;
+}
+
+function orderSettler(state: GameState, p: PlayerState, u: Unit, uo: UnitOrder, claimed: Set<number>, enemies: Unit[], islands: number[], comp: Int32Array) {
+  const grid = gridOf(state);
+  const pid = p.id;
+  if (u.carriedBy !== undefined) {
+    // aboard: step ashore next to an island site
+    const car = state.units[u.carriedBy];
+    const shore = grid.neighbors(u.tile).filter(t => !isWater(state, t) && !unitAt(state, t) && !cityAt(state, t));
+    const target = shore.sort((a, b) => siteScore(state, b) - siteScore(state, a) || a - b)[0];
+    if (target !== undefined && (islands.length === 0 || islands.some(s => comp[s] === comp[target]) || car === undefined)) uo.path = [target];
+    return;
+  }
+  if (canFoundAt(state, u.tile) && siteScore(state, u.tile) > 0 && !enemies.some(e => grid.distance(e.tile, u.tile) <= 2)) { uo.found = true; return; }
+  const site = bestSite(state, p, u, claimed);
+  if (site !== undefined) {
+    claimed.add(site);
+    uo.path = pathTo(state, u, site, pid);
+    return;
+  }
+  // no site on this landmass: board a carrier if one is next to us
+  if (islands.length) {
+    const carrier = grid.neighbors(u.tile).map(t => unitAt(state, t)).find(x => x && x.owner === pid && carrySpace(state, x) > 0);
+    if (carrier) uo.path = [carrier.tile];
+  }
+}
+
+function orderShip(state: GameState, p: PlayerState, u: Unit, uo: UnitOrder, enemies: Unit[], enemyCities: City[], myCities: City[], islands: number[], comp: Int32Array) {
+  const grid = gridOf(state);
+  const pid = p.id;
+  const reach = moveAllowance(state, u);
+  const cargo = cargoOf(state, u);
+  const waterPath = (target: number) => grid.path(u.tile, target, t => isWater(state, t) && (!unitAt(state, t) || unitAt(state, t)!.owner !== pid || t === target)) ?? [];
+  // 1. ferrying: carry settlers to an island
+  if (carryCapacity(state, u) > 0) {
+    if (cargo.length) {
+      const site = islands.sort((a, b) => grid.distance(u.tile, a) - grid.distance(u.tile, b))[0];
+      if (site !== undefined) {
+        if (grid.neighbors(u.tile).some(t => !isWater(state, t) && comp[t] === comp[site])) return; // wait for them to disembark
+        const dest = grid.within(site, 3).filter(t => isWater(state, t) && grid.neighbors(t).some(n => comp[n] === comp[site]) && !unitAt(state, t))
+          .sort((a, b) => grid.distance(u.tile, a) - grid.distance(u.tile, b))[0];
+        if (dest !== undefined) { uo.path = waterPath(dest).slice(0, reach); return; }
+      }
+    } else if (islands.length) {
+      const waiting = unitsOf(state, pid).filter(s => s.type === state.content.settler && s.carriedBy === undefined && !bestSiteExists(state, p, s));
+      const s = waiting.sort((a, b) => grid.distance(u.tile, a.tile) - grid.distance(u.tile, b.tile))[0];
+      if (s) {
+        if (grid.isAdjacent(u.tile, s.tile)) return; // hold still so it can board
+        const dest = grid.neighbors(s.tile).filter(t => isWater(state, t) && !unitAt(state, t)).sort((a, b) => grid.distance(u.tile, a) - grid.distance(u.tile, b))[0];
+        if (dest !== undefined) { uo.path = waterPath(dest).slice(0, reach); return; }
+      }
+    }
+  }
+  // 2. strike: an enemy unit or coastal city next to the water we can reach
+  const targets: { tile: number; score: number }[] = [];
+  for (const e of enemies) {
+    const pw = winProb(u.attack.map(f => f.value), perceivedDie(p, e, 'defense'), false);
+    if (pw >= 0.5) targets.push({ tile: e.tile, score: pw * 2 - grid.distance(u.tile, e.tile) * 0.1 });
+  }
+  for (const c of enemyCities) {
+    if (!grid.neighbors(c.tile).some(t => isWater(state, t))) continue;
+    if (c.defense.length <= 3) continue;
+    targets.push({ tile: c.tile, score: (c.capital ? 1.2 : 0.8) - grid.distance(u.tile, c.tile) * 0.1 });
+  }
+  targets.sort((a, b) => b.score - a.score || a.tile - b.tile);
+  for (const tg of targets) {
+    if (grid.isAdjacent(u.tile, tg.tile)) { uo.path = [tg.tile]; return; }
+    const spots = grid.neighbors(tg.tile).filter(t => isWater(state, t) && !unitAt(state, t));
+    const spot = spots.sort((a, b) => grid.distance(u.tile, a) - grid.distance(u.tile, b))[0];
+    if (spot === undefined) continue;
+    const path = waterPath(spot);
+    if (!path.length) continue;
+    uo.path = path.slice(0, reach);
+    if (path.length < reach) uo.path.push(tg.tile);
+    return;
+  }
+  // 3. chart unexplored water
+  let best: number | undefined, bd = 1e9;
+  for (let t = 0; t < grid.size; t++) {
+    if (p.explored[t] || !isWater(state, t)) continue;
+    const d = grid.distance(u.tile, t);
+    if (d < bd) { bd = d; best = t; }
+  }
+  if (best !== undefined && bd < 14) {
+    const path = grid.path(u.tile, best, t => isWater(state, t) || !p.explored[t]);
+    const steps = (path ?? []).filter(t => isWater(state, t));
+    if (steps.length) { uo.path = []; for (const t of steps) { if (!isWater(state, t) || uo.path.length >= reach || unitAt(state, t)) break; uo.path.push(t); } if (uo.path.length) return; }
+  }
+  // 4. guard the nearest coastal city
+  const home = myCities.filter(c => grid.neighbors(c.tile).some(t => isWater(state, t))).sort((a, b) => grid.distance(u.tile, a.tile) - grid.distance(u.tile, b.tile))[0];
+  if (home && grid.distance(home.tile, u.tile) > 2) {
+    const spot = grid.within(home.tile, 2).filter(t => isWater(state, t) && !unitAt(state, t)).sort((a, b) => grid.distance(u.tile, a) - grid.distance(u.tile, b))[0];
+    if (spot !== undefined) uo.path = waterPath(spot).slice(0, reach);
+  }
+}
+
+function bestSiteExists(state: GameState, p: PlayerState, u: Unit) {
+  return bestSite(state, p, u, new Set()) !== undefined;
 }
 
 function nearestOwnCity(state: GameState, pid: number, tile: number): City | undefined {
@@ -134,54 +278,77 @@ function nearestOwnCity(state: GameState, pid: number, tile: number): City | und
 function pathTo(state: GameState, u: Unit, target: number, pid: number, avoidEnemies = false): number[] {
   const grid = gridOf(state);
   const ok = (allowFriends: boolean) => (t: number) => {
-    if (!isPassable(state, t)) return false;
+    if (!terrainOk(state, u.domain, t)) return false;
     const o = unitAt(state, t);
     if (o && o.owner === pid && !allowFriends) return false; // route around our own units to avoid jams
     if (o && o.owner !== pid && avoidEnemies) return false;
     const c = cityAt(state, t);
-    if (c && c.owner !== pid) return false;
+    if (c && c.owner !== pid && t !== target) return false;
     return true;
   };
   return grid.path(u.tile, target, ok(false)) ?? grid.path(u.tile, target, ok(true)) ?? [];
 }
 
-function siteScore(state: GameState, p: PlayerState, tile: number): number {
+function siteScore(state: GameState, tile: number): number {
   const grid = gridOf(state);
   const around = grid.within(tile, 1);
   const land = around.filter(t => state.terrain[t] !== 'water');
   const kinds = new Set(land.map(t => state.terrain[t]));
-  return land.length + kinds.size * 1.5 - (state.terrain[tile] === 'mountains' ? 4 : 0);
+  const deposits = around.filter(t => state.deposits[t]).length;
+  const coast = around.length - land.length > 0 ? 2.5 : 0;
+  return land.length + kinds.size * 1.5 + deposits * 0.8 + coast - (state.terrain[tile] === 'mountains' ? 4 : 0);
 }
 
 function bestSite(state: GameState, p: PlayerState, u: Unit, claimed: Set<number>): number | undefined {
   const grid = gridOf(state);
   const myCities = citiesOf(state, p.id);
+  const comp = landmasses(state);
   let best: number | undefined, bs = -1e9;
   for (const t of grid.within(u.tile, 9)) {
     if (!p.explored[t] || !canFoundAt(state, t) || claimed.has(t)) continue;
+    if (comp[t] !== comp[u.tile]) continue; // other landmasses need a ship
     if ([...claimed].some(c => grid.distance(c, t) < 3)) continue;
     if (unitAt(state, t) && unitAt(state, t)!.id !== u.id) continue;
     const homeD = myCities.length ? Math.min(...myCities.map(c => grid.distance(c.tile, t))) : 0;
     const enemyD = Math.min(99, ...Object.values(state.cities).filter(c => c.owner !== p.id && p.explored[c.tile]).map(c => grid.distance(c.tile, t)));
     if (enemyD < 4) continue;
-    const s = siteScore(state, p, t) - grid.distance(u.tile, t) * 0.7 - Math.max(0, homeD - 4) * 1.2;
+    const s = siteScore(state, t) - grid.distance(u.tile, t) * 0.7 - Math.max(0, homeD - 4) * 1.2;
     if (s > bs) { bs = s; best = t; }
   }
   return best;
 }
 
-function chooseBuild(state: GameState, p: PlayerState, c: City, o: { wantSettler: boolean; militaryCount: number; threatened: boolean; targetCities: number }): string | null {
+interface BuildWants { income: Record<string, number>; wantSettler: boolean; militaryCount: number; threatened: boolean; targetCities: number; losing: boolean; wantShip: boolean; wantCarrier: boolean }
+
+function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): string | null {
   const content = state.content;
   if (o.wantSettler) return `unit:${content.settler}`;
-  const res = (r: Record<string, number>) => Object.entries(r).every(([k, n]) => (p.resources[k] ?? 0) + 6 >= n) && Object.keys(r).every(k => knownResources(state, p).includes(k));
-  const unitOpts = Object.values(content.units).filter(u => u.id !== content.settler && canBuildUnit(state, p, u.id) && res(u.resources));
-  const bOpts = Object.values(content.buildings).filter(b => canBuildBuilding(state, p, b.id) && isBuildable(state, p, c, `building:${b.id}`) && res(b.resources));
+  // affordable now, or the resource is flowing in fast enough
+  const res = (r: Record<string, number>) => Object.entries(r).every(([k, n]) => (p.resources[k] ?? 0) >= n || (o.income[k] ?? 0) * 5 + (p.resources[k] ?? 0) >= n);
+  const cities = citiesOf(state, p.id).length;
+  const power = ponderPowerOf(state, p);
+  // a unit that drains ponder power is only worth it if pondering stays healthy (or we're losing a war)
+  const drainOk = (u: UnitTypeDef) => u.ponderPower >= 0 || o.losing || power + u.ponderPower >= cities * 2;
+  const buildable = (id: string) => buildBlocker(state, p, c, id) === null;
+  const unitOpts = Object.values(content.units).filter(u => u.id !== content.settler && canBuildUnit(state, p, u.id) && res(u.resources) && drainOk(u) && buildable(`unit:${u.id}`));
+  const landOpts = unitOpts.filter(u => u.domain !== 'water' && !(u.ponderPower > 0 && dieMean(u.attack) < 4));
+  const shipOpts = unitOpts.filter(u => u.domain === 'water');
+  const sageOpts = unitOpts.filter(u => u.ponderPower > 0 && dieMean(u.attack) < 4);
+  const bOpts = Object.values(content.buildings).filter(b => canBuildBuilding(state, p, b.id) && buildable(`building:${b.id}`) && res(b.resources));
+  const val = (u: UnitTypeDef) => unitValue(u, effectsCost(state, u)) + u.ponderPower * 0.8;
   const desiredMilitary = 2 + Math.floor(state.turn / 6);
-  const bestUnit = unitOpts.sort((a, b) => unitValue(b, effectsCost(state, b)) / b.cost - unitValue(a, effectsCost(state, a)) / a.cost || a.id.localeCompare(b.id))[0];
-  const strongUnit = [...unitOpts].sort((a, b) => unitValue(b, effectsCost(state, b)) - unitValue(a, effectsCost(state, a)) || a.id.localeCompare(b.id))[0];
+  const bestUnit = [...landOpts].sort((a, b) => val(b) / b.cost - val(a) / a.cost || a.id.localeCompare(b.id))[0];
+  const strongUnit = [...landOpts].sort((a, b) => val(b) - val(a) || a.id.localeCompare(b.id))[0];
+  if (!o.threatened && (o.militaryCount >= 2 || state.turn > 30)) {
+    if (o.wantCarrier) { const car = shipOpts.find(s => carryCapacity(state, s) > 0); if (car) return `unit:${car.id}`; }
+    if (o.wantShip && shipOpts.length) return `unit:${[...shipOpts].sort((a, b) => val(b) - val(a) || a.id.localeCompare(b.id))[0].id}`;
+  }
   if ((o.threatened || o.militaryCount < desiredMilitary) && (strongUnit || bestUnit)) return `unit:${(state.turn > 20 ? strongUnit : bestUnit).id}`;
+  const mySages = unitsOf(state, p.id).filter(u => isSage(state, u)).length;
+  if (sageOpts.length && mySages < cities && state.turn > 8) return `unit:${[...sageOpts].sort((a, b) => b.ponderPower - a.ponderPower || a.id.localeCompare(b.id))[0].id}`;
   if (bOpts.length) {
-    const score = (b: typeof bOpts[number]) => b.ponderPower * 1.5 + Object.values(b.produces).reduce((s, n) => s + n, 0) + b.effects.reduce((s, e) => s + (content.effects[e]?.cost ?? 0), 0) * 1.5;
+    const score = (b: typeof bOpts[number]) => b.ponderPower * 1.5 + Object.values(b.produces).reduce((s, n) => s + n, 0) + b.effects.reduce((s, e) => s + (content.effects[e]?.cost ?? 0), 0) * 1.5
+      + (b.waterProduction ? 1.5 : 0) + (b.navalDiscount ? 0.5 : 0);
     return `building:${bOpts.sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id))[0].id}`;
   }
   if (strongUnit) return `unit:${strongUnit.id}`;
@@ -189,31 +356,36 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: { wantSettler
   return null;
 }
 
-/** Pick a ponder topic using only what the player knows. Sticks with a topic that has progress. */
-function choosePonder(state: GameState, p: PlayerState, tile: number, reach: number, current: Topic | undefined, rng: Rng, who: 'city' | 'unit'): Topic {
-  if (current && p.ponder[current] && !p.barren.includes(current) && canPonderFrom(state, p, current, tile, reach)) return current;
+/**
+ * Pick the realm's single ponder topic using only what the player knows. Sticks with a topic that
+ * has progress; otherwise prefers stored progress, then cheap broad topics.
+ */
+function choosePonder(state: GameState, p: PlayerState, rng: Rng): Topic {
+  const cur = p.ponderTopic;
+  if (cur && p.ponder[cur] && !p.barren.includes(cur) && canPonder(state, p, cur)) return cur;
   const opts: { t: Topic; w: number }[] = [];
+  const territoryTerrains = new Set<string>();
   const grid = gridOf(state);
-  const nearbyTerrains = new Set(grid.within(tile, reach).map(t => state.terrain[t]));
-  for (const t of LAND_TERRAINS) if (nearbyTerrains.has(t)) opts.push({ t: `terrain:${t}`, w: p.known.length < 4 ? 3 : 1.2 });
-  opts.push({ t: 'everything', w: 1 });
+  for (const c of citiesOf(state, p.id)) for (const t of grid.within(c.tile, c.radius + 2)) territoryTerrains.add(state.terrain[t]);
+  for (const t of TERRAINS) opts.push({ t: `terrain:${t}`, w: territoryTerrains.has(t) ? (p.known.length < 4 ? 3 : 1.2) : 0.4 });
   for (const k of p.known) opts.push({ t: `knowledge:${k}`, w: 1.6 });
   for (const ut of p.seenUnitTypes) {
     const enemyHas = Object.values(state.units).some(u => u.type === ut && u.owner !== p.id);
     opts.push({ t: `unit:${ut}`, w: enemyHas ? 2.2 : 0.6 });
   }
-  const cityTopics = new Set(citiesOf(state, p.id).map(c => c.ponder));
-  const valid = opts.filter(o => !p.barren.includes(o.t) && canPonderFrom(state, p, o.t, tile, reach));
-  // spread effort: prefer topics no city is already pondering (units) or with existing progress
-  return rng.weighted(valid, o => o.w * (p.ponder[o.t] ? 2 : 1) * (who === 'unit' && cityTopics.has(o.t) ? 0.3 : 1))?.t ?? 'everything';
+  const valid = opts.filter(o => !p.barren.includes(o.t) && canPonder(state, p, o.t));
+  // stored progress is worth a lot: it's already paid for
+  return rng.weighted(valid, o => o.w * (1 + Math.min(4, (p.ponder[o.t]?.progress ?? 0) / 4)))?.t ?? defaultTopic(state, p);
 }
 
 function chooseMilitaryTarget(state: GameState, p: PlayerState, u: Unit, enemies: Unit[], enemyCities: City[], militaryCount: number, myCities: City[], taken: Set<number>): number | undefined {
   const grid = gridOf(state);
+  const comp = landmasses(state);
+  const reachable = (t: number) => u.domain === 'amphibious' || comp[t] === comp[u.tile];
   // 1. defend: enemy near one of our cities
   for (const c of myCities) {
-    const threat = enemies.filter(e => grid.distance(e.tile, c.tile) <= 3).sort((a, b) => grid.distance(a.tile, c.tile) - grid.distance(b.tile, c.tile))[0];
-    if (threat && grid.distance(u.tile, c.tile) <= 6) {
+    const threat = enemies.filter(e => e.domain !== 'water' && grid.distance(e.tile, c.tile) <= 3 && reachable(e.tile)).sort((a, b) => grid.distance(a.tile, c.tile) - grid.distance(b.tile, c.tile))[0];
+    if (threat && grid.distance(u.tile, c.tile) <= 6 && reachable(c.tile)) {
       const pw = winProb(u.attack.map(f => f.value), perceivedDie(p, threat, 'defense'), false);
       if (pw >= 0.45) return threat.tile;
       if (!unitAt(state, c.tile) || unitAt(state, c.tile)!.id === u.id) return c.tile; // garrison
@@ -221,24 +393,35 @@ function chooseMilitaryTarget(state: GameState, p: PlayerState, u: Unit, enemies
   }
   const attackPhase = militaryCount >= 3 || state.turn > 22;
   // 2. attack known enemy cities (capitals first)
-  if (attackPhase && enemyCities.length) {
-    const sorted = [...enemyCities].sort((a, b) => (Number(b.capital) - Number(a.capital)) * 6 + (grid.distance(u.tile, a.tile) - grid.distance(u.tile, b.tile)) * 0.3);
+  const cities = enemyCities.filter(c => reachable(c.tile));
+  if (attackPhase && cities.length) {
+    const sorted = [...cities].sort((a, b) => (Number(b.capital) - Number(a.capital)) * 6 + (grid.distance(u.tile, a.tile) - grid.distance(u.tile, b.tile)) * 0.3);
     return sorted[0].tile;
   }
   // 3. hit weak visible enemies
-  const prey = enemies.filter(e => grid.distance(e.tile, u.tile) <= 4 && winProb(u.attack.map(f => f.value), perceivedDie(p, e, 'defense'), false) >= 0.55);
+  const prey = enemies.filter(e => e.domain !== 'water' && reachable(e.tile) && grid.distance(e.tile, u.tile) <= 4 && winProb(u.attack.map(f => f.value), perceivedDie(p, e, 'defense'), false) >= 0.55);
   if (prey.length) return prey.sort((a, b) => grid.distance(a.tile, u.tile) - grid.distance(b.tile, u.tile))[0].tile;
   // 4. explore toward unexplored land (spread units out)
   let best: number | undefined, bs = 1e9;
   for (let t = 0; t < grid.size; t++) {
-    if (p.explored[t] || !isPassable(state, t) || taken.has(t)) continue;
+    if (p.explored[t] || isWater(state, t) || taken.has(t) || !reachable(t)) continue;
     const d = grid.distance(u.tile, t);
     if (d < bs) { bs = d; best = t; }
+  }
+  if (best === undefined) {
+    // unexplored water edges still teach us the coast
+    for (let t = 0; t < grid.size; t++) {
+      if (p.explored[t] || taken.has(t)) continue;
+      const near = grid.neighbors(t).find(n => !isWater(state, n) && reachable(n));
+      if (near === undefined) continue;
+      const d = grid.distance(u.tile, near);
+      if (d < bs) { bs = d; best = near; }
+    }
   }
   if (best !== undefined && (attackPhase || militaryCount > 1)) return best;
   // 5. otherwise guard the capital area
   const home = myCities.find(c => c.capital) ?? myCities[0];
-  if (home && grid.distance(u.tile, home.tile) > 2) return home.tile;
+  if (home && grid.distance(u.tile, home.tile) > 2 && reachable(home.tile)) return home.tile;
   return undefined;
 }
 

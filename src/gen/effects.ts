@@ -1,6 +1,6 @@
 // Effect grammar generator, cost model, validator and describer.
 import type { Rng } from '../core/rng';
-import type { Action, Condition, Effect, Target, Terrain, Trigger } from '../core/types';
+import type { Action, Condition, Domain, Effect, Target, Terrain, Trigger } from '../core/types';
 import { LAND_TERRAINS } from '../core/types';
 import { ADJ, CONCEPTS } from './names';
 
@@ -10,15 +10,16 @@ type ActionKind = Action['kind'];
 type Combo = { trigger: Trigger; target: Target; actions: ActionKind[] };
 
 const UNIT_COMBAT: Combo[] = [
-  { trigger: 'enterTile', target: 'self', actions: ['movement', 'shield'] },
+  { trigger: 'enterTile', target: 'self', actions: ['movement', 'shield', 'razeTerrain'] },
   { trigger: 'enterTile', target: 'owner', actions: ['reveal', 'produce'] },
-  { trigger: 'combatStart', target: 'self', actions: ['retreat', 'shield', 'captureInstead'] },
-  { trigger: 'combatStart', target: 'enemy', actions: ['removeLowestFace'] },
-  { trigger: 'combatStart', target: 'owner', actions: ['reveal', 'truce'] },
-  { trigger: 'combatWin', target: 'self', actions: ['improveFace', 'movement'] },
-  { trigger: 'combatWin', target: 'owner', actions: ['produce', 'ponderBoost'] },
+  { trigger: 'combatStart', target: 'self', actions: ['retreat', 'shield', 'captureInstead', 'reroll', 'swapDice', 'mirror', 'swap', 'phase'] },
+  { trigger: 'combatStart', target: 'enemy', actions: ['removeLowestFace', 'reroll'] },
+  { trigger: 'combatStart', target: 'owner', actions: ['truce'] },
+  { trigger: 'combatWin', target: 'self', actions: ['improveFace', 'movement', 'stealFace', 'razeTerrain'] },
+  { trigger: 'combatWin', target: 'owner', actions: ['produce', 'ponderBoost', 'ponderPower', 'stealThought', 'forget', 'tribute', 'predict'] },
   { trigger: 'combatWin', target: 'adjacentFriendly', actions: ['shield'] },
-  { trigger: 'combatLose', target: 'owner', actions: ['produce', 'ponderBoost', 'reveal'] },
+  { trigger: 'combatLose', target: 'self', actions: ['teleport', 'split', 'sacrifice'] },
+  { trigger: 'combatLose', target: 'owner', actions: ['produce', 'ponderBoost', 'reveal', 'inspire'] },
   { trigger: 'combatLose', target: 'adjacentFriendly', actions: ['shield', 'improveFace'] },
   { trigger: 'combatTie', target: 'self', actions: ['shield'] },
   { trigger: 'combatTie', target: 'owner', actions: ['ponderBoost'] },
@@ -26,45 +27,52 @@ const UNIT_COMBAT: Combo[] = [
 
 export const COMBOS: Record<Host, Combo[]> = {
   unit: [
-    { trigger: 'turnStart', target: 'self', actions: ['movement', 'ponderBoost', 'shield'] },
+    { trigger: 'passive', target: 'self', actions: ['carry', 'canAttackWater', 'waterMovement', 'explode', 'convert', 'upkeep', 'ambush'] },
+    { trigger: 'turnStart', target: 'self', actions: ['movement', 'ponderBoost', 'shield', 'fog', 'summon', 'decoy', 'plague'] },
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['movement', 'shield'] },
-    { trigger: 'turnStart', target: 'owner', actions: ['produce', 'reveal'] },
+    { trigger: 'turnStart', target: 'owner', actions: ['produce', 'reveal', 'inspire'] },
     ...UNIT_COMBAT,
   ],
   face: [
-    { trigger: 'faceRolled', target: 'self', actions: ['retreat', 'shield', 'captureInstead', 'improveFace'] },
-    { trigger: 'faceRolled', target: 'enemy', actions: ['push', 'removeLowestFace'] },
-    { trigger: 'faceRolled', target: 'owner', actions: ['reveal', 'ponderBoost', 'produce', 'truce'] },
+    { trigger: 'faceRolled', target: 'self', actions: ['retreat', 'shield', 'captureInstead', 'improveFace', 'explode', 'teleport', 'phase'] },
+    { trigger: 'faceRolled', target: 'enemy', actions: ['push', 'removeLowestFace', 'curseFace', 'reroll'] },
+    { trigger: 'faceRolled', target: 'owner', actions: ['ponderBoost', 'produce', 'truce', 'stealThought'] },
   ],
   building: [
-    { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce'] },
+    { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce', 'summon'] },
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['shield', 'movement'] },
-    { trigger: 'buildingBuilt', target: 'thisCity', actions: ['cityRadius', 'cityDefense'] },
+    { trigger: 'buildingBuilt', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'coastalDefense', 'flood', 'drain', 'fog'] },
     { trigger: 'buildingBuilt', target: 'allCities', actions: ['cityDefense'] },
-    { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal'] },
+    { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict'] },
   ],
   global: [
+    { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'shield'] },
     { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce'] },
     ...UNIT_COMBAT,
     { trigger: 'ponderComplete', target: 'owner', actions: ['produce'] },
     { trigger: 'ponderComplete', target: 'allCities', actions: ['ponderBoost', 'cityDefense'] },
-    { trigger: 'ponderComplete', target: 'unitsOfType', actions: ['improveFace', 'shield'] },
-    { trigger: 'cityFounded', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'ponderBoost'] },
-    { trigger: 'cityFounded', target: 'owner', actions: ['produce'] },
+    { trigger: 'ponderComplete', target: 'unitsOfType', actions: ['improveFace', 'shield', 'growDie', 'shrinkDie'] },
+    { trigger: 'cityFounded', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'ponderBoost', 'flood', 'drain'] },
+    { trigger: 'cityFounded', target: 'owner', actions: ['produce', 'ponderPower'] },
     { trigger: 'cityCaptured', target: 'thisCity', actions: ['cityDefense'] },
-    { trigger: 'cityCaptured', target: 'owner', actions: ['produce', 'ponderBoost'] },
+    { trigger: 'cityCaptured', target: 'owner', actions: ['produce', 'ponderBoost', 'tribute', 'forget', 'stealThought'] },
     { trigger: 'buildingBuilt', target: 'thisCity', actions: ['ponderBoost', 'produce', 'cityDefense'] },
   ],
 };
 
-const UNIT_TRIGGERS: Trigger[] = ['turnStart', 'enterTile', 'combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
+const UNIT_TRIGGERS: Trigger[] = ['passive', 'turnStart', 'enterTile', 'combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
 const ONE_SHOT: Trigger[] = ['buildingBuilt', 'cityFounded', 'cityCaptured'];
-const STACKING: ActionKind[] = ['addFace', 'improveFace', 'cityRadius', 'cityDefense'];
+const STACKING: ActionKind[] = ['addFace', 'improveFace', 'cityRadius', 'cityDefense', 'coastalDefense', 'stealFace', 'growDie', 'shrinkDie'];
+const WATER_ONLY: ActionKind[] = ['carry', 'waterMovement'];
+/** passives the generator may roll at random (water ones and drawbacks are handed out on purpose) */
+const RANDOM_PASSIVE: ActionKind[] = ['explode', 'convert', 'ambush', 'echo'];
+const NEEDS_FOE: ActionKind[] = ['stealThought', 'forget', 'tribute', 'stealFace'];
+const COMBAT_TRIGGERS: Trigger[] = ['combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
 
 const FREQ: Record<Trigger, number> = {
   turnStart: 1, enterTile: 0.6, combatStart: 0.5, faceRolled: 1, combatWin: 0.4, combatLose: 0.4,
-  combatTie: 0.2, ponderComplete: 0.5, cityFounded: 0.8, cityCaptured: 0.4, buildingBuilt: 1,
+  combatTie: 0.2, ponderComplete: 0.5, cityFounded: 0.8, cityCaptured: 0.4, buildingBuilt: 1, passive: 1,
 };
 
 export function actionValue(a: Action): number {
@@ -83,6 +91,41 @@ export function actionValue(a: Action): number {
     case 'cityRadius': return 4 * a.amount;
     case 'cityDefense': return a.value / 2;
     case 'truce': return 2;
+    case 'ponderPower': return a.turns > 0 ? a.amount * a.turns * 0.25 : a.amount * 1.5;
+    case 'grantAmphibious': return 3;
+    case 'carry': return 2 * a.amount;
+    case 'canAttackWater': return 1.5;
+    case 'waterMovement': return 1.5 * a.amount;
+    case 'coastalDefense': return a.amount;
+    case 'reroll': return 1.5;
+    case 'swapDice': return 1;
+    case 'stealFace': return 2.5;
+    case 'curseFace': return 0.6 + 0.3 * a.turns;
+    case 'explode': return 1.4;
+    case 'mirror': return a.offset > 0 ? 3 : 1.2;
+    case 'growDie': return 1;
+    case 'shrinkDie': return 2;
+    case 'stealThought': return a.amount * 0.5;
+    case 'echo': return a.amount * 0.8;
+    case 'forget': return 0.4 * a.turns;
+    case 'inspire': return a.turns;
+    case 'teleport': return 3.5;
+    case 'swap': return 1;
+    case 'phase': return 2;
+    case 'razeTerrain': return 0.3;
+    case 'flood': return 0.5;
+    case 'drain': return 0.8;
+    case 'fog': return 0.3 * a.turns;
+    case 'split': return 3;
+    case 'summon': return 0.8 * a.turns;
+    case 'convert': return a.chance * 6;
+    case 'sacrifice': return 1.2;
+    case 'upkeep': return -1.2 * a.amount;
+    case 'tribute': return a.amount * 0.8;
+    case 'plague': return 1.5;
+    case 'ambush': return 2;
+    case 'predict': return 0.3 * a.turns;
+    case 'decoy': return 0.3 * a.turns;
   }
 }
 
@@ -108,23 +151,53 @@ function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number): Acti
     case 'movement': return { kind, amount: 1, temporary: true };
     case 'produce': return ctx.resources.length ? { kind, resource: rng.pick(ctx.resources), amount: rng.range(1, 1 + Math.ceil(tier / 2)) } : null;
     case 'ponderBoost': return { kind, amount: rng.range(1, 1 + tier) };
-    case 'reveal': return { kind, what: rng.pick(['faces', 'tiles'] as const) };
+    case 'reveal': return { kind, what: 'tiles' };
     case 'retreat': case 'push': case 'shield': case 'captureInstead': return { kind };
     case 'cityRadius': return { kind, amount: 1 };
     case 'cityDefense': return { kind, value: rng.range(3, 4 + tier) };
     case 'truce': return { kind, turns: rng.range(3, 6) };
+    case 'ponderPower': return { kind, amount: rng.range(1, Math.min(3, 1 + Math.floor(tier / 2))), turns: 0 };
+    case 'grantAmphibious': case 'canAttackWater': return { kind };
+    case 'carry': return { kind, amount: rng.chance(0.7) ? 1 : 2 };
+    case 'waterMovement': return { kind, amount: 1 };
+    case 'coastalDefense': return { kind, amount: rng.range(1, 1 + Math.ceil(tier / 2)) };
+    case 'reroll': return { kind, keep: 'best' }; // set from the target once the combo is known
+    case 'stealFace': return { kind, die: rng.pick(['attack', 'defense'] as const) };
+    case 'curseFace': return { kind, die: rng.pick(['attack', 'defense'] as const), turns: rng.range(2, 4) };
+    case 'mirror': return { kind, offset: rng.chance(0.3) ? 1 : 0 };
+    case 'growDie': return { kind, die: rng.pick(['attack', 'defense'] as const), size: rng.range(8, 12) };
+    case 'shrinkDie': return { kind, die: rng.pick(['attack', 'defense'] as const), size: rng.range(4, 5) };
+    case 'stealThought': return { kind, amount: rng.range(2, 2 + tier * 2) };
+    case 'echo': return { kind, amount: rng.range(1, 1 + tier) };
+    case 'forget': return { kind, turns: rng.range(2, 4) };
+    case 'inspire': return { kind, turns: rng.range(1, 3) };
+    case 'razeTerrain': return { kind, to: rng.pick(LAND_TERRAINS) as Terrain };
+    case 'fog': return { kind, turns: rng.range(2, 3), radius: 1 };
+    case 'summon': return { kind, turns: rng.range(2, 3) };
+    case 'convert': return { kind, chance: rng.pick([0.25, 0.35, 0.5]) };
+    case 'upkeep': return { kind, amount: rng.range(1, Math.min(2, Math.max(1, tier - 1))) };
+    case 'tribute': return { kind, amount: rng.range(2, 2 + tier * 2) };
+    case 'predict': return { kind, turns: rng.range(3, 6) };
+    case 'decoy': return { kind, turns: rng.range(2, 3) };
+    case 'swapDice': case 'explode': case 'teleport': case 'swap': case 'phase': case 'flood': case 'drain':
+    case 'split': case 'sacrifice': case 'plague': case 'ambush': return { kind };
   }
 }
 
-function makeConditions(rng: Rng, trigger: Trigger, ctx: GenCtx, host: Host): Condition[] {
+function makeConditions(rng: Rng, trigger: Trigger, ctx: GenCtx, host: Host, domain?: Domain): Condition[] {
+  if (trigger === 'passive') return [];
   if (!rng.chance(host === 'face' ? 0.15 : 0.4)) return [];
   const opts: (() => Condition | null)[] = [];
   const unitT = UNIT_TRIGGERS.includes(trigger);
   if (trigger !== 'ponderComplete') {
-    opts.push(() => ({ kind: 'terrain', terrain: rng.pick(LAND_TERRAINS) as Terrain }));
+    if (domain !== 'water') opts.push(() => ({ kind: 'terrain', terrain: rng.pick(LAND_TERRAINS) as Terrain }));
     opts.push(() => ({ kind: 'adjacent', what: rng.pick(['enemy', 'friendly', 'city'] as const) }));
   }
   if (unitT && trigger !== 'turnStart') opts.push(() => rng.chance(0.5) ? { kind: 'moved' } : { kind: 'stayed' });
+  if (trigger !== 'ponderComplete' && host !== 'building' && domain !== 'water' && domain !== 'land') opts.push(() => rng.chance(0.5) ? { kind: 'onWater' } : { kind: 'onLand' });
+  if (trigger !== 'ponderComplete' && domain !== 'water') opts.push(() => ({ kind: 'adjacentToWater' }));
+  if (host === 'building' || (host === 'global' && trigger !== 'ponderComplete')) opts.push(() => ({ kind: 'inCoastalCity' }));
+  if (COMBAT_TRIGGERS.includes(trigger)) opts.push(() => ({ kind: 'targetIsNaval' }));
   if (unitT && host === 'global' && ctx.tags.length) opts.push(() => ({ kind: 'unitTag', tag: rng.pick(ctx.tags) }));
   if (ctx.knowledge.length) opts.push(() => ({ kind: 'knows', knowledge: rng.pick(ctx.knowledge) }));
   if (ctx.resources.length) opts.push(() => ({ kind: 'resourceAtLeast', resource: rng.pick(ctx.resources), amount: rng.range(3, 10) }));
@@ -134,7 +207,7 @@ function makeConditions(rng: Rng, trigger: Trigger, ctx: GenCtx, host: Host): Co
 }
 
 /** Validate an effect for a host. Returns a list of problems (empty = valid). */
-export function validateEffect(e: Effect, host: Host): string[] {
+export function validateEffect(e: Effect, host: Host, domain?: Domain): string[] {
   const errs: string[] = [];
   const combo = COMBOS[host].find(c => c.trigger === e.trigger && c.target === e.target);
   if (!combo) errs.push(`trigger ${e.trigger} with target ${e.target} is impossible for ${host}`);
@@ -149,37 +222,86 @@ export function validateEffect(e: Effect, host: Host): string[] {
   const a = e.action;
   if ((a.kind === 'movement' || a.kind === 'produce' || a.kind === 'ponderBoost' || a.kind === 'improveFace' || a.kind === 'cityRadius') && a.amount <= 0) errs.push('no-op amount');
   // unbounded stacking on repeating triggers
-  if (STACKING.includes(a.kind) && !ONE_SHOT.includes(e.trigger) && (a.kind !== 'improveFace' || e.chance > 0.35)) errs.push('permanent stacking on a repeating trigger');
+  if (STACKING.includes(a.kind) && !ONE_SHOT.includes(e.trigger) && (!['improveFace', 'stealFace', 'growDie', 'shrinkDie'].includes(a.kind) || e.chance > 0.35)) errs.push('permanent stacking on a repeating trigger');
   // loops: movement-causing actions on enterTile
   if (e.trigger === 'enterTile' && (a.kind === 'push' || a.kind === 'retreat')) errs.push('enterTile loop');
   if (e.target === 'unitsOfType' && !e.unitType) errs.push('unitsOfType without type');
-  const COMBAT: Trigger[] = ['combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
-  if (a.kind === 'reveal' && a.what === 'faces' && !COMBAT.includes(e.trigger)) errs.push('revealing faces needs a foe');
-  if (a.kind === 'truce' && !COMBAT.includes(e.trigger)) errs.push('a truce needs a foe');
+  if (a.kind === 'reveal' && a.what === 'faces') errs.push('enemy dice are already visible, so revealing faces is not a verb');
+  if (a.kind === 'truce' && !COMBAT_TRIGGERS.includes(e.trigger)) errs.push('a truce needs a foe');
   if (e.chance <= 0 || e.chance > 1) errs.push('bad chance');
+  // passive abilities: always on, no conditions or chance
+  if (e.trigger === 'passive' && (e.conditions.length || e.chance !== 1)) errs.push('passive effects are unconditional');
+  if (a.kind === 'ponderPower') {
+    if (!a.amount || Math.abs(a.amount) > 3) errs.push('ponder power must be ±1..3');
+    if (e.trigger === 'passive' && a.turns !== 0) errs.push('passive ponder power has no duration');
+    if (e.trigger !== 'passive' && a.turns <= 0) errs.push('triggered ponder power must expire');
+  }
+  // water
+  if (WATER_ONLY.includes(a.kind) && host === 'unit' && domain !== 'water' && domain !== 'amphibious') errs.push('water ability on a unit that never swims');
+  if (a.kind === 'carry' && domain !== 'water') errs.push('only ships carry');
+  if (a.kind === 'canAttackWater' && domain !== 'land') errs.push('only land units need a shore strike');
+  if (host === 'unit' && domain === 'land' && kinds.includes('onWater')) errs.push('a land unit is never on water');
+  if (host === 'unit' && domain === 'water' && (kinds.includes('onLand') || kinds.includes('terrain'))) errs.push('a ship is never on land');
+  if (kinds.includes('onWater') && kinds.includes('onLand')) errs.push('contradictory water/land');
+  if (kinds.includes('targetIsNaval') && !COMBAT_TRIGGERS.includes(e.trigger)) errs.push('naval target needs a fight');
+  if (kinds.includes('onWater') && terrains.length) errs.push('terrain and water conditions clash');
+  // the new verbs
+  if (a.kind === 'reroll' && a.keep !== (e.target === 'enemy' ? 'worst' : 'best')) errs.push('a reroll helps you and hurts the foe');
+  if (NEEDS_FOE.includes(a.kind) && !COMBAT_TRIGGERS.includes(e.trigger) && e.trigger !== 'cityCaptured') errs.push(`${a.kind} needs a foe`);
+  if (a.kind === 'curseFace' && e.target === 'enemy' && !COMBAT_TRIGGERS.includes(e.trigger)) errs.push('a curse needs a foe');
+  if (['explode'].includes(a.kind) && e.trigger !== 'passive' && e.trigger !== 'faceRolled') errs.push('explode works on a roll');
+  if (['swap', 'swapDice', 'mirror'].includes(a.kind) && e.trigger !== 'combatStart') errs.push(`${a.kind} must be set before the roll`);
+  if (['split', 'sacrifice'].includes(a.kind) && e.trigger !== 'combatLose') errs.push(`${a.kind} happens on a lost fight`);
+  if (a.kind === 'teleport' && e.trigger !== 'combatLose' && e.trigger !== 'faceRolled') errs.push('teleport is an escape');
+  if ((a.kind === 'teleport' || a.kind === 'split') && e.trigger === 'combatLose' && e.chance > 0.35) errs.push('cheating death is rare');
+  if (a.kind === 'phase' && e.trigger !== 'combatStart' && e.trigger !== 'faceRolled') errs.push('phase happens in a fight');
+  if (['convert', 'upkeep', 'ambush', 'echo'].includes(a.kind) && e.trigger !== 'passive') errs.push(`${a.kind} is always on`);
+  if (a.kind === 'upkeep' && (host !== 'unit' || a.amount < 1)) errs.push('upkeep is a unit drawback');
+  if ((a.kind === 'flood' || a.kind === 'drain') && !ONE_SHOT.includes(e.trigger)) errs.push('reshaping the coast happens once');
+  if (a.kind === 'razeTerrain' && (domain === 'water' || e.chance > 0.3)) errs.push('razing land is rare and needs land');
+  if (a.kind === 'summon' && e.trigger === 'turnStart' && e.chance > 0.25) errs.push('summons are rare');
+  if (a.kind === 'decoy' && e.chance > 0.3) errs.push('decoys are rare');
+  if (a.kind === 'fog' && (e.trigger === 'turnStart' || e.trigger === 'enterTile') && e.chance > 0.15) errs.push('fog rolls in rarely');
+  if (a.kind === 'mirror' && a.offset > 0 && e.chance > 0.3) errs.push('a winning mirror is rare');
+  if (a.kind === 'forget' && e.chance > 0.35 && e.trigger !== 'cityCaptured') errs.push('forgetting is rare');
+  if ((a.kind === 'phase' || a.kind === 'swap') && e.trigger === 'combatStart' && e.chance > 0.35) errs.push('slipping out of a fight is rare');
   return errs;
 }
 
-export function makeEffect(rng: Rng, host: Host, tier: number, ctx: GenCtx, id: string, budget = 99, forceAction?: ActionKind): Effect | null {
+export function makeEffect(rng: Rng, host: Host, tier: number, ctx: GenCtx, id: string, budget = 99, forceAction?: ActionKind, domain?: Domain): Effect | null {
   for (let attempt = 0; attempt < 40; attempt++) {
-    const combos = forceAction ? COMBOS[host].filter(c => c.actions.includes(forceAction)) : COMBOS[host];
+    // passive water abilities are handed out deliberately by the generator, not rolled at random
+    const combos = forceAction
+      ? COMBOS[host].filter(c => c.actions.includes(forceAction))
+      : COMBOS[host].map(c => (c.trigger === 'passive' ? { ...c, actions: c.actions.filter(k => RANDOM_PASSIVE.includes(k)) } : c)).filter(c => c.actions.length);
     if (!combos.length) return null;
     const combo = rng.pick(combos);
     const kind = forceAction ?? rng.pick(combo.actions);
     const action = makeAction(rng, kind, ctx, tier);
     if (!action) continue;
+    if (action.kind === 'ponderPower' && combo.trigger !== 'passive') action.turns = rng.range(2, 4);
+    if (action.kind === 'reroll') action.keep = combo.target === 'enemy' ? 'worst' : 'best';
     let chance = 1;
     if (STACKING.includes(kind) && !ONE_SHOT.includes(combo.trigger)) chance = 0.3;
     else if (kind === 'truce') chance = 0.25;
     else if (kind === 'retreat' && combo.trigger === 'combatStart') chance = 0.3;
     else if (kind === 'captureInstead' && combo.trigger === 'combatStart') chance = 0.35;
     else if (kind === 'shield' && combo.trigger === 'turnStart') chance = 0.25;
+    else if (kind === 'razeTerrain') chance = 0.25;
+    else if ((kind === 'teleport' || kind === 'split') && combo.trigger === 'combatLose') chance = 0.35;
+    else if (kind === 'summon' && combo.trigger === 'turnStart') chance = 0.15;
+    else if (kind === 'decoy') chance = 0.25;
+    else if (kind === 'mirror' && action.kind === 'mirror' && action.offset > 0) chance = 0.25;
+    else if (kind === 'forget' && combo.trigger !== 'cityCaptured') chance = 0.2;
+    else if ((kind === 'phase' || kind === 'swap') && combo.trigger === 'combatStart') chance = 0.3;
+    else if (kind === 'plague' && combo.trigger === 'turnStart') chance = 0.3;
+    else if (kind === 'fog' && (combo.trigger === 'turnStart' || combo.trigger === 'enterTile')) chance = 0.12;
     const e: Effect = {
-      id, trigger: combo.trigger, conditions: makeConditions(rng, combo.trigger, ctx, host), action, target: combo.target,
+      id, trigger: combo.trigger, conditions: makeConditions(rng, combo.trigger, ctx, host, domain), action, target: combo.target,
       chance, cost: 0, text: '', name: '',
     };
     if (e.target === 'unitsOfType') { if (!ctx.unitTypes.length) continue; e.unitType = rng.pick(ctx.unitTypes); }
-    if (validateEffect(e, host).length) continue;
+    if (validateEffect(e, host, domain).length) continue;
     e.cost = effectCost(e);
     if (e.cost > budget) continue;
     e.name = `${rng.pick(ADJ)} ${rng.pick(CONCEPTS)}`;
@@ -204,6 +326,7 @@ const TRIGGER_TEXT: Record<Trigger, string> = {
   cityFounded: 'When a city is founded',
   cityCaptured: 'When a city is captured',
   buildingBuilt: 'When built',
+  passive: 'Always',
 };
 
 function condText(c: Condition, n: Namer): string {
@@ -215,6 +338,11 @@ function condText(c: Condition, n: Namer): string {
     case 'resourceAtLeast': return `if you hold ${c.amount}+ ${n.resource(c.resource)}`;
     case 'moved': return 'if it moved';
     case 'stayed': return 'if it held its ground';
+    case 'onWater': return 'on water';
+    case 'onLand': return 'on land';
+    case 'adjacentToWater': return 'by the water';
+    case 'inCoastalCity': return 'in a coastal city';
+    case 'targetIsNaval': return 'against a ship';
   }
 }
 
@@ -247,10 +375,49 @@ function actionText(a: Action, tgt: string, n: Namer): string {
     case 'cityRadius': return `${tgt} claims land ${a.amount} tile further`;
     case 'cityDefense': return `${tgt} adds a ${a.value} face to its walls`;
     case 'truce': return `${tgt} and the foe's people hold a truce for ${a.turns} turns`;
+    case 'ponderPower': return `${a.amount > 0 ? '+' : '−'}${Math.abs(a.amount)} ponder power${a.turns > 0 ? ` for ${a.turns} turns` : ''}`;
+    case 'grantAmphibious': return `${tgt} can enter water`;
+    case 'carry': return `${tgt} carries ${a.amount} land unit${a.amount > 1 ? 's' : ''}`;
+    case 'canAttackWater': return `${tgt} can strike units on adjacent water`;
+    case 'waterMovement': return `${tgt} gets +${a.amount} movement on water`;
+    case 'coastalDefense': return `${tgt}'s walls roll +${a.amount} against attacks from the water`;
+    case 'reroll': return a.keep === 'best' ? `${tgt} rolls twice and keeps the better` : `${tgt} rolls twice and keeps the worse`;
+    case 'swapDice': return `${tgt} rolls its other die this fight`;
+    case 'stealFace': return `${tgt} takes the foe's best ${die(a.die)} face`;
+    case 'curseFace': return `${tgt} gets a 1 face on its ${die(a.die)} Die for ${a.turns} turns`;
+    case 'explode': return tgt === 'it' ? 'when its highest face comes up, it rolls again and adds' : `${tgt} rolls again and adds`;
+    case 'mirror': return a.offset > 0 ? `${tgt} rolls the foe's number plus ${a.offset}` : `${tgt} rolls exactly the foe's number`;
+    case 'growDie': return `${tgt}'s ${die(a.die)} Die grows to ${a.size} faces`;
+    case 'shrinkDie': return `${tgt}'s ${die(a.die)} Die sheds its lowest faces down to ${a.size}`;
+    case 'stealThought': return `${tgt === 'you' ? 'you take' : tgt + ' takes'} up to ${a.amount} thought from the foe's pondering`;
+    case 'echo': return `whenever a foe discovers something, your pondering advances by ${a.amount}`;
+    case 'forget': return `the foe forgets one discovery for ${a.turns} turns`;
+    case 'inspire': return `your ponder power gains a city's worth for ${a.turns} turn${a.turns > 1 ? 's' : ''}`;
+    case 'teleport': return `${tgt} vanishes to your nearest city instead (a dying unit escapes this way only once)`;
+    case 'swap': return `${tgt} trades places with an adjacent friend, who fights instead`;
+    case 'phase': return `${tgt} slips past the foe to the tile beyond`;
+    case 'razeTerrain': return `the land beneath ${tgt} becomes ${a.to}`;
+    case 'flood': return `a tile next to ${tgt} sinks into water`;
+    case 'drain': return `a water tile next to ${tgt} is drained into plains`;
+    case 'fog': return `a fog hides the land around ${tgt} from foes for ${a.turns} turns`;
+    case 'split': return `${tgt} leaves a weaker copy of itself behind`;
+    case 'summon': return `a unit answers ${tgt === 'you' ? 'your' : 'the'} call nearby for ${a.turns} turns`;
+    case 'convert': return `foes beaten next to it may join you (${Math.round(a.chance * 100)}%)`;
+    case 'sacrifice': return `${tgt} passes its best faces to an adjacent friend`;
+    case 'upkeep': return `it eats ${a.amount} of the resource it is made from each turn; unfed, it is slowed`;
+    case 'tribute': return `${tgt === 'you' ? 'you take' : tgt + ' takes'} up to ${a.amount} of the foe's most plentiful resource`;
+    case 'plague': return `foes next to ${tgt} get a 1 face on both dice this turn`;
+    case 'ambush': return 'when a foe moves onto it while it holds still, it strikes first';
+    case 'predict': return `you see what foes build and ponder for ${a.turns} turns`;
+    case 'decoy': return `a false ${tgt === 'it' ? 'copy of it' : 'unit'} shows up nearby to foes for ${a.turns} turns`;
   }
 }
 
 export function describeEffect(e: Effect, n: Namer): string {
+  if (e.trigger === 'passive') {
+    const t = actionText(e.action, 'it', n);
+    return t[0].toUpperCase() + t.slice(1) + '.';
+  }
   const conds = e.conditions.map(c => condText(c, n)).join(', ');
   const chance = e.chance < 1 ? ` (${Math.round(e.chance * 100)}% chance)` : '';
   const body = actionText(e.action, targetText(e.target, e, n), n);

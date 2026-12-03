@@ -2,7 +2,7 @@
 import { Grid, type Point } from '../core/grid';
 import type { PlayerView, ViewUnit } from '../core/view';
 import {
-  INK, PAPER_LIGHT, SEPIA, TERRAIN_FILL, drawSigil, drawTerrainGlyph, makePaper, roughLine, roughPolygon, seeded, sigilSpec,
+  INK, PAPER_LIGHT, SEPIA, TERRAIN_FILL, drawResource, drawSigil, drawTerrainGlyph, makePaper, roughLine, roughPolygon, seeded, sigilSpec,
 } from './ink';
 
 export interface Camera { x: number; y: number; scale: number } // screen = (world - cam) * scale
@@ -19,6 +19,8 @@ export class MapRenderer {
   cam: Camera = { x: 0, y: 0, scale: 40 };
   private terrainLayer: HTMLCanvasElement | null = null;
   private layerKey = '';
+  private territoryLayer: HTMLCanvasElement | null = null;
+  private territoryKey = '';
   private readonly LAYER_SCALE = 44; // px per grid unit in cached layer
   private paper: HTMLCanvasElement | null = null;
   private anims = new Map<number, Anim>();
@@ -67,8 +69,8 @@ export class MapRenderer {
       for (const e of v.events) {
         if (e.tile === undefined || !v.visible[e.tile]) continue;
         if (e.kind === 'combat' || e.kind === 'siege') {
-          const d = e.data as { ra?: number; rb?: number } | undefined;
-          const txt = e.kind === 'siege' ? '⚔ siege' : d?.ra !== undefined ? `⚔ ${d.ra} vs ${d.rb}` : '⚔';
+          const d = e.data as { ra?: number; rb?: number; bombard?: boolean } | undefined;
+          const txt = d?.bombard ? '⚔ bombard' : e.kind === 'siege' ? '⚔ siege' : d?.ra !== undefined ? `⚔ ${d.ra} vs ${d.rb}` : '⚔';
           this.floats.push({ text: txt, at: g.center(e.tile), start: now + 350, color: '#8c2b1e' });
         }
         if (e.kind === 'city') this.floats.push({ text: '✦ new city', at: g.center(e.tile), start: now, color: INK });
@@ -123,7 +125,7 @@ export class MapRenderer {
 
   private buildTerrainLayer() {
     const v = this.view!, g = this.grid!;
-    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me;
+    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',');
     if (key === this.layerKey && this.terrainLayer) return;
     this.layerKey = key;
     const b = g.bounds();
@@ -149,11 +151,29 @@ export class MapRenderer {
       ctx.strokeStyle = INK; ctx.lineWidth = 1.1; ctx.stroke();
       const cc = g.center(i);
       drawTerrainGlyph(ctx, t, { x: cc.x * S, y: cc.y * S }, ts, rng);
+      const dep = v.deposits[i];
+      if (dep && v.resources[dep]) {
+        // a discovered deposit: small emblem toward the tile's upper corner, clear of the terrain glyph
+        const corner = poly.reduce((best, q) => (q.y - q.x * 0.3 < best.y - best.x * 0.3 ? q : best), poly[0]);
+        const k = g.shape === 'tri' ? 0.5 : 0.45;
+        const at = { x: cc.x * S + (corner.x - cc.x * S) * k + S * 0.06, y: cc.y * S + (corner.y - cc.y * S) * k + S * 0.04 };
+        drawResource(ctx, at, ts * 0.16, v.resources[dep].glyph);
+      }
       if (!v.visible[i]) {
         // remembered but not currently seen: sepia wash with hatching
         roughPolygon(ctx, poly, seeded(i), 0);
         ctx.fillStyle = 'rgba(120, 90, 50, 0.22)'; ctx.fill();
       }
+    }
+    // octagon maps: fill the small gaps once all four tiles around them are known
+    for (const gap of g.gaps()) {
+      const ts4 = gap.tiles.map(t => v.terrain[t]);
+      if (ts4.some(t => !t)) continue;
+      const water = ts4.filter(t => t === 'water').length;
+      const fill = water >= 2 ? 'water' : ts4.find(t => t !== 'water')!;
+      ctx.beginPath(); polyPath(ctx, gap.poly.map(p => ({ x: p.x * S, y: p.y * S })));
+      ctx.fillStyle = TERRAIN_FILL[fill!]; ctx.globalAlpha = 0.8; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = INK; ctx.lineWidth = 0.8; ctx.stroke();
     }
     // Terra incognita label over the biggest unexplored area
     const unknown = [...Array(g.size).keys()].filter(i => !v.terrain[i]);
@@ -172,6 +192,75 @@ export class MapRenderer {
       ctx.restore();
     }
     this.terrainLayer = c;
+  }
+
+  /** The city whose land is highlighted: the selected city, or the one under the mouse. */
+  private highlightCity(): number | null {
+    const v = this.view!;
+    if (this.selectedCity !== null) return this.selectedCity;
+    if (this.hoverTile !== null) { const c = v.cities.find(x => x.tile === this.hoverTile); if (c) return c.id; }
+    return null;
+  }
+
+  /** Owner-colored wash on every claimed tile; strong borders around each city's land. Cached. */
+  private buildTerritoryLayer() {
+    const v = this.view!, g = this.grid!;
+    const cityOwner = new Map(v.cities.map(c => [c.id, c.owner]));
+    const key = v.owner.join(',') + '|' + v.cities.map(c => `${c.id}:${c.owner}`).join(',');
+    if (key === this.territoryKey && this.territoryLayer) return;
+    this.territoryKey = key;
+    const b = g.bounds();
+    const S = this.LAYER_SCALE;
+    const c = this.territoryLayer ?? document.createElement('canvas');
+    c.width = Math.ceil((b.w + 0.5) * S); c.height = Math.ceil((b.h + 0.5) * S);
+    const ctx = c.getContext('2d')!;
+    ctx.clearRect(0, 0, c.width, c.height);
+    const sc = (p: Point) => ({ x: p.x * S, y: p.y * S });
+    // wash
+    for (let i = 0; i < g.size; i++) {
+      const cid = v.owner[i];
+      const owner = cityOwner.get(cid);
+      if (owner === undefined) continue;
+      ctx.beginPath(); polyPath(ctx, g.polygon(i).map(sc));
+      ctx.fillStyle = v.players[owner].color; ctx.globalAlpha = 0.2; ctx.fill();
+    }
+    for (const gap of g.gaps()) {
+      const owners = gap.tiles.map(t => cityOwner.get(v.owner[t]));
+      if (owners[0] === undefined || owners.some(o => o !== owners[0])) continue;
+      ctx.beginPath(); polyPath(ctx, gap.poly.map(sc));
+      ctx.fillStyle = v.players[owners[0]].color; ctx.globalAlpha = 0.2; ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // edges
+    for (let i = 0; i < g.size; i++) {
+      const cid = v.owner[i];
+      const owner = cityOwner.get(cid);
+      if (owner === undefined) continue;
+      const poly = g.polygon(i).map(sc);
+      const ctr = sc(g.center(i));
+      for (let k = 0; k < poly.length; k++) {
+        const nb = this.edgeNeighbor(i, k);
+        const nbCity = nb === undefined ? -1 : v.owner[nb];
+        if (nbCity === cid) continue;
+        const nbOwner = cityOwner.get(nbCity);
+        const a = poly[k], bb = poly[(k + 1) % poly.length];
+        ctx.beginPath();
+        if (nbOwner === owner) {
+          // two cities of the same realm: a thin dashed seam (drawn once, from the lower id)
+          if (nbCity < cid) continue;
+          ctx.setLineDash([S * 0.09, S * 0.07]); ctx.lineWidth = S * 0.035; ctx.strokeStyle = v.players[owner].color; ctx.globalAlpha = 0.85;
+          ctx.moveTo(a.x, a.y); ctx.lineTo(bb.x, bb.y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+          continue;
+        }
+        // outer edge of this city's land: a strong line, nudged inward so neighbors' lines sit side by side
+        const ins = 0.07;
+        ctx.lineWidth = S * 0.085; ctx.strokeStyle = v.players[owner].color; ctx.lineCap = 'round';
+        ctx.moveTo(a.x + (ctr.x - a.x) * ins, a.y + (ctr.y - a.y) * ins);
+        ctx.lineTo(bb.x + (ctr.x - bb.x) * ins, bb.y + (ctr.y - bb.y) * ins);
+        ctx.stroke();
+      }
+    }
+    this.territoryLayer = c;
   }
 
   // ------------------------------------------------------------ frame
@@ -193,33 +282,32 @@ export class MapRenderer {
     // world units → px: lineWidth in world units
     const px = 1 / this.cam.scale;
 
-    // territory borders
-    const cityOwner = new Map(v.cities.map(c => [c.id, c.owner]));
-    ctx.setLineDash([7 * px, 4 * px]);
-    ctx.lineWidth = 2.2 * px;
-    for (let i = 0; i < g.size; i++) {
-      const cid = v.owner[i];
-      if (cid < 0) continue;
-      const owner = cityOwner.get(cid);
-      if (owner === undefined) continue;
-      const poly = g.polygon(i);
-      const ctr = g.center(i);
-      ctx.strokeStyle = v.players[owner].color;
-      ctx.globalAlpha = 0.85;
-      for (let k = 0; k < poly.length; k++) {
-        const a = poly[k], b = poly[(k + 1) % poly.length];
-        // neighbor across this edge
-        const nb = this.edgeNeighbor(i, k);
-        const nbOwner = nb === undefined ? undefined : cityOwner.get(v.owner[nb]);
-        if (nbOwner === owner) continue;
-        const ins = 0;
-        ctx.beginPath();
-        ctx.moveTo(a.x + (ctr.x - a.x) * ins, a.y + (ctr.y - a.y) * ins);
-        ctx.lineTo(b.x + (ctr.x - b.x) * ins, b.y + (ctr.y - b.y) * ins);
-        ctx.stroke();
+    // territory: a cached wash and borders, plus a highlight for the selected/hovered city
+    this.buildTerritoryLayer();
+    if (this.territoryLayer) ctx.drawImage(this.territoryLayer, 0, 0, this.territoryLayer.width / S, this.territoryLayer.height / S);
+    const hl = this.highlightCity();
+    if (hl !== null) {
+      const c = v.cities.find(x => x.id === hl);
+      if (c) {
+        const col = v.players[c.owner].color;
+        ctx.save();
+        ctx.globalAlpha = 0.22; ctx.fillStyle = col;
+        for (let i = 0; i < g.size; i++) if (v.owner[i] === hl) { ctx.beginPath(); polyPath(ctx, g.polygon(i)); ctx.fill(); }
+        ctx.globalAlpha = 0.95; ctx.strokeStyle = col; ctx.lineWidth = 3.4 * px; ctx.lineCap = 'round';
+        ctx.shadowColor = col; ctx.shadowBlur = 8;
+        for (let i = 0; i < g.size; i++) {
+          if (v.owner[i] !== hl) continue;
+          const poly = g.polygon(i);
+          for (let k = 0; k < poly.length; k++) {
+            const nb = this.edgeNeighbor(i, k);
+            if (nb !== undefined && v.owner[nb] === hl) continue;
+            const a = poly[k], b = poly[(k + 1) % poly.length];
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          }
+        }
+        ctx.restore();
       }
     }
-    ctx.setLineDash([]); ctx.globalAlpha = 1;
 
     // reachable tiles + hover
     if (this.reachable.size) {
@@ -239,11 +327,24 @@ export class MapRenderer {
       const u = v.units.find(x => x.id === uid);
       if (!u || !path.length) continue;
       const pts = [g.center(u.tile), ...path.map(t => g.center(t))];
+      const last = path[path.length - 1];
+      const lastTer = v.terrain[last];
+      const strike = u.domain !== 'amphibious' && lastTer !== null && (lastTer === 'water') !== (u.domain === 'water')
+        && (v.units.some(x => x.tile === last && !x.mine && x.carriedBy === undefined) || v.cities.some(c => c.tile === last && !c.mine));
       ctx.beginPath();
       ctx.moveTo(pts[0].x, pts[0].y);
-      for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+      for (let k = 1; k < pts.length - (strike ? 1 : 0); k++) ctx.lineTo(pts[k].x, pts[k].y);
       ctx.setLineDash([2 * px, 5 * px]); ctx.lineCap = 'round';
       ctx.strokeStyle = v.players[u.owner].color; ctx.lineWidth = 2.2 * px; ctx.stroke(); ctx.setLineDash([]);
+      if (strike) {
+        // a strike across the shore: a dotted arc, the unit doesn't move there
+        const a0 = pts[pts.length - 2], b0 = pts[pts.length - 1];
+        const mx = (a0.x + b0.x) / 2 - (b0.y - a0.y) * 0.45, my = (a0.y + b0.y) / 2 + (b0.x - a0.x) * 0.45;
+        ctx.beginPath(); ctx.moveTo(a0.x, a0.y); ctx.quadraticCurveTo(mx, my, b0.x, b0.y);
+        ctx.setLineDash([1 * px, 4 * px]); ctx.strokeStyle = '#8c2b1e'; ctx.lineWidth = 2.6 * px; ctx.stroke(); ctx.setLineDash([]);
+        ctx.font = `${16 * px}px Georgia, serif`; ctx.fillStyle = '#8c2b1e'; ctx.textAlign = 'center'; ctx.fillText('✕', b0.x, b0.y + 5 * px); ctx.textAlign = 'start';
+        continue;
+      }
       const a = pts[pts.length - 2], b = pts[pts.length - 1];
       const ang = Math.atan2(b.y - a.y, b.x - a.x), L = 0.22;
       ctx.beginPath();
@@ -254,6 +355,7 @@ export class MapRenderer {
 
     // units
     for (const u of v.units) {
+      if (u.carriedBy !== undefined) continue; // drawn as a badge on its ship
       let at = g.center(u.tile);
       const an = this.anims.get(u.id);
       if (an) {
@@ -275,8 +377,22 @@ export class MapRenderer {
         ctx.fillText('?', at.x + r * 1.05, at.y - r * 0.9);
       }
       if (u.shield) { ctx.beginPath(); ctx.arc(at.x, at.y - r * 0.15, r * 1.25, 0, Math.PI * 2); ctx.strokeStyle = '#8a7a3a'; ctx.lineWidth = 1.4 * px; ctx.stroke(); }
-      if (u.mine && u.ponder) {
-        ctx.font = `${r * 0.8}px Georgia, serif`; ctx.fillStyle = INK; ctx.fillText('∴', at.x - r * 1.6, at.y - r * 0.8);
+      if (u.upgrades > 0) {
+        // upgrade marks: up to three ticks left of the seal, then "+n"
+        ctx.strokeStyle = '#24406b'; ctx.lineWidth = r * 0.13; ctx.lineCap = 'round';
+        const n = Math.min(3, u.upgrades);
+        for (let k = 0; k < n; k++) {
+          const y = at.y - r * 0.55 + k * r * 0.32;
+          ctx.beginPath(); ctx.moveTo(at.x - r * 1.72, y + r * 0.12); ctx.lineTo(at.x - r * 1.5, y - r * 0.08); ctx.lineTo(at.x - r * 1.28, y + r * 0.12); ctx.stroke();
+        }
+        if (u.upgrades > 3) { ctx.font = `bold ${r * 0.62}px Georgia, serif`; ctx.fillStyle = '#24406b'; ctx.textAlign = 'center'; ctx.fillText(`+${u.upgrades - 3}`, at.x - r * 1.5, at.y + r * 0.75); ctx.textAlign = 'start'; }
+      }
+      if (u.cargo.length) {
+        // passengers aboard
+        const bx = at.x + r * 1.25, by = at.y + r * 0.55;
+        ctx.beginPath(); ctx.arc(bx, by, r * 0.42, 0, Math.PI * 2); ctx.fillStyle = PAPER_LIGHT; ctx.fill();
+        ctx.strokeStyle = v.players[u.owner].color; ctx.lineWidth = r * 0.1; ctx.stroke();
+        ctx.font = `bold ${r * 0.55}px Georgia, serif`; ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.fillText(String(u.cargo.length), bx, by + r * 0.19); ctx.textAlign = 'start';
       }
     }
 
@@ -313,7 +429,12 @@ export class MapRenderer {
     const poly = g.polygon(i);
     const a = poly[k], b = poly[(k + 1) % poly.length];
     const near = (p: Point, q: Point) => Math.abs(p.x - q.x) < 1e-3 && Math.abs(p.y - q.y) < 1e-3;
-    const nb = g.neighbors(i).find(n => { const pp = g.polygon(n); return pp.some(p => near(p, a)) && pp.some(p => near(p, b)); });
+    let nb = g.neighbors(i).find(n => { const pp = g.polygon(n); return pp.some(p => near(p, a)) && pp.some(p => near(p, b)); });
+    if (nb === undefined && g.shape === 'oct') {
+      // a cut corner faces a small gap; across it lies the diagonal neighbor
+      const c = g.center(i), m = { x: a.x + b.x - c.x, y: a.y + b.y - c.y };
+      nb = g.neighbors(i).find(n => { const q = g.center(n); return Math.hypot(q.x - m.x, q.y - m.y) < 0.6; });
+    }
     this.edgeCache.set(key, nb);
     return nb;
   }

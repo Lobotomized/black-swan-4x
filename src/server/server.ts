@@ -12,6 +12,7 @@ import { decideOrders } from '../ai/ai';
 import { resolveTurn } from '../core/engine';
 import type { GridShape } from '../core/grid';
 import type { GameState, Orders } from '../core/types';
+import { STATE_VERSION } from '../core/types';
 import { viewFor } from '../core/view';
 import { createGame, PLAYER_NAMES } from '../gen/game';
 
@@ -45,6 +46,7 @@ function loadRooms() {
     if (!f.endsWith('.json')) continue;
     try {
       const raw = JSON.parse(readFileSync(join(SAVES, f), 'utf8'));
+      if (raw.state && raw.state.version !== STATE_VERSION) continue; // older rules
       rooms.set(raw.code, { ...raw, pending: new Map(raw.pending) });
     } catch { /* skip broken save */ }
   }
@@ -112,7 +114,7 @@ function onMessage(ws: WebSocket, raw: string) {
     if (players.length < 2) return send(ws, { t: 'error', message: 'A match needs at least two players.' });
     const room: Room = {
       code: newCode(), seed: Number(msg.seed) >>> 0 || Math.floor(Math.random() * 2 ** 31),
-      shape: ['hex', 'square', 'tri'].includes(String(msg.shape)) ? (msg.shape as GridShape) : undefined,
+      shape: ['hex', 'square', 'tri', 'pent', 'hept', 'oct'].includes(String(msg.shape)) ? (msg.shape as GridShape) : undefined,
       seats: players.map((p, i) => ({ name: String(p.name || PLAYER_NAMES[i]).slice(0, 16), isAI: !!p.isAI, token: null })),
       state: null, pending: new Map(),
     };
@@ -148,7 +150,7 @@ function onMessage(ws: WebSocket, raw: string) {
     if (!s || !room?.state || room.state.winner !== null) return;
     const o = msg.orders as Orders;
     if (!o || typeof o !== 'object') return;
-    room.pending.set(s.seat, { player: s.seat, units: Array.isArray(o.units) ? o.units : [], cities: Array.isArray(o.cities) ? o.cities : [] });
+    room.pending.set(s.seat, { player: s.seat, units: Array.isArray(o.units) ? o.units : [], cities: Array.isArray(o.cities) ? o.cities : [], ponder: typeof o.ponder === 'string' ? o.ponder : undefined });
     return tryResolve(room);
   }
 }

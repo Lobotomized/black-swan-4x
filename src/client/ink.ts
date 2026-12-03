@@ -170,17 +170,18 @@ export function drawTerrainGlyph(ctx: CanvasRenderingContext2D, t: Terrain, c: P
 
 // ---------------------------------------------------------------- sigils
 
-export interface SigilSpec { blades: number; rings: number; chevrons: number; core: number; ponder: boolean; settler: boolean }
+export interface SigilSpec { blades: number; rings: number; chevrons: number; core: number; ponder: boolean; settler: boolean; naval: boolean }
 
-export function sigilSpec(t: { attack: ({ value: number } | null)[]; defense: ({ value: number } | null)[]; movement: number; sigil: number; canPonder: boolean; canFound: boolean }): SigilSpec {
+export function sigilSpec(t: { attack: ({ value: number } | null)[]; defense: ({ value: number } | null)[]; movement: number; sigil: number; ponderPower: number; canFound: boolean; domain?: string }): SigilSpec {
   const mean = (d: ({ value: number } | null)[]) => { const k = d.filter(Boolean) as { value: number }[]; return k.length ? k.reduce((s, f) => s + f.value, 0) / k.length : 3; };
   return {
     blades: Math.max(0, Math.min(7, Math.round(mean(t.attack) - 1))),
     rings: Math.max(1, Math.min(3, Math.round(mean(t.defense) / 2))),
     chevrons: Math.min(4, t.movement),
     core: t.sigil,
-    ponder: t.canPonder,
+    ponder: t.ponderPower > 0,
     settler: t.canFound,
+    naval: t.domain === 'water',
   };
 }
 
@@ -240,10 +241,20 @@ export function drawSigil(ctx: CanvasRenderingContext2D, c: P, r: number, spec: 
   } else ctx.stroke(path2d(corePath(spec.core)));
   if (spec.ponder) { ctx.beginPath(); ctx.arc(0.62, -0.62, 0.16, 0, Math.PI * 2); ctx.fillStyle = INK; ctx.fill(); }
   ctx.restore();
+  if (spec.naval) {
+    // a ship: waves beneath the seal
+    ctx.beginPath();
+    for (let w = 0; w < 2; w++) {
+      const y = r * (0.98 + w * 0.2);
+      ctx.moveTo(-r * 1.1, y);
+      for (let k = 0; k < 4; k++) ctx.quadraticCurveTo(-r * 1.1 + (k + 0.5) * r * 0.55, y - r * 0.16 * (k % 2 ? -1 : 1), -r * 1.1 + (k + 1) * r * 0.55, y);
+    }
+    ctx.strokeStyle = WATER_INK; ctx.lineWidth = r * 0.08; ctx.stroke();
+  }
   // chevrons (movement)
   ctx.beginPath();
   for (let i = 0; i < spec.chevrons; i++) {
-    const y = r * 1.22 + i * r * 0.22;
+    const y = r * (spec.naval ? 1.45 : 1.22) + i * r * 0.22;
     ctx.moveTo(-r * 0.28, y); ctx.lineTo(0, y + r * 0.18); ctx.lineTo(r * 0.28, y);
   }
   ctx.strokeStyle = INK; ctx.lineWidth = r * 0.08; ctx.stroke();
@@ -263,7 +274,8 @@ export function sigilSVG(spec: SigilSpec, color: string, size = 56): string {
   for (let i = 0; i < spec.rings; i++) out.push(`<circle cx="${cx}" cy="${cy}" r="${r * (0.8 - i * 0.16)}" fill="none" stroke="${color}" stroke-width="0.7" opacity="0.8"/>`);
   const d = spec.settler ? 'M-0.6,0.5 L-0.6,-0.1 L0,-0.6 L0.6,-0.1 L0.6,0.5 Z M-0.15,0.5 L-0.15,0.1 L0.15,0.1 L0.15,0.5' : corePath(spec.core);
   out.push(`<g transform="translate(${cx},${cy}) scale(${r * 0.48})"><path d="${d}" fill="none" stroke="${INK}" stroke-width="${0.32}" stroke-linecap="round" stroke-linejoin="round"/>${spec.ponder ? '<circle cx="0.62" cy="-0.62" r="0.16" fill="' + INK + '"/>' : ''}</g>`);
-  for (let i = 0; i < spec.chevrons; i++) { const y = cy + r * 1.22 + i * r * 0.22; out.push(`<path d="M${cx - r * 0.28},${y} L${cx},${y + r * 0.18} L${cx + r * 0.28},${y}" fill="none" stroke="${INK}" stroke-width="1"/>`); }
+  if (spec.naval) for (let w = 0; w < 2; w++) { const y = cy + r * (0.98 + w * 0.2); let d = `M${cx - r * 1.1},${y}`; for (let k = 0; k < 4; k++) d += ` Q${cx - r * 1.1 + (k + 0.5) * r * 0.55},${y - r * 0.16 * (k % 2 ? -1 : 1)} ${cx - r * 1.1 + (k + 1) * r * 0.55},${y}`; out.push(`<path d="${d}" fill="none" stroke="${WATER_INK}" stroke-width="1"/>`); }
+  for (let i = 0; i < spec.chevrons; i++) { const y = cy + r * (spec.naval ? 1.45 : 1.22) + i * r * 0.22; out.push(`<path d="M${cx - r * 0.28},${y} L${cx},${y + r * 0.18} L${cx + r * 0.28},${y}" fill="none" stroke="${INK}" stroke-width="1"/>`); }
   out.push('</svg>');
   return out.join('');
 }
@@ -285,7 +297,63 @@ const EFFECT_MARKS: Record<string, string> = {
   addFace: 'M-5,0 L5,0 M0,-5 L0,5',
   cityRadius: 'M0,0 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0',
   cityDefense: 'M-6,6 L-6,-3 L-3,-3 L-3,-6 L3,-6 L3,-3 L6,-3 L6,6 Z',
+  ponderPower: 'M0,-6 L0,6 M-5,-3 L5,3 M5,-3 L-5,3',
+  reroll: 'M-5,-2 A5,5 0 1,1 -2,5 M-5,-2 L-6,-6 M-5,-2 L-1,-3',
+  explode: 'M0,-7 L1.5,-2 L7,-2 L2.5,1 L4,7 L0,3.5 L-4,7 L-2.5,1 L-7,-2 L-1.5,-2 Z',
+  curseFace: 'M-5,-5 L5,5 M5,-5 L-5,5',
+  mirror: 'M0,-7 L0,7 M-6,-3 L-2,0 L-6,3 M6,-3 L2,0 L6,3',
+  stealFace: 'M-6,0 L4,0 M0,-4 L4,0 L0,4 M6,-5 L6,5',
+  teleport: 'M0,0 m-2,0 a2,2 0 1,1 4,0 a4,4 0 1,1 -7,0 a6,6 0 1,1 11,0',
+  phase: 'M-7,0 L7,0 M3,-4 L7,0 L3,4 M-3,-6 L-3,6',
+  split: 'M0,-6 L0,0 L-5,6 M0,0 L5,6',
+  ambush: 'M-6,6 L0,-6 L6,6 M-3,1 L3,1',
+  fog: 'M-7,-2 Q-3,-5 0,-2 Q3,1 7,-2 M-7,3 Q-3,0 0,3 Q3,6 7,3',
+  decoy: 'M0,-6 L6,0 L0,6 L-6,0 Z M0,-2 L0,2',
+  plague: 'M0,0 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M0,-7 L0,-4 M0,4 L0,7 M-7,0 L-4,0 M4,0 L7,0',
+  carry: 'M-7,1 L7,1 L4,5 L-4,5 Z M0,1 L0,-6 L4,-2 L0,-2',
+  waterMovement: 'M-7,2 Q-3.5,-2 0,2 Q3.5,6 7,2',
+  canAttackWater: 'M-6,4 Q-3,1 0,4 Q3,7 6,4 M0,0 L0,-7 M-3,-4 L0,-7 L3,-4',
+  coastalDefense: 'M-6,6 L-6,-1 L6,-1 L6,6 M-7,-3 Q-3.5,-6 0,-3 Q3.5,0 7,-3',
+  grantAmphibious: 'M-7,3 Q-3.5,0 0,3 Q3.5,6 7,3 M-4,-1 L0,-6 L4,-1',
 };
+
+/** A resource's mark: a small seeded emblem, in -1..1 coords (SVG path data). */
+export function resourcePath(glyph: number): string {
+  const rng = seeded(glyph + 7);
+  const kind = glyph % 6;
+  const parts: string[] = [];
+  if (kind === 0) parts.push('M0,-0.8 L0.7,0 L0,0.8 L-0.7,0 Z');
+  if (kind === 1) parts.push('M-0.7,0.6 L0,-0.75 L0.7,0.6 Z');
+  if (kind === 2) parts.push('M0,-0.75 A0.75,0.75 0 1,1 -0.01,-0.75 Z');
+  if (kind === 3) parts.push('M-0.65,-0.65 L0.65,-0.65 L0.65,0.65 L-0.65,0.65 Z');
+  if (kind === 4) parts.push('M0,-0.8 L0.25,-0.25 L0.8,0 L0.25,0.25 L0,0.8 L-0.25,0.25 L-0.8,0 L-0.25,-0.25 Z');
+  if (kind === 5) parts.push('M-0.75,0 Q-0.35,-0.7 0,0 Q0.35,0.7 0.75,0');
+  const inner = rng.int(4);
+  if (inner === 0) parts.push('M-0.3,0 L0.3,0');
+  if (inner === 1) parts.push('M0,-0.3 L0,0.3');
+  if (inner === 2) parts.push('M-0.12,0 A0.12,0.12 0 1,0 0.12,0 A0.12,0.12 0 1,0 -0.12,0');
+  return parts.join(' ');
+}
+const RES_COLORS = ['#7a3b16', '#3e5a2a', '#2c4a6e', '#6b3d74', '#8a6a12', '#2f6e6a'];
+export const resourceColor = (glyph: number) => RES_COLORS[(glyph >> 3) % RES_COLORS.length];
+
+export function drawResource(ctx: CanvasRenderingContext2D, c: P, r: number, glyph: number) {
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  ctx.beginPath(); ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2); ctx.fillStyle = PAPER_LIGHT; ctx.fill();
+  ctx.lineWidth = r * 0.12; ctx.strokeStyle = INK; ctx.stroke();
+  ctx.scale(r * 0.8, r * 0.8);
+  const col = resourceColor(glyph);
+  const p = path2d(resourcePath(glyph));
+  ctx.fillStyle = col; ctx.globalAlpha = 0.85; ctx.fill(p); ctx.globalAlpha = 1;
+  ctx.lineWidth = 0.14; ctx.strokeStyle = INK; ctx.lineJoin = 'round'; ctx.stroke(p);
+  ctx.restore();
+}
+
+export function resourceSVG(glyph: number | null, size = 16, missing = false): string {
+  if (glyph === null) return `<svg width="${size}" height="${size}" viewBox="-1.3 -1.3 2.6 2.6"><circle r="1.15" fill="${PAPER_LIGHT}" stroke="${SEPIA}" stroke-width="0.12" stroke-dasharray="0.3 0.2"/><text y="0.45" text-anchor="middle" font-size="1.3" fill="${SEPIA}" font-family="Georgia,serif">?</text></svg>`;
+  return `<svg width="${size}" height="${size}" viewBox="-1.3 -1.3 2.6 2.6"><circle r="1.15" fill="${PAPER_LIGHT}" stroke="${missing ? '#b02a1a' : INK}" stroke-width="${missing ? 0.24 : 0.12}"/><g transform="scale(0.8)"><path d="${resourcePath(glyph)}" fill="${resourceColor(glyph)}" fill-opacity="0.85" stroke="${INK}" stroke-width="0.14" stroke-linejoin="round"/></g></svg>`;
+}
 
 export function effectMark(kind: string): string { return EFFECT_MARKS[kind] ?? EFFECT_MARKS.addFace; }
 

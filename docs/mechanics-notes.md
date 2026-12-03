@@ -83,7 +83,7 @@ Levels considered:
 - **Pondering:** only some unit types can ponder; every city can ponder.
 
 ### Dice faces (approved)
-- **Hidden faces:** you don't know an enemy's faces until you see them rolled or ponder that unit type.
+- **Visible faces (changed Dec 2026):** all enemy face values are visible. A face's ability stays hidden until you see it rolled or ponder that unit type. The "reveal faces" verb was removed.
 - **Effect faces:** a face can trigger an effect instead of / besides a number (retreat, heal, wound instead of kill, ponder progress on the enemy...).
 - Rejected: mutating faces, wild faces.
 
@@ -106,5 +106,20 @@ Generated content types: **resources** (mapped to terrain), **unit types** (dice
 
 - **Triggers:** start of turn; unit moves / enters a tile; combat starts; a specific die face is rolled; win / lose / tie a combat; ponder completes; city founded / captured; building built.
 - **Conditions:** terrain of tile; adjacent to enemy / friendly / city; unit type or tag; owner knows a given knowledge; resource amount >= N; unit moved / stayed this turn.
-- **Actions:** add / replace / remove a die face; change movement; produce or consume a resource; add ponder progress; reveal hidden faces / tiles / resources; push / retreat / return a unit; survive one lost combat; capture instead of kill; unlock a unit / building; grant a diplomacy option (e.g. truce).
+- **Actions:** add / replace / remove a die face; change movement; produce or consume a resource; add ponder progress; reveal tiles / resources; push / retreat / return a unit; survive one lost combat; capture instead of kill; unlock a unit / building; grant a diplomacy option (e.g. truce).
 - **Targets:** this unit; units on / adjacent to a tile; all units of a type; this city; all owned cities; the enemy in this combat.
+
+### Grammar v2 verbs (added Dec 2026)
+- **Dice:** reroll (keep best, or force the foe's worst), swap dice, steal a face, curse a foe's face for N turns (shown dashed), explode (max roll rolls again), mirror (copy the foe's roll, sometimes +1), grow or shrink a die.
+- **Thought:** steal ponder progress, echo (a finished ponder adds progress to the next), forget (the foe loses a discovery for 2–4 turns), inspire, predict (see a foe's builds and ponder topic for N turns).
+- **Movement and survival:** teleport home (a dying unit escapes this way only once), swap places with an adjacent friend, phase past the foe, split into two weaker units on death, sacrifice (death heals neighbours), summon a short-lived unit, decoy (a fake unit only humans can be fooled by).
+- **Land:** raze terrain, flood or drain a coast tile, fog (hides land from foes for 2–3 turns).
+- **Always-on traits:** convert (beaten foes may join you), ambush (strike first when attacked in cover), upkeep (a drawback that pays for a stronger unit), tribute and plague.
+- **Balance:** escapes (teleport, split, phase, swap) and fog, forget, summon and decoy are rare chance effects, so fights still end. AI matches finish about 87–88% of the time within 200 turns.
+
+## Details pass (built from docs/details-prompt.md)
+
+- **Pondering:** one topic per player at a time. Power = 2 per city + building and unit ponder power (may be negative) + effects; never below 0. Grammar: `ponderPower` action (passive or for a few turns).
+- **Water grammar:** unit domains land, water, amphibious (−1 per face away from home). Conditions `onWater`, `onLand`, `adjacentToWater`, `inCoastalCity`, `targetIsNaval`. Actions `grantAmphibious`, `carry`, `canAttackWater`, `waterMovement`, `coastalDefense`. Harbors are coastal-only buildings.
+- **Hidden abilities:** an effect whose text names a knowledge, resource or unit type you do not know is hidden entirely. Once known, it appears in the Knowledge tree under its unit or building, marked with what revealed it.
+- **Deposits:** resources sit on tiles; worked when inside a city's territory.

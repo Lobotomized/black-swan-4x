@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Grid } from '../src/core/grid';
-import { foundCity, resolveTurn, spawnUnit, unitAt } from '../src/core/engine';
+import { cityTiles, foundCity, resolveTurn, spawnUnit, unitAt } from '../src/core/engine';
 import type { Content, Die, GameState, Orders, Terrain, UnitTypeDef } from '../src/core/types';
 import { createGame, DEFAULT_SETTINGS } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
@@ -10,7 +10,7 @@ import { decideOrders } from '../src/ai/ai';
 const die = (...v: number[]): Die => v.map(value => ({ value }));
 
 function unitDef(id: string, attack: Die, defense: Die, movement = 2): UnitTypeDef {
-  return { id, name: id, attack, defense, movement, canPonder: false, ponderPower: 0, canFound: false, cost: 5, resources: {}, tags: [], effects: [], tier: 1, sigil: 0 };
+  return { id, name: id, attack, defense, movement, ponderPower: 0, canFound: false, domain: 'land', cost: 5, resources: {}, tags: [], effects: [], tier: 1, sigil: 0 };
 }
 
 /** Small hand-built state on an open square grid for rules tests. */
@@ -23,11 +23,11 @@ function testState(units: UnitTypeDef[] = []): GameState {
   };
   const w = 10, h = 10;
   const mk = (id: number) => ({
-    id, name: `P${id}`, color: '#000', alive: true, isAI: false, known: [], resources: {}, ponder: {}, techLevels: {}, unitMods: {},
+    id, name: `P${id}`, color: '#000', alive: true, isAI: false, known: [], resources: {}, ponder: {}, ponderTopic: '', ponderMods: [], found: {}, upgrades: [], studied: [], techLevels: {}, unitMods: {},
     globalEffects: [], seenFaces: {}, seenUnitTypes: [], explored: new Array(w * h).fill(true), truces: {}, truceCooldown: {}, barren: [],
   });
   return {
-    seed: 1, turn: 1, rng: 12345, grid: { shape: 'square', width: w, height: h }, terrain: new Array<Terrain>(w * h).fill('plains'),
+    version: 2, deposits: new Array(w * h).fill(null), seed: 1, turn: 1, rng: 12345, grid: { shape: 'square', width: w, height: h }, terrain: new Array<Terrain>(w * h).fill('plains'),
     content, players: [mk(0), mk(1)], units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS },
   };
 }
@@ -155,16 +155,19 @@ describe('determinism and simultaneity', () => {
 
 describe('pondering', () => {
   it('progress is per topic, kept when switching, and completes into knowledge', () => {
-    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: false }] });
+    let s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: false }] });
+    const heldOf = (st: typeof s) => [...new Set(cityTiles(st, Object.values(st.cities).find(c => c.owner === 0)!).map(t => `terrain:${st.terrain[t]}`))];
+    for (let seed = 4; heldOf(s).length < 2; seed++) s = createGame({ seed, players: [{ isAI: false }, { isAI: false }] });
     const city = Object.values(s.cities).find(c => c.owner === 0)!;
     const p = s.players[0];
     const none = (pl: number): Orders => ({ player: pl, units: [], cities: [] });
-    resolveTurn(s, [{ player: 0, units: [], cities: [{ city: city.id, ponder: 'everything' }] }, none(1)]);
-    const prog = p.ponder['everything']?.progress ?? 0;
+    const held = [...new Set(cityTiles(s, city).map(t => `terrain:${s.terrain[t]}`))];
+    expect(held.length).toBeGreaterThan(1);
+    resolveTurn(s, [{ player: 0, units: [], cities: [], ponder: held[0] }, none(1)]);
+    const prog = p.ponder[held[0]]?.progress ?? 0;
     expect(prog).toBeGreaterThan(0);
-    const terr = `terrain:${s.terrain[city.tile]}`;
-    resolveTurn(s, [{ player: 0, units: [], cities: [{ city: city.id, ponder: terr }] }, none(1)]);
-    expect(p.ponder['everything']?.progress).toBe(prog);
+    resolveTurn(s, [{ player: 0, units: [], cities: [], ponder: held[1] }, none(1)]);
+    expect(p.ponder[held[0]]?.progress).toBe(prog);
     for (let i = 0; i < 40 && p.known.length === 0; i++) resolveTurn(s, [none(0), none(1)]);
     expect(p.known.length).toBeGreaterThan(0);
   });
@@ -186,7 +189,7 @@ describe('generation', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const c = generateContent(seed);
       for (const e of Object.values(c.effects)) {
-        const ok = (['unit', 'face', 'building', 'global'] as const).some(h => validateEffect(e, h).length === 0);
+        const ok = (['unit', 'face', 'building', 'global'] as const).some(h => ([undefined, 'land', 'water', 'amphibious'] as const).some(d => validateEffect(e, h, d).length === 0));
         expect(ok, `${seed} ${e.id} ${e.text}`).toBe(true);
       }
     }

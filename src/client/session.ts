@@ -2,6 +2,7 @@
 import { decideOrders } from '../ai/ai';
 import { resolveTurn } from '../core/engine';
 import type { GameState, Orders } from '../core/types';
+import { STATE_VERSION } from '../core/types';
 import { viewFor, type PlayerView } from '../core/view';
 import { createGame, type NewGameOptions } from '../gen/game';
 
@@ -38,7 +39,8 @@ export class LocalSession implements Session {
   static saved(): GameState | null {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
-      return raw ? (JSON.parse(raw) as GameState) : null;
+      const st = raw ? (JSON.parse(raw) as GameState) : null;
+      return st && st.version === STATE_VERSION ? st : null; // saves from an older version of the rules can't be resumed
     } catch { return null; }
   }
   static clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ } }

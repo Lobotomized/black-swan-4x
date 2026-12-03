@@ -1,0 +1,174 @@
+// Cards: one look for everything you can inspect (unit types, units, buildings, resources).
+// Built only from the PlayerView, so they can never show what the player doesn't know.
+import type { PlayerView, ViewFace, ViewUnit, ViewUnitType } from '../core/view';
+import { faceSVG, resourceSVG, sigilSVG, sigilSpec } from './ink';
+
+export const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+export function effectText(v: PlayerView, id?: string) { return id && v.effects[id] ? v.effects[id].text : ''; }
+
+/** One die as a row of faces. `base` (own units) marks faces an upgrade changed. */
+export function diceRow(v: PlayerView, faces: (ViewFace | null)[], base?: ViewFace[], why?: string): string {
+  return `<div class="dice">${faces.map((f, i) => {
+    const temp = f?.until !== undefined;
+    const changed = !temp && !!base && !!f && (i >= base.length || base[i].value !== f.value);
+    const tip = [f?.effect ? effectText(v, f.effect) : '', temp ? `Cursed face: gone at the start of turn ${f!.until}` : '', changed ? `Upgraded${why ? ' by ' + why : ''}${i < (base?.length ?? 0) ? ` (was ${base![i].value})` : ' (new face)'}` : ''].filter(Boolean).join(' · ');
+    return `<span class="face ${changed ? 'up' : ''} ${temp ? 'temp' : ''}" title="${esc(tip)}">${faceSVG(f, f?.effect ? v.effects[f.effect]?.kind : undefined)}</span>`;
+  }).join('')}</div>`;
+}
+
+export type ResStatus = 'have' | 'gathering' | 'missing' | 'unknown';
+export function resStatus(v: PlayerView, rid: string, need: number): ResStatus {
+  const r = v.resources[rid];
+  if (!r) return 'unknown';
+  if (r.amount >= need) return 'have';
+  return r.income > 0 ? 'gathering' : 'missing';
+}
+const STATUS_TIP: Record<ResStatus, string> = {
+  have: 'in your stores',
+  gathering: 'not enough yet; your cities are gathering it',
+  missing: 'none of your cities works this: not in your territory',
+  unknown: 'requires a resource you have not discovered',
+};
+
+/** Resource requirement chips: glyph, amount, colored by whether you have it. */
+export function resChips(v: PlayerView, req: Record<string, number> | undefined): string {
+  if (!req) return '';
+  return Object.entries(req).map(([rid, n]) => {
+    const r = v.resources[rid];
+    const st = resStatus(v, rid, n);
+    const name = r ? r.name : 'an unknown resource';
+    const have = r ? ` (you have ${r.amount}${r.income ? `, +${r.income}/turn` : ''})` : '';
+    return `<span class="rchip ${st}" data-res="${r ? esc(rid) : ''}" title="${esc(`${n} ${name}${have}: ${STATUS_TIP[st]}`)}">${resourceSVG(r ? r.glyph : null, 15, st === 'missing')}<b>${n}</b>${r ? '' : '<i>?</i>'}</span>`;
+  }).join('');
+}
+
+export function resStatusLine(v: PlayerView, req: Record<string, number> | undefined): string {
+  if (!req || !Object.keys(req).length) return '';
+  const lines = Object.entries(req).map(([rid, n]) => {
+    const r = v.resources[rid];
+    const st = resStatus(v, rid, n);
+    return `<li class="rs-${st}">${resourceSVG(r ? r.glyph : null, 14, st === 'missing')} ${n} ${esc(r ? r.name : 'unknown resource')}: <i>${STATUS_TIP[st]}${r ? ` (have ${r.amount})` : ''}</i></li>`;
+  });
+  return `<ul class="reqs">${lines.join('')}</ul>`;
+}
+
+const DOMAIN_TEXT = { land: 'land', water: 'ship (water only)', amphibious: 'amphibious' } as const;
+
+function statLine(t: ViewUnitType, movement: number, baseMove?: number): string {
+  const bits: string[] = [];
+  bits.push(`<span class="${baseMove !== undefined && baseMove !== movement ? 'upt' : ''}">Movement ${movement}${baseMove !== undefined && baseMove !== movement ? ` (was ${baseMove})` : ''}</span>`);
+  bits.push(DOMAIN_TEXT[t.domain]);
+  if (t.domain === 'amphibious') bits.push(`−1 on every face ${t.home === 'water' ? 'on land' : 'on water'}`);
+  if (t.ponderPower) bits.push(`<span class="${t.ponderPower > 0 ? 'pp-plus' : 'pp-minus'}">${t.ponderPower > 0 ? '+' : '−'}${Math.abs(t.ponderPower)} ponder power</span>`);
+  if (t.carry) bits.push(`carries ${t.carry}`);
+  if (t.waterMove) bits.push(`+${t.waterMove} move on water`);
+  if (t.strikesWater) bits.push('strikes adjacent water');
+  return bits.join(' · ');
+}
+
+/** Card for a unit type (from the build list), or for a unit on the map. */
+export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string {
+  const t = v.unitTypes[typeId];
+  if (!t) return '<p class="muted">Unknown.</p>';
+  const owner = unit ? v.players[unit.owner] : v.players[v.me];
+  const mine = unit ? unit.mine : true;
+  const attack = unit ? unit.attack : t.attack;
+  const defense = unit ? unit.defense : t.defense;
+  const movement = unit ? unit.movement : t.movement;
+  const spec = sigilSpec({ ...t, attack, defense, movement });
+  const ups = mine ? t.upgrades ?? [] : [];
+  const lastUp = ups.length ? ups[ups.length - 1].name : undefined;
+  const ownerText = unit ? (unit.mine ? 'yours' : esc(owner.name)) : 'can be trained';
+  let h = `<div class="headrow">${sigilSVG(spec, owner.color)}<div><h2>${esc(t.name)}</h2><div class="meta">${ownerText} · tier ${t.tier}${unit?.shield ? ' · warded' : ''}${ups.length ? ` · <span class="upt">${ups.length} upgrade${ups.length > 1 ? 's' : ''}</span>` : ''}</div></div></div>`;
+  h += `<p class="stats">${statLine(t, movement, mine && t.base ? t.base.movement : undefined)}</p>`;
+  if (unit?.penalty) h += `<p class="warn">Out of its element here: −${unit.penalty} on every face.</p>`;
+  h += `<h3>Attack die <span class="dsz">${attack.length} faces</span></h3>${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp)}<h3>Defense die <span class="dsz">${defense.length} faces</span></h3>${diceRow(v, defense, mine ? t.base?.defense : undefined, lastUp)}`;
+  const faceEffects = [...attack, ...defense].filter(f => f?.effect).map(f => f!.effect!);
+  const abil = [...t.effects, ...new Set(faceEffects)].filter(e => v.effects[e]);
+  if (abil.length) h += `<h3>Abilities</h3><ul class="abilities">${abil.map(e => `<li>${esc(effectText(v, e))}${v.effects[e].gatedBy.length ? ` <span class="gate">revealed by ${esc(v.effects[e].gatedBy.map(k => v.knowledge.find(x => x.id === k)?.name ?? '').filter(Boolean).join(', '))}</span>` : ''}</li>`).join('')}</ul>`;
+  if (!mine) {
+    const hidden = [...attack, ...defense].filter(f => !f).length;
+    if (hidden) h += `<p class="muted">${hidden} faces unknown. Watch it fight to learn more.</p>`;
+    if (!t.effects.length) h += `<p class="muted">Its abilities, if any, are unknown.</p>`;
+    return h;
+  }
+  if (t.cost !== undefined) {
+    h += `<h3>Cost</h3><p>${t.cost} production${t.resources && Object.keys(t.resources).length ? ' and:' : '.'}</p>${resStatusLine(v, t.resources)}`;
+  }
+  if (ups.length) {
+    h += `<h3>Upgrades</h3><ul class="abilities ups">${ups.map(u => `<li><b>${esc(u.name)}</b> <span class="muted">turn ${u.turn}</span><br>${esc(u.changes.join('; '))}</li>`).join('')}</ul>`;
+  }
+  return h;
+}
+
+export function buildingCard(v: PlayerView, id: string, slots?: { used: number; max: number }): string {
+  const b = v.buildings[id];
+  if (!b) return '<p class="muted">Unknown.</p>';
+  let h = `<h2>⌂ ${esc(b.name)}</h2><div class="meta">building${b.coastal ? ' · harbor: coastal cities only' : ''}</div>`;
+  const does: string[] = [];
+  if (b.ponderPower) does.push(`${b.ponderPower > 0 ? '+' : '−'}${Math.abs(b.ponderPower)} ponder power while it stands.`);
+  for (const [r, n] of Object.entries(b.produces)) does.push(`+${n} ${v.resources[r]?.name ?? 'of something'} each turn.`);
+  if (b.waterProduction) does.push(`+1 production for every ${b.waterProduction} water tiles the city holds.`);
+  if (b.navalDiscount) does.push(`Ships cost ${Math.round(b.navalDiscount * 100)}% less to build here.`);
+  for (const e of b.effects) if (v.effects[e]) does.push(effectText(v, e));
+  h += `<h3>What it does</h3>${does.length ? `<ul class="abilities">${does.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : '<p class="muted">Nothing you can name yet.</p>'}`;
+  if (b.cost !== undefined) h += `<h3>Cost</h3><p>${b.cost} production${b.resources && Object.keys(b.resources).length ? ' and:' : '.'}</p>${resStatusLine(v, b.resources)}`;
+  if (slots) h += `<p class="muted">Takes one of this city's ${slots.max} building slots (${slots.used} used).</p>`;
+  return h;
+}
+
+export function resourceCard(v: PlayerView, rid: string): string {
+  const r = v.resources[rid];
+  if (!r) return '<p class="muted">Unknown.</p>';
+  const deposits = v.deposits.filter(d => d === rid).length;
+  const worked = v.deposits.filter((d, i) => d === rid && v.owner[i] >= 0 && v.cities.find(c => c.id === v.owner[i])?.mine).length;
+  let h = `<div class="headrow">${resourceSVG(r.glyph, 40)}<div><h2>${esc(r.name)}</h2><div class="meta">found in ${esc(r.terrains.join(' and '))}</div></div></div>`;
+  h += `<p>In your stores: <b>${r.amount}</b>. Gathering <b>+${r.income}</b> per turn${worked ? ` from ${worked} deposit${worked > 1 ? 's' : ''} in your land` : ''}.</p>`;
+  h += `<p class="muted">${deposits} known deposit${deposits === 1 ? '' : 's'} on the map. A city gathers from deposits inside its territory.</p>`;
+  if (r.neededBy.length) h += `<h3>Needed by</h3><ul class="abilities">${r.neededBy.map(n => `<li>${n.kind === 'building' ? '⌂ ' : ''}<a href="#" data-card="${n.kind}:${esc(n.id)}">${esc(n.name)}</a>: ${n.amount}</li>`).join('')}</ul>`;
+  else h += `<p class="muted">Nothing you know of needs it yet.</p>`;
+  return h;
+}
+
+export const DOES_NOTHING_ALONE = 'Does nothing by itself. It only works together with something you have not discovered yet.';
+
+/** What a discovery does for you right now, one plain line per thing. Empty when it does nothing on its own. */
+export function knowledgeDoes(v: PlayerView, kid: string): { text: string; card?: string }[] {
+  const k = v.knowledge.find(x => x.id === kid);
+  if (!k) return [];
+  const out: { text: string; card?: string }[] = [];
+  const u = k.unlocks.unit ? v.unitTypes[k.unlocks.unit] : undefined;
+  const b = k.unlocks.building ? v.buildings[k.unlocks.building] : undefined;
+  const r = k.unlocks.resource ? v.resources[k.unlocks.resource] : undefined;
+  if (u) out.push({ text: `Lets you train ${u.name}${u.domain === 'water' ? ' (a ship)' : ''}.`, card: `unit:${u.id}` });
+  if (b) out.push({ text: `Lets you build ${b.name}${b.coastal ? ' in coastal cities' : ''}.`, card: `building:${b.id}` });
+  if (r) out.push({ text: `${r.name} deposits now show on the map. Your cities gather from the ones in their land.`, card: `res:${r.id}` });
+  for (const e of k.unlocks.effects ?? []) if (v.effects[e]) out.push({ text: v.effects[e].text });
+  // abilities elsewhere whose text this discovery made readable
+  for (const e of Object.values(v.effects)) {
+    if (!e.gatedBy.includes(kid)) continue;
+    const host = Object.values(v.unitTypes).find(t => t.effects.includes(e.id) || [...t.attack, ...t.defense].some(f => f?.effect === e.id));
+    const hostB = Object.values(v.buildings).find(x => x.effects.includes(e.id));
+    const hostK = v.knowledge.find(x => x.id !== kid && x.unlocks.effects?.includes(e.id));
+    const of = host ? ` of ${host.name}` : hostB ? ` of ${hostB.name}` : hostK ? ` from ${hostK.name}` : '';
+    out.push({ text: `Reveals ${e.name || 'an ability'}${of}: ${e.text}`, card: `effect:${e.id}` });
+  }
+  return out;
+}
+
+export function knowledgeCard(v: PlayerView, kid: string, inner?: (key: string) => string): string {
+  const k = v.knowledge.find(x => x.id === kid);
+  if (!k) return '<p class="muted">Unknown.</p>';
+  const does = knowledgeDoes(v, kid);
+  let h = `<h2>${esc(k.name)}</h2><div class="meta">${k.kind === 'bonus' ? 'insight' : esc(k.kind)} · found turn ${k.turn} pondering ${esc(k.fromLabel)}</div>`;
+  h += `<h3>What it does</h3>`;
+  h += does.length
+    ? `<ul class="abilities">${does.map(d => `<li>${d.card ? `<a href="#" data-card="${esc(d.card)}">${esc(d.text)}</a>` : esc(d.text)}</li>`).join('')}</ul>`
+    : `<p class="warn">${DOES_NOTHING_ALONE}</p>`;
+  h += `<p class="muted">You can ponder on it to find what it leads to.</p>`;
+  // the thing it unlocked, in full, so one tap shows everything
+  const main = k.unlocks.unit ? `unit:${k.unlocks.unit}` : k.unlocks.building ? `building:${k.unlocks.building}` : k.unlocks.resource ? `res:${k.unlocks.resource}` : '';
+  if (main && inner) h += `<div class="inner-card">${inner(main)}</div>`;
+  return h;
+}

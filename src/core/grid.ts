@@ -1,9 +1,49 @@
 // Abstract grid. Rules only use neighbors()/distance()/within(); never the shape.
-export type GridShape = 'square' | 'hex' | 'tri';
+export type GridShape = 'square' | 'hex' | 'tri' | 'pent' | 'hept' | 'oct';
 export interface GridSpec { shape: GridShape; width: number; height: number }
 export interface Point { x: number; y: number }
 
 const SQRT3 = Math.sqrt(3);
+// Cairo pentagonal tiling: equal-sided pentagons when 3s² + 2s − 2 = 0
+const CAIRO_S = (-2 + Math.sqrt(28)) / 6;
+const CAIRO_K = 1.12;
+// octagons: a square grid of side OCT, corners cut; the small diamond gaps join diagonal neighbors
+const OCT = 1.65, OCT_CUT = OCT / (2 + Math.SQRT2);
+// heptagons: hexes whose east-west edge (between columns 2k and 2k+1) is bent into the odd tile
+const HEPT_BEND = 0.4;
+const CAIRO_K_UNUSED = 0; // scale so a pentagon covers about as much ground as a hex
+
+/**
+ * Pentagons of the Cairo tiling. A checkerboard of 2x2 cells, each split by a short segment
+ * (horizontal on even cells, vertical on odd ones). Every pentagon straddles the side shared by
+ * two cells: tile (x, y) with x = 2i + k is the top side of cell (i, y) when k = 0, its right side when k = 1.
+ */
+function cairoPolygon(x: number, y: number): Point[] {
+  const s = CAIRO_S;
+  const i = Math.floor(x / 2), k = x % 2;
+  type Side = 'top' | 'bottom' | 'left' | 'right';
+  // points strictly between the side's two corners, ordered from the first corner to the second
+  const between = (ci: number, cj: number, side: Side): Point[] => {
+    const cx = 2 * ci + 1, cy = 2 * cj + 1, horiz = (ci + cj) % 2 === 0;
+    const L = { x: cx - s, y: cy }, R = { x: cx + s, y: cy }, B = { x: cx, y: cy - s }, T = { x: cx, y: cy + s };
+    // corners: top/bottom go left -> right, left/right go low y -> high y
+    if (side === 'top') return horiz ? [L, R] : [T];
+    if (side === 'bottom') return horiz ? [L, R] : [B];
+    if (side === 'left') return horiz ? [L] : [B, T];
+    return horiz ? [R] : [B, T];
+  };
+  let pts: Point[];
+  if (k === 0) {
+    // between cell (i, y) below and (i, y + 1) above; corners (2i, 2y+2) and (2i+2, 2y+2)
+    const c1 = { x: 2 * i, y: 2 * y + 2 }, c2 = { x: 2 * i + 2, y: 2 * y + 2 };
+    pts = [c1, ...between(i, y, 'top'), c2, ...between(i, y + 1, 'bottom').reverse()];
+  } else {
+    // between cell (i, y) and (i + 1, y); corners (2i+2, 2y) and (2i+2, 2y+2)
+    const c1 = { x: 2 * i + 2, y: 2 * y }, c2 = { x: 2 * i + 2, y: 2 * y + 2 };
+    pts = [c1, ...between(i, y, 'right'), c2, ...between(i + 1, y, 'left').reverse()];
+  }
+  return pts.map(p => ({ x: p.x * CAIRO_K, y: p.y * CAIRO_K }));
+}
 
 export class Grid {
   readonly shape: GridShape;
@@ -19,7 +59,8 @@ export class Grid {
     this.height = spec.height;
     this.size = spec.width * spec.height;
     this.nbrs = [];
-    for (let id = 0; id < this.size; id++) this.nbrs.push(this.computeNeighbors(id));
+    if (this.shape === 'pent') this.nbrs.push(...this.sharedEdgeNeighbors());
+    else for (let id = 0; id < this.size; id++) this.nbrs.push(this.computeNeighbors(id));
   }
 
   get spec(): GridSpec { return { shape: this.shape, width: this.width, height: this.height }; }
@@ -33,7 +74,9 @@ export class Grid {
     let offs: [number, number][];
     if (this.shape === 'square') {
       offs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    } else if (this.shape === 'hex') {
+    } else if (this.shape === 'oct') {
+      offs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+    } else if (this.shape === 'hex' || this.shape === 'hept') {
       // pointy-top, odd rows shifted right
       offs = y % 2
         ? [[1, 0], [-1, 0], [0, -1], [1, -1], [0, 1], [1, 1]]
@@ -48,6 +91,18 @@ export class Grid {
       if (this.inBounds(nx, ny)) out.push(this.id(nx, ny));
     }
     return out;
+  }
+
+  /** Neighbors are tiles sharing a whole edge (two corners). */
+  private sharedEdgeNeighbors(): number[][] {
+    const key = (p: Point) => `${Math.round(p.x * 1000)},${Math.round(p.y * 1000)}`;
+    const at = new Map<string, number[]>();
+    for (let id = 0; id < this.size; id++) for (const p of this.polygon(id)) { const k = key(p); (at.get(k) ?? at.set(k, []).get(k)!).push(id); }
+    return Array.from({ length: this.size }, (_, id) => {
+      const count = new Map<number, number>();
+      for (const p of this.polygon(id)) for (const o of at.get(key(p))!) if (o !== id) count.set(o, (count.get(o) ?? 0) + 1);
+      return [...count].filter(([, n]) => n >= 2).map(([o]) => o).sort((a, b) => a - b);
+    });
   }
 
   neighbors(id: number): readonly number[] { return this.nbrs[id]; }
@@ -112,8 +167,10 @@ export class Grid {
   // ---------- geometry for rendering (unit = tile "radius" 1) ----------
   center(id: number): Point {
     const [x, y] = this.xy(id);
+    if (this.shape === 'pent') { const p = cairoPolygon(x, y); return { x: p.reduce((a, q) => a + q.x, 0) / p.length, y: p.reduce((a, q) => a + q.y, 0) / p.length }; }
     if (this.shape === 'square') return { x: x * 1.6 + 0.8, y: y * 1.6 + 0.8 };
-    if (this.shape === 'hex') return { x: (x + 0.5 * (y % 2) + 0.5) * SQRT3, y: y * 1.5 + 1 };
+    if (this.shape === 'hex' || this.shape === 'hept') return { x: (x + 0.5 * (y % 2) + 0.5) * SQRT3, y: y * 1.5 + 1 };
+    if (this.shape === 'oct') return { x: x * OCT + OCT / 2, y: y * OCT + OCT / 2 };
     const s = 2.1, h = (s * SQRT3) / 2;
     const up = (x + y) % 2 === 0;
     return { x: (x * s) / 2 + s / 2, y: y * h + (up ? (2 * h) / 3 : h / 3) };
@@ -121,18 +178,30 @@ export class Grid {
 
   polygon(id: number): Point[] {
     const [x, y] = this.xy(id);
+    if (this.shape === 'pent') return cairoPolygon(x, y);
     if (this.shape === 'square') {
       const x0 = x * 1.6, y0 = y * 1.6;
       return [{ x: x0, y: y0 }, { x: x0 + 1.6, y: y0 }, { x: x0 + 1.6, y: y0 + 1.6 }, { x: x0, y: y0 + 1.6 }];
     }
-    if (this.shape === 'hex') {
+    if (this.shape === 'hex' || this.shape === 'hept') {
       const c = this.center(id);
       const pts: Point[] = [];
       for (let i = 0; i < 6; i++) {
         const a = (Math.PI / 180) * (60 * i - 30);
         pts.push({ x: c.x + Math.cos(a), y: c.y + Math.sin(a) });
       }
+      if (this.shape === 'hept') {
+        // the seventh corner: even columns bulge east, odd columns take the dent on their west side
+        const h = SQRT3 / 2;
+        if (x % 2 === 0) pts.splice(1, 0, { x: c.x + h + HEPT_BEND, y: c.y });
+        else pts.splice(4, 0, { x: c.x - h + HEPT_BEND, y: c.y });
+      }
       return pts;
+    }
+    if (this.shape === 'oct') {
+      const x0 = x * OCT, y0 = y * OCT, k = OCT_CUT, e = OCT;
+      return [{ x: x0 + k, y: y0 }, { x: x0 + e - k, y: y0 }, { x: x0 + e, y: y0 + k }, { x: x0 + e, y: y0 + e - k },
+        { x: x0 + e - k, y: y0 + e }, { x: x0 + k, y: y0 + e }, { x: x0, y: y0 + e - k }, { x: x0, y: y0 + k }];
     }
     const s = 2.1, h = (s * SQRT3) / 2;
     const up = (x + y) % 2 === 0;
@@ -140,6 +209,19 @@ export class Grid {
     return up
       ? [{ x: x0 + s / 2, y: y0 }, { x: x0 + s, y: y0 + h }, { x: x0, y: y0 + h }]
       : [{ x: x0, y: y0 }, { x: x0 + s, y: y0 }, { x: x0 + s / 2, y: y0 + h }];
+  }
+
+  /** Octagon maps only: the small diamonds between four octagons, with those four tiles. */
+  gaps(): { poly: Point[]; tiles: number[] }[] {
+    if (this.shape !== 'oct') return [];
+    const out: { poly: Point[]; tiles: number[] }[] = [];
+    const k = OCT_CUT;
+    for (let y = 1; y < this.height; y++) for (let x = 1; x < this.width; x++) {
+      const cx = x * OCT, cy = y * OCT;
+      out.push({ poly: [{ x: cx, y: cy - k }, { x: cx + k, y: cy }, { x: cx, y: cy + k }, { x: cx - k, y: cy }],
+        tiles: [this.id(x - 1, y - 1), this.id(x, y - 1), this.id(x - 1, y), this.id(x, y)] });
+    }
+    return out;
   }
 
   /** Size of the drawing in grid units. */
@@ -150,5 +232,5 @@ export class Grid {
   }
 
   /** Visual scale factor of one tile relative to hex (for sizing glyphs). */
-  tileScale(): number { return this.shape === 'tri' ? 0.62 : this.shape === 'square' ? 0.85 : 0.9; }
+  tileScale(): number { return this.shape === 'tri' ? 0.62 : this.shape === 'square' ? 0.85 : this.shape === 'pent' ? 0.8 : this.shape === 'oct' ? 0.85 : 0.9; }
 }
