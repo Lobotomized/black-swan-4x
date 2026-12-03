@@ -749,7 +749,20 @@ function toast(msg: string, ms = 2500) {
 function hideToast() { $('toast').hidden = true; }
 
 // ---------------------------------------------------------------- overlays: menu, handoff, lobby, game over
-function showOverlay(html: string, size = '') { closeScreen(); overlay.innerHTML = `<div class="sheet ${size}">${html}</div>`; overlay.hidden = false; }
+function showOverlay(html: string, size = '', keepScroll = false) {
+  closeScreen();
+  // re-rendering the same screen (the menu after a choice) keeps where you were scrolled to, and open sections open
+  const oldSheet = overlay.querySelector<HTMLElement>('.sheet');
+  const sheetTop = keepScroll && !overlay.hidden ? oldSheet?.scrollTop ?? 0 : 0;
+  const overlayTop = keepScroll && !overlay.hidden ? overlay.scrollTop : 0;
+  const open = keepScroll ? [...overlay.querySelectorAll<HTMLDetailsElement>('details[open]')].map(d => d.className) : [];
+  overlay.innerHTML = `<div class="sheet ${size}">${html}</div>`;
+  overlay.hidden = false;
+  for (const cls of open) overlay.querySelectorAll<HTMLDetailsElement>('details').forEach(d => { if (d.className === cls) d.open = true; });
+  const sheet = overlay.querySelector<HTMLElement>('.sheet');
+  if (sheet) sheet.scrollTop = sheetTop;
+  overlay.scrollTop = overlayTop;
+}
 
 function showHandoff(name: string, color: string) {
   topbar.hidden = true; panel.hidden = true; closeScreen();
@@ -927,7 +940,7 @@ function showMenu() {
       <div class="row"><button class="ink-btn" id="m-host">Host these seats online</button></div>
       <div class="row"><input class="ink" id="m-code" placeholder="code" style="width:96px;text-transform:uppercase" aria-label="Match code" /><input class="ink" id="m-name" placeholder="your name" style="width:140px" aria-label="Your name" /><button class="ink-btn" id="m-join">Join</button></div>
     </details>
-  </div>`, 'wide');
+  </div>`, 'wide', true);
   overlay.querySelectorAll<HTMLInputElement>('[data-seat-name]').forEach(inp => { inp.oninput = () => { seats[Number(inp.dataset.seatName)].name = inp.value; }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-kind]').forEach(b => { b.onclick = () => { seats[Number(b.dataset.seatKind)].isAI = b.dataset.ai === '1'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-del]').forEach(b => { b.onclick = () => { seats.splice(Number(b.dataset.seatDel), 1); showMenu(); }; });
