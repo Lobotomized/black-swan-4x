@@ -741,6 +741,7 @@ const saveSetup = () => localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
 /** Optional mechanics: each one On / Off / Random on the menu. Add new mechanics here (and in Mechanics in core/types). */
 const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: string }> = {
   food: { title: 'Food', help: 'One universal resource that limits how many cities and units you can keep. Deposits run out; a hungry realm starves.', off: 'Off: the old game, with a supply limit of 4 units per city plus 2.' },
+  fog: { title: 'Fog of war', help: 'You see only what your units and cities see. Abilities can reveal, hide, blind, scry and veil.', off: 'Off: the whole map, every city and every unit is in plain sight from the first turn.' },
 };
 const TOGGLE_KEY = 'blackswan.mechanics';
 const toggles: Record<keyof Mechanics, ToggleChoice> = (() => {
@@ -806,6 +807,7 @@ function showMenu() {
       <div class="setting"><div class="setting-head"><span class="setting-title">Grid</span><span class="setting-help">The shape of every tile.</span></div><div class="chips">${shapes}</div></div>
       <div class="setting"><div class="setting-head"><span class="setting-title">Seed</span><span class="setting-help">Leave empty for a random world. The same seed and settings make the same world.</span></div>
         <input class="ink" id="m-seed" placeholder="random" inputmode="numeric" value="${esc(seedVal)}" /></div>
+      ${toggleRow('fog')}
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>

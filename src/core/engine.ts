@@ -232,11 +232,35 @@ export function foodUsed(state: GameState, pid: number, terr = territory(state))
 }
 export const foodSpare = (state: GameState, pid: number, terr = territory(state)) => foodCap(state, pid, terr) - foodUsed(state, pid, terr);
 
+/** Is fog of war in play? Off: everyone sees the whole map. */
+export const fogOn = (state: GameState) => state.settings.mechanics?.fog !== false;
+
+/** Fog of war: how much further than usual this unit sees (its own trait + realm-wide sight). */
+export function unitSight(state: GameState, u: Unit): number {
+  if (!fogOn(state)) return 0;
+  let s = 0;
+  for (const a of passives(state, u.type, 'sight')) if (a.kind === 'sight') s += a.amount;
+  for (const e of FOOD_PASSIVE(state, state.players[u.owner].globalEffects, 'sight')) if (e.action.kind === 'sight') s += e.action.amount;
+  return s;
+}
+/** Fog of war: how much further than usual this city sees (its buildings + realm-wide sight). */
+export function citySight(state: GameState, c: City): number {
+  if (!fogOn(state)) return 0;
+  let s = 0;
+  for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b].effects, 'sight')) if (e.action.kind === 'sight') s += e.action.amount;
+  for (const e of FOOD_PASSIVE(state, state.players[c.owner].globalEffects, 'sight')) if (e.action.kind === 'sight') s += e.action.amount;
+  return s;
+}
+export const isBlind = (state: GameState, u: Unit) => fogOn(state) && (u.blindUntil ?? 0) > state.turn;
+export const isVeiled = (state: GameState, u: Unit) => fogOn(state) && passives(state, u.type, 'veil').length > 0;
+
 export function visibleTiles(state: GameState, playerId: number): Set<number> {
   const grid = gridOf(state);
+  if (!fogOn(state)) return new Set(Array.from({ length: grid.size }, (_, i) => i));
   const vis = new Set<number>();
-  for (const u of unitsOf(state, playerId)) for (const t of grid.within(u.tile, state.settings.vision)) vis.add(t);
-  for (const c of citiesOf(state, playerId)) for (const t of grid.within(c.tile, c.radius + state.settings.cityVision)) vis.add(t);
+  for (const u of unitsOf(state, playerId)) for (const t of grid.within(u.tile, isBlind(state, u) ? 0 : state.settings.vision + unitSight(state, u))) vis.add(t);
+  for (const c of citiesOf(state, playerId)) for (const t of grid.within(c.tile, c.radius + state.settings.cityVision + citySight(state, c))) vis.add(t);
+  for (const w of state.watches ?? []) if (w.owner === playerId) for (const t of grid.within(w.tile, w.radius)) vis.add(t);
   // fog laid by others hides tiles, except where you stand
   for (const f of state.fog ?? []) {
     if (f.owner === playerId) continue;
@@ -246,6 +270,20 @@ export function visibleTiles(state: GameState, playerId: number): Set<number> {
     }
   }
   return vis;
+}
+
+/** Can this player see this unit? Its tile must be in sight; a veiled unit shows only to someone right next to it. */
+export function unitSeenBy(state: GameState, u: Unit, pid: number, vis = visibleTiles(state, pid)): boolean {
+  if (u.owner === pid) return true;
+  if (!vis.has(u.tile)) return false;
+  if (!isVeiled(state, u)) return true;
+  const grid = gridOf(state);
+  return [u.tile, ...grid.neighbors(u.tile)].some(t => (unitAt(state, t)?.owner === pid) || cityAt(state, t)?.owner === pid);
+}
+
+/** No foe can see this tile (fog of war). */
+function unseenByFoes(state: GameState, tile: number, owner: number, self?: Unit): boolean {
+  return state.players.every(p => p.id === owner || !p.alive || (self ? !unitSeenBy(state, self, p.id) : !visibleTiles(state, p.id).has(tile)));
 }
 
 function event(state: GameState, kind: string, text: string, players: number[], tile?: number, data?: Record<string, unknown>) {
@@ -333,6 +371,7 @@ function checkCondition(state: GameState, ctx: Ctx, cond: Condition): boolean {
     case 'resourceAtLeast': return (p.resources[cond.resource] ?? 0) >= cond.amount;
     case 'foodSpare': return foodSpare(state, p.id) >= cond.amount;
     case 'hungry': return foodSpare(state, p.id) <= 0;
+    case 'unseen': return fogOn(state) && tile !== undefined && unseenByFoes(state, tile, p.id, ctx.unit);
     case 'moved': return !!ctx.unit && ctx.unit.moved;
     case 'stayed': return !!ctx.unit && !ctx.unit.moved;
     case 'onWater': return tile !== undefined && isWater(state, tile);
@@ -423,6 +462,7 @@ function applyToUnit(state: GameState, u: Unit, a: Action, ctx: Ctx) {
     case 'phase': ctx.combat?.phase.add(u.id); break;
     case 'razeTerrain': if (!isWater(state, u.tile) && a.to !== 'water' && state.terrain[u.tile] !== a.to) state.terrain[u.tile] = a.to; break;
     case 'fog': addFog(state, u.owner, u.tile, a.radius, a.turns); break;
+    case 'blind': if (fogOn(state)) u.blindUntil = Math.max(u.blindUntil ?? 0, state.turn + a.turns); break;
     // units
     case 'split': ctx.combat?.split.add(u.id); break;
     case 'sacrifice': ctx.combat?.sacrifice.add(u.id); break;
@@ -448,6 +488,7 @@ function startOfTurnUpkeep(state: GameState) {
     for (const d of [u.attack, u.defense]) for (let i = d.length - 1; i >= 0; i--) if (d[i].until !== undefined && d[i].until! <= t) d.splice(i, 1);
   }
   if (state.fog) state.fog = state.fog.filter(f => f.until > t);
+  if (state.watches) state.watches = state.watches.filter(w => w.until > t);
   if (state.decoys) state.decoys = state.decoys.filter(d => d.until > t && !unitAt(state, d.tile));
   for (const p of state.players) {
     if (!p.forgotten?.length) continue;
@@ -467,6 +508,19 @@ function teleportHome(state: GameState, u: Unit): boolean {
   if (!cities.length) return false;
   u.tile = cities[0].tile; u.carriedBy = undefined;
   return true;
+}
+
+/** Scry: watch the land around the foe city nearest to the tile (the foe's from this fight, if any). */
+function addWatch(state: GameState, owner: number, tile: number | undefined, foe: number | undefined, turns: number) {
+  if (!fogOn(state)) return;
+  const grid = gridOf(state);
+  const from = tile ?? citiesOf(state, owner).find(c => c.capital)?.tile ?? citiesOf(state, owner)[0]?.tile ?? unitsOf(state, owner)[0]?.tile ?? 0;
+  const foes = Object.values(state.cities).filter(c => c.owner !== owner && (foe === undefined || c.owner === foe));
+  const target = foes.sort((a, b) => grid.distance(from, a.tile) - grid.distance(from, b.tile) || a.id - b.id)[0];
+  if (!target) return;
+  (state.watches ??= []).push({ owner, tile: target.tile, radius: target.radius + 1, until: state.turn + turns });
+  revealAround(state, state.players[owner], target.tile, target.radius + 1);
+  event(state, 'scry', `${state.players[owner].name} watches the land around ${target.name}.`, [owner], target.tile);
 }
 
 function addFog(state: GameState, owner: number, tile: number, radius: number, turns: number) {
@@ -616,6 +670,7 @@ function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
       event(state, 'tribute', `${p.name} took ${take} ${state.content.resources[res].name} from ${fp.name}.`, [p.id, fp.id]);
       break;
     }
+    case 'scry': addWatch(state, ctx.player, ctxTile(state, ctx), foeOf(ctx), a.turns); break;
     case 'spoil': {
       const f = foeOf(ctx);
       const fp = f !== undefined && f !== ctx.player ? state.players[f] : undefined;

@@ -2,7 +2,7 @@
 import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
-  resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, visibleTiles,
+  resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
 } from './engine';
 import type { GridSpec } from './grid';
 import type { Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog } from './types';
@@ -186,7 +186,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
   const units: ViewUnit[] = [];
   for (const u of Object.values(state.units)) {
     const mine = u.owner === pid;
-    if (!vis.has(u.tile)) continue;
+    if (!everything && !unitSeenBy(state, u, pid, vis)) continue;
     if (u.carriedBy !== undefined && !mine && !everything) continue; // cargo is hidden inside its ship
     addType(u.type);
     const seen = p.seenFaces[u.type];

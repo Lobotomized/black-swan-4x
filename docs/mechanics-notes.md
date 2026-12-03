@@ -130,3 +130,10 @@ Generated content types: **resources** (mapped to terrain), **unit types** (dice
 - Food deposits are exhausted with time: 25-45 turns of harvest, one used per turn a city works it.
 - Over the limit: each turn a random eater starves: a unit that eats Food, or a non-capital city that eats more than it gives (abandoned).
 - Verbs: harvest, spoil, forage, siege. Conditions: hungry, foodSpare N. Generated resources and their verbs are unchanged.
+
+## Fog of war (optional)
+
+- Fog already existed (units and cities see `vision` / `cityVision` tiles; `reveal` and `fog` verbs). It is now an optional mechanic, `Mechanics.fog`, on by default so default matches play as before.
+- Off: `visibleTiles` returns every tile, every player starts with the whole map explored, and no fog verbs or the `unseen` condition are generated.
+- New verbs (fog on only): sight (passive, +1-2 vision for a unit, a city via a building, or the whole realm via a discovery), blind (a foe in a fight sees only its own tile for 1-3 turns), scry (watch the land around the nearest foe city for 2-4 turns), veil (passive unit trait: foes see it only from an adjacent tile). Condition: unseen.
+- AI-vs-AI, 20 two-player matches: fog on 20/20 finished (median 67 on seeds 1000+, 57 on seeds 2000+, so mostly seed noise); fog off 19/20, median 38. With the whole map open the AI finds its foe sooner.

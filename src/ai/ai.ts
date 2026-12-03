@@ -4,6 +4,7 @@ import {
   buildBlocker, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
+  unitSeenBy,
   defaultTopic,
 } from '../core/engine';
 import { Rng } from '../core/rng';
@@ -60,7 +61,7 @@ export function decideOrders(state: GameState, pid: number): Orders {
   const myCities = citiesOf(state, pid);
   const myUnits = unitsOf(state, pid);
   const settlerId = state.content.settler;
-  const enemiesVisible = Object.values(state.units).filter(u => u.owner !== pid && u.carriedBy === undefined && vis.has(u.tile));
+  const enemiesVisible = Object.values(state.units).filter(u => u.owner !== pid && u.carriedBy === undefined && unitSeenBy(state, u, pid, vis));
   const enemyCities = Object.values(state.cities).filter(c => c.owner !== pid && p.explored[c.tile]);
   const sages = new Set(myUnits.filter(u => isSage(state, u)).map(u => u.id));
   const military = myUnits.filter(u => u.type !== settlerId && !sages.has(u.id) && u.domain !== 'water');

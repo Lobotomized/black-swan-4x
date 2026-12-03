@@ -4,13 +4,13 @@
 
 Ivan's standing rule: anything that changes how a match plays must be choosable on the start menu, and must offer **Random**. New features follow the same pattern without being asked.
 
-- **Optional mechanics** (whole systems, such as Food) get **On / Off / Random**.
+- **Optional mechanics** (whole systems, such as Food and Fog of war) get **On / Off / Random**.
   - Add the flag to `Mechanics` and `DEFAULT_MECHANICS` in `src/core/types.ts`.
-  - Add the toggle to `TOGGLES` in `src/client/main.ts`. The server passes `mechanics` through.
+  - Add the toggle to `TOGGLES` in `src/client/main.ts` and place its row on the menu. The server passes `mechanics` through.
   - **Off must leave no trace.** The match plays like the game before the mechanic existed:
     - no generated content for it (buildings, techs, unit traits);
-    - no grammar verbs or conditions (list them in `MECHANIC_VERBS` in `src/gen/effects.ts`);
-    - no rules in the engine (guard them with a check like `foodOn(state)`);
+    - no grammar verbs or conditions (list them in `MECHANIC_VERBS` and `MECHANIC_CONDITIONS` in `src/gen/effects.ts`, and only roll a condition when its mechanic is on);
+    - no rules in the engine (guard them with a check like `foodOn(state)` or `fogOn(state)`);
     - no UI (the view sends `null`, and the client hides it).
   - Add a test that generates and plays a match with the mechanic off and finds nothing of it.
 - **Numeric options** (depth, breadth, abundance, ...) get:

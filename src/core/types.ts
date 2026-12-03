@@ -23,6 +23,8 @@ export type Condition =
   | { kind: 'foodSpare'; amount: number }
   /** the owner is at or over its Food limit */
   | { kind: 'hungry' }
+  /** Fog of war: no foe can see the tile this happens on */
+  | { kind: 'unseen' }
   | { kind: 'moved' }
   | { kind: 'stayed' }
   | { kind: 'onWater' }
@@ -79,6 +81,11 @@ export type Action =
   | { kind: 'flood' } // an adjacent land tile becomes water
   | { kind: 'drain' } // an adjacent water tile becomes plains
   | { kind: 'fog'; turns: number; radius: number } // tiles around are hidden from foes
+  // ---- Fog of war
+  | { kind: 'sight'; amount: number } // passive: sees this many tiles further (unit, city, or all yours)
+  | { kind: 'blind'; turns: number } // the foe sees only its own tile for a while
+  | { kind: 'scry'; turns: number } // you watch the land around a foe's city for a while
+  | { kind: 'veil' } // passive: foes see it only from next to it
   // ---- units and cities
   | { kind: 'split' } // on death leaves a weaker copy behind (once)
   | { kind: 'summon'; turns: number } // a temporary unit appears next to it
@@ -232,8 +239,10 @@ export function isChoice(c: unknown): c is SettingChoice {
 export interface Mechanics {
   /** Food: one universal resource that limits cities + units (off = the old supply limit) */
   food: boolean;
+  /** Fog of war: you see only what your units and cities see (off = the whole map is open from the start) */
+  fog: boolean;
 }
-export const DEFAULT_MECHANICS: Mechanics = { food: true };
+export const DEFAULT_MECHANICS: Mechanics = { food: true, fog: true };
 export const MECHANIC_IDS = Object.keys(DEFAULT_MECHANICS) as (keyof Mechanics)[];
 /** A start-menu toggle: on, off, or rolled from the seed. */
 export type ToggleChoice = boolean | 'random';
@@ -339,6 +348,8 @@ export interface Unit {
   upgrades: number;
   /** summoned: disappears at the start of this turn */
   expires?: number;
+  /** Fog of war: blinded until this turn (sees only its own tile) */
+  blindUntil?: number;
   /** a split copy: cannot split again */
   noSplit?: boolean;
   /** has already cheated death by teleporting (works once) */
@@ -395,6 +406,8 @@ export interface GameState {
   settings: GameSettings;
   /** hidden areas (fog): foes can't see these tiles */
   fog?: { owner: number; tile: number; radius: number; until: number }[];
+  /** watched areas (scry): the owner sees these tiles */
+  watches?: { owner: number; tile: number; radius: number; until: number }[];
   /** false units shown to foes (decoy) */
   decoys?: { id: number; owner: number; type: string; tile: number; until: number }[];
 }

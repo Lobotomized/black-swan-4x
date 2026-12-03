@@ -12,8 +12,23 @@ Each of these can be a **preset** (a "soft" choice that covers a range; the matc
 | Knowledge tree breadth (units, buildings, discoveries per tier) | Narrow ×0.5-0.8, Standard ×0.8-1.2, Wide ×1.2-1.7, Vast ×1.7-2.5 | ×0.5-3 |
 | Food (the whole mechanic) | On, Off, Random | Off plays like the original game: no Food, supply limit of 4 units per city + 2 |
 | Food abundance (deposits and how long they last) | Scarce ×0.5, Standard ×1, Plentiful ×1.5, Lavish ×2 | ×0.5-2 |
+| Fog of war (the whole mechanic) | On, Off, Random | Off: the whole map, every city and every unit is visible from turn 1, and no fog verbs are generated |
 
 Grid shape and seed also have a random option. Depth 4 and breadth ×1 generate the original standard tree. In AI-vs-AI tests the extremes (depth 2 and 8, breadth ×0.5 and ×3) all produced valid trees and every match finished.
+
+## Fog of war
+
+Optional (start screen: On / Off / Random, on by default). On, you see only what your units and cities see, and the map starts unexplored. These grammar verbs exist only when fog is on:
+
+- **reveal**: nearby land is mapped.
+- **fog**: the land around a unit or city is hidden from foes for a few turns.
+- **sight** (passive): a unit, a city (from a building), or your whole realm (from a discovery) sees 1-2 tiles further.
+- **blind**: a foe struck in a fight sees only its own tile for 1-3 turns.
+- **scry**: you watch the land around the nearest foe city for 2-4 turns.
+- **veil** (passive unit trait): foes see the unit only from right next to it.
+- **unseen** (condition): the ability fires only while no foe can see the unit.
+
+Off plays like the game with no fog: no unexplored land, no hidden units, none of the verbs above.
 
 ## Food
 
