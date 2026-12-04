@@ -37,6 +37,8 @@ export type Condition =
   | { kind: 'nearWork' }
   /** Social policies: the owner has adopted at least this many policies */
   | { kind: 'policiesAtLeast'; amount: number }
+  /** Seasons: it is this season now */
+  | { kind: 'season'; season: Season }
   | { kind: 'moved' }
   | { kind: 'stayed' }
   | { kind: 'onWater' }
@@ -46,6 +48,12 @@ export type Condition =
   | { kind: 'targetIsNaval' };
 
 export type DieKind = 'attack' | 'defense';
+/** Seasons: the cycle, in order. */
+export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
+export type Season = (typeof SEASONS)[number];
+/** Seasons: turns each season lasts. */
+export const SEASON_RANGE: [number, number] = [2, 15];
+export const DEFAULT_SEASON_LENGTH = 5;
 
 export type Action =
   | { kind: 'addFace'; die: DieKind; value: number; effect?: string }
@@ -126,6 +134,9 @@ export type Action =
   // ---- Buildings outside cities (works)
   | { kind: 'fortify'; amount: number } // passive (work): your units on it or next to it roll this much higher when defending
   | { kind: 'industry'; amount: number } // passive (work): the city whose land it stands on gets this much more production
+  // ---- Seasons (they only ever touch abilities)
+  | { kind: 'hasten'; amount: number } // the season turns this many seasons ahead, for everyone
+  | { kind: 'perennial' } // passive: its seasonal abilities work in every season
   // ---- Social policies
   | { kind: 'culture'; amount: number } // passive: this much more culture each turn (a building, or the whole realm)
   | { kind: 'zeal'; amount: number } // the owner gains this much culture at once
@@ -217,6 +228,8 @@ export interface BuildingDef {
   navalDiscount?: number;
   /** Neighbourhood: what it gains from the tiles around its city */
   adjacency?: Adjacency;
+  /** Wonders: only one city in the world may raise it; it takes no building slot */
+  wonder?: boolean;
 }
 
 /**
@@ -387,6 +400,10 @@ export interface Mechanics {
   spells: boolean;
   /** Buildings outside cities: cities raise works on the tiles of their land (mines, farms, forts, towers...) */
   works: boolean;
+  /** Seasons: spring, summer, autumn and winter turn in a cycle; only abilities that name a season care */
+  seasons: boolean;
+  /** Wonders: great buildings, each of which only one city in the world can raise */
+  wonders: boolean;
   /** Social policies: realms earn culture and spend it on policies in themed branches; finishing a branch grants its crown */
   policies: boolean;
   /** Learn in order: nothing can be learned (found, researched, traded, stolen) before everything its effect names is known */
@@ -407,7 +424,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
-  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false,
+  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -645,6 +662,8 @@ export interface GameState {
   /** Roaming monsters: the Wilds' player id, and the lairs monsters come from */
   wild?: number;
   lairs?: { tile: number; domain: Domain }[];
+  /** Seasons: seasons skipped ahead (hasten) */
+  seasonShift?: number;
   /** Buildings outside cities: tile → the work standing there (its owner is whoever's city holds the land) */
   works?: Record<number, string>;
   /** turn-by-turn mode: whose turn it is */
@@ -675,6 +694,8 @@ export interface GameSettings {
   tickSeconds?: number;
   /** the numbers of the victory conditions in play */
   victory?: VictorySettings;
+  /** Seasons: turns each season lasts (only when seasons are in play) */
+  seasonLength?: number;
   /** roaming monsters, when any are in play */
   monsters?: MonsterSettings;
   /** late-game pressure: from this turn on, every `erosionEvery` turns each city's walls lose their highest face */

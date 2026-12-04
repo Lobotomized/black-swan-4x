@@ -2,7 +2,7 @@
 import { Grid } from '../core/grid';
 import type { GridShape } from '../core/grid';
 import type { SpellCast, DealTerms, DiploOrder, Orders, SettingChoice, Topic } from '../core/types';
-import { BREADTH_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
+import { BREADTH_RANGE, SEASON_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
 import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE, workCard, WORK_MARK } from './cards';
@@ -134,6 +134,7 @@ function topicLabel(t: Topic) {
   return t ? view!.ponder.topics.find(x => x.topic === t)?.label ?? t : 'Choose what to ponder';
 }
 
+const SEASON_MARK: Record<string, string> = { spring: '❀', summer: '☀', autumn: '❦', winter: '❄' };
 function drawTop() {
   if (!view) return;
   const me = view.players[view.me];
@@ -146,6 +147,7 @@ function drawTop() {
       : `<button class="chip ponder ${pw === 0 ? 'zero' : ''} ${currentTopic() ? '' : 'unset'}" id="chip-ponder" title="Pondering ${esc(topicLabel(currentTopic()))} with ${pw} ponder power per turn">∴ ${esc(topicLabel(currentTopic()))} <b>+${pw}</b></button>`) +
     (view.food ? `<button class="chip res ${view.food.used >= view.food.cap ? 'full' : ''}" data-res="food" title="${esc(`Food: your cities and units eat ${view.food.used} of ${view.food.cap}. Each city eats 1, most units 1, heavy ones 2.`)}">${foodSVG(14)} Food <b>${view.food.used}/${view.food.cap}</b></button>`
       : view.supply ? `<span class="chip" title="Units / supply limit">Units <b>${view.supply.used}/${view.supply.cap}</b></span>` : '') +
+    (view.season ? `<span class="chip season" title="${esc(`Seasons turn every ${view.season.length} turns. Only abilities that name a season care which one it is.`)}">${SEASON_MARK[view.season.name] ?? ''} ${view.season.name[0].toUpperCase() + view.season.name.slice(1)} <small>${view.season.turnsLeft} left</small></span>` : '') +
     (res || '<span class="chip"><i>no resources known yet</i></span>');
   $('resources').querySelectorAll<HTMLButtonElement>('[data-res]').forEach(b => { b.onclick = () => openCard(`res:${b.dataset.res}`); });
   $('chip-ponder').onclick = () => { selection = selection?.kind === 'ponder' ? null : { kind: 'ponder' }; renderPanel(); };
@@ -476,7 +478,7 @@ function cardHTML(key: string): string {
   if (kind === 'unit') return unitCard(v, id);
   if (kind === 'building') {
     const city = selection?.kind === 'card' && selection.back?.kind === 'city' ? v.cities.find(c => c.id === (selection as { back: { id: number } }).back.id) : undefined;
-    return buildingCard(v, id, city ? { used: city.buildings.length, max: 4 } : undefined);
+    return buildingCard(v, id, city ? { used: city.buildings.filter(b => !v.buildings[b]?.wonder).length, max: 4 } : undefined);
   }
   if (kind === 'work') return workCard(v, id);
   if (kind === 'res' && id === 'food') return foodCard(v);
@@ -541,7 +543,7 @@ function cityPanel(c: ViewCity): string {
   let h = `<h2 style="color:${owner.color}">${esc(c.name)}</h2><div class="meta">${c.capital ? 'capital · ' : ''}${c.mine ? 'yours' : esc(owner.name)} · reach ${c.radius} (highlighted)${c.coastal ? ' · coastal' : ''}</div>`;
   if (c.maxHp) h += hpBar(c.hp ?? c.maxHp, c.maxHp);
   h += `<h3>Walls</h3>${diceRow(v, c.defense)}${c.coastalDefense ? `<p class="muted">+${c.coastalDefense} against attacks from the water.</p>` : ''}`;
-  if (c.buildings.length) h += `<h3>Buildings</h3><div class="opts">${c.buildings.map(b => `<button class="opt" data-card="building:${esc(b)}"><span>⌂ ${esc(v.buildings[b]?.name ?? b)}</span><span class="info">ⓘ</span></button>`).join('')}</div>`;
+  if (c.buildings.length) h += `<h3>Buildings</h3><div class="opts">${c.buildings.map(b => `<button class="opt" data-card="building:${esc(b)}"><span>${v.buildings[b]?.wonder ? '★' : '⌂'} ${esc(v.buildings[b]?.name ?? b)}</span><span class="info">ⓘ</span></button>`).join('')}</div>`;
   if (!c.mine) {
     const ponders = v.players[c.owner]?.ponders;
     if (c.foreseen || ponders) h += `<h3>Foresight</h3><p>${c.foreseen ? `Building <b>${esc(c.foreseen)}</b>. ` : 'Building nothing. '}${ponders ? `${esc(v.players[c.owner].name)} ponders <b>${esc(ponders)}</b>.` : ''}</p><p class="muted">You see this until turn ${v.foresight}.</p>`;
@@ -559,7 +561,7 @@ function cityPanel(c: ViewCity): string {
   for (const o of c.buildOptions ?? []) {
     const here = o.kind === 'work' && !!build && build.startsWith(o.id + ':');
     const cls = `opt ${o.id === build || here ? 'sel' : ''} ${o.blocked ? 'blocked' : ''}`;
-    const mark = o.kind === 'building' ? '⌂ ' : o.kind === 'work' ? `${WORK_MARK[v.works?.types[o.id.slice(5)]?.kind ?? ''] ?? '⚒'} ` : '';
+    const mark = o.kind === 'building' ? (v.buildings[o.id.slice(9)]?.wonder ? '★ ' : '⌂ ') : o.kind === 'work' ? `${WORK_MARK[v.works?.types[o.id.slice(5)]?.kind ?? ''] ?? '⚒'} ` : '';
     h += `<div class="${cls}"><button class="pick" data-build="${esc(o.id)}" ${o.blocked ? 'disabled' : ''}><span class="nm">${mark}${esc(o.label)}${o.kind === 'work' ? ` <span class="muted">(outside${here ? ', placed' : ', pick a tile'})</span>` : ''}</span>` +
       `<span class="cost">${o.cost}⚒ ${resChips(v, o.resources)}${o.kind === 'unit' && v.food ? foodChip(v, o.food) : ''}</span>${o.blocked ? `<span class="why">${esc(o.blocked)}</span>` : ''}</button>` +
       `<button class="info" data-card="${esc(o.id)}" aria-label="What is this?" title="What is this?">ⓘ</button></div>`;
@@ -766,6 +768,11 @@ function victoryPanel(): string {
     }
     if (c.id === 'centre' && v.centreTile !== undefined) h += `<button class="ink-btn small" id="v-centre">Show the centre</button>`;
     h += `</div>`;
+  }
+  if (v.wonders) {
+    h += `<h3>Wonders of the world</h3>`;
+    if (!v.wonders.length) h += `<p class="muted">You know of no wonder yet. They are discoveries; a raised wonder is known to all.</p>`;
+    for (const w of v.wonders) h += `<p class="small">★ <a href="#" data-card="building:${esc(w.id)}">${esc(w.name)}</a>: ${w.city !== undefined ? `stands in ${esc(w.city)} (${name(w.owner!)})` : '<span class="muted">not raised yet</span>'}</p>`;
   }
   return h;
 }
@@ -1119,7 +1126,17 @@ let shape: GridShape | 'random' = 'random';
  */
 interface Preset { label: string; value: SettingChoice; tip: string }
 interface SettingDef { key: string; title: string; help: string; presets: Preset[]; full: [number, number]; step: number; dflt: SettingChoice; fmt: (n: number) => string; range: (lo: number, hi: number) => string }
-const SETTINGS: Record<'depth' | 'breadth' | 'food' | 'tick' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+const SETTINGS: Record<'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+  seasons: {
+    key: 'seasons', title: 'Season length', help: 'How many turns each season lasts.',
+    presets: [
+      { label: 'Fleeting', value: [2, 3], tip: '2-3 turns' },
+      { label: 'Standard', value: [4, 6], tip: '4-6 turns' },
+      { label: 'Long', value: [8, 10], tip: '8-10 turns' },
+      { label: 'Endless', value: [12, 15], tip: '12-15 turns' },
+    ],
+    full: SEASON_RANGE, step: 1, dflt: 5, fmt: n => `${n} turns`, range: (a, b) => `${a}-${b} turns`,
+  },
   monsterDensity: {
     key: 'monsterDensity', title: 'How many', help: 'Lairs per 100 tiles of their ground (land, sea, or the shore). Each lair starts with a beast, and a quiet lair breeds a new one now and then.',
     presets: [
@@ -1258,6 +1275,8 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   monstersAmphibious: { title: 'Shore monsters', help: 'Amphibious beasts that lair on the coast and hunt on land and water alike.', off: 'Off: no amphibious beasts.' },
   openTree: { title: 'Visible tree', help: 'Every discovery in the match, and what leads to each, is shown on the tree from the start.', off: 'Off: the tree shows only what you have found; the rest is unknown.' },
   science: { title: 'Discovery', help: 'Only with the visible tree. Pondering: pick a topic and find something linked to it. Science: pick any discovery on the tree as a goal, however far; research works toward it step by step.', off: 'Pondering: choose a topic; what it yields is hidden until found.', on: 'Science: choose any goal on the tree; research pays for each step on the way.', labels: ['Science', 'Pondering'] },
+  seasons: { title: 'Seasons', help: 'Spring, summer, autumn and winter turn in a cycle. Seasons change nothing by themselves: only abilities that name a season ("in winter: ...") care, and new verbs can hasten the seasons or make a unit ignore them.', off: 'Off: no seasons.' },
+  wonders: { title: 'Wonders', help: 'Great buildings, each a discovery, that only one city in the world can raise. They take no building slot and give a lot; if a rival finishes one first, your work on it is lost.', off: 'Off: no wonders.' },
   policies: { title: 'Social policies', help: 'Cities make culture each turn; spend it on policies in themed branches (in the style of Civilization V). Embrace a branch, adopt its policies one by one, and finish it for its crown. Later branches open with more discoveries; some shut each other out. Every policy comes from the effect grammar.', off: 'Off: no culture and no policies.' },
   spells: { title: 'Global Effects', help: 'A spellbook: spells are discoveries in the knowledge tree, refined like any tech. Cast one by spending resources, on a tile you can see or on your whole realm: bolts, curses, blessings, summons, fog, blight, bounty.', off: 'Off: no spells.' },
   strictOrder: { title: 'Learn in order', help: 'Nothing can be learned before everything it names: a unit whose ability yields a resource needs that resource first, a spell needs the resources it costs, a discovery that acts on a unit needs that unit. Applies to pondering, research, trades and theft alike.', off: 'Off: a discovery can come before what it names (it simply waits to work).', on: 'On: each discovery waits until everything it names is known.' },
@@ -1348,7 +1367,8 @@ function showMenu() {
       ${toggleRow('fog')}
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
-    <section class="menu-sec"><h2>Cities</h2>${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('policies')}</section>
+    <section class="menu-sec"><h2>Cities</h2>${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}</section>
+    <section class="menu-sec"><h2>World</h2>${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}</div>${toggleRow('razeCities')}</section>
     <section class="menu-sec"><h2>Diplomacy</h2>
@@ -1404,7 +1424,7 @@ function showMenu() {
   document.getElementById('m-add')?.addEventListener('click', () => { seats.push({ name: PLAYER_NAMES[seats.length], isAI: true }); showMenu(); });
   document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
-  const choices = () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile } });
+  const choices = () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile } });
   $('m-start').onclick = () => {
     if (!seats.some(s => !s.isAI)) seats[0].isAI = false;
     startSession(new LocalSession({ seed: seedOf(), players: seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: shape === 'random' ? undefined : shape, ...choices() }));

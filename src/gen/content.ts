@@ -6,7 +6,7 @@ import type {
 import { clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type TreeShape } from '../core/types';
 import { knowledgeNeedsIn } from '../core/engine';
 import { actionText, describeEffect, makeAction, makeEffect, mechanicAllows, validateEffect, type GenCtx, type Namer } from './effects';
-import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, BRANCH_NOUNS, POLICY_NOUNS, resourceName, uniqueName } from './names';
+import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, BRANCH_NOUNS, POLICY_NOUNS, WONDER_NOUNS, resourceName, uniqueName } from './names';
 
 export const UNIT_BUDGET = (tier: number) => 7.5 + tier * 2.6;
 
@@ -322,7 +322,7 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
   }
 
   // ---------------- diplomacy: each part in play brings one discovery that works its deals (none when off)
-  const DIPLO_BONUS: [keyof Mechanics, Parameters<typeof makeEffect>[6]][] = [['peace', 'prolong'], ['trade', 'tariff'], ['lore', 'scholars'], ['winScore', 'acclaim'], ['science', 'mentor'], ['spells', 'attune']];
+  const DIPLO_BONUS: [keyof Mechanics, Parameters<typeof makeEffect>[6]][] = [['peace', 'prolong'], ['trade', 'tariff'], ['lore', 'scholars'], ['winScore', 'acclaim'], ['science', 'mentor'], ['spells', 'attune'], ['seasons', 'hasten']];
   for (const [part, verb] of DIPLO_BONUS) {
     if (!mechanics[part]) continue;
     const tier = Math.min(depth, 2);
@@ -623,6 +623,49 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
     const firsts = Object.values(buildings).filter(b => b.tier <= 2 && !b.coastal);
     if (firsts.length) { const b = pr.pick(firsts); const e = makeEffect(pr, 'building', b.tier, pctx, `pe${pN++}`, 99, 'culture'); if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); } }
     policies = { branches, policies: pols };
+  }
+
+  // ---------------- Wonders: great buildings, one city in the world each. From their own seed
+  if (mechanics.wonders) {
+    const wr = Rng.derive(seed, 'wonders');
+    const wctx = baseCtx();
+    const n = Math.max(3, Math.round((2 + depth) * breadth));
+    const FORCE: Parameters<typeof makeEffect>[6][] = ['cityDefense', 'cityRadius', 'acclaim', 'eureka', 'ponderBoost', 'produce', 'harvest', 'summon', 'culture', 'ward', 'sight', 'hasten', 'prolong', 'scry', 'channel'];
+    for (let i = 0; i < n; i++) {
+      const tier = Math.min(depth, 1 + Math.floor((i * depth) / n));
+      const id = `wd${i}`;
+      const rs = wr.shuffle([...landResIds]).slice(0, 2);
+      const b: BuildingDef = {
+        id, name: uniqueName(wr, usedNames, () => `The ${wr.pick(ADJ)} ${wr.pick(WONDER_NOUNS)}`), cost: 24 + tier * 12,
+        resources: Object.fromEntries(rs.map((r, j) => [r, Math.max(1, 2 + tier * 2 - j * 2)])), produces: {}, ponderPower: 0, effects: [], tier, glyph: wr.int(1e9), wonder: true,
+      };
+      // a great yield, and two effects (one of them a strong, rarely-seen one)
+      const kind = wr.pick(['ponder', 'produce', ...(food ? ['food'] : [])] as const);
+      if (kind === 'ponder') b.ponderPower = 2 + tier;
+      else if (kind === 'food') b.produces.food = 2 + tier;
+      else b.produces[wr.pick(resIds)] = 2 + tier;
+      for (const force of [...wr.shuffle(FORCE.filter(f => mechanicAllows(mechanics, f!)))].slice(0, 3)) {
+        const e = makeEffect(wr, 'building', tier + 1, wctx, `wde${i}_${b.effects.length}`, 99, force);
+        if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); }
+        if (b.effects.length >= 2) break;
+      }
+      buildings[id] = b;
+      const rel = rs.map(r => resK[r].id);
+      const lower = Object.keys(knowledge).filter(k => knowledge[k].tier < tier && knowledge[k].kind !== 'spell');
+      if (lower.length) rel.push(wr.pick(lower));
+      const k = addK({ name: b.name, tier, kind: 'building', unlocks: { building: id }, related: rel, sources: [...wr.shuffle(terrainTopics).slice(0, 2), ...rel.map(r => `knowledge:${r}`)], text: `Lets one of your cities raise ${b.name}, a wonder: only one city in the world can have it.` });
+      for (const r of rel) knowledge[r].related.push(k.id);
+    }
+  }
+
+  // ---------------- Seasons: a unit or two that ignore the season. From their own seed
+  if (mechanics.seasons) {
+    const sr = Rng.derive(seed, 'seasons');
+    const land = Object.values(units).filter(u => !u.monster && !u.canFound && u.domain !== 'water');
+    for (const u of sr.shuffle(land).slice(0, 2)) {
+      const e = makeEffect(sr, 'unit', u.tier, baseCtx(), `se${u.id}`, 99, 'perennial', u.domain);
+      if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; u.effects.push(e.id); }
+    }
   }
 
   return {

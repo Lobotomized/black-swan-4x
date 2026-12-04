@@ -7,7 +7,7 @@ import type {
   Action, Adjacency, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
   DieKind, KnowledgeDef, PlayerState, SpellCast, SpellMods, Terrain, Topic, Trigger, Unit, UnitTypeDef, WorkDef,
 } from './types';
-import { CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP } from './types';
+import { SEASONS, DEFAULT_SEASON_LENGTH, type Season, CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP } from './types';
 
 // ---------------------------------------------------------------- helpers
 
@@ -485,6 +485,7 @@ function checkCondition(state: GameState, ctx: Ctx, cond: Condition): boolean {
     }
     case 'nearCentre': return state.centreTile !== undefined && winOn(state, 'winCentre') && tile !== undefined && gridOf(state).distance(tile, state.centreTile) <= 1;
     case 'nearWork': return tile !== undefined && worksOn(state) && [tile, ...grid.neighbors(tile)].some(n => !!workAt(state, n) && landCity(state, n)?.owner === p.id);
+    case 'season': return seasonsOn(state) && (currentSeason(state) === cond.season || (!!ctx.unit && passives(state, ctx.unit.type, 'perennial').length > 0));
     case 'policiesAtLeast': return policiesOn(state) && adoptedCount(p) >= cond.amount;
     case 'nearMonster': return tile !== undefined && state.wild !== undefined && Object.values(state.units).some(u => u.owner === state.wild && grid.distance(u.tile, tile) <= 2);
     case 'atPeace': return diploOn(state, 'peace') && Object.values(p.truces).some(t => t > state.turn);
@@ -851,6 +852,10 @@ function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
       event(state, 'stealLore', `${p.name} learned ${state.content.knowledge[kid].name} from ${state.players[f].name}.`, [p.id, f]);
       break;
     }
+    case 'hasten': if (seasonsOn(state)) {
+      state.seasonShift = (state.seasonShift ?? 0) + a.amount;
+      event(state, 'season', `${p.name} hastened the seasons: it is ${currentSeason(state)} now.`, [], undefined, { season: currentSeason(state) });
+    } break;
     case 'zeal': if (policiesOn(state)) p.culture = (p.culture ?? 0) + a.amount; break;
     case 'acclaim': if (winOn(state, 'winScore')) p.acclaim = (p.acclaim ?? 0) + a.amount; break;
     case 'eureka': eureka(state, p, a.tier); break;
@@ -1846,6 +1851,22 @@ function captureCity(state: GameState, city: City, to: number) {
   city.stalled = undefined;
 }
 
+// ---------------------------------------------------------------- Seasons
+// Spring, summer, autumn and winter turn in a cycle. Nothing else reads them: only abilities whose
+// conditions name a season (and the seasonal verbs) care which one it is.
+
+export const seasonsOn = (state: GameState) => !!state.settings.mechanics?.seasons;
+export const seasonLength = (state: GameState) => state.settings.seasonLength ?? DEFAULT_SEASON_LENGTH;
+function seasonIndex(state: GameState, turn = state.turn): number {
+  return (Math.floor((turn - 1) / seasonLength(state)) + (state.seasonShift ?? 0)) % SEASONS.length;
+}
+export const currentSeason = (state: GameState): Season => SEASONS[seasonIndex(state)];
+/** Turns until the season turns (on its own). */
+export function seasonTurnsLeft(state: GameState): number {
+  const len = seasonLength(state);
+  return len - ((state.turn - 1) % len);
+}
+
 // ---------------------------------------------------------------- Social policies
 // Culture builds up each turn (every city, plus buildings and effects that make it); it is spent on policies.
 // A branch opens with one adoption; its policies follow; adopting them all grants the branch's crown.
@@ -1907,6 +1928,17 @@ function adoptPolicy(state: GameState, p: PlayerState, id: string) {
     if (!p.globalEffects.includes(b.crown)) p.globalEffects.push(b.crown);
     event(state, 'policy', `${p.name} completed ${b.name} and wears its crown.`, [], undefined, { crown: b.id });
   }
+}
+
+// ---------------------------------------------------------------- Wonders
+export const wondersOn = (state: GameState) => !!state.settings.mechanics?.wonders;
+/** The city that holds a wonder, if anyone raised it. */
+export function wonderCity(state: GameState, id: string): City | undefined {
+  return Object.values(state.cities).find(c => c.buildings.includes(id));
+}
+/** Building slots a city has used (wonders take none). */
+export function slotsUsed(state: GameState, c: City): number {
+  return c.buildings.filter(b => !state.content.buildings[b]?.wonder).length;
 }
 
 /** Taken cities: is a fallen city destroyed rather than taken? */
@@ -2054,7 +2086,7 @@ export function scoreOf(state: GameState, pid: number): number {
   const cities = citiesOf(state, pid);
   const units = unitsOf(state, pid).filter(u => u.type !== state.content.settler && u.expires === undefined).length;
   const wealth = Object.values(p.resources).reduce((s, n) => s + n, 0);
-  return cities.length * 10 + p.known.length * 3 + cities.reduce((s, c) => s + c.buildings.length * 2, 0) + units + Math.floor(wealth / 25) + (p.acclaim ?? 0);
+  return cities.length * 10 + p.known.length * 3 + cities.reduce((s, c) => s + c.buildings.reduce((n, b) => n + (state.content.buildings[b]?.wonder ? 8 : 2), 0), 0) + units + Math.floor(wealth / 25) + (p.acclaim ?? 0);
 }
 export function landShare(state: GameState, pid: number, terr = territory(state)): number {
   let land = 0, mine = 0;
@@ -2452,11 +2484,18 @@ function endRound(state: GameState) {
       c.build = null; c.progress = 0; c.stalled = undefined;
       event(state, 'building', `${c.name} raised a ${state.content.works![id].name} nearby.`, [c.owner], tile);
     } else {
-      if (c.buildings.length >= state.settings.buildingSlots || c.buildings.includes(id)) { c.build = null; c.progress = 0; continue; }
+      const def = state.content.buildings[id];
+      if ((!def.wonder && slotsUsed(state, c) >= state.settings.buildingSlots) || c.buildings.includes(id)) { c.build = null; c.progress = 0; continue; }
+      if (def.wonder && wonderCity(state, id)) { c.build = null; c.progress = 0; continue; }
       for (const [r, n] of Object.entries(res)) p.resources[r] -= n;
       c.buildings.push(id);
       c.build = null; c.progress = 0; c.stalled = undefined;
-      event(state, 'building', `${c.name} completed ${state.content.buildings[id].name}.`, [c.owner], c.tile);
+      event(state, 'building', def.wonder ? `${state.players[c.owner].name} raised a wonder: ${def.name}, in ${c.name}.` : `${c.name} completed ${def.name}.`, def.wonder ? [] : [c.owner], c.tile);
+      // a wonder is one of a kind: every other city at work on it stops (its work is lost)
+      if (def.wonder) for (const o of Object.values(state.cities)) if (o.id !== c.id && o.build === `building:${id}`) {
+        o.build = null; o.progress = 0; o.stalled = undefined;
+        event(state, 'wonder-lost', `${def.name} was raised in ${c.name} first: ${o.name} stops building it.`, [o.owner], o.tile);
+      }
       fire(state, 'buildingBuilt', { player: c.owner, city: c, depth: 0 });
     }
   }
@@ -2499,7 +2538,9 @@ function endRound(state: GameState) {
   }
 
   // ---- phase 7: next turn begins
+  const seasonBefore = seasonsOn(state) ? currentSeason(state) : undefined;
   state.turn += 1;
+  if (seasonBefore && currentSeason(state) !== seasonBefore) event(state, 'season', `${currentSeason(state)[0].toUpperCase() + currentSeason(state).slice(1)} comes.`, [], undefined, { season: currentSeason(state) });
   for (const p of state.players) {
     for (const k of Object.keys(p.truces)) if (p.truces[Number(k)] <= state.turn) delete p.truces[Number(k)];
     p.ponderMods = p.ponderMods.filter(m => m.until === 0 || m.until >= state.turn);
@@ -2592,7 +2633,10 @@ export function buildBlocker(state: GameState, p: PlayerState, c: City, build: s
     const b = state.content.buildings[id];
     if (!b || !canBuildBuilding(state, p, id)) return 'unknown';
     if (c.buildings.includes(id)) return 'already built here';
-    if (c.buildings.length >= state.settings.buildingSlots) return 'no free building slot';
+    if (b.wonder) {
+      const holder = wonderCity(state, id);
+      if (holder) return `already raised in ${holder.name}`;
+    } else if (slotsUsed(state, c) >= state.settings.buildingSlots) return 'no free building slot';
     if (b.coastal && !isCoastal(state, c)) return 'needs a coastal city';
     return null;
   }

@@ -129,7 +129,7 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
 export function buildingCard(v: PlayerView, id: string, slots?: { used: number; max: number }): string {
   const b = v.buildings[id];
   if (!b) return '<p class="muted">Unknown.</p>';
-  let h = `<h2>⌂ ${esc(b.name)}</h2><div class="meta">building${b.coastal ? ' · harbor: coastal cities only' : ''}</div>`;
+  let h = `<h2>${b.wonder ? '★' : '⌂'} ${esc(b.name)}</h2><div class="meta">${b.wonder ? `wonder · one city in the world may raise it · ${b.heldBy ? `stands in ${esc(b.heldBy)}` : 'not raised yet'}` : 'building'}${b.coastal ? ' · harbor: coastal cities only' : ''}</div>`;
   const does: string[] = [];
   if (b.ponderPower) does.push(`${b.ponderPower > 0 ? '+' : '−'}${Math.abs(b.ponderPower)} ponder power while it stands.`);
   for (const [r, n] of Object.entries(b.produces)) does.push(r === 'food' ? `+${n} Food limit while it stands.` : `+${n} ${v.resources[r]?.name ?? 'of something'} each turn.`);
@@ -139,7 +139,8 @@ export function buildingCard(v: PlayerView, id: string, slots?: { used: number; 
   h += `<h3>What it does</h3>${does.length ? `<ul class="abilities">${does.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : '<p class="muted">Nothing you can name yet.</p>'}`;
   if (b.cost !== undefined) h += `<h3>Cost</h3><p>${b.cost} production${b.resources && Object.keys(b.resources).length ? ' and:' : '.'}</p>${resStatusLine(v, b.resources)}`;
   if (b.adjacency) h += `<h3>Neighbourhood</h3><p>${esc(b.adjacency)}.</p>`;
-  if (slots) h += `<p class="muted">Takes one of this city's ${slots.max} building slots (${slots.used} used).</p>`;
+  if (b.wonder) h += `<p class="muted">Takes no building slot. If another city finishes it first, the work on it here is lost.</p>`;
+  else if (slots) h += `<p class="muted">Takes one of this city's ${slots.max} building slots (${slots.used} used).</p>`;
   return h;
 }
 

@@ -1,7 +1,7 @@
 // A generic AI. It never reads hand-authored strategy: it judges generated content by its parts
 // (dice, movement, effect costs) and only uses information its player could know.
 import {
-  buildBlocker, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
+  buildBlocker, wonderCity, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
@@ -120,6 +120,7 @@ export function decideOrders(state: GameState, pid: number): Orders {
   const islandSites = islandTargets(state, p);
   const nearWater = (t: number) => grid.neighbors(t).some(n => isWater(state, n));
   const navalReason = enemyCities.some(c => nearWater(c.tile)) || enemiesVisible.some(e => e.domain === 'water' || nearWater(e.tile)) || islandSites.length > 0 || state.turn > 25;
+  const wonderOpen = Object.values(state.content.buildings).some(b => b.wonder && canBuildBuilding(state, p, b.id) && !wonderCity(state, b.id));
   for (const c of myCities) {
     const o: CityOrder = { city: c.id };
     const threatened = enemiesVisible.some(e => grid.distance(e.tile, c.tile) <= 3);
@@ -128,7 +129,9 @@ export function decideOrders(state: GameState, pid: number): Orders {
     const hungry = !!c.build && c.stalled === c.build && c.build.startsWith('unit:') && Object.entries(buildResources(state, c.build)).every(([r, n]) => (p.resources[r] ?? 0) >= n);
     const stuck = hungry || (!!c.build && c.stalled === c.build && Object.entries(buildResources(state, c.build)).some(([r, n]) => (p.resources[r] ?? 0) < n && !(income[r] > 0)));
     if (stuck && c.build!.startsWith('unit:')) spare += typeFood(state, c.build!.slice(5));
-    if (!c.build || stuck || (threatened && c.build === `unit:${settlerId}`)) o.build = chooseBuild(state, p, c, {
+    // a city between two units looks again when a wonder is waiting to be raised
+    const wonderCall = wonderOpen && !threatened && !!c.build?.startsWith('unit:') && c.build !== `unit:${settlerId}` && c.progress === 0 && !myCities.some(x => x.build?.startsWith('building:') && state.content.buildings[x.build.slice(9)]?.wonder);
+    if (!c.build || stuck || wonderCall || (threatened && c.build === `unit:${settlerId}`)) o.build = chooseBuild(state, p, c, {
       wantSettler: !threatened && myCities.length + settlers.length + settlersQueued < targetCities && state.turn < (dominion ? 60 : 40) && (c.capital || myCities.length > 2),
       militaryCount: military.length, threatened, targetCities, losing,
       wantShip: navalReason && ships.length < Math.min(3, 1 + Math.floor(military.length / 5)) && isCoastal(state, c, terr),
@@ -398,6 +401,12 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
     if (o.wantCarrier) { const car = shipOpts.find(s => carryCapacity(state, s) > 0); if (car) return `unit:${car.id}`; }
     if (o.wantShip && shipOpts.length) return `unit:${[...shipOpts].sort((a, b) => val(b) - val(a) || a.id.localeCompare(b.id))[0].id}`;
   }
+  // Wonders: one of a kind, and a rival may take it first; one city of the realm at a time works on each
+  if (!o.threatened && o.militaryCount >= 2) {
+    const mine = citiesOf(state, p.id);
+    const wonder = bOpts.filter(b => b.wonder && !mine.some(x => x.id !== c.id && x.build === `building:${b.id}`)).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id))[0];
+    if (wonder) return `building:${wonder.id}`;
+  }
   if ((o.threatened || o.militaryCount < desiredMilitary) && (strongUnit || bestUnit)) return `unit:${(state.turn > 20 ? strongUnit : bestUnit).id}`;
   const mySages = unitsOf(state, p.id).filter(u => isSage(state, u)).length;
   if (sageOpts.length && mySages < cities && state.turn > 8) return `unit:${[...sageOpts].sort((a, b) => b.ponderPower - a.ponderPower || a.id.localeCompare(b.id))[0].id}`;
@@ -405,7 +414,8 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   const work = worksOn(state) ? bestWork(state, p, c, tight, res) : undefined;
   if (bOpts.length) {
     const score = (b: typeof bOpts[number]) => b.ponderPower * 1.5 + Object.entries(b.produces).reduce((s, [r, n]) => s + (r === 'food' ? 0 : n), 0) + buildingFood(state, b.id) * (tight ? 3 : 1.5) + b.effects.reduce((s, e) => s + (content.effects[e]?.cost ?? 0), 0) * 1.5
-      + (b.waterProduction ? 1.5 : 0) + (b.navalDiscount ? 0.5 : 0) + adjacencyGain(state, b.adjacency, c.tile) * giveWeight(b.adjacency?.gives, tight);
+      + (b.waterProduction ? 1.5 : 0) + (b.navalDiscount ? 0.5 : 0) + adjacencyGain(state, b.adjacency, c.tile) * giveWeight(b.adjacency?.gives, tight)
+      + (b.wonder ? 4 : 0); // a wonder takes no slot, scores well, and a rival may take it first
     const best = bOpts.sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id))[0];
     if (work && work.score >= score(best)) return work.build;
     return `building:${best.id}`;
@@ -530,7 +540,7 @@ function chooseResearch(state: GameState, p: PlayerState, rng: Rng): string | un
     const k = c.knowledge[id];
     if (k.unlocks.unit) { const u = c.units[k.unlocks.unit]; return 2 + unitValue(u) / 6 + (u.domain === 'water' ? -0.8 : 0); }
     if (k.unlocks.resource) return 3;
-    if (k.unlocks.building) return 2.4;
+    if (k.unlocks.building) return c.buildings[k.unlocks.building].wonder ? 3.4 : 2.4;
     if (k.unlocks.spell) return 2.6;
     if (k.unlocks.work) return 2.4;
     return 1.6;

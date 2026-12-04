@@ -4,7 +4,7 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  policiesOn, policyProblem, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
@@ -96,6 +96,8 @@ export interface ViewBuilding {
   cost?: number; resources?: Record<string, number>; coastal?: boolean; waterProduction?: number; navalDiscount?: number; known: boolean;
   /** Neighbourhood: what it gains from the tiles around its city, in words */
   adjacency?: string;
+  /** Wonders: one city in the world may raise it; where it stands, if raised */
+  wonder?: boolean; heldBy?: string;
 }
 export interface ViewResource {
   id: string; name: string; terrains: Terrain[]; amount: number; glyph: number;
@@ -182,6 +184,10 @@ export interface PlayerView {
   winReason?: string;
   /** null when no part of diplomacy is in play */
   diplomacy: null | ViewDiplomacy;
+  /** Seasons (null when off): the season now, and how long until it turns */
+  season: null | { name: string; turnsLeft: number; length: number };
+  /** Wonders (null when off): every wonder you know of, and where it stands if raised (public) */
+  wonders: null | { id: string; name: string; city?: string; owner?: number }[];
   /** Social policies (null when off): your culture, what the next adoption costs, and every branch */
   policies: null | {
     culture: number; perTurn: number; parts: { label: string; amount: number }[]; cost: number; adopted: number;
@@ -352,6 +358,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       effects, glyph: b.glyph, cost: known ? b.cost : undefined, resources: known ? b.resources : undefined,
       coastal: b.coastal, waterProduction: b.waterProduction, navalDiscount: b.navalDiscount, known,
       ...(neighbourhoodOn(state) && b.adjacency ? { adjacency: adjacencyText(state, p, b.adjacency, 'its city') } : {}),
+      ...(b.wonder ? { wonder: true, heldBy: wonderCity(state, id)?.name } : {}),
     };
     for (const e of effects) effectIds.add(e);
   };
@@ -479,6 +486,12 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     research: scienceOn(state) ? researchView(state, p) : null,
     works: worksOn(state) ? { tiles: workTiles, types: works } : null,
     policies: policiesOn(state) ? policiesView(state, p) : null,
+    season: seasonsOn(state) ? { name: currentSeason(state), turnsLeft: seasonTurnsLeft(state), length: seasonLength(state) } : null,
+    wonders: wondersOn(state) ? Object.values(c.buildings).filter(b => b.wonder).flatMap(b => {
+      const at = wonderCity(state, b.id);
+      if (!at && !everything && !canBuildBuilding(state, p, b.id)) return [];
+      return [{ id: b.id, name: b.name, ...(at ? { city: at.name, owner: at.owner } : {}) }];
+    }) : null,
     centreTile: state.centreTile,
     winReason: state.winReason,
     supply: fed ? undefined : { used: myUnits.length, cap: supplyCap(state, pid) },

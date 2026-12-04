@@ -81,3 +81,5 @@ export const WORK_NOUNS: Record<string, string[]> = {
 /** Social policies: branch and policy names. */
 export const BRANCH_NOUNS = ['Way', 'Creed', 'Covenant', 'Charter', 'Doctrine', 'Canon', 'Accord', 'Oath'];
 export const POLICY_NOUNS = ['Edict', 'Custom', 'Rite', 'Vow', 'Decree', 'Precept', 'Writ', 'Usage', 'Mandate', 'Tithe', 'Muster', 'Assembly', 'Festival', 'Office'];
+/** Wonders: the great works only one city in the world may raise. */
+export const WONDER_NOUNS = ['Colossus', 'Obelisk', 'Ziggurat', 'Beacon Tower', 'Hanging Gardens', 'Star Vault', 'Step Pyramid', 'Great Archive', 'Bell of Ages', 'Gate of Dawn', 'Empty Throne', 'Monolith', 'Sunken Temple', 'Clockwork Spire'];
