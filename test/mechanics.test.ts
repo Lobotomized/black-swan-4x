@@ -34,7 +34,8 @@ describe('Food can be switched off', () => {
     const v = viewFor(s, 0);
     expect(v.food).toBeNull();
     expect(v.supply).toBeDefined();
-    expect(JSON.stringify(v)).not.toMatch(/Food/);
+    // (the rules list names every mechanic, winFood included: leave it out)
+    expect(JSON.stringify({ ...v, mechanics: undefined })).not.toMatch(/Food/);
   });
   it('random decides from the seed, and both outcomes happen', () => {
     const seen = new Set<boolean>();
