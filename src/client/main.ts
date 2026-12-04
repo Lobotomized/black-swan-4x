@@ -39,6 +39,8 @@ let aiming: string | null = null;
 let placing: { city: number; work: string; sites: number[] } | null = null;
 /** Social policies: the policy (or branch) to adopt when the turn ends */
 let pendingPolicy: string | null = null;
+/** Social policies: the turn on which you chose to keep your culture for later (Next stops asking until the next turn) */
+let policyLater = 0;
 let submitted = false;
 // diplomacy this turn: answers to offers, and new offers drafted
 const diploAnswers = new Map<number, 'accept' | 'decline'>();
@@ -147,24 +149,27 @@ function drawTop() {
       : `<button class="chip ponder ${pw === 0 ? 'zero' : ''} ${currentTopic() ? '' : 'unset'}" id="chip-ponder" title="Pondering ${esc(topicLabel(currentTopic()))} with ${pw} ponder power per turn">∴ ${esc(topicLabel(currentTopic()))} <b>+${pw}</b></button>`) +
     (view.food ? `<button class="chip res ${view.food.used >= view.food.cap ? 'full' : ''}" data-res="food" title="${esc(`Food: your cities and units eat ${view.food.used} of ${view.food.cap}. Each city eats 1, most units 1, heavy ones 2.`)}">${foodSVG(14)} Food <b>${view.food.used}/${view.food.cap}</b></button>`
       : view.supply ? `<span class="chip" title="Units / supply limit">Units <b>${view.supply.used}/${view.supply.cap}</b></span>` : '') +
+    (view.policies ? `<button class="chip culture ${canAdoptPolicy() ? 'ready' : ''}" id="chip-culture" title="${esc(`Culture: ${view.policies.culture} stored, +${view.policies.perTurn} a turn. The next policy costs ${view.policies.cost}.`)}">✿ Culture <b>${view.policies.culture}/${view.policies.cost}</b>${view.policies.perTurn ? `<small>+${view.policies.perTurn}</small>` : ''}</button>` : '') +
     (view.season ? `<span class="chip season" title="${esc(`Seasons turn every ${view.season.length} turns. Only abilities that name a season care which one it is.`)}">${SEASON_MARK[view.season.name] ?? ''} ${view.season.name[0].toUpperCase() + view.season.name.slice(1)} <small>${view.season.turnsLeft} left</small></span>` : '') +
     (res || '<span class="chip"><i>no resources known yet</i></span>');
   $('resources').querySelectorAll<HTMLButtonElement>('[data-res]').forEach(b => { b.onclick = () => openCard(`res:${b.dataset.res}`); });
   $('chip-ponder').onclick = () => { selection = selection?.kind === 'ponder' ? null : { kind: 'ponder' }; renderPanel(); };
+  const cc = document.getElementById('chip-culture');
+  if (cc) cc.onclick = () => { selection = selection?.kind === 'policies' ? null : { kind: 'policies' }; renderPanel(); };
   const end = $<HTMLButtonElement>('btn-end');
   const notMine = !!view.turnOrder && view.turnOrder.active !== view.me;
   end.disabled = submitted || view.winner !== null || !me.alive || notMine;
-  const mustPick = needsPonder(), idle = idleCities().length;
-  end.textContent = notMine ? `${view.players[view.turnOrder!.active].name}'s turn` : submitted ? 'Waiting…' : mustPick ? (view.research ? 'Pick a research goal' : 'Pick what to ponder') : idle ? 'Next' : 'End turn';
-  end.title = !submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : '';
-  end.classList.toggle('must-ponder', (mustPick || !!idle) && !submitted);
+  const mustPick = needsPonder(), idle = idleCities().length, adopt = needsPolicy();
+  end.textContent = notMine ? `${view.players[view.turnOrder!.active].name}'s turn` : submitted ? 'Waiting…' : mustPick ? (view.research ? 'Pick a research goal' : 'Pick what to ponder') : idle || adopt ? 'Next' : 'End turn';
+  end.title = !submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : !submitted && !mustPick && adopt ? 'You can adopt a policy' : '';
+  end.classList.toggle('must-ponder', (mustPick || !!idle || adopt) && !submitted);
   $('btn-victory').classList.toggle('must-ponder', !victorySeen && view.turn <= 1);
   const sb = $<HTMLButtonElement>('btn-spells');
   sb.hidden = !view.spells;
   sb.textContent = pendingCasts.length ? `Spells (${pendingCasts.length})` : 'Spells';
   const pb = $<HTMLButtonElement>('btn-policies');
   pb.hidden = !view.policies;
-  const canAdopt = !!view.policies && view.policies.culture >= view.policies.cost && !pendingPolicy && view.policies.branches.some(b => (!b.open && !b.problem) || b.policies.some(x => !x.adopted && !x.problem));
+  const canAdopt = canAdoptPolicy();
   pb.textContent = pendingPolicy ? 'Policies (1)' : 'Policies';
   pb.title = view.policies ? `Social policies: ${view.policies.culture} culture (+${view.policies.perTurn} a turn); the next costs ${view.policies.cost}` : '';
   pb.classList.toggle('must-ponder', canAdopt && !submitted);
@@ -186,6 +191,15 @@ $('btn-policies').onclick = () => { selection = selection?.kind === 'policies' ?
 $('btn-victory').onclick = () => { selection = selection?.kind === 'victory' ? null : { kind: 'victory' }; renderPanel(); };
 $('btn-log').onclick = () => { selection = selection?.kind === 'log' ? null : { kind: 'log' }; renderPanel(); };
 
+/** Social policies: is there a policy you could adopt now (and none chosen yet)? */
+function canAdoptPolicy(): boolean {
+  const pv = view?.policies;
+  return !!pv && !pendingPolicy && pv.culture >= pv.cost && pv.branches.some(b => (!b.open && !b.problem) || b.policies.some(x => !x.adopted && !x.problem));
+}
+/** Next asks for a policy while one can be adopted, unless you chose to keep your culture this turn. */
+function needsPolicy(): boolean {
+  return !!view && view.winner === null && view.players[view.me].alive && policyLater !== view.turn && canAdoptPolicy();
+}
 /** A turn can't end while nothing is being pondered (unless there is nothing you could ponder). */
 function needsPonder(): boolean {
   if (!view || currentTopic() || !view.players[view.me].alive || view.winner !== null) return false;
@@ -209,6 +223,7 @@ function endTurn() {
   if (!view || !session || submitted) return;
   if (needsPonder()) { selection = { kind: 'ponder' }; renderPanel(); return; }
   if (promptIdleCity()) return;
+  if (needsPolicy() && selection?.kind !== 'policies') { selection = { kind: 'policies' }; renderPanel(); return; }
   const orders = buildOrders();
   submitted = true;
   drawTop();
@@ -735,6 +750,9 @@ function policyPanel(): string {
   if (pendingPolicy) {
     const name = pendingPolicy.startsWith('branch:') ? pv.branches.find(b => `branch:${b.id}` === pendingPolicy)?.name : pv.branches.flatMap(b => b.policies).find(x => x.id === pendingPolicy)?.name;
     h += `<p><b>Adopting ${esc(name ?? '')}</b> when you end the turn.</p>`;
+  } else if (canAdoptPolicy() && !submitted) {
+    h += `<p class="warn">You can adopt a policy: pick one below${policyLater === v.turn ? '' : ', or keep your culture for later'}.</p>`;
+    if (policyLater !== v.turn) h += `<p><button class="ink-btn small" id="policy-later">Keep culture for later</button></p>`;
   } else if (short) h += `<p class="muted">${pv.cost - pv.culture} more culture until you can adopt a policy${pv.perTurn ? ` (about ${Math.ceil((pv.cost - pv.culture) / pv.perTurn)} turns)` : ''}.</p>`;
   const btn = (id: string, problem: string) => {
     const sel = pendingPolicy === id;
@@ -864,6 +882,8 @@ function wireCards(root: HTMLElement) {
 
 function wirePanel() {
   if (selection?.kind === 'spells') wireSpells();
+  const later = document.getElementById('policy-later');
+  if (later) later.onclick = () => { policyLater = view?.turn ?? 0; drawTop(); renderPanel(); };
   if (selection?.kind === 'policies') panel.querySelectorAll<HTMLButtonElement>('[data-adopt]').forEach(b => { b.onclick = () => { pendingPolicy = pendingPolicy === b.dataset.adopt ? null : b.dataset.adopt!; drawTop(); renderPanel(); }; });
   const vc = document.getElementById('v-centre');
   if (vc && view?.centreTile !== undefined) { const t = view.centreTile; vc.onclick = () => renderer.centerOn(t); }
