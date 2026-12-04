@@ -2,14 +2,14 @@
 import {
   spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
-  cityProduction, cityOutput, cityAmplifier, productionOn, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
+  cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
   seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, lanesOf, withLane, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
 import type { Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog } from './types';
-import { DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, type Mechanics } from './types';
+import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, type CityFocus, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
@@ -57,7 +57,10 @@ export interface ViewCity {
   buildOptions?: BuildOption[];
   /** what works and neighbourhoods add to this city (yours only; empty when both are off) */
   extras?: { label: string; gives: string; amount: number }[];
+  /** Population: citizens, stored Food and what it takes to grow, the focus, and how the citizens would work under each focus */
+  pop?: { size: number; growth: number; need: number; grow: number; focus: CityFocus; plans: Record<CityFocus, PopPlan> };
 }
+export interface PopPlan { worked: number[]; specialists: number; idle: number; food: number; prod: number; eats: number; net: number }
 /** Buildings outside cities: a kind of work. */
 export interface ViewWork {
   id: string; name: string; tier: number; kind: string; text: string; terrains: Terrain[];
@@ -402,6 +405,15 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       vc.build = city.build; vc.progress = city.progress; vc.stalled = !!city.stalled && city.stalled === city.build;
       vc.production = cityOutput(state, city, tiles);
       if (productionOn(state)) vc.amp = { ...cityAmplifier(state, city), base: cityProduction(state, city, tiles) };
+      if (populationOn(state)) {
+        const now = cityCitizens(state, city, tiles);
+        const plans = {} as Record<CityFocus, PopPlan>;
+        for (const f of CITY_FOCI) {
+          const k = f === now.focus ? now : cityCitizens(state, { ...city, focus: f }, tiles);
+          plans[f] = { worked: k.worked, specialists: k.specialists, idle: k.idle, food: k.food, prod: k.prod, eats: k.eats, net: k.net };
+        }
+        vc.pop = { size: now.size, growth: now.growth, need: now.need, grow: now.grow, focus: now.focus, plans };
+      }
       if (city.build) vc.buildCost = buildCost(state, city, city.build);
       const opts: BuildOption[] = [];
       for (const u of Object.values(c.units)) if (canBuildUnit(state, p, u.id)) {

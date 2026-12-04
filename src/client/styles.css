@@ -268,3 +268,5 @@ details.online[open] summary { margin-bottom: 10px; }
 .rules .rule { background: none; border: none; font-size: 15px; line-height: 1; padding: 3px 2px; cursor: help; filter: sepia(.35); }
 .rules .rule:hover { transform: scale(1.2); }
 .lane-tabs { margin-bottom: 8px; } .lane-tabs .chip-opt.unset { border-color: #7a3b16; color: #7a3b16; }
+.focus { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 6px 0; }
+.focus .opt { justify-content: center; padding: 6px 2px; font-size: 0.85em; }

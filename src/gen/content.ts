@@ -678,6 +678,16 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
     }
   }
 
+  // ---------------- Population: a building or two that feed their city's growth. From their own seed
+  if (mechanics.population) {
+    const gr = Rng.derive(seed, 'population');
+    const pool = Object.values(buildings).filter(b => !b.wonder && b.tier <= 2);
+    for (const b of gr.shuffle(pool).slice(0, 2)) {
+      const e = makeEffect(gr, 'building', b.tier, baseCtx(), `gr${b.id}`, 99, 'grow');
+      if (e && e.target === 'thisCity') { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); }
+    }
+  }
+
   // ---------------- Three trees: the Culture tree and the Magic tree, knowledge of their own. From their own seeds, after everything else.
   // Each is a tree like the Knowledge tree (same depth and breadth), pondered or researched with its own power.
   const laneTree = (lane: 'culture' | 'magic') => {

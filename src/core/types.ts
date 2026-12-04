@@ -135,6 +135,7 @@ export type Action =
   | { kind: 'fortify'; amount: number } // passive (work): your units on it or next to it roll this much higher when defending
   | { kind: 'industry'; amount: number } // passive (work): the city whose land it stands on gets this much more production
   // ---- Seasons (they only ever touch abilities)
+  | { kind: 'grow'; amount: number } // passive (building): this city gets this much more Food for growth each turn
   | { kind: 'mana'; amount: number } // passive: this much more magic each turn (a building, or the whole realm)
   | { kind: 'amplify'; amount: number } // passive: this city's (or every city's) production is amplified by this many percent
   | { kind: 'hasten'; amount: number } // the season turns this many seasons ahead, for everyone
@@ -413,6 +414,8 @@ export interface Mechanics {
   wonders: boolean;
   /** Culture tree: a second knowledge tree, pondered or researched with culture (abilities, buildings, new policies) */
   cultureTree: boolean;
+  /** Population: cities grow in size from Food; each citizen works a tile (food, production) or a building (a specialist: ponder power) */
+  population: boolean;
   /** Magic tree: a third knowledge tree, pondered or researched with magic; spells come from it */
   magicTree: boolean;
   /** Production: every city has a production amplifier (100% to start) that multiplies what it builds each turn; raised by the amplify verb */
@@ -437,7 +440,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
-  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false,
+  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -628,7 +631,12 @@ export interface City {
   coastalDefense: number;
   /** production waiting on a missing resource (reported once) */
   stalled?: string;
+  /** Population: citizens, Food stored toward the next one, and what the citizens favour */
+  size?: number; growth?: number; focus?: CityFocus;
 }
+/** Population: what a city's citizens favour when they pick their tiles. */
+export type CityFocus = 'balanced' | 'food' | 'production' | 'knowledge';
+export const CITY_FOCI: CityFocus[] = ['balanced', 'food', 'production', 'knowledge'];
 
 export interface GameEvent {
   kind: string;
@@ -720,5 +728,5 @@ export interface GameSettings {
 
 // ---------------- orders ----------------
 export interface UnitOrder { unit: number; path?: number[]; found?: boolean }
-export interface CityOrder { city: number; build?: string | null }
+export interface CityOrder { city: number; build?: string | null; /** Population: what the citizens favour */ focus?: CityFocus }
 export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Three trees: the topic to ponder or the research goal in the Culture and Magic trees */ lanes?: Partial<Record<'culture' | 'magic', { ponder?: Topic; research?: string }>> }

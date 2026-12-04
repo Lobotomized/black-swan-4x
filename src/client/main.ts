@@ -2,7 +2,7 @@
 import { Grid } from '../core/grid';
 import type { GridShape } from '../core/grid';
 import type { SpellCast, DealTerms, DiploOrder, Orders, SettingChoice, Topic } from '../core/types';
-import { BREADTH_RANGE, SEASON_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
+import { CITY_FOCI, type CityFocus, BREADTH_RANGE, SEASON_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
 import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE, workCard, WORK_MARK } from './cards';
@@ -29,6 +29,8 @@ const goals = new Map<number, number>(); // unit → destination tile (kept acro
 const paths = new Map<number, number[]>();
 const found = new Set<number>();
 const cityBuild = new Map<number, string | null>();
+/** Population: a new focus picked for a city this turn */
+const cityFocus = new Map<number, CityFocus>();
 let ponderChoice: Topic | null = null;
 /** Science: the goal picked this turn (sent with the orders) */
 let researchChoice: string | null = null;
@@ -94,7 +96,7 @@ requestAnimationFrame(frame);
 function startSession(s: Session) {
   session?.close?.();
   session = s;
-  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; pendingPolicy = null;
+  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; pendingPolicy = null;
   view = null;
   closeScreen();
   s.subscribe(onSessionEvent);
@@ -118,7 +120,7 @@ function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     submitted = false;
-    paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; pendingPolicy = null;
+    paths.clear(); found.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; pendingPolicy = null;
     diploAnswers.clear(); draftOffers = [];
     // keep marching toward stored destinations
     for (const [uid, goal] of [...goals]) {
@@ -167,7 +169,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺',
 };
 let rulesKey = '';
 function drawRules() {
@@ -317,6 +319,7 @@ function buildOrders(): Orders {
     if (!c.mine) continue;
     const o: Orders['cities'][number] = { city: c.id };
     if (cityBuild.has(c.id)) o.build = cityBuild.get(c.id)!;
+    if (cityFocus.has(c.id)) o.focus = cityFocus.get(c.id)!;
     orders.cities.push(o);
   }
   return orders;
@@ -517,6 +520,10 @@ function renderPanel() {
   renderer.selectedCity = selection?.kind === 'city' ? selection.id : null;
   renderer.reachable = new Set();
   renderer.sites = new Set(placing?.sites ?? []);
+  if (!placing && selection?.kind === 'city') {
+    const sc = view?.cities.find(x => x.id === (selection as { id: number }).id);
+    if (sc?.pop) renderer.sites = new Set(sc.pop.plans[cityFocus.get(sc.id) ?? sc.pop.focus].worked);
+  }
   if (!view || !selection) { panel.hidden = true; return; }
   panel.hidden = false;
   let html = '<button class="close" id="pclose" aria-label="Close">×</button>';
@@ -633,6 +640,7 @@ function cityPanel(c: ViewCity): string {
   }
   const build = cityBuild.has(c.id) ? cityBuild.get(c.id) : c.build;
   if (c.extras?.length) h += `<h3>${v.works ? 'Works and neighbourhood' : 'Neighbourhood'}</h3><ul class="abilities">${c.extras.map(x => `<li>${esc(x.label)}: +${x.amount} ${esc(giveWord(v, x.gives))}</li>`).join('')}</ul>`;
+  if (c.pop) h += popSection(c);
   h += `<h3>Production · ${c.production}/turn</h3>`;
   if (c.amp) h += `<p class="muted">${c.amp.base} production × ${c.amp.total}% amplifier${c.amp.parts.length ? ` (100%${c.amp.parts.map(x => ` ${x.amount < 0 ? '−' : '+'}${Math.abs(x.amount)}% ${esc(x.label)}`).join(',')})` : ''}</p>`;
   if (!c.build && !cityBuild.has(c.id)) h += `<p class="warn">This city is producing nothing. Pick something to produce.</p>`;
@@ -650,6 +658,22 @@ function cityPanel(c: ViewCity): string {
       `<button class="info" data-card="${esc(o.id)}" aria-label="What is this?" title="What is this?">ⓘ</button></div>`;
   }
   h += `<div class="opt ${!build && cityBuild.has(c.id) ? 'sel' : ''}"><button class="pick" data-build=""><span class="muted">Nothing</span></button></div></div>`;
+  return h;
+}
+
+const FOCUS_LABEL: Record<CityFocus, string> = { balanced: 'Balanced', food: 'Food', production: 'Production', knowledge: 'Knowledge' };
+/** Population: size, growth, and the focus that decides which tiles the citizens work. */
+function popSection(c: ViewCity): string {
+  const pop = c.pop!;
+  const f = cityFocus.get(c.id) ?? pop.focus;
+  const k = pop.plans[f];
+  const turns = k.net > 0 ? Math.ceil((pop.need - pop.growth) / k.net) : 0;
+  let h = `<h3>Population · size ${pop.size}</h3>`;
+  h += `<div class="bar"><div style="width:${Math.min(100, (100 * pop.growth) / pop.need)}%"></div></div>`;
+  h += `<p class="muted">${pop.growth}/${pop.need} Food stored. ${k.food} Food made, ${k.eats} eaten: ${k.net > 0 ? `+${k.net} a turn, grows in ${turns} ${turns === 1 ? 'turn' : 'turns'}` : k.net === 0 ? 'no surplus, it holds its size' : `${k.net} a turn, it will shrink`}.</p>`;
+  h += `<p class="muted">${k.worked.length} working tiles (highlighted), ${k.prod} production with the centre${k.specialists ? `, ${k.specialists} ${k.specialists === 1 ? 'specialist' : 'specialists'} in buildings (+${k.specialists * 2} ponder power)` : ''}${k.idle ? `, ${k.idle} idle` : ''}.${pop.grow ? ` Buildings add ${pop.grow} Food.` : ''}</p>`;
+  h += `<div class="focus" role="group" aria-label="City focus">${CITY_FOCI.map(x => `<button class="opt ${x === f ? 'sel' : ''}" data-focus="${x}">${FOCUS_LABEL[x]}</button>`).join('')}</div>`;
+  if (f !== pop.focus) h += `<p class="muted">The citizens switch to ${FOCUS_LABEL[f]} when the turn ends.</p>`;
   return h;
 }
 
@@ -974,6 +998,11 @@ function wirePanel() {
         return;
       }
       cityBuild.set(id, bid); drawTop(); renderPanel();
+    }; });
+    panel.querySelectorAll<HTMLButtonElement>('[data-focus]').forEach(b => { b.onclick = () => {
+      const f = b.dataset.focus as CityFocus;
+      if (view!.cities.find(x => x.id === id)?.pop?.focus === f) cityFocus.delete(id); else cityFocus.set(id, f);
+      renderPanel();
     }; });
   }
   if (selection?.kind === 'diplo') wireDiplo();
@@ -1408,6 +1437,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   openTree: { title: 'Visible tree', help: 'Every discovery in the match, and what leads to each, is shown on the tree from the start.', off: 'Off: the tree shows only what you have found; the rest is unknown.' },
   science: { title: 'Discovery', help: 'Only with the visible tree. Pondering: pick a topic and find something linked to it. Science: pick any discovery on the tree as a goal, however far; research works toward it step by step.', off: 'Pondering: choose a topic; what it yields is hidden until found.', on: 'Science: choose any goal on the tree; research pays for each step on the way.', labels: ['Science', 'Pondering'] },
   seasons: { title: 'Seasons', help: 'Spring, summer, autumn and winter turn in a cycle. Seasons change nothing by themselves: only abilities that name a season ("in winter: ...") care, and new verbs can hasten the seasons or make a unit ignore them.', off: 'Off: no seasons.' },
+  population: { title: 'Population', help: 'Cities grow in size from Food. Each citizen works one tile of the city\'s land (plains and water give Food, hills and forests production, deposits a little more) or a building as a specialist (+2 ponder power). Citizens eat 2 Food each; a surplus grows the city, a shortage shrinks it. Pick a focus for each city. Production comes from the worked tiles.', off: 'Off: a city has no size; its production comes from how much land it holds.' },
   production: { title: 'Production', help: 'Every city has a production amplifier: 100% to start. What it builds each turn is its production times the amplifier. Some buildings raise it for their city, and some abilities for every city you have ("+20% production").', off: 'Off: a city builds exactly its production each turn.' },
   wonders: { title: 'Wonders', help: 'Great buildings, each a discovery, that only one city in the world can raise. They take no building slot and give a lot; if a rival finishes one first, your work on it is lost.', off: 'Off: no wonders.' },
   cultureTree: { title: 'Culture tree', help: 'A second knowledge tree, worked with culture instead of ponder power (every city makes 1 culture a turn; some buildings and abilities more). It follows the Knowledge tree\'s rules: pondered, or researched with Science, hidden or visible, learned in order. Its discoveries are abilities for your realm, buildings, and (with social policies) new policies.', off: 'Off: one knowledge tree.' },
@@ -1502,7 +1532,7 @@ function showMenu() {
       ${toggleRow('fog')}
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
-    <section class="menu-sec"><h2>Cities</h2>${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}</section>
+    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}</div>${toggleRow('razeCities')}</section>

@@ -7,7 +7,7 @@ import type {
   Action, Adjacency, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
   DieKind, KnowledgeDef, PlayerState, SpellCast, SpellMods, Terrain, Topic, Trigger, Unit, UnitTypeDef, WorkDef,
 } from './types';
-import { SEASONS, DEFAULT_SEASON_LENGTH, type Season, type Lane, CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP } from './types';
+import { CITY_FOCI, type CityFocus, SEASONS, DEFAULT_SEASON_LENGTH, type Season, type Lane, CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP } from './types';
 
 // ---------------------------------------------------------------- helpers
 
@@ -109,12 +109,73 @@ export function isCoastal(state: GameState, city: City, terr = territory(state))
 }
 
 export function cityProduction(state: GameState, c: City, tiles: number[]): number {
+  if (populationOn(state)) {
+    let prod = state.settings.cityBaseProduction + cityCitizens(state, c, tiles).prod;
+    if (worksOn(state) || neighbourhoodOn(state)) prod += extraOf(cityExtras(state, c, tiles), 'production');
+    return prod;
+  }
   const land = tiles.filter(t => !isWater(state, t)).length;
   const water = tiles.length - land;
   let prod = state.settings.cityBaseProduction + Math.floor(land / 3) + Math.floor(water / 4);
   for (const b of c.buildings) { const w = state.content.buildings[b].waterProduction; if (w) prod += Math.floor(water / w); }
   if (worksOn(state) || neighbourhoodOn(state)) prod += extraOf(cityExtras(state, c, tiles), 'production');
   return prod;
+}
+
+// ---------------------------------------------------------------- Population
+// Cities grow in size from Food. Each citizen works one tile of the city's land (Food and production from
+// its terrain) or a building (a specialist: ponder power). Citizens eat; a surplus grows the city, a
+// shortage shrinks it. What the citizens favour (the city's focus) decides which tiles they pick.
+export const populationOn = (state: GameState) => !!state.settings.mechanics?.population;
+const TILE_YIELD: Record<string, [number, number]> = { plains: [2, 0], forest: [1, 1], hills: [0, 2], mountains: [0, 1], desert: [0, 1], water: [2, 0] };
+export const CITIZEN_EATS = 2;
+export const SPECIALIST_PONDER = 2;
+/** Food and production one citizen gets from working a tile (a Food deposit adds Food, a resource adds production). */
+export function tileYield(state: GameState, t: number): { food: number; prod: number } {
+  const [f, p] = TILE_YIELD[state.terrain[t]] ?? [0, 0];
+  return { food: f + ((state.foodDeposits?.[t] ?? 0) > 0 ? 1 : 0), prod: p + (state.deposits[t] ? 1 : 0) };
+}
+export const growthNeed = (size: number) => 6 + 4 * size;
+export interface Citizens { size: number; worked: number[]; specialists: number; idle: number; food: number; prod: number; eats: number; net: number; grow: number; growth: number; need: number; focus: CityFocus }
+/** Where a city's citizens work and what they make (the city centre works itself: 2 Food, 1 production). */
+export function cityCitizens(state: GameState, c: City, tiles: number[]): Citizens {
+  const size = Math.max(1, c.size ?? 1), focus = c.focus ?? 'balanced';
+  let grow = 0;
+  for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b].effects, 'grow')) if (e.action.kind === 'grow') grow += e.action.amount;
+  const eats = size * CITIZEN_EATS;
+  let food = 2 + grow, prod = 1, specialists = 0, idle = 0;
+  const slots = c.buildings.length;
+  const open = tiles.filter(t => t !== c.tile).map(t => ({ t, ...tileYield(state, t) }));
+  const worked: number[] = [];
+  for (let i = 0; i < size; i++) {
+    const net = food - eats;
+    const hungry = net < 0 || (focus === 'balanced' && net < 2) || focus === 'food';
+    if (focus === 'knowledge' && !hungry && specialists < slots) { specialists++; continue; }
+    let best = -1, bestScore = -1;
+    open.forEach((o, j) => {
+      const s = hungry ? o.food * 3 + o.prod : o.prod * 3 + o.food;
+      if (s > bestScore) { bestScore = s; best = j; }
+    });
+    if (best >= 0 && bestScore > 0) { const o = open.splice(best, 1)[0]; worked.push(o.t); food += o.food; prod += o.prod; }
+    else if (specialists < slots) specialists++;
+    else idle++;
+  }
+  return { size, worked: worked.sort((a, b) => a - b), specialists, idle, food, prod, eats, net: food - eats, grow, growth: c.growth ?? 0, need: growthNeed(size), focus };
+}
+/** Phase 4: every city stores its Food surplus and grows (or shrinks when it goes hungry). */
+function growCities(state: GameState, terr: Int32Array) {
+  for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) {
+    const k = cityCitizens(state, c, cityTiles(state, c, terr));
+    c.size = k.size;
+    c.growth = (c.growth ?? 0) + k.net;
+    if (c.growth >= k.need) {
+      c.size++; c.growth = 0;
+      event(state, 'growth', `${c.name} grew to size ${c.size}.`, [c.owner], c.tile, { city: c.id });
+    } else if (c.growth < 0) {
+      c.growth = 0;
+      if (c.size > 1) { c.size--; event(state, 'growth', `${c.name} went hungry and shrank to size ${c.size}.`, [c.owner], c.tile, { city: c.id }); }
+    }
+  }
 }
 
 // ---------------------------------------------------------------- Production (amplifier)
@@ -1018,6 +1079,11 @@ export function ponderBreakdown(state: GameState, p: PlayerState): { total: numb
   const byType = new Map<string, number>();
   for (const u of unitsOf(state, p.id)) if (c.units[u.type].ponderPower) byType.set(u.type, (byType.get(u.type) ?? 0) + 1);
   for (const [t, n] of [...byType].sort()) addG(`${n}× ${c.units[t].name}`, n * c.units[t].ponderPower);
+  if (populationOn(state)) {
+    const terr = territory(state);
+    const n = cities.reduce((s, city) => s + cityCitizens(state, city, cityTiles(state, city, terr)).specialists, 0);
+    if (n) addG(`${n} ${n === 1 ? 'specialist' : 'specialists'}`, n * SPECIALIST_PONDER);
+  }
   for (const id of p.globalEffects) {
     const e = c.effects[id];
     if (e && e.trigger === 'passive' && e.action.kind === 'ponderPower') addG(e.name, e.action.amount);
@@ -1890,6 +1956,7 @@ function cityAssault(state: GameState, u: Unit, city: City, prev: number): boole
 
 function captureCity(state: GameState, city: City, to: number) {
   city.owner = to;
+  if (city.size !== undefined) { city.size = Math.max(1, city.size - 1); city.growth = 0; }
   city.build = null;
   city.progress = 0;
   city.stalled = undefined;
@@ -2118,6 +2185,7 @@ export function foundCity(state: GameState, owner: number, tile: number, capital
     defense: cloneDie(state.content.cityDefense), founded: state.turn, coastalDefense: 0,
   };
   if (capital) city.defense.push({ value: 6 });
+  if (populationOn(state)) { city.size = 1; city.growth = 0; city.focus = 'balanced'; }
   state.cities[id] = city;
   if (state.works?.[tile] !== undefined) delete state.works[tile];
   revealAround(state, state.players[owner], tile, city.radius + state.settings.cityVision);
@@ -2538,6 +2606,7 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
         if (co.build === null) { c.build = null; c.progress = 0; c.stalled = undefined; }
         else if (isBuildable(state, p, c, co.build) && co.build !== c.build) { c.build = co.build; c.progress = 0; c.stalled = undefined; }
       }
+      if (populationOn(state) && co.focus && CITY_FOCI.includes(co.focus)) c.focus = co.focus;
     }
     for (const uo of [...(o.units ?? [])].sort((a, b) => a.unit - b.unit)) {
       const u = state.units[uo.unit];
@@ -2581,6 +2650,7 @@ function endRound(state: GameState) {
     for (const [r, n] of Object.entries(resourceIncome(state, p.id, terr))) p.resources[r] = (p.resources[r] ?? 0) + n;
     if (cultureOn(state)) p.culture = (p.culture ?? 0) + cultureBreakdown(state, p).total;
   }
+  if (populationOn(state)) growCities(state, terr);
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) {
     const p = state.players[c.owner];
     const tiles = cityTiles(state, c, terr);
