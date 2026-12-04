@@ -256,7 +256,16 @@ export interface BranchDef {
   /** the branch this one shuts out (and that shuts out this one) */
   excludes?: string;
 }
-export interface PolicyDef { id: string; name: string; branch: string; effect: string; requires?: string }
+export interface PolicyDef { id: string; name: string; branch: string; effect: string; requires?: string; /** Culture tree: the node that opens this policy (it is not needed for the branch's crown) */ culture?: string }
+/**
+ * Culture tree: a second tree, bought with culture. Each node needs the nodes it names first, and gives one
+ * thing: an ability for the whole realm (effect), a building only culture can teach, a discovery from the
+ * knowledge tree (lore), or a new policy (with social policies on).
+ */
+export interface CultureNodeDef {
+  id: string; name: string; tier: number; cost: number; requires: string[];
+  reward: { kind: 'effect'; effect: string } | { kind: 'building'; building: string } | { kind: 'lore'; knowledge: string } | { kind: 'policy'; policy: string };
+}
 /** Social policies: culture per turn from every city, before buildings and effects. */
 export const CULTURE_PER_CITY = 1;
 
@@ -405,6 +414,8 @@ export interface Mechanics {
   seasons: boolean;
   /** Wonders: great buildings, each of which only one city in the world can raise */
   wonders: boolean;
+  /** Culture tree: culture also buys nodes of a second tree (abilities, buildings, discoveries, new policies) */
+  cultureTree: boolean;
   /** Production: every city has a production amplifier (100% to start) that multiplies what it builds each turn; raised by the amplify verb */
   production: boolean;
   /** Social policies: realms earn culture and spend it on policies in themed branches; finishing a branch grants its crown */
@@ -427,7 +438,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
-  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false,
+  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -484,6 +495,8 @@ export interface Content {
   works?: Record<string, WorkDef>;
   /** Social policies: branches and the policies in them */
   policies?: { branches: Record<string, BranchDef>; policies: Record<string, PolicyDef> };
+  /** Culture tree (optional): nodes bought with culture */
+  cultureTree?: Record<string, CultureNodeDef>;
   /** terrain → resources that terrain can yield */
   terrainResources: Record<Terrain, string[]>;
   settler: string; // unit id of the base settler
@@ -549,6 +562,8 @@ export interface PlayerState {
   /** Social policies: culture stored, and what was adopted ('branch:<id>' opens a branch; policy ids; 'crown:<id>' for finished branches) */
   culture?: number;
   policies?: string[];
+  /** Culture tree: the nodes bought */
+  cultureNodes?: string[];
   /** Global Effects: refinements per spell, and the turn each spell is ready again */
   spellMods?: Record<string, SpellMods>;
   spellReady?: Record<string, number>;
@@ -709,4 +724,4 @@ export interface GameSettings {
 // ---------------- orders ----------------
 export interface UnitOrder { unit: number; path?: number[]; found?: boolean }
 export interface CityOrder { city: number; build?: string | null }
-export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string }
+export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Culture tree: a node to buy this turn */ cultureNode?: string }

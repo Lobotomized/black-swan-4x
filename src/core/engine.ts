@@ -876,7 +876,7 @@ function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
       state.seasonShift = (state.seasonShift ?? 0) + a.amount;
       event(state, 'season', `${p.name} hastened the seasons: it is ${currentSeason(state)} now.`, [], undefined, { season: currentSeason(state) });
     } break;
-    case 'zeal': if (policiesOn(state)) p.culture = (p.culture ?? 0) + a.amount; break;
+    case 'zeal': if (cultureOn(state)) p.culture = (p.culture ?? 0) + a.amount; break;
     case 'acclaim': if (winOn(state, 'winScore')) p.acclaim = (p.acclaim ?? 0) + a.amount; break;
     case 'eureka': eureka(state, p, a.tier); break;
     case 'scry': addWatch(state, ctx.player, ctxTile(state, ctx), foeOf(ctx), a.turns); break;
@@ -1146,7 +1146,8 @@ export function canBuildUnit(state: GameState, p: PlayerState, unitId: string) {
   return unitId === c.settler || p.known.some(k => c.knowledge[k].unlocks.unit === unitId);
 }
 export function canBuildBuilding(state: GameState, p: PlayerState, bId: string) {
-  return p.known.some(k => state.content.knowledge[k].unlocks.building === bId);
+  return p.known.some(k => state.content.knowledge[k].unlocks.building === bId)
+    || (!!p.cultureNodes && cultureTreeOn(state) && p.cultureNodes.some(n => { const r = state.content.cultureTree![n]?.reward; return r?.kind === 'building' && r.building === bId; }));
 }
 export function knownResources(state: GameState, p: PlayerState): string[] {
   return p.known.map(k => state.content.knowledge[k].unlocks.resource).filter((x): x is string => !!x);
@@ -1928,6 +1929,7 @@ export function policyProblem(state: GameState, p: PlayerState, id: string, igno
     if (!pol) return 'unknown';
     if (!mine.includes(`branch:${pol.branch}`)) return `open ${pc.branches[pol.branch].name} first`;
     if (pol.requires && !mine.includes(pol.requires)) return `needs ${pc.policies[pol.requires].name} first`;
+    if (pol.culture && !(p.cultureNodes ?? []).includes(pol.culture)) return `opens with ${state.content.cultureTree?.[pol.culture]?.name ?? 'the culture tree'} (culture tree)`;
   }
   if (!ignoreCulture && (p.culture ?? 0) < policyCost(state, p)) return `needs ${policyCost(state, p)} culture`;
   return '';
@@ -1943,11 +1945,51 @@ function adoptPolicy(state: GameState, p: PlayerState, id: string) {
   if (!p.globalEffects.includes(eff)) p.globalEffects.push(eff);
   event(state, 'policy', isBranch ? `${p.name} embraced ${b.name}.` : `${p.name} adopted ${pc.policies[id].name}.`, [], undefined, { policy: id });
   // every policy of the branch adopted: its crown
-  if (!p.policies.includes(`crown:${b.id}`) && b.policies.every(x => p.policies!.includes(x)) && p.policies.includes(`branch:${b.id}`)) {
+  if (!p.policies.includes(`crown:${b.id}`) && b.policies.every(x => pc.policies[x].culture || p.policies!.includes(x)) && p.policies.includes(`branch:${b.id}`)) {
     p.policies.push(`crown:${b.id}`);
     if (!p.globalEffects.includes(b.crown)) p.globalEffects.push(b.crown);
     event(state, 'policy', `${p.name} completed ${b.name} and wears its crown.`, [], undefined, { crown: b.id });
   }
+}
+
+// ---------------------------------------------------------------- Culture tree
+// A second tree, bought with culture: each node needs the ones it names first, and gives an ability for the
+// realm, a building only culture teaches, a discovery from the knowledge tree, or a new policy.
+export const cultureTreeOn = (state: GameState) => !!state.settings.mechanics?.cultureTree && !!state.content.cultureTree;
+/** Is culture in play at all (social policies, or the culture tree)? */
+export const cultureOn = (state: GameState) => policiesOn(state) || cultureTreeOn(state);
+/** Why this realm can't buy this node now; '' if it can. */
+export function cultureNodeProblem(state: GameState, p: PlayerState, id: string, ignoreCulture = false): string {
+  const ct = state.content.cultureTree;
+  if (!cultureTreeOn(state) || !ct?.[id]) return 'unknown';
+  const node = ct[id];
+  const mine = p.cultureNodes ?? [];
+  if (mine.includes(id)) return 'already yours';
+  const missing = node.requires.filter(r => !mine.includes(r));
+  if (missing.length) return `needs ${missing.map(r => ct[r].name).join(' and ')} first`;
+  if (node.reward.kind === 'lore' && strictOrderOn(state)) {
+    const k = node.reward.knowledge;
+    const need = knowledgeNeeds(state, k).filter(x => !p.known.includes(x) && x !== k);
+    if (!p.known.includes(k) && need.length) return `needs ${state.content.knowledge[need[0]].name} known first (learn in order)`;
+  }
+  if (!ignoreCulture && (p.culture ?? 0) < node.cost) return `needs ${node.cost} culture`;
+  return '';
+}
+function buyCultureNode(state: GameState, p: PlayerState, id: string) {
+  if (cultureNodeProblem(state, p, id)) return;
+  const node = state.content.cultureTree![id];
+  p.culture = (p.culture ?? 0) - node.cost;
+  (p.cultureNodes ??= []).push(id);
+  const r = node.reward;
+  let what = '';
+  if (r.kind === 'effect') { if (!p.globalEffects.includes(r.effect)) p.globalEffects.push(r.effect); }
+  else if (r.kind === 'building') what = `: ${state.content.buildings[r.building].name} can be built`;
+  else if (r.kind === 'policy') what = `: the policy ${state.content.policies?.policies[r.policy]?.name ?? ''} opens`;
+  else if (r.kind === 'lore') {
+    if (p.known.includes(r.knowledge)) { p.culture += Math.floor(node.cost / 2); what = ' (its lore was known: half the culture comes back)'; }
+    else grantKnowledge(state, p, r.knowledge, `culture:${id}`);
+  }
+  event(state, 'culture', `${p.name} embraced ${node.name}${what}.`, [p.id], undefined, { node: id });
 }
 
 // ---------------------------------------------------------------- Wonders
@@ -2428,6 +2470,7 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
 
   // ---- phase 1a: social policies, in player order
   if (policiesOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.policy && state.players[pid].alive) adoptPolicy(state, state.players[pid], o.policy);
+  if (cultureTreeOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.cultureNode && state.players[pid].alive) buyCultureNode(state, state.players[pid], o.cultureNode);
 
   // ---- phase 1b: spells (Global Effects), in player order
   if (spellsOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.casts?.length && state.players[pid].alive) castSpells(state, pid, o.casts);
@@ -2455,7 +2498,7 @@ function endRound(state: GameState) {
   if (worksOn(state)) razeWorks(state, terr);
   for (const p of state.players) if (p.alive) {
     for (const [r, n] of Object.entries(resourceIncome(state, p.id, terr))) p.resources[r] = (p.resources[r] ?? 0) + n;
-    if (policiesOn(state)) p.culture = (p.culture ?? 0) + cultureBreakdown(state, p).total;
+    if (cultureOn(state)) p.culture = (p.culture ?? 0) + cultureBreakdown(state, p).total;
   }
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) {
     const p = state.players[c.owner];

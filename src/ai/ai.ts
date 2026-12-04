@@ -6,7 +6,7 @@ import {
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
   defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
-  policiesOn, policyProblem, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem,
+  policiesOn, policyProblem, cultureTreeOn, cultureNodeProblem, adoptedCount, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem,
 } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { SpellCast, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
@@ -110,6 +110,11 @@ export function decideOrders(state: GameState, pid: number): Orders {
 
   // ---------------- spells (Global Effects): one cast a turn, where it helps
   if (policiesOn(state)) { const pol = choosePolicy(state, p); if (pol) orders.policy = pol; }
+  // Culture tree: one pool of culture for both; take turns between policies and nodes
+  if (cultureTreeOn(state)) {
+    const node = chooseCultureNode(state, p);
+    if (node && (!orders.policy || (p.cultureNodes?.length ?? 0) < adoptedCount(p))) { delete orders.policy; orders.cultureNode = node; }
+  }
   if (spellsOn(state)) { const c = chooseCast(state, p, enemiesVisible, myCities, vis); if (c) orders.casts = [c]; }
 
   // ---------------- diplomacy (only parts that are in play)
@@ -466,6 +471,21 @@ function bestWork(state: GameState, p: PlayerState, c: City, tight: boolean, res
 }
 
 /** Social policies: adopt the best affordable policy, finishing open branches before opening new ones. */
+/** Culture tree: the best node this realm can buy now (abilities by their cost, buildings, lore, new policies). */
+function chooseCultureNode(state: GameState, p: PlayerState): string | undefined {
+  const ct = state.content.cultureTree!;
+  let best: string | undefined, bs = -Infinity;
+  for (const n of Object.values(ct).sort((a, b) => a.id.localeCompare(b.id))) {
+    if (cultureNodeProblem(state, p, n.id)) continue;
+    const r = n.reward;
+    const v = r.kind === 'effect' ? state.content.effects[r.effect]?.cost ?? 1 : r.kind === 'building' ? 2.5 : r.kind === 'lore' ? (p.known.includes(r.knowledge) ? 0.5 : 3) : policiesOn(state) ? 2 : 0;
+    // cheap now, and what it opens later
+    const sc = v / Math.sqrt(n.cost) + Object.values(ct).filter(x => x.requires.includes(n.id)).length * 0.1;
+    if (sc > bs) { bs = sc; best = n.id; }
+  }
+  return best;
+}
+
 function choosePolicy(state: GameState, p: PlayerState): string | undefined {
   const pc = state.content.policies!;
   const mine = p.policies ?? [];

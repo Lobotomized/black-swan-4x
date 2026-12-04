@@ -1,12 +1,12 @@
 // Generates all per-match content: resources, units, buildings, effects, knowledge graph, techs.
 import { Rng } from '../core/rng';
 import type {
-  Action, Adjacency, BranchDef, BuildingDef, PolicyDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, SpellDef, SpellTarget, TechDef, Terrain, UnitTypeDef, WorkDef,
+  Action, Adjacency, BranchDef, BuildingDef, CultureNodeDef, PolicyDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, SpellDef, SpellTarget, TechDef, Terrain, UnitTypeDef, WorkDef,
 } from '../core/types';
 import { clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type TreeShape } from '../core/types';
 import { knowledgeNeedsIn } from '../core/engine';
 import { actionText, describeEffect, makeAction, makeEffect, mechanicAllows, validateEffect, type GenCtx, type Namer } from './effects';
-import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, BRANCH_NOUNS, POLICY_NOUNS, WONDER_NOUNS, resourceName, uniqueName } from './names';
+import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, BRANCH_NOUNS, POLICY_NOUNS, WONDER_NOUNS, CULTURE_NOUNS, CULTURE_BUILDING_NOUNS, resourceName, uniqueName } from './names';
 
 export const UNIT_BUDGET = (tier: number) => 7.5 + tier * 2.6;
 
@@ -678,12 +678,77 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
     }
   }
 
+  // ---------------- Culture tree: a second tree bought with culture. From its own seed, after everything else
+  let cultureTree: Record<string, CultureNodeDef> | undefined;
+  if (mechanics.cultureTree) {
+    cultureTree = {};
+    const cr = Rng.derive(seed, 'cultureTree');
+    const cctx = baseCtx();
+    const tiers = Math.max(3, Math.min(5, depth));
+    const per = Math.max(2, Math.round(3 * breadth));
+    let prev: string[] = [], n = 0;
+    // without social policies, culture comes only from cities: one building learns to make more
+    if (!mechanics.policies) {
+      const firsts = Object.values(buildings).filter(b => b.tier <= 2 && !b.coastal && !b.wonder);
+      if (firsts.length) { const b = cr.pick(firsts); const e = makeEffect(cr, 'building', b.tier, cctx, `ce${n++}`, 99, 'culture'); if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); } }
+    }
+    const branchIds = Object.keys(policies?.branches ?? {});
+    for (let tier = 1; tier <= tiers; tier++) {
+      const row: string[] = [];
+      // every row has an ability; buildings, discoveries and (with policies) new policies fill the rest
+      const kinds = ['effect', ...cr.shuffle(['building', 'lore', branchIds.length ? 'policy' : 'effect', 'effect', 'building'])].slice(0, per);
+      for (const kind of kinds) {
+        const id = `c${n++}`;
+        const name = uniqueName(cr, usedNames, () => `${cr.pick(ADJ)} ${cr.pick(CULTURE_NOUNS)}`);
+        const cost = 8 + 12 * (tier - 1) + 2 * tier * tier;
+        const requires = prev.length ? cr.shuffle([...prev]).slice(0, cr.chance(0.35) && prev.length > 1 ? 2 : 1) : [];
+        let reward: CultureNodeDef['reward'] | undefined;
+        if (kind === 'building') {
+          const bid = `cb${id}`;
+          const b: BuildingDef = { id: bid, name: uniqueName(cr, usedNames, () => `${cr.pick(ADJ)} ${cr.pick(CULTURE_BUILDING_NOUNS)}`), cost: 14 + tier * 8, resources: {}, produces: {}, ponderPower: 0, effects: [], tier, glyph: cr.int(1e9) };
+          const c = makeEffect(cr, 'building', tier, cctx, `ce${n++}`, 99, 'culture');
+          if (c) { c.text = describeEffect(c, namer); effects[c.id] = c; b.effects.push(c.id); }
+          const e = makeEffect(cr, 'building', tier, cctx, `ce${n++}`, 1 + tier * 0.8);
+          if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); }
+          if (b.effects.length) { buildings[bid] = b; reward = { kind: 'building', building: bid }; }
+        } else if (kind === 'lore') {
+          const pool = Object.values(knowledge).filter(k => k.tier === Math.min(depth, tier) && k.kind !== 'spell' && !k.unlocks.building?.startsWith('wd'));
+          if (pool.length) reward = { kind: 'lore', knowledge: cr.pick(pool).id };
+        } else if (kind === 'policy') {
+          const branch = cr.pick(branchIds);
+          const e = makeEffect(cr, 'global', Math.min(3, tier), cctx, `ce${n++}`, 2 + tier * 0.8);
+          if (e) {
+            const pid = `pc${id}`;
+            const pname = uniqueName(cr, usedNames, () => `${cr.pick(ADJ)} ${cr.pick(POLICY_NOUNS)}`);
+            e.name = pname; e.text = describeEffect(e, namer); effects[e.id] = e;
+            policies!.policies[pid] = { id: pid, name: pname, branch, effect: e.id, culture: id };
+            policies!.branches[branch].policies.push(pid);
+            reward = { kind: 'policy', policy: pid };
+          }
+        }
+        if (!reward) {
+          // an ability unlike those already in the tree
+          const seen = new Set(Object.values(cultureTree).map(x => x.reward.kind === 'effect' ? describeEffect(effects[x.reward.effect], namer) : ''));
+          let e = makeEffect(cr, 'global', Math.min(3, tier), cctx, `ce${n++}`, 1.5 + tier);
+          for (let t = 0; t < 6 && e && seen.has(describeEffect(e, namer)); t++) e = makeEffect(cr, 'global', Math.min(3, tier), cctx, `ce${n++}`, 1.5 + tier);
+          if (!e) continue;
+          e.name = name; e.text = describeEffect(e, namer); effects[e.id] = e;
+          reward = { kind: 'effect', effect: e.id };
+        }
+        cultureTree[id] = { id, name, tier, cost, requires, reward };
+        row.push(id);
+      }
+      if (row.length) prev = row;
+    }
+  }
+
   return {
     tree, mechanics, resources, units, buildings, effects, knowledge, techs, terrainResources, settler: 'settler',
     cityDefense: [{ value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }, { value: 5 }, { value: 6 }],
     ...(spells ? { spells } : {}),
     ...(works ? { works } : {}),
     ...(policies ? { policies } : {}),
+    ...(cultureTree ? { cultureTree } : {}),
   };
 }
 

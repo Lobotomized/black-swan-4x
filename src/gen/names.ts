@@ -82,4 +82,6 @@ export const WORK_NOUNS: Record<string, string[]> = {
 export const BRANCH_NOUNS = ['Way', 'Creed', 'Covenant', 'Charter', 'Doctrine', 'Canon', 'Accord', 'Oath'];
 export const POLICY_NOUNS = ['Edict', 'Custom', 'Rite', 'Vow', 'Decree', 'Precept', 'Writ', 'Usage', 'Mandate', 'Tithe', 'Muster', 'Assembly', 'Festival', 'Office'];
 /** Wonders: the great works only one city in the world may raise. */
+export const CULTURE_NOUNS = ['Saga', 'Canon', 'Ode', 'Mythos', 'Chant', 'Fresco', 'Epic', 'Liturgy', 'Ballad', 'Tapestry', 'Masque', 'Hymnal', 'Elegy', 'Chronicle', 'Mosaic', 'Fable'];
+export const CULTURE_BUILDING_NOUNS = ['Theatre', 'Amphitheatre', 'Gallery', 'Conservatory', 'Odeon', 'Scriptorium', 'Bard Hall', 'Archive', 'Opera', 'Atelier', 'Museum', 'Lyceum'];
 export const WONDER_NOUNS = ['Colossus', 'Obelisk', 'Ziggurat', 'Beacon Tower', 'Hanging Gardens', 'Star Vault', 'Step Pyramid', 'Great Archive', 'Bell of Ages', 'Gate of Dawn', 'Empty Throne', 'Monolith', 'Sunken Temple', 'Clockwork Spire'];

@@ -41,6 +41,8 @@ let placing: { city: number; work: string; sites: number[] } | null = null;
 let pendingPolicy: string | null = null;
 /** Social policies: the turn on which you chose to keep your culture for later (Next stops asking until the next turn) */
 let policyLater = 0;
+/** Culture tree: the node chosen to buy when the turn ends */
+let pendingNode: string | null = null;
 let submitted = false;
 // diplomacy this turn: answers to offers, and new offers drafted
 const diploAnswers = new Map<number, 'accept' | 'decline'>();
@@ -49,7 +51,7 @@ let offerTo: number | null = null;
 
 type Selection =
   | { kind: 'unit'; id: number } | { kind: 'city'; id: number } | { kind: 'tile'; tile: number }
-  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'card'; key: string; back: Selection }
+  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'culture' } | { kind: 'card'; key: string; back: Selection }
   | null;
 let selection: Selection = null;
 let openScreen: 'tree' | 'tech' | 'diplo' | null = null;
@@ -70,7 +72,7 @@ requestAnimationFrame(frame);
 function startSession(s: Session) {
   session?.close?.();
   session = s;
-  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; pendingCasts = []; aiming = null; placing = null; pendingPolicy = null;
+  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; pendingCasts = []; aiming = null; placing = null; pendingPolicy = null; pendingNode = null;
   view = null;
   closeScreen();
   s.subscribe(onSessionEvent);
@@ -94,7 +96,7 @@ function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     submitted = false;
-    paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; pendingCasts = []; aiming = null; placing = null; pendingPolicy = null;
+    paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; pendingCasts = []; aiming = null; placing = null; pendingPolicy = null; pendingNode = null;
     diploAnswers.clear(); draftOffers = [];
     // keep marching toward stored destinations
     for (const [uid, goal] of [...goals]) {
@@ -149,19 +151,20 @@ function drawTop() {
       : `<button class="chip ponder ${pw === 0 ? 'zero' : ''} ${currentTopic() ? '' : 'unset'}" id="chip-ponder" title="Pondering ${esc(topicLabel(currentTopic()))} with ${pw} ponder power per turn">∴ ${esc(topicLabel(currentTopic()))} <b>+${pw}</b></button>`) +
     (view.food ? `<button class="chip res ${view.food.used >= view.food.cap ? 'full' : ''}" data-res="food" title="${esc(`Food: your cities and units eat ${view.food.used} of ${view.food.cap}. Each city eats 1, most units 1, heavy ones 2.`)}">${foodSVG(14)} Food <b>${view.food.used}/${view.food.cap}</b></button>`
       : view.supply ? `<span class="chip" title="Units / supply limit">Units <b>${view.supply.used}/${view.supply.cap}</b></span>` : '') +
-    (view.policies ? `<button class="chip culture ${canAdoptPolicy() ? 'ready' : ''}" id="chip-culture" title="${esc(`Culture: ${view.policies.culture} stored, +${view.policies.perTurn} a turn. The next policy costs ${view.policies.cost}.`)}">✿ Culture <b>${view.policies.culture}/${view.policies.cost}</b>${view.policies.perTurn ? `<small>+${view.policies.perTurn}</small>` : ''}</button>` : '') +
+    (view.policies ? `<button class="chip culture ${canAdoptPolicy() || canBuyNode() ? 'ready' : ''}" id="chip-culture" title="${esc(`Culture: ${view.policies.culture} stored, +${view.policies.perTurn} a turn. The next policy costs ${view.policies.cost}.`)}">✿ Culture <b>${view.policies.culture}/${view.policies.cost}</b>${view.policies.perTurn ? `<small>+${view.policies.perTurn}</small>` : ''}</button>`
+      : view.cultureTree ? `<button class="chip culture ${canBuyNode() ? 'ready' : ''}" id="chip-culture" title="${esc(`Culture: ${view.cultureTree.culture} stored, +${view.cultureTree.perTurn} a turn. Spend it in the culture tree.`)}">✿ Culture <b>${view.cultureTree.culture}</b>${view.cultureTree.perTurn ? `<small>+${view.cultureTree.perTurn}</small>` : ''}</button>` : '') +
     (view.season ? `<span class="chip season" title="${esc(`Seasons turn every ${view.season.length} turns. Only abilities that name a season care which one it is.`)}">${SEASON_MARK[view.season.name] ?? ''} ${view.season.name[0].toUpperCase() + view.season.name.slice(1)} <small>${view.season.turnsLeft} left</small></span>` : '') +
     (res || '<span class="chip"><i>no resources known yet</i></span>');
   $('resources').querySelectorAll<HTMLButtonElement>('[data-res]').forEach(b => { b.onclick = () => openCard(`res:${b.dataset.res}`); });
   $('chip-ponder').onclick = () => { selection = selection?.kind === 'ponder' ? null : { kind: 'ponder' }; renderPanel(); };
   const cc = document.getElementById('chip-culture');
-  if (cc) cc.onclick = () => { selection = selection?.kind === 'policies' ? null : { kind: 'policies' }; renderPanel(); };
+  if (cc) cc.onclick = () => { const k = view!.policies && !(canBuyNode() && !canAdoptPolicy()) ? 'policies' : 'culture'; selection = selection?.kind === k ? null : { kind: k }; renderPanel(); };
   const end = $<HTMLButtonElement>('btn-end');
   const notMine = !!view.turnOrder && view.turnOrder.active !== view.me;
   end.disabled = submitted || view.winner !== null || !me.alive || notMine;
   const mustPick = needsPonder(), idle = idleCities().length, adopt = needsPolicy();
   end.textContent = notMine ? `${view.players[view.turnOrder!.active].name}'s turn` : submitted ? 'Waiting…' : mustPick ? (view.research ? 'Pick a research goal' : 'Pick what to ponder') : idle || adopt ? 'Next' : 'End turn';
-  end.title = !submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : !submitted && !mustPick && adopt ? 'You can adopt a policy' : '';
+  end.title = !submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : !submitted && !mustPick && adopt ? (canAdoptPolicy() ? 'You can adopt a policy' : 'You can buy a node of the culture tree') : '';
   end.classList.toggle('must-ponder', (mustPick || !!idle || adopt) && !submitted);
   $('btn-victory').classList.toggle('must-ponder', !victorySeen && view.turn <= 1);
   const sb = $<HTMLButtonElement>('btn-spells');
@@ -173,6 +176,10 @@ function drawTop() {
   pb.textContent = pendingPolicy ? 'Policies (1)' : 'Policies';
   pb.title = view.policies ? `Social policies: ${view.policies.culture} culture (+${view.policies.perTurn} a turn); the next costs ${view.policies.cost}` : '';
   pb.classList.toggle('must-ponder', canAdopt && !submitted);
+  const cb = $<HTMLButtonElement>('btn-culture');
+  cb.hidden = !view.cultureTree;
+  cb.textContent = pendingNode ? 'Culture (1)' : 'Culture';
+  cb.classList.toggle('must-ponder', canBuyNode() && !submitted);
   const dip = $<HTMLButtonElement>('btn-diplo');
   dip.hidden = !view.diplomacy;
   const waiting = view.diplomacy?.incoming.filter(d => !diploAnswers.has(d.id)).length ?? 0;
@@ -187,6 +194,7 @@ $('btn-book').onclick = () => toggleScreen('tree');
 $('btn-tech').onclick = () => toggleScreen('tech');
 $('btn-diplo').onclick = () => toggleScreen('diplo');
 $('btn-spells').onclick = () => { aiming = null; selection = selection?.kind === 'spells' ? null : { kind: 'spells' }; renderPanel(); };
+$('btn-culture').onclick = () => { selection = selection?.kind === 'culture' ? null : { kind: 'culture' }; renderPanel(); };
 $('btn-policies').onclick = () => { selection = selection?.kind === 'policies' ? null : { kind: 'policies' }; renderPanel(); };
 $('btn-victory').onclick = () => { selection = selection?.kind === 'victory' ? null : { kind: 'victory' }; renderPanel(); };
 $('btn-log').onclick = () => { selection = selection?.kind === 'log' ? null : { kind: 'log' }; renderPanel(); };
@@ -196,9 +204,19 @@ function canAdoptPolicy(): boolean {
   const pv = view?.policies;
   return !!pv && !pendingPolicy && pv.culture >= pv.cost && pv.branches.some(b => (!b.open && !b.problem) || b.policies.some(x => !x.adopted && !x.problem));
 }
-/** Next asks for a policy while one can be adopted, unless you chose to keep your culture this turn. */
+/** Culture left to spend this turn, after a policy already chosen. */
+function cultureFree(): number {
+  const c = view?.policies?.culture ?? view?.cultureTree?.culture ?? 0;
+  return c - (pendingPolicy && view?.policies ? view.policies.cost : 0);
+}
+/** Culture tree: is there a node you could buy now (and none chosen yet)? */
+function canBuyNode(): boolean {
+  const ct = view?.cultureTree;
+  return !!ct && !pendingNode && ct.nodes.some(n => !n.owned && !n.problem && cultureFree() >= n.cost);
+}
+/** Next asks for a policy or a culture node while one can be had, unless you chose to keep your culture this turn. */
 function needsPolicy(): boolean {
-  return !!view && view.winner === null && view.players[view.me].alive && policyLater !== view.turn && canAdoptPolicy();
+  return !!view && view.winner === null && view.players[view.me].alive && policyLater !== view.turn && (canAdoptPolicy() || canBuyNode());
 }
 /** A turn can't end while nothing is being pondered (unless there is nothing you could ponder). */
 function needsPonder(): boolean {
@@ -223,7 +241,7 @@ function endTurn() {
   if (!view || !session || submitted) return;
   if (needsPonder()) { selection = { kind: 'ponder' }; renderPanel(); return; }
   if (promptIdleCity()) return;
-  if (needsPolicy() && selection?.kind !== 'policies') { selection = { kind: 'policies' }; renderPanel(); return; }
+  if (needsPolicy() && selection?.kind !== 'policies' && selection?.kind !== 'culture') { selection = { kind: canAdoptPolicy() ? 'policies' : 'culture' }; renderPanel(); return; }
   const orders = buildOrders();
   submitted = true;
   drawTop();
@@ -238,6 +256,7 @@ function buildOrders(): Orders {
   if (researchChoice !== null) orders.research = researchChoice;
   if (pendingCasts.length) orders.casts = [...pendingCasts];
   if (pendingPolicy) orders.policy = pendingPolicy;
+  if (pendingNode) orders.cultureNode = pendingNode;
   if (v.diplomacy) orders.diplomacy = [...[...diploAnswers].map(([deal, kind]) => ({ kind, deal })), ...draftOffers];
   for (const u of v.units) {
     if (!u.mine) continue;
@@ -468,6 +487,7 @@ function renderPanel() {
   else if (selection.kind === 'diplo') html += diploPanel();
   else if (selection.kind === 'spells') html += spellPanel();
   else if (selection.kind === 'policies') html += policyPanel();
+  else if (selection.kind === 'culture') html += culturePanel();
   else if (selection.kind === 'victory') { html += victoryPanel(); victorySeen = true; drawTop(); }
   else if (selection.kind === 'card') html += cardPanel(selection.key, selection.back);
   panel.innerHTML = html;
@@ -773,6 +793,36 @@ function policyPanel(): string {
   return h;
 }
 
+/** Culture tree: culture, and every node by tier. */
+function culturePanel(): string {
+  const v = view!, ct = v.cultureTree!;
+  const free = cultureFree();
+  const owned = ct.nodes.filter(n => n.owned).length;
+  let h = `<h2>Culture tree</h2><div class="meta">${ct.culture} culture, +${ct.perTurn} each turn · ${owned} of ${ct.nodes.length} nodes</div>`;
+  h += `<p class="muted small">Culture: ${ct.parts.map(x => `${esc(x.label)} +${x.amount}`).join(', ') || 'none yet'}.${v.policies ? ' Policies spend the same culture.' : ''}</p>`;
+  if (pendingNode) h += `<p><b>Buying ${esc(ct.nodes.find(n => n.id === pendingNode)?.name ?? '')}</b> when you end the turn.</p>`;
+  else if (canBuyNode() && !submitted) {
+    h += `<p class="warn">You can buy a node: pick one below${policyLater === v.turn ? '' : ', or keep your culture for later'}.</p>`;
+    if (policyLater !== v.turn) h += `<p><button class="ink-btn small" id="policy-later">Keep culture for later</button></p>`;
+  }
+  const KIND: Record<string, string> = { effect: 'ability', building: 'building', lore: 'discovery', policy: 'policy' };
+  const tiers = [...new Set(ct.nodes.map(n => n.tier))].sort((a, b) => a - b);
+  for (const t of tiers) {
+    h += `<h3>Tier ${t}</h3>`;
+    for (const n of ct.nodes.filter(x => x.tier === t)) {
+      const sel = pendingNode === n.id;
+      const act = n.owned ? '<span class="small">✓ yours</span>'
+        : n.problem ? `<span class="muted small">${esc(n.problem)}</span>`
+        : !sel && free < n.cost ? `<span class="muted small">needs ${n.cost} culture</span>`
+        : `<button class="ink-btn small ${sel ? '' : 'primary'}" data-node="${esc(n.id)}" ${submitted || (!sel && !!pendingNode) ? 'disabled' : ''}>${sel ? 'Cancel' : 'Buy'}</button>`;
+      h += `<div class="deal branch ${n.owned ? 'owned' : ''}"><p><b>${esc(n.name)}</b> <span class="muted small">· ${KIND[n.kind]} · ${n.cost} culture${n.requires.length ? ` · after ${n.requires.map(esc).join(' and ')}` : ''}</span></p><p class="small">${esc(n.does)}</p><p>${act}</p></div>`;
+    }
+  }
+  if (ct.rivals.length) h += `<h3>Rivals</h3>${ct.rivals.map(r => `<p class="small"><b style="color:${v.players[r.id].color}">${esc(v.players[r.id].name)}</b>: ${r.owned} nodes</p>`).join('')}`;
+  h += `<details class="how"><summary>How the culture tree works</summary><p>Every city makes culture each turn, and some buildings and abilities make more. Spend it here, one node a turn: each needs the nodes it names first, and gives an ability for your whole realm, a building only culture teaches, a discovery from the knowledge tree${v.policies ? ', or a new policy in one of the branches' : ''}. Buying happens when you end the turn.</p></details>`;
+  return h;
+}
+
 let victorySeen = false;
 /** Every way to win in play, with each realm's progress. All of it is public. */
 function victoryPanel(): string {
@@ -884,6 +934,7 @@ function wirePanel() {
   if (selection?.kind === 'spells') wireSpells();
   const later = document.getElementById('policy-later');
   if (later) later.onclick = () => { policyLater = view?.turn ?? 0; drawTop(); renderPanel(); };
+  if (selection?.kind === 'culture') panel.querySelectorAll<HTMLButtonElement>('[data-node]').forEach(b => { b.onclick = () => { pendingNode = pendingNode === b.dataset.node ? null : b.dataset.node!; drawTop(); renderPanel(); }; });
   if (selection?.kind === 'policies') panel.querySelectorAll<HTMLButtonElement>('[data-adopt]').forEach(b => { b.onclick = () => { pendingPolicy = pendingPolicy === b.dataset.adopt ? null : b.dataset.adopt!; drawTop(); renderPanel(); }; });
   const vc = document.getElementById('v-centre');
   if (vc && view?.centreTile !== undefined) { const t = view.centreTile; vc.onclick = () => renderer.centerOn(t); }
@@ -1299,6 +1350,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   seasons: { title: 'Seasons', help: 'Spring, summer, autumn and winter turn in a cycle. Seasons change nothing by themselves: only abilities that name a season ("in winter: ...") care, and new verbs can hasten the seasons or make a unit ignore them.', off: 'Off: no seasons.' },
   production: { title: 'Production', help: 'Every city has a production amplifier: 100% to start. What it builds each turn is its production times the amplifier. Some buildings raise it for their city, and some abilities for every city you have ("+20% production").', off: 'Off: a city builds exactly its production each turn.' },
   wonders: { title: 'Wonders', help: 'Great buildings, each a discovery, that only one city in the world can raise. They take no building slot and give a lot; if a rival finishes one first, your work on it is lost.', off: 'Off: no wonders.' },
+  cultureTree: { title: 'Culture tree', help: 'A second tree, bought with culture (every city makes it). Its nodes give abilities for your whole realm, buildings only culture teaches, discoveries from the knowledge tree, and, with social policies on, new policies. Each node needs the ones before it.', off: 'Off: no culture tree.' },
   policies: { title: 'Social policies', help: 'Cities make culture each turn; spend it on policies in themed branches (in the style of Civilization V). Embrace a branch, adopt its policies one by one, and finish it for its crown. Later branches open with more discoveries; some shut each other out. Every policy comes from the effect grammar.', off: 'Off: no culture and no policies.' },
   spells: { title: 'Global Effects', help: 'A spellbook: spells are discoveries in the knowledge tree, refined like any tech. Cast one by spending resources, on a tile you can see or on your whole realm: bolts, curses, blessings, summons, fog, blight, bounty.', off: 'Off: no spells.' },
   strictOrder: { title: 'Learn in order', help: 'Nothing can be learned before everything it names: a unit whose ability yields a resource needs that resource first, a spell needs the resources it costs, a discovery that acts on a unit needs that unit. Applies to pondering, research, trades and theft alike.', off: 'Off: a discovery can come before what it names (it simply waits to work).', on: 'On: each discovery waits until everything it names is known.' },
@@ -1389,7 +1441,7 @@ function showMenu() {
       ${toggleRow('fog')}
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
-    <section class="menu-sec"><h2>Cities</h2>${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}</section>
+    <section class="menu-sec"><h2>Cities</h2>${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('cultureTree')}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}</div>${toggleRow('razeCities')}</section>

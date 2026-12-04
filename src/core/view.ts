@@ -4,11 +4,11 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, cultureTreeOn, cultureNodeProblem, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
-import type { Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog } from './types';
+import type { Action, Adjacency, CultureNodeDef, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog } from './types';
 import { PEACE_TURNS, TERRAINS } from './types';
 import { actionText } from '../gen/effects';
 
@@ -190,6 +190,12 @@ export interface PlayerView {
   season: null | { name: string; turnsLeft: number; length: number };
   /** Wonders (null when off): every wonder you know of, and where it stands if raised (public) */
   wonders: null | { id: string; name: string; city?: string; owner?: number }[];
+  /** Culture tree (null when off): your culture and every node */
+  cultureTree: null | {
+    culture: number; perTurn: number; parts: { label: string; amount: number }[];
+    nodes: { id: string; name: string; tier: number; cost: number; kind: 'effect' | 'building' | 'lore' | 'policy'; does: string; requires: string[]; owned: boolean; problem: string }[];
+    rivals: { id: number; owned: number }[];
+  };
   /** Social policies (null when off): your culture, what the next adoption costs, and every branch */
   policies: null | {
     culture: number; perTurn: number; parts: { label: string; amount: number }[]; cost: number; adopted: number;
@@ -489,6 +495,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     research: scienceOn(state) ? researchView(state, p) : null,
     works: worksOn(state) ? { tiles: workTiles, types: works } : null,
     policies: policiesOn(state) ? policiesView(state, p) : null,
+    cultureTree: cultureTreeOn(state) ? cultureTreeView(state, p) : null,
     season: seasonsOn(state) ? { name: currentSeason(state), turnsLeft: seasonTurnsLeft(state), length: seasonLength(state) } : null,
     wonders: wondersOn(state) ? Object.values(c.buildings).filter(b => b.wonder).flatMap(b => {
       const at = wonderCity(state, b.id);
@@ -498,6 +505,24 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     centreTile: state.centreTile,
     winReason: state.winReason,
     supply: fed ? undefined : { used: myUnits.length, cap: supplyCap(state, pid) },
+  };
+}
+
+function cultureTreeView(state: GameState, p: PlayerState): NonNullable<PlayerView['cultureTree']> {
+  const c = state.content, ct = c.cultureTree!, mine = p.cultureNodes ?? [];
+  const cb = cultureBreakdown(state, p);
+  const does = (n: CultureNodeDef): string => {
+    const r = n.reward;
+    if (r.kind === 'effect') return `Your realm: ${c.effects[r.effect]?.text ?? ''}`;
+    if (r.kind === 'building') { const b = c.buildings[r.building]; return `Teaches a building, ${b.name} (${b.cost} production): ${b.effects.map(e => c.effects[e]?.text ?? '').join(' ')}`; }
+    if (r.kind === 'lore') return `You learn ${c.knowledge[r.knowledge].name}, a tier-${c.knowledge[r.knowledge].tier} discovery${p.known.includes(r.knowledge) && !(p.cultureNodes ?? []).includes(n.id) ? ' (you know it already: half the culture comes back)' : ''}.`;
+    const pol = c.policies?.policies[r.policy];
+    return pol ? `Opens a new policy in ${c.policies!.branches[pol.branch].name}: ${pol.name}. ${c.effects[pol.effect]?.text ?? ''}` : '';
+  };
+  return {
+    culture: p.culture ?? 0, perTurn: cb.total, parts: cb.parts,
+    nodes: Object.values(ct).map(n => ({ id: n.id, name: n.name, tier: n.tier, cost: n.cost, kind: n.reward.kind, does: does(n), requires: n.requires.map(r => ct[r].name), owned: mine.includes(n.id), problem: mine.includes(n.id) ? '' : cultureNodeProblem(state, p, n.id, true) })),
+    rivals: state.players.filter(x => x.id !== p.id && x.alive && !x.wild).map(x => ({ id: x.id, owned: x.cultureNodes?.length ?? 0 })),
   };
 }
 
