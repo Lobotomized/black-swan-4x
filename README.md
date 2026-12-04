@@ -10,6 +10,7 @@ At least one way to win is always in play: if every victory condition is off or 
 
 | Setting | Presets | Random / Exact range |
 | --- | --- | --- |
+| Mode (preset) | Classic (the defaults: hidden tree, pondering, simultaneous turns, no health), Civilization (open tree + Science, policies, wonders, population, production, works, neighbourhoods, ruins, land monsters as barbarians, all diplomacy, turn by turn with health, Conquest or Score), Arcane (spellbook in a Magic tree, two worlds, every kind of monster at tier 3, wonders, population, ruins), Dynasty (action points, policies with a Culture tree, population, works, neighbourhoods, all diplomacy, Score), Wilds (scarce Food ×0.6, every kind of monster at 3-4 lairs per 100 tiles, ruins, seasons, razed cities, Stockpile), Skirmish (small map ×0.6, tree 2-3 deep, nothing extra), Draft (draft mode, 5-8 cards), Chaos (every switch and number Random) | A preset sets every option on the screen (the ones it does not name go back to their defaults); each can still be changed afterwards, and the menu then says Custom. Defined in src/core/presets.ts |
 | Map size (tiles, for the number of realms) | Small ×0.6, Normal ×1 (default, the standard map), Large ×1.6, Huge ×2.5 | ×0.5-3. Rolled in resolveSetup after the season length; the world event names it ("a large map of 270 tiles (×1.6)") |
 | Knowledge tree depth (tiers) | Shallow 2-3, Standard 3-5, Deep 5-7 | 2-8 |
 | Knowledge tree breadth (units, buildings, discoveries per tier) | Narrow ×0.5-0.8, Standard ×0.8-1.2, Wide ×1.2-1.7, Vast ×1.7-2.5 | ×0.5-3 |

@@ -4,6 +4,7 @@ import type { GridShape } from '../core/grid';
 import type { SpellCast, DealTerms, DiploOrder, Orders, SettingChoice, Topic } from '../core/types';
 import { CITY_FOCI, type CityFocus, BREADTH_RANGE, SEASON_RANGE, MAP_SIZE_RANGE, DRAFT_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
+import { PRESETS, presetMechanics, type Preset as ModePreset } from '../core/presets';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
 import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE, workCard, WORK_MARK } from './cards';
 import { resourceSVG } from './ink';
@@ -1547,6 +1548,28 @@ function toggleRow(id: keyof Mechanics): string {
   </div>`;
 }
 const sameChoice = (a: SettingChoice, b: SettingChoice) => JSON.stringify(a) === JSON.stringify(b);
+/** Preset modes: the numbers a preset sets (the rest back to their defaults, or all Random). */
+const presetSetting = (p: ModePreset, k: SettingKey): SettingChoice => (p.allRandom ? 'random' : p.settings?.[k] ?? SETTINGS[k].dflt);
+/** The preset the menu matches right now, if any. */
+function activePreset(): ModePreset | undefined {
+  return PRESETS.find(p => {
+    const m = presetMechanics(p);
+    return MECHANIC_IDS.every(id => m[id] === toggles[id]) && (Object.keys(SETTINGS) as SettingKey[]).every(k => sameChoice(presetSetting(p, k), setup[k]));
+  });
+}
+function applyPreset(p: ModePreset) {
+  Object.assign(toggles, presetMechanics(p));
+  for (const k of Object.keys(SETTINGS) as SettingKey[]) setup[k] = presetSetting(p, k);
+  localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); saveSetup();
+}
+function presetRow(): string {
+  const on = activePreset();
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">Mode</span><span class="setting-help">One click sets every option below to a ready-made mix. Each of them can still be changed afterwards.</span></div>
+    <div class="chips">${PRESETS.map(p => `<button class="chip-opt ${on?.id === p.id ? 'on' : ''}" data-preset-mode="${p.id}" title="${esc(p.blurb)}">${esc(p.name)}</button>`).join('')}</div>
+    <div class="setting-now">${on ? `${esc(on.name)}: ${esc(on.blurb)}` : 'Custom: your own mix.'}</div>
+  </div>`;
+}
 const isExact = (k: SettingKey) => typeof setup[k] === 'number' && !SETTINGS[k].presets.some(p => sameChoice(p.value, setup[k]));
 function describeChoice(k: SettingKey): string {
   const d = SETTINGS[k], c = setup[k];
@@ -1589,6 +1612,7 @@ function showMenu() {
   showOverlay(`<div class="menu">
     <header class="menu-head"><h1>BLACK SWAN</h1><div class="tag">a chart of what cannot be known</div></header>
     ${saved && saved.winner === null ? `<div class="center"><button class="ink-btn primary" id="m-continue">Continue saved match (turn ${saved.turn})</button></div>` : ''}
+    <section class="menu-sec"><h2>Modes</h2>${presetRow()}</section>
     <section class="menu-sec"><h2>Players</h2>${seatHtml}
       ${seats.length < 6 ? '<button class="ink-btn small" id="m-add">+ Add player</button>' : ''}</section>
     <section class="menu-sec"><h2>Draft</h2>${toggleRow('draft')}${toggles.draft !== false ? settingRow('draftCards') : ''}</section>
@@ -1645,6 +1669,7 @@ function showMenu() {
   overlay.querySelectorAll<HTMLButtonElement>('[data-turn-order]').forEach(b => {
     b.onclick = () => { const o = TURN_ORDERS.find(x => x.id === b.dataset.turnOrder)!; toggles.sequential = o.seq; toggles.realtime = o.rt; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
   });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-preset-mode]').forEach(b => { b.onclick = () => { applyPreset(PRESETS.find(p => p.id === b.dataset.presetMode)!); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach(b => {
     b.onclick = () => { const v = b.dataset.v; toggles[b.dataset.toggle as keyof Mechanics] = v === 'random' ? 'random' : v === 'true'; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
   });

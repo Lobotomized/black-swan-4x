@@ -1,0 +1,71 @@
+// Preset modes: one-click mixes of the start-menu options. A preset only fills in the switches and numbers;
+// every one of them can still be changed afterwards. Options a preset does not name are set to their defaults.
+import { DEFAULT_MECHANICS, MECHANIC_IDS, type Mechanics, type SettingChoice, type ToggleChoice } from './types';
+
+export interface Preset {
+  id: string; name: string; blurb: string;
+  /** switches the preset turns on or off (or leaves to chance); the rest take their defaults */
+  mechanics: Partial<Record<keyof Mechanics, ToggleChoice>>;
+  /** numeric settings, by start-menu key (depth, breadth, food, mapSize, monsterDensity, ...); the rest take their defaults */
+  settings?: Record<string, SettingChoice>;
+  /** every switch and number left to chance */
+  allRandom?: boolean;
+}
+
+export const PRESETS: Preset[] = [
+  {
+    id: 'classic', name: 'Classic',
+    blurb: 'The game as it began: a hidden knowledge tree found by pondering, everyone moving at once, dice battles without health.',
+    mechanics: { openTree: false, science: false, sequential: false, realtime: false, health: false },
+  },
+  {
+    id: 'civilization', name: 'Civilization',
+    blurb: 'Everything from the empire-building classics: the open tree and Science, culture and policies, wonders, growing cities that work their land, tile works and districts, barbarians on land, ruins to explore, diplomacy, turn-by-turn play with health.',
+    mechanics: {
+      openTree: true, science: true, policies: true, wonders: true, population: true, production: true, works: true, neighbourhood: true,
+      ruins: true, monstersLand: true, peace: true, trade: true, lore: true, sequential: true, realtime: false, health: true,
+      winConquest: true, winScore: true,
+    },
+  },
+  {
+    id: 'arcane', name: 'Arcane',
+    blurb: 'A world of sorcery: a Magic tree with the spellbook in it, two worlds joined by portals, monsters of every kind, wonders and growing cities.',
+    mechanics: { spells: true, magicTree: true, twoWorlds: true, monstersLand: true, monstersWater: true, monstersAmphibious: true, wonders: true, population: true, ruins: true },
+    settings: { monsterStrength: 3 },
+  },
+  {
+    id: 'dynasty', name: 'Dynasty',
+    blurb: 'Few orders and long memories: a shared pool of action points, culture and policies with a Culture tree, growing cities, works and neighbourhoods, and every kind of diplomacy.',
+    mechanics: { actionPoints: true, policies: true, cultureTree: true, population: true, works: true, neighbourhood: true, peace: true, trade: true, lore: true, winScore: true },
+  },
+  {
+    id: 'wilds', name: 'Wilds',
+    blurb: 'Survive the land: scarce Food, seasons, beasts everywhere, ruins that bite back, and cities razed when they fall.',
+    mechanics: { monstersLand: true, monstersWater: true, monstersAmphibious: true, ruins: true, seasons: true, razeCities: true, winStock: true },
+    settings: { food: 0.6, monsterDensity: [3, 4] },
+  },
+  {
+    id: 'skirmish', name: 'Skirmish',
+    blurb: 'A quick fight: a small map, a shallow knowledge tree, no extras, and Conquest the only way to win.',
+    mechanics: { fog: true },
+    settings: { mapSize: 0.6, depth: [2, 3] },
+  },
+  {
+    id: 'draft', name: 'Draft',
+    blurb: 'Let the deal decide: 5 to 8 rules dealt as cards before turn 1.',
+    mechanics: { draft: true },
+    settings: { draftCards: [5, 8] },
+  },
+  {
+    id: 'chaos', name: 'Chaos',
+    blurb: 'Every switch and every number left to chance.',
+    mechanics: {}, allRandom: true,
+  },
+];
+
+/** The switches a preset makes: its own choices on top of the defaults (or all Random). */
+export function presetMechanics(p: Preset): Record<keyof Mechanics, ToggleChoice> {
+  const out = {} as Record<keyof Mechanics, ToggleChoice>;
+  for (const id of MECHANIC_IDS) out[id] = p.allRandom ? 'random' : p.mechanics[id] ?? DEFAULT_MECHANICS[id];
+  return out;
+}
