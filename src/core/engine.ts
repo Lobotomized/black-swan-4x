@@ -624,6 +624,7 @@ function applyToUnit(state: GameState, u: Unit, a: Action, ctx: Ctx) {
     case 'push': if (ctx.combat) ctx.combat.pushed.add(u.id); else pushAway(state, u, ctxTile(state, ctx)); break;
     case 'captureInstead': if (ctx.combat) ctx.combat.capture.add(u.id); break;
     case 'ponderBoost': { const p = state.players[u.owner]; addPonder(state, p, p.ponderTopic, a.amount); break; }
+    case 'beckon': beckon(state, u.owner, u.tile, 1); break;
     case 'reveal': {
       const viewer = state.players[ctx.player];
       if (a.what === 'faces' && u.owner !== ctx.player) revealFaces(viewer, u);
@@ -804,6 +805,7 @@ function applyToCity(state: GameState, c: City, a: Action) {
     case 'ponderBoost': addPonder(state, p, p.ponderTopic, a.amount); break;
     case 'produce': if (p.known.some(k => state.content.knowledge[k].unlocks.resource === a.resource)) p.resources[a.resource] = (p.resources[a.resource] ?? 0) + a.amount; break;
     case 'coastalDefense': c.coastalDefense += a.amount; break;
+    case 'beckon': beckon(state, c.owner, c.tile, 2); break;
     case 'reveal': if (a.what === 'tiles') revealAround(state, p, c.tile, c.radius + 3); break;
     case 'flood': case 'drain': {
       const want = a.kind === 'flood';
@@ -827,6 +829,11 @@ function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
   switch (a.kind) {
     case 'produce': if (p.known.some(k => state.content.knowledge[k].unlocks.resource === a.resource)) p.resources[a.resource] = Math.max(0, (p.resources[a.resource] ?? 0) + a.amount); break;
     case 'ponderBoost': addPonder(state, p, p.ponderTopic, a.amount); break;
+    case 'rouse': if (monstersOn(state)) {
+      const r = (state.roused ??= {});
+      r[p.id] = Math.max(r[p.id] ?? 0, state.turn + a.turns);
+      event(state, 'roused', `${p.name} roused the monsters: until turn ${r[p.id]} they hunt ${p.name}'s rivals.`, []);
+    } break;
     case 'reveal': {
       const tile = ctxTile(state, ctx);
       if (a.what === 'tiles' && tile !== undefined) revealAround(state, p, tile, 4);
@@ -1810,6 +1817,7 @@ function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault
   }
   if (state.units[lose.id] && lose.tile === win.tile) killUnit(state, lose);
   event(state, 'combat', `${names}: ${rollText}. ${state.content.units[lose.type].name} ${fate}.`, [a.owner, b.owner], tile, { ...data, out });
+  if (isMonster(state, lose) && !state.units[lose.id] && !isMonster(state, win)) collectBounty(state, win);
   return out;
 }
 
@@ -1898,6 +1906,7 @@ function bombardCity(state: GameState, u: Unit, city: City) {
 }
 
 function cityAssault(state: GameState, u: Unit, city: City, prev: number): boolean {
+  if (isMonster(state, u)) { monsterRaid(state, u, city, prev); return false; }
   const pa = state.players[u.owner], pd = state.players[city.owner];
   const ra = roll(state, u.attack, elementPenalty(state, u));
   const rd = roll(state, city.defense);
@@ -2342,6 +2351,46 @@ function baneOf(state: GameState, u: Unit, foe: Unit): number {
 function tames(state: GameState, win: Unit, lose: Unit): boolean {
   return isMonster(state, lose) && !isMonster(state, win) && passives(state, win.type, 'tame').length > 0;
 }
+/** Beckon: the nearest monster within reach leaves the Wilds and joins this realm. */
+function beckon(state: GameState, owner: number, tile: number, reach: number) {
+  if (!monstersOn(state)) return;
+  const grid = gridOf(state);
+  const m = Object.values(state.units).filter(u => isMonster(state, u) && grid.distance(u.tile, tile) <= reach).sort((a, b) => grid.distance(a.tile, tile) - grid.distance(b.tile, tile) || a.id - b.id)[0];
+  if (!m) return;
+  m.owner = owner;
+  const p = state.players[owner];
+  if (!p.seenUnitTypes.includes(m.type)) p.seenUnitTypes.push(m.type);
+  event(state, 'tamed', `A ${state.content.units[m.type].name} heeded ${p.name}'s call and left the Wilds.`, [owner], m.tile);
+}
+/** Bounty: a slain monster brings thought to the realm whose unit slew it. */
+function collectBounty(state: GameState, win: Unit) {
+  const p = state.players[win.owner];
+  let n = 0;
+  for (const a of passives(state, win.type, 'bounty')) if (a.kind === 'bounty') n += a.amount;
+  for (const e of FOOD_PASSIVE(state, p.globalEffects, 'bounty')) if (e.action.kind === 'bounty') n += e.action.amount;
+  if (n > 0 && p.ponderTopic) addPonder(state, p, p.ponderTopic, n);
+}
+/** Rouse: the realms the monsters leave alone this turn (they hunt everyone else). */
+export function rousers(state: GameState): number[] {
+  return Object.entries(state.roused ?? {}).filter(([pid, until]) => until >= state.turn && state.players[Number(pid)]?.alive).map(([pid]) => Number(pid));
+}
+/** A roused monster that reaches a city raids it: on a win the city loses its work in progress and its newest building. It never takes the city. */
+function monsterRaid(state: GameState, u: Unit, city: City, prev: number) {
+  const ra = roll(state, u.attack), rd = roll(state, city.defense);
+  const name = state.content.units[u.type].name;
+  if (ra.value > rd.value) {
+    let lost = '';
+    if (healthOn(state)) { city.hp = Math.max(1, cityHp(state, city) - (ra.value - rd.value)); lost = ` (${cityHp(state, city)}/${cityMaxHp(state, city)} health)`; }
+    city.progress = 0;
+    const i = [...city.buildings].reverse().findIndex(b => !state.content.buildings[b].wonder);
+    if (i >= 0) { const [b] = city.buildings.splice(city.buildings.length - 1 - i, 1); lost += `; ${state.content.buildings[b].name} lies in ruins`; }
+    bounce(state, u, prev);
+    event(state, 'siege', `A ${name} raided ${city.name}: ${ra.value} vs ${rd.value}. Its work in progress is lost${lost}.`, [city.owner], city.tile, { city: city.id, raid: true });
+  } else {
+    if (u.shield > 0) { u.shield--; bounce(state, u, prev); } else killUnit(state, u);
+    event(state, 'siege', `A ${name} raided ${city.name}: ${ra.value} vs ${rd.value}. The walls held.`, [city.owner], city.tile, { city: city.id, raid: true });
+  }
+}
 /** Tiles monsters keep away from: around cities with a ward. */
 function wardedTiles(state: GameState): Set<number> {
   const out = new Set<number>();
@@ -2363,9 +2412,21 @@ export function monsterOrders(state: GameState): Orders {
   const warded = wardedTiles(state);
   const rng = Rng.derive(state.seed, `monsters${state.turn}:${state.step ?? 0}`);
   const free = (u: Unit, t: number) => terrainOk(state, u.domain, t) && !cityAt(state, t) && !warded.has(t);
-  const prey = Object.values(state.units).filter(u => u.owner !== wild && u.carriedBy === undefined && !cityAt(state, u.tile) && !warded.has(u.tile));
+  const spared = rousers(state);
+  const prey = Object.values(state.units).filter(u => u.owner !== wild && !spared.includes(u.owner) && u.carriedBy === undefined && !cityAt(state, u.tile) && !warded.has(u.tile));
+  // roused: the monsters range farther, and the rivals' cities are fair game
+  const roused = spared.length > 0;
+  const towns = roused ? Object.values(state.cities).filter(c => !spared.includes(c.owner) && !warded.has(c.tile)) : [];
   for (const m of Object.values(state.units).filter(u => u.owner === wild).sort((a, b) => a.id - b.id)) {
     const reach = moveAllowance(state, m);
+    if (roused) {
+      const goal = [...prey.filter(u => terrainOk(state, m.domain, u.tile)).map(u => u.tile), ...towns.filter(c => terrainOk(state, m.domain, c.tile)).map(c => c.tile)]
+        .filter(t => grid.distance(t, m.tile) <= 6).sort((a, b) => grid.distance(a, m.tile) - grid.distance(b, m.tile) || a - b)[0];
+      if (goal !== undefined) {
+        const path = grid.path(m.tile, goal, t => t === goal || (terrainOk(state, m.domain, t) && !cityAt(state, t) && !warded.has(t) && !unitAt(state, t)), 10);
+        if (path?.length) { orders.units.push({ unit: m.id, path: path.slice(0, reach) }); continue; }
+      }
+    }
     const near = prey.filter(u => grid.distance(u.tile, m.tile) <= 3 && terrainOk(state, m.domain, u.tile)).sort((a, b) => grid.distance(a.tile, m.tile) - grid.distance(b.tile, m.tile) || a.id - b.id)[0];
     if (near) {
       const path = grid.path(m.tile, near.tile, t => t === near.tile || (free(m, t) && !unitAt(state, t)), 8);

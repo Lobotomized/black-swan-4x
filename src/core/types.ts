@@ -132,7 +132,10 @@ export type Action =
   // ---- Roaming monsters
   | { kind: 'bane'; amount: number } // passive: this much more on every roll against a monster
   | { kind: 'tame' } // passive: a monster it beats joins you instead of dying
-  | { kind: 'ward'; radius: number } // passive (building): monsters will not come within this many tiles of the city
+  | { kind: 'ward'; radius: number }
+  | { kind: 'beckon' } // a monster next to this unit (or within 2 tiles of this city) leaves the Wilds and joins you
+  | { kind: 'rouse'; turns: number } // for this many turns the monsters turn on your rivals: they hunt their units and raid their cities, and leave yours alone
+  | { kind: 'bounty'; amount: number } // passive: every monster this unit (or any unit of yours) slays brings this much thought // passive (building): monsters will not come within this many tiles of the city
   // ---- Buildings outside cities (works)
   | { kind: 'fortify'; amount: number } // passive (work): your units on it or next to it roll this much higher when defending
   | { kind: 'industry'; amount: number } // passive (work): the city whose land it stands on gets this much more production
@@ -695,6 +698,8 @@ export interface GameState {
   /** Roaming monsters: the Wilds' player id, and the lairs monsters come from */
   wild?: number;
   lairs?: { tile: number; domain: Domain }[];
+  /** Roaming monsters roused against a realm's rivals: player id → the last turn it lasts */
+  roused?: Record<number, number>;
   /** Seasons: seasons skipped ahead (hasten) */
   seasonShift?: number;
   /** Buildings outside cities: tile → the work standing there (its owner is whoever's city holds the land) */

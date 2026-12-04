@@ -27,9 +27,9 @@ const UNIT_COMBAT: Combo[] = [
 
 export const COMBOS: Record<Host, Combo[]> = {
   unit: [
-    { trigger: 'passive', target: 'self', actions: ['carry', 'canAttackWater', 'waterMovement', 'explode', 'convert', 'upkeep', 'ambush', 'forage', 'siege', 'sight', 'veil', 'toughness', 'pierce', 'regenerate', 'bane', 'tame', 'perennial', 'delve'] },
+    { trigger: 'passive', target: 'self', actions: ['carry', 'canAttackWater', 'waterMovement', 'explode', 'convert', 'upkeep', 'ambush', 'forage', 'siege', 'sight', 'veil', 'toughness', 'pierce', 'regenerate', 'bane', 'tame', 'perennial', 'delve', 'bounty'] },
     { trigger: 'passive', target: 'owner', actions: ['harvest'] },
-    { trigger: 'turnStart', target: 'self', actions: ['movement', 'ponderBoost', 'shield', 'fog', 'summon', 'decoy', 'plague', 'heal'] },
+    { trigger: 'turnStart', target: 'self', actions: ['movement', 'ponderBoost', 'shield', 'fog', 'summon', 'decoy', 'plague', 'heal', 'beckon'] },
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['movement', 'shield'] },
     { trigger: 'turnStart', target: 'owner', actions: ['produce', 'reveal', 'inspire', 'barter'] },
     ...UNIT_COMBAT,
@@ -40,19 +40,19 @@ export const COMBOS: Record<Host, Combo[]> = {
     { trigger: 'faceRolled', target: 'owner', actions: ['ponderBoost', 'produce', 'harvest', 'truce', 'stealThought', 'spoil', 'envoy'] },
   ],
   building: [
-    { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce', 'summon', 'heal'] },
+    { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce', 'summon', 'heal', 'beckon'] },
     { trigger: 'passive', target: 'thisCity', actions: ['harvest', 'sight', 'tariff', 'ward', 'culture', 'amplify', 'mana', 'grow', 'command'] },
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['shield', 'movement'] },
     { trigger: 'buildingBuilt', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'coastalDefense', 'flood', 'drain', 'fog'] },
     { trigger: 'buildingBuilt', target: 'allCities', actions: ['cityDefense'] },
-    { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry', 'prolong', 'barter', 'acclaim', 'eureka', 'channel', 'zeal', 'hasten'] },
+    { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry', 'prolong', 'barter', 'acclaim', 'eureka', 'channel', 'zeal', 'hasten', 'rouse'] },
   ],
   global: [
-    { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight', 'tariff', 'scholars', 'bane', 'mentor', 'attune', 'culture', 'amplify', 'mana', 'delve', 'command'] },
+    { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight', 'tariff', 'scholars', 'bane', 'mentor', 'attune', 'culture', 'amplify', 'mana', 'delve', 'command', 'bounty'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'shield'] },
     { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce'] },
     ...UNIT_COMBAT,
-    { trigger: 'ponderComplete', target: 'owner', actions: ['produce', 'harvest', 'scry', 'prolong', 'barter', 'acclaim', 'channel', 'zeal', 'hasten'] },
+    { trigger: 'ponderComplete', target: 'owner', actions: ['produce', 'harvest', 'scry', 'prolong', 'barter', 'acclaim', 'channel', 'zeal', 'hasten', 'rouse'] },
     { trigger: 'ponderComplete', target: 'allCities', actions: ['ponderBoost', 'cityDefense'] },
     { trigger: 'ponderComplete', target: 'unitsOfType', actions: ['improveFace', 'shield', 'growDie', 'shrinkDie', 'heal'] },
     { trigger: 'cityFounded', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'ponderBoost', 'flood', 'drain'] },
@@ -68,7 +68,7 @@ const ONE_SHOT: Trigger[] = ['buildingBuilt', 'cityFounded', 'cityCaptured'];
 const STACKING: ActionKind[] = ['addFace', 'improveFace', 'cityRadius', 'cityDefense', 'coastalDefense', 'stealFace', 'growDie', 'shrinkDie'];
 const WATER_ONLY: ActionKind[] = ['carry', 'waterMovement'];
 /** passives the generator may roll at random (water ones and drawbacks are handed out on purpose) */
-const RANDOM_PASSIVE: ActionKind[] = ['explode', 'convert', 'ambush', 'echo', 'harvest', 'forage', 'siege', 'sight', 'veil', 'tariff', 'scholars', 'toughness', 'pierce', 'regenerate', 'bane', 'mentor', 'attune', 'culture', 'perennial', 'amplify', 'mana', 'grow', 'delve', 'command'];
+const RANDOM_PASSIVE: ActionKind[] = ['explode', 'convert', 'ambush', 'echo', 'harvest', 'forage', 'siege', 'sight', 'veil', 'tariff', 'scholars', 'toughness', 'pierce', 'regenerate', 'bane', 'mentor', 'attune', 'culture', 'perennial', 'amplify', 'mana', 'grow', 'delve', 'command', 'bounty'];
 const NEEDS_FOE: ActionKind[] = ['blight', 'stealThought', 'forget', 'tribute', 'spoil', 'stealFace', 'envoy', 'stealLore'];
 const COMBAT_TRIGGERS: Trigger[] = ['combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
 
@@ -154,6 +154,9 @@ export function actionValue(a: Action): number {
     case 'grow': return 1.2 * a.amount;
     case 'delve': return 1.5;
     case 'command': return 1.6 * a.amount;
+    case 'beckon': return 2.5;
+    case 'rouse': return 0.9 * a.turns;
+    case 'bounty': return 0.4 * a.amount;
     case 'hasten': return 1.2 * a.amount;
     case 'perennial': return 1.5;
     case 'zeal': return 0.35 * a.amount;
@@ -248,6 +251,9 @@ export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number
     case 'grow': return { kind, amount: rng.range(1, 1 + Math.ceil(tier / 2)) };
     case 'delve': return { kind };
     case 'command': return { kind, amount: rng.range(1, 1 + Math.floor(tier / 2)) };
+    case 'beckon': return { kind };
+    case 'rouse': return { kind, turns: rng.range(2, 3 + Math.floor(tier / 2)) };
+    case 'bounty': return { kind, amount: rng.range(2, 3 + tier) };
     case 'hasten': return { kind, amount: rng.range(1, 2) };
     case 'perennial': return { kind };
     case 'zeal': return { kind, amount: rng.range(2, 3 + tier * 2) };
@@ -403,7 +409,7 @@ export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   realtime: [],
   health: ['heal', 'toughness', 'pierce', 'regenerate'],
   winConquest: [], winDominion: [], winScore: ['acclaim'], winCentre: [], winFood: [], winStock: [],
-  monstersLand: ['bane', 'tame', 'ward'], monstersWater: ['bane', 'tame', 'ward'], monstersAmphibious: ['bane', 'tame', 'ward'],
+  monstersLand: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], monstersWater: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], monstersAmphibious: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'],
   openTree: [], science: ['eureka', 'mentor'], spells: ['smite', 'blight', 'attune', 'channel', 'empower'],
   works: ['fortify', 'industry'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['culture', 'zeal'], seasons: ['hasten', 'perennial'], wonders: [], production: ['amplify'], cultureTree: ['culture', 'zeal'], magicTree: ['mana'], population: ['grow'], ruins: ['delve'], actionPoints: ['command'],
 };
@@ -454,6 +460,7 @@ export function makeEffect(rng: Rng, host: Host, tier: number, ctx: GenCtx, id: 
     else if (kind === 'razeTerrain') chance = 0.25;
     else if ((kind === 'teleport' || kind === 'split') && combo.trigger === 'combatLose') chance = 0.35;
     else if (kind === 'summon' && combo.trigger === 'turnStart') chance = 0.15;
+    else if (kind === 'beckon') chance = 0.25;
     else if (kind === 'decoy') chance = 0.25;
     else if (kind === 'mirror' && action.kind === 'mirror' && action.offset > 0) chance = 0.25;
     else if (kind === 'forget' && combo.trigger !== 'cityCaptured') chance = 0.2;
@@ -599,6 +606,9 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'culture': return `+${a.amount} culture each turn`;
     case 'mana': return `+${a.amount} magic each turn`;
     case 'grow': return `+${a.amount} Food for this city's growth each turn`;
+    case 'beckon': return tgt === 'this city' ? 'a monster within 2 tiles of this city leaves the Wilds and joins you' : 'a monster next to it leaves the Wilds and joins you';
+    case 'rouse': return `the monsters turn on your rivals for ${a.turns} turns: they hunt their units, raid their cities, and leave yours alone`;
+    case 'bounty': return `${tgt === 'you' ? 'every monster your units slay brings' : 'every monster it slays brings'} ${a.amount} thought`;
     case 'command': return `+${a.amount} ${a.amount === 1 ? 'action point' : 'action points'} each turn`;
     case 'delve': return tgt === 'you' ? 'your units spring no traps in ruins, and find more there' : 'springs no traps in ruins, and finds more there';
     case 'amplify': return tgt === 'you' ? `+${a.amount}% production in every city of yours` : `+${a.amount}% production in ${tgt}`;

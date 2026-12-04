@@ -438,6 +438,19 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
       const k = addK({ name, tier: 2, kind: 'bonus', unlocks: { effects: [e.id] }, related: rel, sources: [`terrain:${mr.pick([...LAND_TERRAINS])}`, ...rel.map(r => `knowledge:${r}`)], text: e.text });
       for (const r of rel) knowledge[r].related.push(k.id);
     }
+    // more ways with monsters: a building that calls one over, one that rouses them against rivals, a unit that hunts them for a bounty.
+    // From their own seed, so the beasts above stay as they were
+    const vr = Rng.derive(seed, 'monsterverbs');
+    const vEffect = (host: Parameters<typeof makeEffect>[1], tier: number, force: Parameters<typeof makeEffect>[6], domain?: Domain) => {
+      const e = makeEffect(vr, host, tier, mctx(), `mv${mN++}`, 99, force, domain);
+      if (e) { effects[e.id] = e; e.text = describeEffect(e, namer); }
+      return e;
+    };
+    const vb = vr.shuffle(Object.values(buildings).filter(b => !b.wonder));
+    if (vb[0]) { const e = vEffect('building', vb[0].tier, 'beckon'); if (e) vb[0].effects.push(e.id); }
+    if (vb[1]) { const e = vEffect('building', vb[1].tier, 'rouse'); if (e) vb[1].effects.push(e.id); }
+    const hunters = Object.values(units).filter(u => !u.monster && !u.canFound && u.domain !== 'water');
+    if (hunters.length) { const u = vr.pick(hunters); const e = vEffect('unit', u.tier, 'bounty', u.domain); if (e) u.effects.push(e.id); }
   }
 
   // ---------------- Global Effects: the spellbook. Generated last, from its own seed; learned and refined like anything else

@@ -1574,7 +1574,7 @@ function showMenu() {
       ${toggleRow('peace')}${toggleRow('trade')}${toggleRow('lore')}
     </section>
     <section class="menu-sec"><h2>Monsters</h2>
-      <div class="setting-help">Roaming beasts belong to no one. They wander near their lairs and attack nearby units. With any of them on, some units learn to tame them, a building wards them off, and a discovery makes your army better at hunting them.</div>
+      <div class="setting-help">Roaming beasts belong to no one. They wander near their lairs and attack nearby units. With any of them on, abilities deal with them: hunt them better (bane), tame one you beat (tame), keep them off your land (ward), call one over to your side (beckon), turn them on your rivals so they hunt their units and raid their cities (rouse), and gain thought for each one slain (bounty).</div>
       ${toggleRow('monstersLand')}${toggleRow('monstersWater')}${toggleRow('monstersAmphibious')}
       ${toggles.monstersLand !== false || toggles.monstersWater !== false || toggles.monstersAmphibious !== false ? settingRow('monsterDensity') + settingRow('monsterStrength') : ''}
     </section>

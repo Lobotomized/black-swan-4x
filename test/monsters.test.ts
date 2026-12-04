@@ -12,7 +12,7 @@ import { decideOrders } from '../src/ai/ai';
 const ALL = { monstersLand: true, monstersWater: true, monstersAmphibious: true };
 const game = (mechanics: Record<string, boolean>, monsters: Record<string, number> = {}, seed = 4001, n = 3) =>
   createGame({ seed, players: Array.from({ length: n }, () => ({ isAI: true })), mechanics, monsters });
-const kinds = ['bane', 'tame', 'ward'];
+const kinds = ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'];
 
 describe('monsters off leaves no trace', () => {
   it('no Wilds, no beasts, no monster verbs or conditions', () => {
