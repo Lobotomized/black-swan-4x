@@ -6,7 +6,7 @@ import { actionPointsOn, affordableOrders, spendsAp,
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
   defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
-  policiesOn, policyProblem, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp } from '../core/engine';
+  policiesOn, policyProblem, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { SpellCast, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
 import { TERRAINS } from '../core/types';
@@ -162,6 +162,7 @@ function planOrders(state: GameState, pid: number): Orders {
 
   // ---------------- spells (Global Effects): one cast a turn, where it helps
   if (policiesOn(state)) { const pol = choosePolicy(state, p); if (pol) orders.policy = pol; }
+  if (governmentsOn(state)) { const g = chooseGovernment(state, p); if (g) orders.government = g; }
   // Three trees: a topic (or a goal) in the Culture and Magic trees too
   for (const lane of lanesOf(state).slice(1)) {
     const lo = withLane(state, p, lane, () => scienceOn(state) ? { research: chooseResearch(state, p, rng) } : { ponder: choosePonder(state, p, rng) });
@@ -547,6 +548,24 @@ function choosePolicy(state: GameState, p: PlayerState): string | undefined {
     }
   }
   return best;
+}
+
+/** Governments: the open government with the most slots (then the best bonus), and the strongest cards that fit. */
+function chooseGovernment(state: GameState, p: PlayerState): { id?: string; cards: string[] } | undefined {
+  const gc = state.content.governments!;
+  const val = (eff: string) => state.content.effects[eff]?.cost ?? 1;
+  const total = (id: string) => Object.values(gc.governments[id].slots).reduce((s, x) => s + x, 0);
+  const score = (id: string) => total(id) * 3 + val(gc.governments[id].effect);
+  let gov = p.government;
+  for (const id of Object.keys(gc.governments).sort()) if (!governmentProblem(state, p, id) && (!gov || score(id) > score(gov) + 0.5)) gov = id;
+  if (!gov) return undefined;
+  // strongest first; fitCards keeps each that still fits
+  const wish = Object.keys(gc.cards).filter(c => !cardProblem(state, { ...p, government: gov }, c)).sort((a, b) => val(gc.cards[b].effect) - val(gc.cards[a].effect) || a.localeCompare(b));
+  const cards = fitCards(state, p, wish, gov);
+  const same = gov === p.government && cards.length === (p.cards ?? []).length && cards.every(c => p.cards!.includes(c));
+  if (same) return undefined;
+  void slotsOf;
+  return { ...(gov !== p.government ? { id: gov } : {}), cards };
 }
 
 /** Food a building adds to the limit (granaries and passive harvests). */

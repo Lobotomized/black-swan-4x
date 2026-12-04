@@ -313,3 +313,12 @@ details.online[open] summary { margin-bottom: 10px; }
 .lk { font-weight: bold; }
 .lk.in { color: #24406b; }
 .lk.out { color: #8c2b1e; }
+
+/* Governments: the slots of the government in power */
+.slots { list-style: none; padding: 0; margin: 6px 0 8px; display: grid; gap: 4px; }
+.slot { border: 1px dashed var(--line, #b9a77f); border-radius: 6px; padding: 4px 6px; font-size: 13px; }
+.slot .slot-kind { display: block; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; opacity: .75; }
+.slot.military { border-color: #a5453a; }
+.slot.economic { border-color: #8a7a2e; }
+.slot.diplomatic { border-color: #3a6aa5; }
+.slot.wildcard { border-color: #7a4aa0; }

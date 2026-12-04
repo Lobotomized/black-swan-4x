@@ -80,6 +80,13 @@ export const WORK_NOUNS: Record<string, string[]> = {
 };
 /** Social policies: branch and policy names. */
 export const BRANCH_NOUNS = ['Way', 'Creed', 'Covenant', 'Charter', 'Doctrine', 'Canon', 'Accord', 'Oath'];
+/** Governments: the forms of rule, and the policy cards that fill their slots. */
+export const GOVERNMENT_NOUNS = ['Chiefdom', 'Council', 'Kingdom', 'Republic', 'Assembly', 'Dominion', 'Commonwealth', 'Regency', 'Hegemony', 'Synod', 'Tribunate', 'Concord'];
+export const CARD_NOUNS: Record<'military' | 'economic' | 'diplomatic', string[]> = {
+  military: ['Levy', 'Drill', 'Muster', 'Garrison', 'Warband', 'Vanguard', 'Phalanx', 'Watch', 'Conscription', 'Discipline'],
+  economic: ['Tithe', 'Granary Law', 'Market Day', 'Survey', 'Guild', 'Toll', 'Mint', 'Harvest Rite', 'Corvee', 'Charter'],
+  diplomatic: ['Envoys', 'Embassy', 'Hostage Pact', 'Courtesy', 'Concord', 'Accord', 'Pilgrimage', 'Patronage', 'Heralds', 'Treaty'],
+};
 export const POLICY_NOUNS = ['Edict', 'Custom', 'Rite', 'Vow', 'Decree', 'Precept', 'Writ', 'Usage', 'Mandate', 'Tithe', 'Muster', 'Assembly', 'Festival', 'Office'];
 /** Wonders: the great works only one city in the world may raise. */
 export const CULTURE_NOUNS = ['Saga', 'Canon', 'Ode', 'Mythos', 'Chant', 'Fresco', 'Epic', 'Liturgy', 'Ballad', 'Tapestry', 'Masque', 'Hymnal', 'Elegy', 'Chronicle', 'Mosaic', 'Fable'];

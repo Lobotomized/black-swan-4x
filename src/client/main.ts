@@ -87,6 +87,8 @@ let marching = false;
 let pendingPolicy: string | null = null;
 /** Social policies: the turn on which you chose to keep your culture for later (Next stops asking until the next turn) */
 let policyLater = 0;
+/** Governments: the government to take and the cards to slot when the turn ends (null: no change) */
+let pendingGov: { id?: string; cards: string[] } | null = null;
 let submitted = false;
 // diplomacy this turn: answers to offers, and new offers drafted
 const diploAnswers = new Map<number, 'accept' | 'decline'>();
@@ -95,7 +97,7 @@ let offerTo: number | null = null;
 
 type Selection =
   | { kind: 'unit'; id: number } | { kind: 'city'; id: number } | { kind: 'tile'; tile: number }
-  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'deal' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'card'; key: string; back: Selection }
+  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'deal' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'government' } | { kind: 'card'; key: string; back: Selection }
   | null;
 let selection: Selection = null;
 let openScreen: 'tree' | 'tech' | 'diplo' | null = null;
@@ -116,7 +118,7 @@ requestAnimationFrame(frame);
 function startSession(s: Session) {
   session?.close?.();
   session = s;
-  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null;
+  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null;
   view = null;
   closeScreen();
   s.subscribe(onSessionEvent);
@@ -140,7 +142,7 @@ function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     submitted = false;
-    paths.clear(); found.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null;
+    paths.clear(); found.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null;
     diploAnswers.clear(); draftOffers = [];
     // keep marching toward stored destinations
     for (const [uid, goal] of [...goals]) {
@@ -192,7 +194,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶',
 };
 let rulesKey = '';
 function drawRules() {
@@ -255,6 +257,14 @@ function drawTop() {
   pb.textContent = pendingPolicy ? 'Policies (1)' : 'Policies';
   pb.title = view.policies ? `Social policies: ${view.policies.culture} culture (+${view.policies.perTurn} a turn); the next costs ${view.policies.cost}` : '';
   pb.classList.toggle('must-ponder', canAdopt && !submitted);
+  const gb = $<HTMLButtonElement>('btn-government');
+  gb.hidden = !view.governments;
+  if (view.governments) {
+    const gv = view.governments, empty = freeSlots() > 0 && gv.deck.some(c => !c.problem && !govCards().includes(c.id) && fits([...govCards(), c.id]));
+    gb.textContent = pendingGov ? 'Government •' : 'Government';
+    gb.title = gv.current ? `Government: ${gv.governments.find(g => g.id === gv.current)?.name}; ${govCards().length} of ${slotTotal(govSlots())} slots filled` : 'Governments: take a government and fill its slots with policy cards';
+    gb.classList.toggle('must-ponder', !submitted && !pendingGov && (!gv.current ? gv.governments.some(g => !g.problem) : empty));
+  }
   // Three trees: a button for each, so every tree is one tap away
   const here = lanesHere();
   $<HTMLButtonElement>('btn-culture-tree').hidden = !here.includes('culture');
@@ -303,6 +313,7 @@ $('btn-diplo').onclick = () => toggleScreen('diplo');
 $('btn-world').onclick = () => { renderer.otherWorld(); drawTop(); };
 $('btn-spells').onclick = () => { aiming = null; selection = selection?.kind === 'spells' ? null : { kind: 'spells' }; renderPanel(); };
 $('btn-policies').onclick = () => { selection = selection?.kind === 'policies' ? null : { kind: 'policies' }; renderPanel(); };
+$('btn-government').onclick = () => { selection = selection?.kind === 'government' ? null : { kind: 'government' }; renderPanel(); };
 $('btn-victory').onclick = () => { selection = selection?.kind === 'victory' ? null : { kind: 'victory' }; renderPanel(); };
 $('btn-log').onclick = () => { selection = selection?.kind === 'log' ? null : { kind: 'log' }; renderPanel(); };
 
@@ -370,6 +381,7 @@ function buildOrders(): Orders {
   }
   if (pendingCasts.length) orders.casts = [...pendingCasts];
   if (pendingPolicy) orders.policy = pendingPolicy;
+  if (pendingGov) orders.government = { ...(pendingGov.id ? { id: pendingGov.id } : {}), cards: [...pendingGov.cards] };
   if (v.diplomacy) orders.diplomacy = [...[...diploAnswers].map(([deal, kind]) => ({ kind, deal })), ...draftOffers];
   const first = acting();
   for (const u of [...v.units].sort((a, b) => (first.includes(a.id) ? first.indexOf(a.id) : 1e9) - (first.includes(b.id) ? first.indexOf(b.id) : 1e9))) {
@@ -746,6 +758,7 @@ function renderPanel() {
   else if (selection.kind === 'diplo') html += diploPanel();
   else if (selection.kind === 'spells') html += spellPanel();
   else if (selection.kind === 'policies') html += policyPanel();
+  else if (selection.kind === 'government') html += governmentPanel();
   else if (selection.kind === 'victory') { html += victoryPanel(); victorySeen = true; drawTop(); }
   else if (selection.kind === 'deal') html += dealPanel();
   else if (selection.kind === 'card') html += cardPanel(selection.key, selection.back);
@@ -1067,6 +1080,82 @@ function aimAt(tile: number) {
   selection = { kind: 'spells' }; drawTop(); renderPanel();
 }
 
+// ---------------- Governments
+type SlotK = 'military' | 'economic' | 'diplomatic' | 'wildcard';
+const SLOT_ORDER: SlotK[] = ['military', 'economic', 'diplomatic', 'wildcard'];
+const SLOT_WORD: Record<SlotK, string> = { military: 'Military', economic: 'Economic', diplomatic: 'Diplomatic', wildcard: 'Wildcard' };
+const SLOT_MARK: Record<SlotK, string> = { military: '⚔', economic: '⚖', diplomatic: '✉', wildcard: '★' };
+/** The government shown: the one chosen this turn, or the one in power. */
+const govId = () => pendingGov?.id ?? view?.governments?.current ?? null;
+const govCards = () => pendingGov?.cards ?? view?.governments?.cards ?? [];
+function govSlots(id = govId()): Record<SlotK, number> {
+  const gv = view!.governments!, g = gv.governments.find(x => x.id === id);
+  return g ? { ...g.slots, wildcard: g.slots.wildcard + gv.charter } : { military: 0, economic: 0, diplomatic: 0, wildcard: 0 };
+}
+const slotTotal = (s: Record<SlotK, number>) => SLOT_ORDER.reduce((n, k) => n + s[k], 0);
+/** Do these cards fit the slots (each in its kind, the rest in wildcards)? */
+function fits(cards: string[], slots = govSlots()): boolean {
+  const deck = view!.governments!.deck;
+  let over = 0;
+  for (const k of ['military', 'economic', 'diplomatic'] as const) over += Math.max(0, cards.filter(c => deck.find(d => d.id === c)?.kind === k).length - slots[k]);
+  return over <= slots.wildcard;
+}
+const freeSlots = () => view?.governments ? slotTotal(govSlots()) - govCards().length : 0;
+/** Which slot each card sits in (its kind first, then a wildcard). */
+function seating(cards: string[], slots: Record<SlotK, number>): { kind: SlotK; card?: string }[] {
+  const deck = view!.governments!.deck, out: { kind: SlotK; card?: string }[] = [];
+  const left = [...cards];
+  for (const k of SLOT_ORDER.slice(0, 3)) for (let i = 0; i < slots[k]; i++) {
+    const j = left.findIndex(c => deck.find(d => d.id === c)?.kind === k);
+    out.push({ kind: k, card: j >= 0 ? left.splice(j, 1)[0] : undefined });
+  }
+  for (let i = 0; i < slots.wildcard; i++) out.push({ kind: 'wildcard', card: left.shift() });
+  return out;
+}
+function setGov(next: { id?: string; cards: string[] }) {
+  const gv = view!.governments!;
+  const same = (next.id ?? gv.current) === gv.current && next.cards.length === gv.cards.length && next.cards.every(c => gv.cards.includes(c));
+  pendingGov = same ? null : next;
+  drawTop(); renderPanel();
+}
+/** Governments: the government in power, its slots and cards, every government, and the card deck. */
+function governmentPanel(): string {
+  const v = view!, gv = v.governments!;
+  const id = govId(), g = gv.governments.find(x => x.id === id), cards = govCards(), slots = govSlots();
+  const card = (cid: string) => gv.deck.find(d => d.id === cid)!;
+  let h = `<h2>Government</h2>`;
+  if (!g) h += `<p class="warn">You have no government yet. Take one below: its bonus holds while it rules, and its slots take policy cards.</p>`;
+  else {
+    h += `<div class="meta">${esc(g.name)}${pendingGov?.id && pendingGov.id !== gv.current ? ' (from the end of this turn)' : ''} · ${cards.length} of ${slotTotal(slots)} slots filled${gv.current && gv.changeIn ? ` · can change in ${gv.changeIn} ${gv.changeIn === 1 ? 'turn' : 'turns'}` : ''}</div>`;
+    h += `<p><b>Bonus:</b> ${esc(g.text)}</p>`;
+    h += `<ul class="slots">${seating(cards, slots).map(s => `<li class="slot ${s.kind}"><span class="slot-kind" title="${SLOT_WORD[s.kind]} slot">${SLOT_MARK[s.kind]} ${SLOT_WORD[s.kind]}</span>${s.card ? `<b>${esc(card(s.card).name)}</b> <span class="small">${esc(card(s.card).text)}</span> <button class="ink-btn small" data-unslot="${s.card}" ${submitted ? 'disabled' : ''}>Remove</button>` : '<i class="muted">empty</i>'}</li>`).join('')}</ul>`;
+    if (gv.charter) h += `<p class="muted small">${gv.charter} wildcard ${gv.charter === 1 ? 'slot comes' : 'slots come'} from your buildings.</p>`;
+    if (pendingGov) h += `<p class="small">Changes take hold when you end the turn. <button class="ink-btn small" id="gov-undo">Undo changes</button></p>`;
+  }
+  if (g) {
+    h += `<h3>Policy cards</h3>`;
+    for (const k of SLOT_ORDER.slice(0, 3)) {
+      const list = gv.deck.filter(d => d.kind === k);
+      h += `<div class="branch"><h4>${SLOT_MARK[k]} ${SLOT_WORD[k]}</h4><ul class="abilities">${list.map(d => {
+        const inUse = cards.includes(d.id);
+        const why = d.problem || (inUse ? '' : !fits([...cards, d.id]) ? 'no free slot' : '');
+        const btn = inUse ? `<button class="ink-btn small" data-unslot="${d.id}" ${submitted ? 'disabled' : ''}>Remove</button>` : `<button class="ink-btn small" data-slot="${d.id}" ${why || submitted ? 'disabled' : ''} title="${esc(why)}">Slot</button>`;
+        return `<li class="${d.problem ? 'muted' : ''}">${inUse ? '✓ ' : ''}<b>${esc(d.name)}</b>: ${esc(d.text)} ${d.problem ? `<span class="small">(${esc(d.problem)})</span>` : btn}</li>`;
+      }).join('')}</ul></div>`;
+    }
+  }
+  h += `<h3>Governments</h3><ul class="abilities">${gv.governments.map(x => {
+    const cur = x.id === gv.current, chosen = pendingGov?.id === x.id;
+    const slotsTxt = SLOT_ORDER.filter(k => x.slots[k]).map(k => `${x.slots[k]} ${SLOT_MARK[k]}`).join(' ');
+    const btn = cur ? '<span class="small">in power</span>' : chosen ? `<button class="ink-btn small" data-gov="">Cancel</button>` : x.problem ? `<span class="small muted">(${esc(x.problem)})</span>` : `<button class="ink-btn small" data-gov="${x.id}" ${submitted ? 'disabled' : ''}>Take</button>`;
+    return `<li class="${x.problem && !cur ? 'muted' : ''}">${cur ? '♔ ' : ''}<b>${esc(x.name)}</b> <span class="small" title="slots: military, economic, diplomatic, wildcard">${slotsTxt}</span>: ${esc(x.text)} ${btn}</li>`;
+  }).join('')}</ul>`;
+  const rivals = gv.rivals.filter(r => v.players[r.id]);
+  if (rivals.length) h += `<p class="muted small">Rivals: ${rivals.map(r => `${esc(v.players[r.id].name)}: ${r.government ? esc(r.government) : 'no government'}`).join('; ')}.</p>`;
+  h += `<details class="how"><summary>How governments work</summary><p>A government gives one bonus and a set of slots: military, economic, diplomatic, and wildcard (which take any card). Fill the slots with policy cards; a card's effect holds only while it sits in a slot. Swap cards any turn, for free. The government itself can change once every 5 turns, and a new one keeps the cards that still fit. Better governments and cards open as you make more discoveries; some buildings add a wildcard slot.</p></details>`;
+  return h;
+}
+
 /** Social policies: culture, the next adoption, and every branch. */
 function policyPanel(): string {
   const v = view!, pv = v.policies!;
@@ -1228,6 +1317,19 @@ function wirePanel() {
   if (selection?.kind === 'spells') wireSpells();
   const later = document.getElementById('policy-later');
   if (later) later.onclick = () => { policyLater = view?.turn ?? 0; drawTop(); renderPanel(); };
+  if (selection?.kind === 'government' && view?.governments) {
+    panel.querySelectorAll<HTMLButtonElement>('[data-slot]').forEach(b => { b.onclick = () => setGov({ ...(pendingGov?.id ? { id: pendingGov.id } : {}), cards: [...govCards(), b.dataset.slot!] }); });
+    panel.querySelectorAll<HTMLButtonElement>('[data-unslot]').forEach(b => { b.onclick = () => setGov({ ...(pendingGov?.id ? { id: pendingGov.id } : {}), cards: govCards().filter(c => c !== b.dataset.unslot) }); });
+    panel.querySelectorAll<HTMLButtonElement>('[data-gov]').forEach(b => { b.onclick = () => {
+      const id = b.dataset.gov || undefined, slots = govSlots(id ?? view!.governments!.current);
+      // the cards that still fit the new slots stay
+      const kept: string[] = [];
+      for (const c of govCards()) if (fits([...kept, c], slots)) kept.push(c);
+      setGov({ ...(id ? { id } : {}), cards: kept });
+    }; });
+    const undo = document.getElementById('gov-undo');
+    if (undo) undo.onclick = () => { pendingGov = null; drawTop(); renderPanel(); };
+  }
   if (selection?.kind === 'policies') panel.querySelectorAll<HTMLButtonElement>('[data-adopt]').forEach(b => { b.onclick = () => { pendingPolicy = pendingPolicy === b.dataset.adopt ? null : b.dataset.adopt!; drawTop(); renderPanel(); }; });
   const vc = document.getElementById('v-centre');
   if (vc && view?.centreTile !== undefined) { const t = view.centreTile; vc.onclick = () => renderer.centerOn(t); }
@@ -1741,6 +1843,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   wonders: { title: 'Wonders', help: 'Great buildings, each a discovery, that only one city in the world can raise. They take no building slot and give a lot; if a rival finishes one first, your work on it is lost.', off: 'Off: no wonders.' },
   cultureTree: { title: 'Culture tree', help: 'A second knowledge tree, worked with culture instead of ponder power (every city makes 1 culture a turn; some buildings and abilities more). It follows the Knowledge tree\'s rules: pondered, or researched with Science, hidden or visible, learned in order. Its discoveries are abilities for your realm, buildings, and (with social policies) new policies.', off: 'Off: one knowledge tree.' },
   magicTree: { title: 'Magic tree', help: 'A third knowledge tree, worked with magic (every city makes 1 magic a turn; some buildings and abilities more). It follows the Knowledge tree\'s rules. With the spellbook on, every spell is in it; its other discoveries are magical abilities and buildings.', off: 'Off: no Magic tree; spells (if on) are in the Knowledge tree.' },
+  governments: { title: 'Governments', help: 'Take a government (in the style of Civilization VI): it gives one bonus and slots for military, economic, diplomatic and wildcard policy cards. Fill the slots with cards and swap them any turn; the government can change every 5 turns. Better governments and cards open with more discoveries, and a building adds a wildcard slot. Governments and cards come from the effect grammar. Works with or without Social policies.', off: 'Off: no governments and no policy cards.' },
   policies: { title: 'Social policies', help: 'Cities make culture each turn; spend it on policies in themed branches (in the style of Civilization V). Embrace a branch, adopt its policies one by one, and finish it for its crown. Later branches open with more discoveries; some shut each other out. Every policy comes from the effect grammar.', off: 'Off: no culture and no policies.' },
   spells: { title: 'Magic (spellbook)', help: 'Spells (Global Effects): spells are discoveries in the knowledge tree, refined like any tech. Cast one by spending resources, on a tile you can see or on your whole realm: bolts, curses, blessings, summons, fog, blight, bounty.', off: 'Off: no spells.' },
   strictOrder: { title: 'Learn in order', help: 'Nothing can be learned before everything it names: a unit whose ability yields a resource needs that resource first, a spell needs the resources it costs, a discovery that acts on a unit needs that unit. Applies to pondering, research, trades and theft alike.', off: 'Off: a discovery can come before what it names (it simply waits to work).', on: 'On: each discovery waits until everything it names is known.' },
@@ -1870,7 +1973,7 @@ function showMenu() {
       ${toggleRow('fog')}
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${prebuiltRow()}<div class="${blueprintOf(prebuilt) ? 'disabled-setting' : ''}">${settingRow('depth')}${settingRow('breadth')}</div>${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
-    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}</section>
+    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('ruins')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}${toggleRow('ranged')}</div>${toggleRow('razeCities')}</section>

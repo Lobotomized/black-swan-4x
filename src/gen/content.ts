@@ -1,13 +1,13 @@
 // Generates all per-match content: resources, units, buildings, effects, knowledge graph, techs.
 import { Rng } from '../core/rng';
 import type {
-  Action, Adjacency, BranchDef, BuildingDef, PolicyDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, SpellDef, SpellTarget, TechDef, Terrain, UnitTypeDef, WorkDef,
+  Action, Adjacency, BranchDef, BuildingDef, CardDef, CardKind, GovernmentDef, SlotKind, PolicyDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, SpellDef, SpellTarget, TechDef, Terrain, UnitTypeDef, WorkDef,
 } from '../core/types';
 import { clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type TreeShape } from '../core/types';
 import { knowledgeNeedsIn } from '../core/engine';
 import { actionText, describeEffect, makeAction, makeEffect, mechanicAllows, validateEffect, type GenCtx, type Namer } from './effects';
 import { applyTheme, type TreeTheme } from './themes';
-import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, BRANCH_NOUNS, POLICY_NOUNS, WONDER_NOUNS, CULTURE_NOUNS, CULTURE_BUILDING_NOUNS, resourceName, uniqueName } from './names';
+import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, BRANCH_NOUNS, POLICY_NOUNS, WONDER_NOUNS, CULTURE_NOUNS, CULTURE_BUILDING_NOUNS, GOVERNMENT_NOUNS, CARD_NOUNS, resourceName, uniqueName } from './names';
 
 export const UNIT_BUDGET = (tier: number) => 7.5 + tier * 2.6;
 
@@ -817,12 +817,71 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     }
   }
 
+  // ---------------- Governments: forms of rule with slots, and policy cards for them, from the effect grammar. From their own seed, after everything else
+  let governments: Content['governments'];
+  if (mechanics.governments) {
+    const gr = Rng.derive(seed, 'governments');
+    const gctx = baseCtx();
+    let gN = 0;
+    // effects that keep working while held (no one-time triggers), so swapping a card in and out gains nothing
+    const gEffect = (tier: number, budget: number, verbs: Action['kind'][], name: string) => {
+      const ok = (e: ReturnType<typeof makeEffect>) => !!e && !['buildingBuilt', 'cityFounded', 'cityCaptured'].includes(e.trigger);
+      for (const v of gr.shuffle([...verbs])) {
+        for (let t = 0; t < 3; t++) {
+          const e = makeEffect(gr, 'global', tier, gctx, `gv${gN}`, budget, v as never);
+          if (ok(e)) { gN++; e!.name = name; e!.text = describeEffect(e!, namer); effects[e!.id] = e!; return e!; }
+        }
+      }
+      for (let t = 0; t < 10; t++) {
+        const e = makeEffect(gr, 'global', tier, gctx, `gv${gN}`, budget);
+        if (ok(e)) { gN++; e!.name = name; e!.text = describeEffect(e!, namer); effects[e!.id] = e!; return e!; }
+      }
+      return null;
+    };
+    const VERBS: Record<CardKind, Action['kind'][]> = {
+      military: ['improveFace', 'shield', 'movement', 'captureInstead', 'stealFace', 'bane', 'toughness', 'heal', 'pierce'],
+      economic: ['produce', 'harvest', 'amplify', 'tariff', 'barter', 'grow', 'ponderPower'],
+      diplomatic: ['prolong', 'envoy', 'scholars', 'sight', 'culture', 'acclaim', 'echo', 'mentor'],
+    };
+    const KINDS: CardKind[] = ['military', 'economic', 'diplomatic'];
+    const govs: Record<string, GovernmentDef> = {}, cards: Record<string, CardDef> = {};
+    const nG = Math.max(4, Math.min(6, Math.round(3 + depth * 0.5)));
+    for (let i = 0; i < nG; i++) {
+      const id = `gov${i}`;
+      const lean = i === 0 ? gr.pick(KINDS) : KINDS[(i - 1) % 3];
+      const name = uniqueName(gr, usedNames, () => `${gr.pick(ADJ)} ${gr.pick(GOVERNMENT_NOUNS)}`);
+      const total = Math.min(7, 2 + i);
+      const wild = i >= 4 ? 2 : i >= 2 ? 1 : 0;
+      const slots: Record<SlotKind, number> = { military: 0, economic: 0, diplomatic: 0, wildcard: wild };
+      slots[lean]++;
+      const order = [lean, ...gr.shuffle(KINDS.filter(k => k !== lean))];
+      for (let s = 1; s < total - wild; s++) slots[order[s % 3]]++;
+      const e = gEffect(1 + Math.floor(i / 2), 2 + i * 0.8, VERBS[lean], name);
+      if (!e) continue;
+      govs[id] = { id, name, effect: e.id, slots, minKnown: i === 0 ? 0 : Math.round(i * (2 + depth * 0.6)) };
+    }
+    const perKind = Math.max(4, Math.min(8, Math.round(5 * breadth)));
+    for (const kind of KINDS) for (let j = 0; j < perKind; j++) {
+      const id = `card_${kind[0]}${j}`;
+      const name = uniqueName(gr, usedNames, () => `${gr.pick(ADJ)} ${gr.pick(CARD_NOUNS[kind])}`);
+      const e = gEffect(1 + Math.floor(j / 2), 1.8 + j * 0.7, VERBS[kind], name);
+      if (!e) continue;
+      cards[id] = { id, name, kind, effect: e.id, minKnown: j < 2 ? 0 : (j - 1) * 3 };
+    }
+    // one building (not a wonder) adds a wildcard slot while its city stands
+    const mids = Object.values(buildings).filter(b => !b.wonder && !b.coastal && b.tier >= 2 && b.tier <= 3).sort((a, b) => a.id.localeCompare(b.id));
+    const pool = mids.length ? mids : Object.values(buildings).filter(b => !b.wonder).sort((a, b) => a.id.localeCompare(b.id));
+    if (pool.length) { const b = gr.pick(pool); const e = makeEffect(gr, 'building', b.tier, gctx, `gv${gN++}`, 99, 'charter'); if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); } }
+    governments = { governments: govs, cards };
+  }
+
   return {
     tree, mechanics, resources, units, buildings, effects, knowledge, techs, terrainResources, settler: 'settler',
     cityDefense: [{ value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }, { value: 5 }, { value: 6 }],
     ...(spells ? { spells } : {}),
     ...(works ? { works } : {}),
     ...(policies ? { policies } : {}),
+    ...(governments ? { governments } : {}),
   };
 }
 

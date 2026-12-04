@@ -116,7 +116,7 @@ const CIV_WORKS_BY_ACT: Record<string, string[]> = {
 const CIV_BRANCHES: [string, string[]][] = [
   ['Heritage', ['Aristocracy', 'Legalism', 'Oligarchy', 'Landed Elite', 'Royal Court']],
   ['Liberty', ['Citizenship', 'Meritocracy', 'Representation', 'Collective Rule', 'Civic Pride']],
-  ['Valor', ['Military Caste', 'Professional Army', 'Conscript Levies', 'Warrior Ethos', 'Feudal Levies']],
+  ['Valor', ['Military Caste', 'Mercenaries', 'Conscript Levies', 'Warrior Ethos', 'Feudal Levies']],
   ['Faith', ['Organized Religion', 'Tithes', 'Pilgrimage', 'Reformation', 'Divine Kingship']],
   ['Commerce', ['Guild Charters', 'Trade Fairs', 'Merchant Navy', 'Protectionism', 'Banking Houses']],
   ['Reason', ['Free Thought', 'Scientific Societies', 'Secularism', 'Learned Circles', 'Free Press']],
@@ -214,6 +214,18 @@ export function applyTheme(c: Content, theme: TreeTheme): Content {
       ren.set(br.name, take([bn], 'Tradition of State'));
       for (const pid of br.policies) { const p = c.policies!.policies[pid]; if (p) ren.set(p.name, take([...pool, ...CIV_BRANCHES.flatMap(x => x[1])], 'Edict')); }
     });
+  }
+  if (c.governments) {
+    // forms of rule in the order history tried them; cards by their slot
+    const GOVS = ['Chiefdom', 'Autocracy', 'Oligarchy', 'Classical Republic', 'Monarchy', 'Theocracy', 'Merchant Republic', 'Democracy'];
+    // (a discovery may already be called Monarchy: then the next form takes its place)
+    const CARDS: Record<string, string[]> = {
+      military: ['Conscription', 'Standing Army', 'Levée en Masse', 'Mercenaries', 'Garrison Duty', 'Martial Law', 'Chivalry', 'Logistics'],
+      economic: ['Land Surveys', 'Trade Guilds', 'Public Granaries', 'Serfdom', 'Craftsmen', 'Free Markets', 'Tariffs', 'Town Charters'],
+      diplomatic: ['Diplomatic League', 'Royal Embassy', 'Grand Tour', 'Patronage', 'Cultural Exchange', 'Envoys Abroad', 'Protectorates', 'Non-Aggression Pacts'],
+    };
+    Object.values(c.governments.governments).sort((a, b) => a.minKnown - b.minKnown || a.id.localeCompare(b.id)).forEach((g, i) => ren.set(g.name, take([...GOVS.slice(i), 'Federation', 'Constitutional Monarchy', 'Republic'], 'Commonwealth')));
+    for (const card of Object.values(c.governments.cards).sort((a, b) => a.minKnown - b.minKnown || a.id.localeCompare(b.id))) ren.set(card.name, take(CARDS[card.kind], 'Decree'));
   }
   for (const u of Object.values(c.units).filter(x => x.monster && x.domain === 'land').sort((a, b) => a.tier - b.tier || a.id.localeCompare(b.id))) {
     ren.set(u.name, take(at(BARBARIANS, u.tier - 1), 'Barbarian Band'));

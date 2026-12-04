@@ -5,12 +5,12 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
 import type { Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
-import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, type CityFocus, type Mechanics } from './types';
+import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOWN, type SlotKind, type CardKind, type CityFocus, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
@@ -231,6 +231,14 @@ export interface PlayerView {
     }[];
     /** what each rival has adopted (public, like Civ's) */
     rivals: { id: number; adopted: number; branches: string[] }[];
+  };
+  /** Governments (null when off): the government in power, its slots, the cards in them, and every government and card */
+  governments: null | {
+    current: string | null; since: number | null; changeIn: number;
+    slots: Record<SlotKind, number>; charter: number; cards: string[];
+    governments: { id: string; name: string; text: string; slots: Record<SlotKind, number>; minKnown: number; problem: string }[];
+    deck: { id: string; name: string; kind: CardKind; text: string; minKnown: number; problem: string }[];
+    rivals: { id: number; government: string | null }[];
   };
   /** Buildings outside cities (null when off): works on tiles you can see (and all of yours), and every kind you know of */
   works: null | { tiles: { tile: number; id: string; owner: number }[]; types: Record<string, ViewWork> };
@@ -535,6 +543,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     research: scienceOn(state) ? researchView(state, p) : null,
     works: worksOn(state) ? { tiles: workTiles, types: works } : null,
     policies: policiesOn(state) ? policiesView(state, p) : null,
+    governments: governmentsOn(state) ? governmentsView(state, p) : null,
     lanes: lanesOf(state).slice(1).map(l => laneView(state, p, l as 'culture' | 'magic')),
     ...(actionPointsOn(state) ? { ap: actionPoints(state, p) } : {}),
     season: seasonsOn(state) ? { name: currentSeason(state), turnsLeft: seasonTurnsLeft(state), length: seasonLength(state) } : null,
@@ -582,6 +591,19 @@ function policiesView(state: GameState, p: PlayerState): NonNullable<PlayerView[
       policies: b.policies.map(id => ({ id, name: pc.policies[id].name, text: txt(pc.policies[id].effect), adopted: mine.includes(id), problem: mine.includes(id) ? '' : policyProblem(state, p, id, true), requires: pc.policies[id].requires })),
     })),
     rivals: state.players.filter(x => x.id !== p.id && x.alive && !x.wild).map(x => ({ id: x.id, adopted: adoptedCount(x), branches: (x.policies ?? []).filter(y => y.startsWith('branch:')).map(y => pc.branches[y.slice(7)].name) })),
+  };
+}
+
+function governmentsView(state: GameState, p: PlayerState): NonNullable<PlayerView['governments']> {
+  const gc = state.content.governments!;
+  const txt = (id: string) => state.content.effects[id]?.text ?? '';
+  const wait = p.government && p.governedSince !== undefined ? Math.max(0, p.governedSince + GOVERNMENT_COOLDOWN - state.turn) : 0;
+  return {
+    current: p.government ?? null, since: p.governedSince ?? null, changeIn: wait,
+    slots: slotsOf(state, p), charter: charterSlots(state, p), cards: [...(p.cards ?? [])],
+    governments: Object.values(gc.governments).map(g => ({ id: g.id, name: g.name, text: txt(g.effect), slots: { ...g.slots }, minKnown: g.minKnown, problem: p.government === g.id ? '' : governmentProblem(state, p, g.id) })),
+    deck: Object.values(gc.cards).map(c => ({ id: c.id, name: c.name, kind: c.kind, text: txt(c.effect), minKnown: c.minKnown, problem: p.known.length < c.minKnown ? `opens after ${c.minKnown} discoveries` : '' })),
+    rivals: state.players.filter(x => x.id !== p.id && x.alive && !x.wild).map(x => ({ id: x.id, government: x.government ? gc.governments[x.government]?.name ?? null : null })),
   };
 }
 
