@@ -139,7 +139,31 @@ function topicLabel(t: Topic) {
 }
 
 const SEASON_MARK: Record<string, string> = { spring: '❀', summer: '☀', autumn: '❦', winter: '❄' };
+/** The rules in play, as a strip of marks at the bottom of the map; each explains itself on hover or tap. */
+const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
+  food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
+  winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁',
+  monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', cultureTree: '✿', seasons: '❄', wonders: '♜', production: '⚙',
+};
+let rulesKey = '';
+function drawRules() {
+  const el = $('rules');
+  if (!view) { el.hidden = true; return; }
+  const on = MECHANIC_IDS.filter(id => view!.mechanics[id] && !(id === 'realtime' && view!.mechanics.sequential) && !(id === 'science' && !view!.mechanics.openTree));
+  const key = on.join(',');
+  el.hidden = false;
+  if (key === rulesKey) return;
+  rulesKey = key;
+  const tip = (id: keyof Mechanics) => { const d = TOGGLES[id]; const title = id === 'sequential' ? 'Turn order: one after another' : id === 'realtime' ? 'Turn order: real time' : id === 'health' ? 'Battles: health' : id === 'razeCities' ? 'Taken cities are destroyed' : d.title; return `${title}. ${(d.on ?? d.help)}`; };
+  el.innerHTML = `<span class="rules-label">Rules</span>${on.map(id => `<button class="rule" data-rule="${id}" title="${esc(tip(id))}" aria-label="${esc(tip(id))}">${RULE_MARK[id] ?? '•'}</button>`).join('')}`;
+  el.querySelectorAll<HTMLButtonElement>('[data-rule]').forEach(b => { b.onclick = () => toast(b.title, 6000); });
+  // messages float above the strip
+  document.documentElement.style.setProperty('--rules-h', `${el.getBoundingClientRect().height + 8}px`);
+}
+
 function drawTop() {
+  drawRules();
   if (!view) return;
   const me = view.players[view.me];
   $('turn').innerHTML = `${esc(me.name)} · turn ${view.turn}`;
@@ -1186,7 +1210,7 @@ function showOverlay(html: string, size = '', keepScroll = false) {
 }
 
 function showHandoff(name: string, color: string) {
-  topbar.hidden = true; panel.hidden = true; closeScreen();
+  topbar.hidden = true; panel.hidden = true; $("rules").hidden = true; rulesKey = ""; closeScreen();
   view = null;
   renderer.view = null;
   showOverlay(`<h1 style="color:${color}">${esc(name)}</h1><div class="tag">Pass the device to ${esc(name)}. Others, look away.</div><div class="center"><button class="ink-btn primary" id="h-go">I am ${esc(name)}</button></div>`);
@@ -1454,7 +1478,7 @@ function defaultServer(): string {
 }
 
 function showMenu() {
-  topbar.hidden = true; panel.hidden = true;
+  topbar.hidden = true; panel.hidden = true; $("rules").hidden = true; rulesKey = "";
   const saved = LocalSession.saved();
   const seatHtml = seats.map((s, i) => `<div class="seat"><span class="swatch" style="background:${PLAYER_COLORS[i]}"></span>
     <input class="ink" data-seat-name="${i}" value="${esc(s.name)}" maxlength="16" aria-label="Player ${i + 1} name" />

@@ -9,7 +9,7 @@ import {
 } from './engine';
 import type { GridSpec } from './grid';
 import type { Action, Adjacency, CultureNodeDef, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog } from './types';
-import { PEACE_TURNS, TERRAINS } from './types';
+import { DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
@@ -139,6 +139,8 @@ export interface ViewDiplomacy {
   relations: { a: number; b: number; until: number }[];
 }
 export interface PlayerView {
+  /** the rules in play this match (public) */
+  mechanics: Mechanics;
   turn: number; me: number; seed: number; grid: GridSpec;
   terrain: (Terrain | null)[]; visible: boolean[]; owner: number[]; // owner: city id per tile (-1) for explored tiles
   /** known resource deposit per explored tile */
@@ -480,6 +482,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     events: state.events.filter(e => !e.players.length || e.players.includes(pid)),
     winner: state.winner,
     foodPerDeposit: state.settings.foodPerDeposit,
+    mechanics: { ...DEFAULT_MECHANICS, ...(state.settings.mechanics ?? {}) },
     food: fed ? { used, cap: fb.cap, parts: fb.parts, eaters } : null,
     diplomacy: diplomacyView(state, pid),
     turnOrder: sequentialOn(state) ? { active: activePlayer(state), step: state.step ?? 0 } : null,
