@@ -5,7 +5,7 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, housingOn, amenitiesOn, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
@@ -33,6 +33,8 @@ export interface ViewUnit {
   id: number; owner: number; type: string; tile: number; movement: number; shield: number; moved: boolean; domain: Domain;
   attack: (ViewFace | null)[]; defense: (ViewFace | null)[]; mine: boolean;
   upgrades: number; carriedBy?: number; cargo: number[]; penalty: number;
+  /** Support units: it is a support unit; (a fighter) the support unit riding with it */
+  support?: boolean; escort?: number;
   /** health battles only */
   hp?: number; maxHp?: number;
   canFoundHere?: boolean; carrySpace?: number;
@@ -366,6 +368,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       if (cap) vu.carrySpace = cap - vu.cargo.length;
       const r = unitRange(state, u);
       if (r && p.alive) { vu.range = r; vu.targets = u.carriedBy === undefined ? shotTargets(state, pid, u.tile, r, vis) : []; }
+      if (supportOn(state)) { if (isSupport(state, u)) vu.support = true; const es = escortsOf(state, u)[0]; if (es) vu.escort = es.id; }
       for (const f of [...u.attack, ...u.defense]) if (f.effect && canSee(f.effect)) effectIds.add(f.effect);
     }
     units.push(vu);

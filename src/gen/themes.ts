@@ -171,7 +171,16 @@ export function applyTheme(c: Content, theme: TreeTheme): Content {
   }
   // units: by domain, role and era; techs teach them
   const base = Object.values(c.units).filter(u => u.id !== c.settler && !u.monster).sort((a, b) => a.tier - b.tier || a.id.localeCompare(b.id));
+  // Support units: the support corps of history, by era
+  const SUPPORT: [string, string][] = [['Battering Ram', 'Siegecraft'], ['Siege Tower', 'Military Engineering'], ['Medic', 'Field Medicine'], ['Observation Balloon', 'Aerial Scouting'], ['Supply Convoy', 'Logistics Corps']];
   for (const u of base) {
+    if (u.support) {
+      const pick = SUPPORT.slice(u.tier - 1).find(([n]) => !used.has(n)) ?? SUPPORT.find(([n]) => !used.has(n));
+      const name = take(pick ? [pick[0]] : [], `${at(CIV_ERAS, u.tier - 1)} Support`);
+      ren.set(u.name, name);
+      setK(kOf('unit', u.id), take(pick ? [pick[1]] : [], `${name} Drill`));
+      continue;
+    }
     const ladders = CIV_UNITS[u.domain] ?? CIV_UNITS.land;
     const role = roleOf(u);
     const order: Role[] = [role, 'striker', 'guard', 'hybrid', 'runner', 'sage'];

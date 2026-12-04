@@ -145,6 +145,7 @@ export type Action =
   | { kind: 'fortify'; amount: number } // passive (work): your units on it or next to it roll this much higher when defending
   | { kind: 'industry'; amount: number } // passive (work): the city whose land it stands on gets this much more production
   // ---- Seasons (they only ever touch abilities)
+  | { kind: 'aid'; amount: number } // passive (support unit): Support units: the unit it escorts rolls this much higher in every fight
   | { kind: 'marvel'; amount: number } // passive (building): Natural wonders: this city makes this much more production
   | { kind: 'shelter'; amount: number } // passive: Housing: this city (or every city of yours) houses this many more citizens
   | { kind: 'delight'; amount: number } // passive: Amenities: this city (or every city of yours) has this many more amenities
@@ -228,6 +229,8 @@ export interface UnitTypeDef {
   sigil: number; // seed for generated sigil
   /** a roaming monster: never built, never pondered */
   monster?: boolean;
+  /** Support units: joins a combat unit and lends it its abilities; never attacks */
+  support?: boolean;
 }
 
 export interface BuildingDef {
@@ -476,6 +479,8 @@ export interface Mechanics {
   amenities: boolean;
   /** Natural wonders: rare landmark tiles no unit can enter; the first realm to come near one is rewarded, and cities whose land holds or borders one gain from it */
   naturalWonders: boolean;
+  /** Support units: some units are support units (medics, rams, towers, observers) that join a combat unit, move with it and lend it their abilities; they cannot attack, and alone they are captured */
+  support: boolean;
   /** Learn in order: nothing can be learned (found, researched, traded, stolen) before everything its effect names is known */
   strictOrder: boolean;
   /** Taken cities: a city that falls is destroyed (on) instead of changing hands (off, the standard game) */
@@ -494,7 +499,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
-  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false,
+  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */

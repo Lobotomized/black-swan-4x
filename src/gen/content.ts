@@ -912,6 +912,27 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     }
   }
 
+  // ---------------- Support units: in each of the first three tiers, the weakest fighter of the tier (when it has
+  // two or more) becomes a support unit: it never attacks, joins a combat unit and lends it its abilities (the aid
+  // verb, and one more from the grammar that fires through the unit it escorts). From their own seed, after everything else
+  if (mechanics.support) {
+    const sr2 = Rng.derive(seed, 'support');
+    for (let t = 1; t <= Math.min(3, depth); t++) {
+      const here = Object.values(units).filter(u => !u.monster && !u.canFound && u.domain === 'land' && u.tier === t && !u.effects.some(e => effects[e]?.action.kind === 'ranged')).sort((a, b) => a.id.localeCompare(b.id));
+      if (here.length < 2) continue;
+      const u = [...here].sort((a, b) => dieMean(a.attack) - dieMean(b.attack) || a.id.localeCompare(b.id))[0];
+      u.support = true;
+      u.attack = u.attack.map(() => ({ value: 0 }));
+      const aid = makeEffect(sr2, 'unit', t, baseCtx(), `sp${u.id}`, 99, 'aid', 'land');
+      if (aid) { aid.text = describeEffect(aid, namer); effects[aid.id] = aid; u.effects.push(aid.id); }
+      // one more ability, one that fires (through the unit it escorts) rather than a passive of its own
+      for (let i = 0; i < 12; i++) {
+        const e = makeEffect(sr2, 'unit', t, baseCtx(), `sx${u.id}`, 3, undefined, 'land');
+        if (e && e.trigger !== 'passive' && e.trigger !== 'enterTile') { e.text = describeEffect(e, namer); effects[e.id] = e; u.effects.push(e.id); break; }
+      }
+    }
+  }
+
   // ---------------- Natural wonders: six landmarks, each with a gift for nearby cities and a find for the first realm. From their own seed, after everything else
   let naturalWonders: Content['naturalWonders'];
   if (mechanics.naturalWonders) {

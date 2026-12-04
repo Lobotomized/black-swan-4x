@@ -555,6 +555,13 @@ export class MapRenderer {
         }
         if (u.upgrades > 3) { ctx.font = `bold ${r * 0.62}px Georgia, serif`; ctx.fillStyle = '#24406b'; ctx.textAlign = 'center'; ctx.fillText(`+${u.upgrades - 3}`, at.x - r * 1.5, at.y + r * 0.75); ctx.textAlign = 'start'; }
       }
+      if (u.escort !== undefined) {
+        // Support units: a small cross-banner for the support unit riding with it
+        const bx = at.x + r * 1.25, by = at.y - r * 0.6;
+        ctx.beginPath(); ctx.arc(bx, by, r * 0.42, 0, Math.PI * 2); ctx.fillStyle = PAPER_LIGHT; ctx.fill();
+        ctx.strokeStyle = v.players[u.owner].color; ctx.lineWidth = r * 0.1; ctx.stroke();
+        ctx.font = `bold ${r * 0.55}px Georgia, serif`; ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.fillText('✚', bx, by + r * 0.19); ctx.textAlign = 'start';
+      }
       if (u.cargo.length) {
         // passengers aboard
         const bx = at.x + r * 1.25, by = at.y + r * 0.55;

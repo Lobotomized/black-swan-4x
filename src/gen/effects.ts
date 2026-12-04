@@ -27,7 +27,7 @@ const UNIT_COMBAT: Combo[] = [
 
 export const COMBOS: Record<Host, Combo[]> = {
   unit: [
-    { trigger: 'passive', target: 'self', actions: ['carry', 'canAttackWater', 'ranged', 'waterMovement', 'explode', 'convert', 'upkeep', 'ambush', 'forage', 'siege', 'sight', 'veil', 'toughness', 'pierce', 'regenerate', 'bane', 'tame', 'perennial', 'delve', 'bounty'] },
+    { trigger: 'passive', target: 'self', actions: ['carry', 'canAttackWater', 'ranged', 'aid', 'waterMovement', 'explode', 'convert', 'upkeep', 'ambush', 'forage', 'siege', 'sight', 'veil', 'toughness', 'pierce', 'regenerate', 'bane', 'tame', 'perennial', 'delve', 'bounty'] },
     { trigger: 'passive', target: 'owner', actions: ['harvest'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'ponderBoost', 'shield', 'fog', 'summon', 'decoy', 'plague', 'heal', 'beckon'] },
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['movement', 'shield'] },
@@ -159,6 +159,7 @@ export function actionValue(a: Action): number {
     case 'coin': return 0.6 * a.amount;
     case 'shelter': return 0.9 * a.amount;
     case 'marvel': return 1.1 * a.amount;
+    case 'aid': return 1.2 * a.amount;
     case 'delight': return 1.3 * a.amount;
     case 'plunder': return 0.08 * a.amount;
     case 'beckon': return 2.5;
@@ -263,6 +264,7 @@ export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number
     case 'coin': return { kind, amount: rng.range(1, 2 + tier) };
     case 'shelter': return { kind, amount: rng.range(1, 1 + tier) };
     case 'marvel': return { kind, amount: rng.range(1, 1 + tier) };
+    case 'aid': return { kind, amount: tier >= 3 ? 2 : 1 };
     case 'delight': return { kind, amount: rng.range(1, 1 + Math.ceil(tier / 2)) };
     case 'plunder': return { kind, amount: rng.range(5, 10) * tier };
     case 'beckon': return { kind };
@@ -425,7 +427,7 @@ export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   winConquest: [], winDominion: [], winScore: ['acclaim'], winCentre: [], winFood: [], winStock: [],
   monstersLand: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], monstersWater: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], monstersAmphibious: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'],
   openTree: [], science: ['eureka', 'mentor'], spells: ['smite', 'blight', 'attune', 'channel', 'empower'],
-  works: ['fortify', 'industry'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['culture', 'zeal'], seasons: ['hasten', 'perennial'], wonders: [], production: ['amplify'], cultureTree: ['culture', 'zeal'], magicTree: ['mana'], population: ['grow'], ruins: ['delve'], actionPoints: ['command'], twoWorlds: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], draft: [], ranged: ['ranged'], governments: ['charter'], gold: ['coin', 'plunder'], housing: ['shelter'], amenities: ['delight'], naturalWonders: ['marvel'],
+  works: ['fortify', 'industry'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['culture', 'zeal'], seasons: ['hasten', 'perennial'], wonders: [], production: ['amplify'], cultureTree: ['culture', 'zeal'], magicTree: ['mana'], population: ['grow'], ruins: ['delve'], actionPoints: ['command'], twoWorlds: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], draft: [], ranged: ['ranged'], governments: ['charter'], gold: ['coin', 'plunder'], housing: ['shelter'], amenities: ['delight'], naturalWonders: ['marvel'], support: ['aid'],
 };
 /** Grammar conditions that belong to an optional mechanic. */
 export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> = {
@@ -440,7 +442,7 @@ export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> =
   winConquest: [], winDominion: [], winScore: [], winCentre: ['nearCentre'], winFood: [], winStock: [],
   monstersLand: ['nearMonster'], monstersWater: ['nearMonster'], monstersAmphibious: ['nearMonster'],
   openTree: [], science: [], spells: [],
-  works: ['nearWork'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['policiesAtLeast'], seasons: ['season'], wonders: [], production: [], cultureTree: [], magicTree: [], population: [], ruins: [], actionPoints: [], twoWorlds: ['nearMonster'], draft: [], ranged: [], governments: [], gold: [], housing: [], amenities: [], naturalWonders: [],
+  works: ['nearWork'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['policiesAtLeast'], seasons: ['season'], wonders: [], production: [], cultureTree: [], magicTree: [], population: [], ruins: [], actionPoints: [], twoWorlds: ['nearMonster'], draft: [], ranged: [], governments: [], gold: [], housing: [], amenities: [], naturalWonders: [], support: [],
 };
 export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean {
   if (!m) return true;
@@ -624,6 +626,7 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'beckon': return tgt === 'this city' ? 'a monster within 2 tiles of this city leaves the Wilds and joins you' : 'a monster next to it leaves the Wilds and joins you';
     case 'rouse': return `the monsters turn on your rivals for ${a.turns} turns: they hunt their units, raid their cities, and leave yours alone`;
     case 'bounty': return `${tgt === 'you' ? 'every monster your units slay brings' : 'every monster it slays brings'} ${a.amount} thought`;
+    case 'aid': return `the unit it escorts rolls +${a.amount} in every fight`;
     case 'marvel': return tgt === 'you' ? `+${a.amount} production in every city of yours` : `+${a.amount} production each turn`;
     case 'shelter': return tgt === 'you' ? `+${a.amount} housing in every city of yours` : `+${a.amount} housing in ${tgt}`;
     case 'delight': return tgt === 'you' ? `+${a.amount} ${a.amount === 1 ? 'amenity' : 'amenities'} in every city of yours` : `+${a.amount} ${a.amount === 1 ? 'amenity' : 'amenities'} in ${tgt}`;

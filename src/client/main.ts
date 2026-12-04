@@ -198,7 +198,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶',
 };
 let rulesKey = '';
 function drawRules() {
@@ -702,7 +702,10 @@ function onTap(tile: number) {
   if (selection?.kind === 'unit') {
     const sel = v.units.find(u => u.id === (selection as { id: number }).id);
     const boarding = sel && unit?.mine && specialStep(sel, tile) === 'board';
-    if (sel && sel.mine && tile !== sel.tile && (!(unit && unit.mine) || boarding) && !submitted) {
+    // Support units: a support unit joins a fighter, or a fighter takes a lone support unit along
+    const fighter = (x: ViewUnit) => !x.support && x.domain !== 'water' && !x.carrySpace && !v.unitTypes[x.type]?.canFound && x.escort === undefined;
+    const joining = !!sel && !!unit?.mine && unit.id !== sel.id && ((!!sel.support && fighter(unit)) || (!!unit.support && fighter(sel)));
+    if (sel && sel.mine && tile !== sel.tile && (!(unit && unit.mine) || boarding || joining) && !submitted) {
       // order a move; on a touch screen the first tap shows the way and how long it takes
       if (lastPointer !== 'mouse' && pendingMove !== tile) {
         const r = previewTo(tile);
@@ -836,14 +839,19 @@ function unitPanel(u: ViewUnit): string {
   const t = v.unitTypes[u.type];
   let h = unitCard(v, u.type, u);
   if (u.maxHp) h += hpBar(u.hp ?? u.maxHp, u.maxHp);
-  if (u.carriedBy !== undefined) h += `<p class="muted">Aboard a ship. Tap the shore next to it to step off.</p>`;
+  const hostOf = u.carriedBy !== undefined ? v.units.find(x => x.id === u.carriedBy) : undefined;
+  if (u.support && hostOf && !hostOf.support && hostOf.domain !== 'water') h += `<p class="muted">Escorting ${esc(v.unitTypes[hostOf.type]?.name ?? 'a unit')}: it moves with it, and its abilities work through it. Tap a tile next to it to step away.</p>`;
+  else if (u.carriedBy !== undefined) h += `<p class="muted">Aboard a ship. Tap the shore next to it to step off.</p>`;
+  if (u.support && u.carriedBy === undefined) h += `<p class="muted">A support unit: it never attacks. Move it onto one of your fighters (or a fighter onto it) to join it: it then moves with it and lends it its abilities. Left alone beside an enemy, it is captured.</p>`;
+  if (u.escort !== undefined) { const e = v.units.find(x => x.id === u.escort); h += `<p class="muted">Escorted by ${esc(v.unitTypes[e?.type ?? '']?.name ?? 'a support unit')}: its abilities work through this unit.</p>`; }
   if (u.cargo.length) h += `<p class="muted">Carrying ${u.cargo.map(id => esc(v.unitTypes[v.units.find(x => x.id === id)?.type ?? '']?.name ?? 'a unit')).join(', ')}.</p>`;
   if (!u.mine) return h;
   h += `<h3>Orders</h3>`;
   const p = paths.get(u.id);
   const last = p?.length ? p[p.length - 1] : undefined;
   const special = last !== undefined ? specialStep(u, last) : null;
-  const what = special === 'board' ? 'then board the ship' : special === 'strike' ? 'then strike across the shore' : special === 'bombard' ? 'then bombard the city' : '';
+  const there = last !== undefined ? v.units.find(x => x.tile === last && x.carriedBy === undefined && x.mine && x.id !== u.id) : undefined;
+  const what = there && (u.support || there.support) ? `then ${u.support ? 'join' : 'take along'} the ${esc(v.unitTypes[there.type]?.name ?? 'unit')}` : special === 'board' ? 'then board the ship' : special === 'strike' ? 'then strike across the shore' : special === 'bombard' ? 'then bombard the city' : '';
   if (u.range) {
     const st = shots.get(u.id);
     h += `<p class="muted">${st !== undefined ? `<b>Will shoot at ${esc(targetName(st))}</b> when the turn ends (tap it again to call the shot off).` : u.targets?.length ? `Shoots up to ${u.range} tiles. ${u.targets.length} ${u.targets.length === 1 ? 'foe is' : 'foes are'} in range (ringed in red): tap one to shoot instead of moving.` : `Shoots up to ${u.range} tiles; no foe in range and in sight now.`}</p>`;
@@ -1924,6 +1932,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   draft: { title: 'Draft mode', help: 'Before turn 1 the match deals you its rules as cards: 5 to 8 mechanics (or as many as you pick below) drawn from the options on this screen. Those are on; every other dealable option is off, whatever it is set to here. The turn order, battles and Conquest stay as you set them. Mixes that cannot work are never dealt (Science always comes with the open tree).', off: 'Off: the options below are exactly as you set them.' },
   twoWorlds: { title: 'Two worlds', help: 'A second world lies beside the first, with land of its own (little water; more forest, hills, mountains and desert) and its own monsters, a tier fiercer. The only ways between the two are portals: step onto one and the next step takes you through. Every realm starts in the first world. The Otherworld button switches the view.', off: 'Off: one world.' },
   actionPoints: { title: 'Action points', help: 'A shared pool of orders each turn for all your units: 3, plus 1 per city, plus what buildings and abilities add ("+1 action point each turn"). Every unit you move, or that founds a city, spends one; the rest hold. You cannot move everything every turn, so pick what matters.', off: 'Off: every unit can move every turn.' },
+  support: { title: 'Support units', help: 'In each of the first three tiers the weakest fighter (when the tier has two or more) becomes a support unit, in the style of Civilization VI: a medic, a ram, a tower, an observer. It never attacks. Move it onto one of your fighters (or a fighter onto it) and it joins it: it moves with it, the fighter rolls higher (the aid verb), and the support unit\'s other abilities work through the fighter. A support unit left alone beside an enemy, or whose fighter falls, is captured. Adds the aid verb.', off: 'Off: every unit fights for itself.' },
   naturalWonders: { title: 'Natural wonders', help: 'Rare landmarks (✺) on the land, 2 or more a map. No unit may enter one. The first realm to bring a unit within 2 tiles, or to hold land next to it, finds it and gains its find at once. Every city whose land holds or borders one gets its gift each turn: production (the marvel verb) and one more ability. Their finds and gifts come from the effect grammar.', off: 'Off: no natural wonders.' },
   ruins: { title: 'Ruins', help: 'Old ruins (Ω) lie scattered on the land. The first unit to enter one searches it, once: usually it finds something (resources, lore for pondering, a relic that raises an attack face, old maps, survivors who join you), but about one time in three it springs a trap (a collapse, a curse, a beast, or the unit is lost). Some units, and some abilities, spring no traps and find more.', off: 'Off: no ruins.' },
   population: { title: 'Population', help: 'Cities grow in size from Food. Each citizen works one tile of the city\'s land (plains and water give Food, hills and forests production, deposits a little more) or a building as a specialist (+2 ponder power). Citizens eat 2 Food each; a surplus grows the city, a shortage shrinks it. Pick a focus for each city. Production comes from the worked tiles.', off: 'Off: a city has no size; its production comes from how much land it holds.' },
@@ -2067,7 +2076,7 @@ function showMenu() {
     <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('gold')}<div class="${toggles.population === false ? 'disabled-setting' : ''}">${toggleRow('housing')}</div>${toggleRow('amenities')}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('ruins')}${toggleRow('naturalWonders')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
-    <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}${toggleRow('ranged')}</div>${toggleRow('razeCities')}</section>
+    <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}${toggleRow('ranged')}</div>${toggleRow('support')}${toggleRow('razeCities')}</section>
     <section class="menu-sec"><h2>Diplomacy</h2>
       <div class="setting"><div class="setting-head"><span class="setting-title">Quick pick</span><span class="setting-help">Each part below is its own On / Off / Random.</span></div>
         <div class="chips"><button class="chip-opt" data-diplo="true">All on</button><button class="chip-opt" data-diplo="false">All off</button><button class="chip-opt" data-diplo="random">Random subset</button></div></div>

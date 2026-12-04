@@ -48,7 +48,56 @@ export function unitAt(state: GameState, tile: number): Unit | undefined {
   for (const id in state.units) { const u = state.units[id]; if (u.tile === tile && u.carriedBy === undefined) return u; }
   return undefined;
 }
-export const cargoOf = (state: GameState, carrier: Unit) => Object.values(state.units).filter(u => u.carriedBy === carrier.id);
+export const cargoOf = (state: GameState, carrier: Unit) => Object.values(state.units).filter(u => u.carriedBy === carrier.id && !isEscort(state, u));
+// ---------------------------------------------------------------- Support units
+// A support unit joins a friendly combat unit (it rides with it, like cargo), lends it its abilities (they fire
+// through the unit it escorts) and never attacks. A support unit left alone, or whose escort falls, is
+// captured by an enemy that reaches it.
+export const supportOn = (state: GameState) => !!state.settings.mechanics?.support;
+export const isSupport = (state: GameState, u: { type: string }) => !!state.content.units[u.type]?.support;
+/** Is this unit riding along as the escort of a combat unit (not as cargo on a ship)? */
+export function isEscort(state: GameState, u: Unit): boolean {
+  if (u.carriedBy === undefined || !state.content.units[u.type]?.support) return false;
+  const host = state.units[u.carriedBy];
+  return !!host && !state.content.units[host.type]?.support && carryCapacity(state, host) === 0;
+}
+export const escortsOf = (state: GameState, host: Unit) => Object.values(state.units).filter(u => u.carriedBy === host.id && isEscort(state, u));
+/** Can this support unit join that unit? (a friendly land fighter without an escort) */
+export function canEscort(state: GameState, s: Unit, host: Unit | undefined): boolean {
+  if (!host || !supportOn(state) || !isSupport(state, s) || host.owner !== s.owner || host.id === s.id) return false;
+  const d = state.content.units[host.type];
+  return !!d && !d.support && !d.monster && !d.canFound && d.domain !== 'water' && carryCapacity(state, host) === 0 && host.carriedBy === undefined && escortsOf(state, host).length === 0;
+}
+/** The aid verb: how much higher this unit rolls, from its escort. */
+function aidOf(state: GameState, u: Unit): number {
+  if (!supportOn(state)) return 0;
+  let n = 0;
+  for (const e of escortsOf(state, u)) for (const a of passives(state, e.type, 'aid')) if (a.kind === 'aid') n += a.amount;
+  return n;
+}
+/** A support unit taken by the enemy: it changes hands where it stands (or the nearest free tile). */
+function captureSupport(state: GameState, u: Unit, by: number) {
+  const from = state.players[u.owner]?.name ?? 'a realm';
+  u.owner = by; u.carriedBy = undefined; u.moved = true;
+  const t = placeOk(state, u, u.tile) ? u.tile : freeTileNear(state, u.tile, u);
+  if (t === undefined) { killUnit(state, u); return; }
+  u.tile = t;
+  event(state, 'capture', `${state.players[by].name} captured a ${state.content.units[u.type].name} of ${from}.`, [by], t, { unit: u.id, support: true });
+}
+/** Support units standing alone next to (or on the tile of) an enemy fighter, with no friendly fighter beside them, are captured. */
+export function captureLoneSupport(state: GameState) {
+  if (!supportOn(state)) return;
+  const grid = gridOf(state);
+  for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) {
+    if (!state.units[u.id] || u.carriedBy !== undefined || !isSupport(state, u)) continue;
+    const near = [u.tile, ...grid.neighbors(u.tile)];
+    const fighter = (x: Unit) => x.carriedBy === undefined && !isSupport(state, x) && !state.content.units[x.type]?.canFound;
+    const guarded = Object.values(state.units).some(x => x.owner === u.owner && x.id !== u.id && fighter(x) && near.includes(x.tile));
+    if (guarded) continue;
+    const foe = Object.values(state.units).filter(x => x.owner !== u.owner && fighter(x) && near.includes(x.tile) && atWar(state, x.owner, u.owner) && !state.players[x.owner]?.wild).sort((a, b) => a.id - b.id)[0];
+    if (foe) captureSupport(state, u, foe.owner);
+  }
+}
 
 // ---------------------------------------------------------------- passive abilities
 
@@ -655,6 +704,7 @@ function effectsForCtx(state: GameState, ctx: Ctx, trigger?: Trigger): Effect[] 
     : ctx.unit ? UNIT_SCOPE : ctx.city ? new Set([...CITY_SCOPE, 'owner', 'allCities']) : PLAYER_SCOPE;
   for (const id of p.globalEffects) { const e = c.effects[id]; if (e && scope.has(e.target)) out.push(e); }
   if (ctx.unit) for (const id of c.units[ctx.unit.type].effects) out.push(c.effects[id]);
+  if (ctx.unit && supportOn(state)) for (const e of escortsOf(state, ctx.unit)) for (const id of c.units[e.type].effects) if (c.effects[id]?.trigger !== 'passive') out.push(c.effects[id]);
   if (ctx.city) for (const b of ctx.city.buildings) for (const id of c.buildings[b].effects) out.push(c.effects[id]);
   return out;
 }
@@ -1811,6 +1861,7 @@ function tileBeyond(state: GameState, u: Unit, tile: number, from: number): numb
 }
 
 function killUnit(state: GameState, u: Unit) {
+  if (supportOn(state)) for (const e of escortsOf(state, u)) { e.carriedBy = undefined; e.tile = u.tile; }
   delete state.units[u.id];
   for (const c of cargoOf(state, u)) delete state.units[c.id]; // cargo goes down with its carrier
 }
@@ -1858,7 +1909,7 @@ function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault
     }
   }
   finishRolls(state, a, b, ra, rb, flags);
-  ra.value += baneOf(state, a, b); rb.value += baneOf(state, b, a);
+  ra.value += baneOf(state, a, b) + aidOf(state, a); rb.value += baneOf(state, b, a) + aidOf(state, b);
   if (mode === 'assault') rb.value += fortifyOf(state, b);
   const tile = b.tile;
   let out: Outcome;
@@ -1972,7 +2023,7 @@ function strike(state: GameState, a: Unit, b: Unit) {
   const names = `${state.content.units[a.type].name} (${pa.name}) struck ${state.content.units[b.type].name} (${pb.name})`;
   const data = { a: a.id, b: b.id, ra: ra.value, rb: rb.value, aType: a.type, bType: b.type, aOwner: a.owner, bOwner: b.owner, mode: 'strike' };
   finishRolls(state, a, b, ra, rb, flags);
-  rb.value += fortifyOf(state, b);
+  rb.value += fortifyOf(state, b) + aidOf(state, b);
   if (flags.escaped.size || flags.pushed.size || flags.phase.size || flags.flee.size) {
     for (const u of [a, b]) if (flags.flee.has(u.id) && state.units[u.id]) teleportHome(state, u);
     event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}, the target slipped away.`, [a.owner, b.owner], b.tile, { ...data, out: 'escape' });
@@ -2025,7 +2076,7 @@ function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit,
     } else ra = roll(state, fromCity!.defense);
     const rb = combatRoll(state, target, 'defense', flags);
     seeFace(pa, target, rb.die, rb.index); seeFace(pb, target, rb.die, rb.index);
-    rb.value += fortifyOf(state, target);
+    rb.value += fortifyOf(state, target) + aidOf(state, target);
     const names = `${who} shot at ${state.content.units[target.type].name} (${pb.name})`;
     const data = { ...(shooter ? { a: shooter.id, aType: shooter.type } : { city: fromCity!.id }), b: target.id, ra: ra.value, rb: rb.value, bType: target.type, aOwner: pid, bOwner: target.owner, mode: 'shot' };
     if (ra.value <= rb.value) { event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}. A miss.`, [pid, target.owner], tile, { ...data, out: 'miss' }); return; }
@@ -3197,6 +3248,7 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
 /** Phases 4-7: production, pondering, victory, the next turn begins. */
 function endRound(state: GameState) {
 
+  captureLoneSupport(state);
   // ---- phase 4: production and resources
   const terr = territory(state);
   if (worksOn(state)) razeWorks(state, terr);
@@ -3320,7 +3372,7 @@ function endRound(state: GameState) {
     starve(state);
   }
   breedMonsters(state);
-  for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) if (state.units[u.id]) fire(state, 'turnStart', { player: u.owner, unit: u, depth: 0 });
+  for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) if (state.units[u.id] && !(supportOn(state) && isEscort(state, u))) fire(state, 'turnStart', { player: u.owner, unit: u, depth: 0 });
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) fire(state, 'turnStart', { player: c.owner, city: c, depth: 0 });
   for (const p of state.players) if (p.alive) fire(state, 'turnStart', { player: p.id, depth: 0 });
   for (const p of state.players) {
@@ -3640,6 +3692,14 @@ function resolveMovement(state: GameState, paths: Map<number, number[]>) {
         if (!u) { intents.delete(id); remaining.delete(id); changed = true; continue; }
         const holder = unitAt(state, t);
         const holderLeaving = holder && intents.has(holder.id);
+        // Support units: one joins a friendly fighter that holds still; it never steps onto a foe or a foreign city
+        if (supportOn(state) && isSupport(state, u)) {
+          if (holder && !holderLeaving && canEscort(state, u, holder)) { embark(u, holder); intents.delete(id); remaining.delete(id); changed = true; continue; }
+          const fc = cityAt(state, t);
+          if ((holder && holder.owner !== u.owner) || (fc && fc.owner !== u.owner)) { intents.delete(id); remaining.delete(id); changed = true; continue; }
+        }
+        // ...and a fighter that steps onto a friendly support unit standing alone takes it along
+        if (holder && !holderLeaving && supportOn(state) && canEscort(state, holder, u)) { holder.carriedBy = u.id; continue; }
         if (holder && holder.owner === u.owner && !holderLeaving) { intents.delete(id); remaining.delete(id); changed = true; continue; }
         const c = cityAt(state, t);
         if (c && c.owner !== u.owner && !atWar(state, u.owner, c.owner)) { intents.delete(id); remaining.delete(id); changed = true; continue; }
@@ -3701,6 +3761,8 @@ function resolveMovement(state: GameState, paths: Map<number, number[]>) {
           if (!holder || !state.units[holder.id]) { holder = m; continue; }
           if (holder.owner === m.owner) { bounce(state, m, prevTile.get(m.id)); continue; }
           if (!atWar(state, m.owner, holder.owner)) { bounce(state, m, prevTile.get(m.id)); continue; }
+          if (supportOn(state) && isSupport(state, holder) && !isSupport(state, m)) { const h = holder; h.tile = prevTile.get(h.id) ?? h.startTile; captureSupport(state, h, m.owner); holder = m; continue; }
+          if (supportOn(state) && isSupport(state, m)) { bounce(state, m, prevTile.get(m.id)); continue; }
           const mode = holder === holders[0] && holderStayed ? 'assault' : 'clash';
           const res = unitCombat(state, m, holder, mode, prevTile.get(m.id) ?? m.startTile, prevTile.get(holder.id) ?? holder.startTile);
           void res;
@@ -3725,6 +3787,7 @@ function resolveMovement(state: GameState, paths: Map<number, number[]>) {
       else u.tile = car.tile;
     }
 
+    captureLoneSupport(state);
     // enter-tile triggers for units that actually arrived
     for (const [id, t] of intents) {
       const u = state.units[id];
