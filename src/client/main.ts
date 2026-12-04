@@ -259,7 +259,11 @@ function drawTop() {
   for (const [id, l] of [['btn-book', 'knowledge'], ['btn-culture-tree', 'culture'], ['btn-magic-tree', 'magic']] as const) $(id).classList.toggle('on-tree', openScreen === 'tree' && uiLane === l && here.length > 1);
   drawIdle();
   const mv = $<HTMLButtonElement>('btn-march');
-  mv.hidden = view.units.filter(u => u.mine && u.type !== 'settler').length < 2;
+  // always in the bar during a match, so it can be found; greyed out until there is a unit to send
+  const movers = view.units.filter(u => u.mine && u.carriedBy === undefined && u.type !== 'settler').length;
+  mv.hidden = !view.players[view.me]?.alive;
+  mv.disabled = movers === 0 || submitted;
+  mv.title = movers ? `Send all your units (${movers}, settlers stay) toward one place` : 'No units to send yet: train one in a city first';
   mv.classList.toggle('on-tree', marching);
   const ow = $<HTMLButtonElement>('btn-world');
   ow.hidden = (view.grid.planes ?? 1) < 2;
