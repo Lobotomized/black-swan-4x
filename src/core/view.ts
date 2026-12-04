@@ -5,11 +5,12 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
-import type { Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
+import { STATS } from './types';
+import type { Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
 import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOWN, AXES, POLE_STEPS, type SlotKind, type CardKind, type CityFocus, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
 
@@ -247,6 +248,13 @@ export interface PlayerView {
   };
   /** Gold (null when off): the treasury, and what comes in and goes out each turn */
   gold: null | { amount: number; net: number; income: { label: string; amount: number }[]; upkeep: { label: string; amount: number }[] };
+  /** Characters (null when off): your house, your ruler and heir, every member of the family, what the ruler's stats give, and the rival rulers */
+  dynasty: null | {
+    house: string; ruler: number; heir: number | null; line: number[];
+    people: CharacterView[];
+    stats: { name: string; value: number; gives: string }[];
+    rivals: { realm: string; color: string; name: string; age: number; house: string; stats: number[]; traits: string[] }[];
+  };
   /** Civics (null when off): where you stand on each axis and what each pole brings, the decisions open now, and those settled */
   civics: null | {
     axes: { poles: [string, string]; value: number; effects: { pole: 0 | 1; step: number; text: string; active: boolean }[] }[];
@@ -578,6 +586,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     gold: goldOn(state) ? { amount: p.gold ?? 0, ...goldBreakdown(state, p) } : null,
     governments: governmentsOn(state) ? governmentsView(state, p) : null,
     civics: civicsOn(state) ? civicsView(state, p) : null,
+    dynasty: charactersOn(state) && rulerOf(state, p) ? dynastyView(state, p) : null,
     lanes: lanesOf(state).slice(1).map(l => laneView(state, p, l as 'culture' | 'magic')),
     ...(actionPointsOn(state) ? { ap: actionPoints(state, p) } : {}),
     season: seasonsOn(state) ? { name: currentSeason(state), turnsLeft: seasonTurnsLeft(state), length: seasonLength(state) } : null,
@@ -632,6 +641,40 @@ function policiesView(state: GameState, p: PlayerState): NonNullable<PlayerView[
   };
 }
 
+export interface CharacterView {
+  id: number; name: string; house: string; age: number; born: number; died: number | null;
+  stats: number[]; traits: { name: string; text: string }[];
+  spouse: number | null; parents: number[]; children: number[];
+  reign: [number, number | null] | null; regent: boolean;
+}
+function characterView(state: GameState, c: Character): CharacterView {
+  const tr = state.content.characters!.traits;
+  // the day each will die is the world's secret: only the dead show theirs
+  return {
+    id: c.id, name: c.name, house: c.house, age: characterAge(state, c), born: c.born, died: c.died ?? null,
+    stats: [...c.stats], traits: c.traits.map(t => ({ name: tr[t]?.name ?? t, text: state.content.effects[tr[t]?.effect ?? '']?.text ?? '' })),
+    spouse: c.spouse ?? null, parents: c.parents ? [...c.parents] : [], children: [...c.children],
+    reign: c.reign ? [c.reign[0], c.reign[1] ?? null] : null, regent: !!c.regent,
+  };
+}
+function dynastyView(state: GameState, p: PlayerState): NonNullable<PlayerView['dynasty']> {
+  const r = rulerOf(state, p)!, heir = heirOf(state, p), terrOn = state.settings.mechanics?.food;
+  const people = Object.values(state.characters!).filter(c => c.owner === p.id).sort((a, b) => a.id - b.id).map(c => characterView(state, c));
+  const v = (i: number) => r.stats[i];
+  const valor = v(1) >= 7 ? 'your units roll +1 in every fight' : v(1) <= 2 ? 'your units roll −1 in every fight' : 'nothing (7 or more: +1 to your units\' rolls; 2 or less: −1)';
+  const stats = [
+    { name: STATS[0], value: v(0), gives: `+${Math.floor(v(0) / 3)} ponder power` },
+    { name: STATS[1], value: v(1), gives: valor },
+    { name: STATS[2], value: v(2), gives: `+${Math.floor(v(2) / 3)} production in your capital` },
+    { name: STATS[3], value: v(3), gives: terrOn ? `+${Math.floor(v(3) / 3)} to your Food limit` : `+${Math.floor(v(3) / 4)} production in your capital` },
+  ];
+  const tr = state.content.characters!.traits;
+  const rivals = state.players.filter(q => q.id !== p.id && q.alive && !q.wild).flatMap(q => {
+    const rr = rulerOf(state, q);
+    return rr ? [{ realm: q.name, color: q.color, name: rr.name, age: characterAge(state, rr), house: rr.house, stats: [...rr.stats], traits: rr.traits.map(t => tr[t]?.name ?? t) }] : [];
+  });
+  return { house: p.house ?? r.house, ruler: r.id, heir: heir?.id ?? null, line: lineOf(state, p).slice(0, 6).map(c => c.id), people, stats, rivals };
+}
 function civicsView(state: GameState, p: PlayerState): NonNullable<PlayerView['civics']> {
   const cc = state.content.civics!, txt = (id: string) => state.content.effects[id]?.text ?? '';
   const axes = p.civics?.axes ?? AXES.map(() => 0), held = new Set(poleEffects(state, p));

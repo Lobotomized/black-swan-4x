@@ -103,7 +103,7 @@ let offerTo: number | null = null;
 
 type Selection =
   | { kind: 'unit'; id: number } | { kind: 'city'; id: number } | { kind: 'tile'; tile: number }
-  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'deal' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'government' } | { kind: 'civics' } | { kind: 'card'; key: string; back: Selection }
+  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'deal' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'government' } | { kind: 'civics' } | { kind: 'dynasty' } | { kind: 'card'; key: string; back: Selection }
   | null;
 let selection: Selection = null;
 let openScreen: 'tree' | 'tech' | 'diplo' | null = null;
@@ -200,7 +200,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶',
 };
 let rulesKey = '';
 function drawRules() {
@@ -272,6 +272,12 @@ function drawTop() {
     cvb.title = waiting ? `${waiting} civic ${waiting === 1 ? 'decision waits' : 'decisions wait'} for you` : 'Civics: your ideology and the decisions you settled';
     cvb.classList.toggle('must-ponder', !!waiting && !submitted);
   }
+  const dyb = $<HTMLButtonElement>('btn-dynasty');
+  dyb.hidden = !view.dynasty;
+  if (view.dynasty) {
+    const r = view.dynasty.people.find(c => c.id === view!.dynasty!.ruler);
+    dyb.title = r ? `House ${view.dynasty.house}: ${r.name}, aged ${r.age}, rules` : 'Your ruling family';
+  }
   const gb = $<HTMLButtonElement>('btn-government');
   gb.hidden = !view.governments;
   if (view.governments) {
@@ -328,6 +334,7 @@ $('btn-diplo').onclick = () => toggleScreen('diplo');
 $('btn-world').onclick = () => { renderer.otherWorld(); drawTop(); };
 $('btn-spells').onclick = () => { aiming = null; selection = selection?.kind === 'spells' ? null : { kind: 'spells' }; renderPanel(); };
 $('btn-policies').onclick = () => { selection = selection?.kind === 'policies' ? null : { kind: 'policies' }; renderPanel(); };
+$('btn-dynasty').onclick = () => { selection = selection?.kind === 'dynasty' ? null : { kind: 'dynasty' }; renderPanel(); };
 $('btn-civics').onclick = () => { selection = selection?.kind === 'civics' ? null : { kind: 'civics' }; renderPanel(); };
 $('btn-government').onclick = () => { selection = selection?.kind === 'government' ? null : { kind: 'government' }; renderPanel(); };
 $('btn-victory').onclick = () => { selection = selection?.kind === 'victory' ? null : { kind: 'victory' }; renderPanel(); };
@@ -786,6 +793,7 @@ function renderPanel() {
   else if (selection.kind === 'policies') html += policyPanel();
   else if (selection.kind === 'government') html += governmentPanel();
   else if (selection.kind === 'civics') html += civicsPanel();
+  else if (selection.kind === 'dynasty') html += dynastyPanel();
   else if (selection.kind === 'victory') { html += victoryPanel(); victorySeen = true; drawTop(); }
   else if (selection.kind === 'deal') html += dealPanel();
   else if (selection.kind === 'card') html += cardPanel(selection.key, selection.back);
@@ -1204,6 +1212,102 @@ function civicsPanel(): string {
   return h;
 }
 
+// ---------------- Characters and family tree
+let dynastyPick: number | null = null;
+let dynastyScroll: [number, number] | null = null;
+const STAT_SHORT = ['W', 'V', 'C', 'S'];
+const STAT_NAMES = ['Wisdom', 'Valor', 'Charisma', 'Stewardship'];
+type Person = NonNullable<PlayerView['dynasty']>['people'][number];
+/** The family tree as SVG: each generation a row, a person beside their spouse, lines down to their children. */
+function familyTree(d: NonNullable<PlayerView['dynasty']>): string {
+  const byId = new Map(d.people.map(c => [c.id, c]));
+  const W = 104, H = 50, GX = 10, GY = 34;
+  // a spouse with no parents of their own in the family sits beside their partner; everyone else heads a unit
+  const married = new Map<number, number[]>();
+  for (const c of d.people) if (c.spouse !== null && byId.has(c.spouse)) {
+    const s = byId.get(c.spouse)!;
+    if (!s.parents.length && c.parents.length + (c.reign ? 1 : 0) >= (s.reign ? 1 : 0)) married.set(c.id, [...(married.get(c.id) ?? []), s.id]);
+  }
+  const besides = new Set([...married.values()].flat());
+  const units = d.people.filter(c => !besides.has(c.id));
+  const kidsOf = (c: Person) => c.children.filter(k => byId.has(k)).sort((a, b) => byId.get(a)!.born - byId.get(b)!.born);
+  const roots = units.filter(c => !c.parents.some(pp => byId.has(pp))).sort((a, b) => (a.reign?.[0] ?? 0) - (b.reign?.[0] ?? 0) || a.id - b.id);
+  const unitW = (c: Person) => (1 + (married.get(c.id)?.length ?? 0)) * (W + GX) - GX;
+  const widthOf = new Map<number, number>();
+  const width = (c: Person): number => {
+    const kids = kidsOf(c).filter(k => !besides.has(k)).map(k => width(byId.get(k)!));
+    const w = Math.max(unitW(c), kids.reduce((a, b) => a + b, 0) + GX * 2 * Math.max(0, kids.length - 1));
+    widthOf.set(c.id, w);
+    return w;
+  };
+  const pos = new Map<number, { x: number; y: number }>();
+  const lines: string[] = [];
+  let maxY = 0;
+  const place = (c: Person, left: number, gen: number) => {
+    const w = widthOf.get(c.id)!, y = gen * (H + GY);
+    maxY = Math.max(maxY, y);
+    let x = left + (w - unitW(c)) / 2;
+    pos.set(c.id, { x, y });
+    for (const s of married.get(c.id) ?? []) { x += W + GX; pos.set(s, { x, y }); lines.push(`<line x1="${x - GX}" y1="${y + H / 2}" x2="${x}" y2="${y + H / 2}" class="ft-wed"/>`); }
+    let kl = left;
+    const kids = kidsOf(c).filter(k => !besides.has(k));
+    const total = kids.reduce((a, k) => a + widthOf.get(k)!, 0) + GX * 2 * Math.max(0, kids.length - 1);
+    kl = left + (w - total) / 2;
+    const from = pos.get(c.id)!, fx = from.x + unitW(c) / 2, fy = y + H;
+    for (const k of kids) {
+      const kc = byId.get(k)!;
+      place(kc, kl, gen + 1);
+      const kp = pos.get(k)!;
+      lines.push(`<path d="M${fx},${fy} V${fy + GY / 2} H${kp.x + W / 2} V${kp.y}" class="ft-line"/>`);
+      kl += widthOf.get(k)! + GX * 2;
+    }
+  };
+  let left = 0;
+  // a regent starts a new branch one row below the ruler they followed
+  const genOf = (c: Person) => {
+    if (!c.reign) return 0;
+    const before = d.people.filter(o => o.reign && o.reign[1] !== null && o.reign[1] === c.reign![0] && pos.has(o.id));
+    return before.length ? Math.round(pos.get(before[0].id)!.y / (H + GY)) + 1 : 0;
+  };
+  for (const r of roots) { width(r); place(r, left, genOf(r)); left += widthOf.get(r.id)! + GX * 3; }
+  const box = (c: Person) => {
+    const p = pos.get(c.id);
+    if (!p) return '';
+    const cls = ['ft-person', c.died !== null ? 'dead' : '', c.id === d.ruler ? 'ruler' : '', c.id === d.heir ? 'heir' : '', c.id === dynastyPick ? 'sel' : ''].join(' ');
+    const crown = c.reign ? '♔ ' : '';
+    const age = c.died !== null ? `† ${c.age}` : `${c.age}`;
+    return `<g class="${cls}" data-person="${c.id}" transform="translate(${p.x},${p.y})"><title>${esc(c.name)} of House ${esc(c.house)}</title><rect width="${W}" height="${H}" rx="6"/><text x="6" y="16" class="ft-name">${crown}${esc(c.name)}</text><text x="${W - 6}" y="16" class="ft-age" text-anchor="end">${age}</text><text x="6" y="31" class="ft-stats">${c.stats.map((v, i) => `${STAT_SHORT[i]}${v}`).join(' ')}</text><text x="6" y="44" class="ft-traits">${esc(c.traits.map(t => t.name).join(', ') || (c.house !== d.house ? `House ${c.house}` : ''))}</text></g>`;
+  };
+  const wTot = Math.max(...[...pos.values()].map(p => p.x + W), W), hTot = maxY + H;
+  const focus = pos.get(dynastyPick ?? d.ruler);
+  return `<div class="ft-wrap" data-focus-x="${focus ? focus.x + W / 2 : 0}" data-focus-y="${focus ? focus.y + H / 2 : 0}"><svg class="family-tree" width="${wTot + 4}" height="${hTot + 4}" viewBox="-2 -2 ${wTot + 4} ${hTot + 4}">${lines.join('')}${d.people.map(box).join('')}</svg></div>`;
+}
+const statRow = (v: number[], than?: number[]) => v.map((x, i) => `<span class="stat" title="${STAT_NAMES[i]}">${STAT_SHORT[i]} <b>${x}</b>${than ? (x > than[i] ? '<i class="up">▲</i>' : x < than[i] ? '<i class="down">▼</i>' : '') : ''}</span>`).join('');
+function personCard(c: Person, role: string, than?: number[]): string {
+  const when = c.died !== null ? `died aged ${c.age} (turn ${c.died})` : `aged ${c.age}`;
+  const reign = c.reign ? `; ${c.reign[1] !== null ? `reigned turns ${c.reign[0]} to ${c.reign[1]}` : `on the throne since turn ${c.reign[0]}`}${c.regent ? ' (a distant cousin)' : ''}` : '';
+  return `<div class="person-card"><h4>${role ? `<span class="muted small">${esc(role)}</span> ` : ''}${esc(c.name)} <span class="muted small">of House ${esc(c.house)}, ${when}${reign}</span></h4><div class="stats">${statRow(c.stats, than)}</div>${c.traits.length ? `<ul class="abilities">${c.traits.map(t => `<li><b>${esc(t.name)}</b>: <span class="small">${esc(t.text)}</span></li>`).join('')}</ul>` : '<p class="muted small">No traits.</p>'}</div>`;
+}
+/** Characters: your ruler and what their stats give, the heir and the line of succession, the family tree, and the rival rulers. */
+function dynastyPanel(): string {
+  const d = view!.dynasty!;
+  const byId = new Map(d.people.map(c => [c.id, c]));
+  const r = byId.get(d.ruler)!, heir = d.heir !== null ? byId.get(d.heir) : undefined;
+  let h = `<h2>House ${esc(d.house)}</h2>`;
+  h += personCard(r, 'Ruler');
+  h += `<ul class="abilities small">${d.stats.map(s => `<li>${esc(s.name)} ${s.value}: ${esc(s.gives)}</li>`).join('')}</ul>`;
+  if (heir) {
+    h += personCard(heir, 'Heir', r.stats);
+    if (d.line.length > 1) h += `<p class="small muted">Then: ${d.line.slice(1).map(id => esc(byId.get(id)?.name ?? '')).join(', ')}.</p>`;
+  } else h += `<p class="warn">No heir. If ${esc(r.name)} dies now, a distant cousin takes the throne.</p>`;
+  h += `<h3>Family tree</h3>${familyTree(d)}<p class="muted small">♔ reigned; † died. Tap a person for more.</p>`;
+  const pick = dynastyPick !== null ? byId.get(dynastyPick) : undefined;
+  if (pick && pick.id !== r.id && pick.id !== heir?.id) h += personCard(pick, '', r.stats);
+  if (d.rivals.length) h += `<h3>Rival rulers</h3><ul class="abilities">${d.rivals.map(x => `<li><b style="color:${x.color}">${esc(x.realm)}</b>: ${esc(x.name)} of House ${esc(x.house)}, aged ${x.age}. <span class="stats">${statRow(x.stats)}</span>${x.traits.length ? ` <span class="small">${esc(x.traits.join(', '))}</span>` : ''}</li>`).join('')}</ul>`;
+  h += `<details class="how"><summary>How rulers work</summary><p>Your ruler's four stats each count: Wisdom adds ponder power, Valor at 7 or more lifts every roll your units make by 1 (at 2 or less it drags them down), Charisma adds production in your capital, and Stewardship raises your Food limit. Each of the ruler's traits is an ability your realm holds while they reign. One turn is a year: rulers marry, have children, age and die. The throne goes to the eldest child (then that child's own children, then the next child; then brothers and sisters). Children take after their parents, give or take, and sometimes inherit a trait, so an heir may be better or worse. Some buildings and discoveries tutor your heir.</p></details>`;
+  return h;
+}
+
 // ---------------- Governments
 type SlotK = 'military' | 'economic' | 'diplomatic' | 'wildcard';
 const SLOT_ORDER: SlotK[] = ['military', 'economic', 'diplomatic', 'wildcard'];
@@ -1441,6 +1545,15 @@ function wirePanel() {
   if (selection?.kind === 'spells') wireSpells();
   const later = document.getElementById('policy-later');
   if (later) later.onclick = () => { policyLater = view?.turn ?? 0; drawTop(); renderPanel(); };
+  if (selection?.kind === 'dynasty') {
+    const wrap = panel.querySelector<HTMLElement>('.ft-wrap');
+    // keep the tree where it was after a tap; otherwise open it on the ruler
+    if (wrap) {
+      if (dynastyScroll) { wrap.scrollLeft = dynastyScroll[0]; wrap.scrollTop = dynastyScroll[1]; }
+      else { wrap.scrollLeft = Number(wrap.dataset.focusX) - wrap.clientWidth / 2; wrap.scrollTop = Number(wrap.dataset.focusY) - wrap.clientHeight / 2; }
+    }
+    panel.querySelectorAll<SVGGElement>('[data-person]').forEach(g => { g.onclick = () => { dynastyPick = Number(g.dataset.person); dynastyScroll = wrap ? [wrap.scrollLeft, wrap.scrollTop] : null; renderPanel(); }; });
+  } else dynastyScroll = null;
   if (selection?.kind === 'civics') panel.querySelectorAll<HTMLButtonElement>('[data-civic]').forEach(b => { b.onclick = () => {
     const id = b.dataset.civic!, k = Number(b.dataset.choice) as 0 | 1;
     if (pendingCivics.get(id) === k) pendingCivics.delete(id); else pendingCivics.set(id, k);
@@ -1986,6 +2099,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   housing: { title: 'Housing', help: 'Only with Population. Each city houses so many citizens: 3, 2 more by the water, plus what its buildings, works on its land and abilities add. One citizen short of the cap, growth is halved; at the cap it stops. Adds the shelter verb.', off: 'Off: cities grow as far as their Food allows.' },
   amenities: { title: 'Amenities', help: 'Cities need amenities as they grow (one for every two citizens; without Population, one plus one for every two buildings). Each city has one (the capital two), one more for every three kinds of resource your realm gathers, and what buildings, wonders and abilities add. A surplus speeds production (+10%, +20% at three or more); a shortfall slows it (−15%, −35% at three or more short) and halves or stops growth. Adds the delight verb.', off: 'Off: no amenities and no moods.' },
   gold: { title: 'Gold and buying', help: 'Cities make gold each turn (3 each, the capital 2 more; markets and some abilities add). Units cost 1 gold a turn (2 from tier 3; settlers nothing) and buildings past the first tier cost 1. If the treasury runs dry, units are disbanded. Spend gold to buy what a city is building (done this turn; wonders cannot be bought) or a tile next to its land. Adds the coin and plunder verbs.', off: 'Off: no gold, no upkeep and no buying.' },
+  characters: { title: 'Characters and family tree', help: 'In the style of Old World. Every realm has a ruler, a person with four stats (Wisdom: ponder power; Valor: 7 or more lifts your units\' rolls by 1, 2 or less drags them down; Charisma: production in your capital; Stewardship: your Food limit) and a few traits, each an effect from the grammar that holds while they reign. One turn is a year: rulers marry, have children, age and die, and the throne passes down the line to an heir who takes after their parents, better or worse. A Dynasty panel shows the family tree. Adds the tutor verb (your heir gains in a stat).', off: 'Off: no rulers, no family, no traits.' },
   civics: { title: 'Civics as choices', help: 'In the style of Humankind. As your realm makes discoveries or founds cities, it faces civic decisions between two lasting options. Each pick keeps its effect for good and moves the realm along four ideal axes (Order or Liberty, Tradition or Progress, Homeland or Openness, Community or Ambition); leaning far enough toward a side brings that side\'s ideals, which go if you drift back. Every option and ideal comes from the effect grammar. Adds the sway verb.', off: 'Off: no civic decisions and no ideals.' },
   governments: { title: 'Governments', help: 'Take a government (in the style of Civilization VI): it gives one bonus and slots for military, economic, diplomatic and wildcard policy cards. Fill the slots with cards and swap them any turn; the government can change every 5 turns. Better governments and cards open with more discoveries, and a building adds a wildcard slot. Governments and cards come from the effect grammar. Works with or without Social policies.', off: 'Off: no governments and no policy cards.' },
   policies: { title: 'Social policies', help: 'Cities make culture each turn; spend it on policies in themed branches (in the style of Civilization V). Embrace a branch, adopt its policies one by one, and finish it for its crown. Later branches open with more discoveries; some shut each other out. Every policy comes from the effect grammar.', off: 'Off: no culture and no policies.' },
@@ -2117,7 +2231,7 @@ function showMenu() {
       ${toggleRow('fog')}
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${prebuiltRow()}<div class="${blueprintOf(prebuilt) ? 'disabled-setting' : ''}">${settingRow('depth')}${settingRow('breadth')}</div>${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
-    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civics')}${toggleRow('gold')}<div class="${toggles.population === false ? 'disabled-setting' : ''}">${toggleRow('housing')}</div>${toggleRow('amenities')}</section>
+    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civics')}${toggleRow('characters')}${toggleRow('gold')}<div class="${toggles.population === false ? 'disabled-setting' : ''}">${toggleRow('housing')}</div>${toggleRow('amenities')}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('ruins')}${toggleRow('naturalWonders')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}${toggleRow('ranged')}</div>${toggleRow('support')}${toggleRow('razeCities')}</section>

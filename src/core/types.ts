@@ -145,6 +145,7 @@ export type Action =
   | { kind: 'fortify'; amount: number } // passive (work): your units on it or next to it roll this much higher when defending
   | { kind: 'industry'; amount: number } // passive (work): the city whose land it stands on gets this much more production
   // ---- Seasons (they only ever touch abilities)
+  | { kind: 'tutor'; stat: number; amount: number } // Characters: your heir (or your ruler, if there is none) gains this much in a stat, for good
   | { kind: 'sway'; axis: number; pole: 0 | 1; amount: number } // Civics: your realm's ideology moves this far toward a pole
   | { kind: 'aid'; amount: number } // passive (support unit): Support units: the unit it escorts rolls this much higher in every fight
   | { kind: 'marvel'; amount: number } // passive (building): Natural wonders: this city makes this much more production
@@ -283,6 +284,32 @@ export interface BranchDef {
   excludes?: string;
 }
 /** Civics: the ideology axes (pole 0, pole 1); a realm sits between -10 (pole 0) and +10 (pole 1) on each. */
+/** Characters: a ruler's four stats (0 to 10 each) */
+export const STATS = ['Wisdom', 'Valor', 'Charisma', 'Stewardship'] as const;
+export const STAT_MAX = 10;
+export interface TraitDef { id: string; name: string; effect: string }
+export interface Character {
+  id: number;
+  name: string;
+  /** the house they were born to */
+  house: string;
+  /** the realm whose family they belong to */
+  owner: number;
+  /** turn of birth (one turn is a year) */
+  born: number;
+  /** the turn they will die (hidden from players), and the turn they did */
+  dies: number;
+  died?: number;
+  stats: number[];
+  traits: string[];
+  spouse?: number;
+  parents?: number[];
+  children: number[];
+  /** the turns they reigned from and to */
+  reign?: [number, number?];
+  /** came to the throne with no child or sibling to take it */
+  regent?: boolean;
+}
 export const AXES: [string, string][] = [['Order', 'Liberty'], ['Tradition', 'Progress'], ['Homeland', 'Openness'], ['Community', 'Ambition']];
 export const AXIS_LIMIT = 10;
 /** Civics: how far toward a pole a realm must lean for each of the pole's two effects. */
@@ -492,6 +519,8 @@ export interface Mechanics {
   support: boolean;
   /** Civics as choices: now and then a realm faces a civic decision between two lasting options; each pick moves it along ideology axes, whose poles bring their own effects */
   civics: boolean;
+  /** Characters and family tree: each realm has a ruler with stats and traits who marries, has children, ages and dies; an heir takes the throne, better or worse */
+  characters: boolean;
   /** Learn in order: nothing can be learned (found, researched, traded, stolen) before everything its effect names is known */
   strictOrder: boolean;
   /** Taken cities: a city that falls is destroyed (on) instead of changing hands (off, the standard game) */
@@ -510,7 +539,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
-  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false,
+  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -569,6 +598,8 @@ export interface Content {
   policies?: { branches: Record<string, BranchDef>; policies: Record<string, PolicyDef> };
   /** Civics: the decisions, and each pole's two effects (poles[axis][pole] = [at 3, at 6]) */
   civics?: { civics: Record<string, CivicDef>; poles: [string, string][][] };
+  /** Characters: the traits a ruler may have (each one an effect held while that ruler reigns), and names for people and houses */
+  characters?: { traits: Record<string, TraitDef>; names: string[]; houses: string[] };
   /** Natural wonders: each one's name, the building it lends to nearby cities, and what the first realm to find it gains (an effect) */
   naturalWonders?: Record<string, { id: string; name: string; building: string; find: string; findText: string }>;
   /** Governments: the governments and the policy cards */
@@ -644,6 +675,9 @@ export interface PlayerState {
   governedSince?: number;
   /** Gold: the treasury */
   gold?: number;
+  /** Characters: the reigning ruler (a character id) and the realm's ruling house */
+  ruler?: number;
+  house?: string;
   /** Civics: the option picked in each decision so far, and where the realm stands on each axis */
   civics?: { chosen: Record<string, 0 | 1>; axes: number[] };
   /** Three trees: pondering or research in the Culture and Magic trees (the Knowledge tree uses the fields above) */
@@ -766,6 +800,9 @@ export interface GameState {
   dealLog?: DealRecord[];
   /** Ruins: the tiles of ruins not yet explored */
   ruins?: number[];
+  /** Characters: everyone in every ruling family (rulers, spouses, children), and the next id */
+  characters?: Record<number, Character>;
+  nextCharacter?: number;
   /** Natural wonders: where each stands, and the realm that found it first */
   naturalWonders?: { tile: number; id: string; foundBy?: number }[];
   /** Hold the centre: the marked tile */

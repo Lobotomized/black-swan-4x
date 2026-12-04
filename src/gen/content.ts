@@ -1,13 +1,13 @@
 // Generates all per-match content: resources, units, buildings, effects, knowledge graph, techs.
 import { Rng } from '../core/rng';
 import type {
-  Action, Adjacency, BranchDef, BuildingDef, CardDef, CivicDef, CardKind, GovernmentDef, SlotKind, PolicyDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, SpellDef, SpellTarget, TechDef, Terrain, UnitTypeDef, WorkDef,
+  Action, Adjacency, BranchDef, BuildingDef, CardDef, CivicDef, CardKind, GovernmentDef, SlotKind, PolicyDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, SpellDef, SpellTarget, TechDef, Terrain, TraitDef, UnitTypeDef, WorkDef,
 } from '../core/types';
 import { AXES, clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type TreeShape } from '../core/types';
 import { knowledgeNeedsIn } from '../core/engine';
 import { actionText, describeEffect, makeAction, makeEffect, mechanicAllows, validateEffect, type GenCtx, type Namer } from './effects';
 import { applyTheme, type TreeTheme } from './themes';
-import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, BRANCH_NOUNS, POLICY_NOUNS, WONDER_NOUNS, CULTURE_NOUNS, CULTURE_BUILDING_NOUNS, GOVERNMENT_NOUNS, CARD_NOUNS, NATURAL_NOUNS, resourceName, uniqueName } from './names';
+import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, BRANCH_NOUNS, POLICY_NOUNS, WONDER_NOUNS, CULTURE_NOUNS, CULTURE_BUILDING_NOUNS, GOVERNMENT_NOUNS, CARD_NOUNS, NATURAL_NOUNS, resourceName, root, uniqueName } from './names';
 
 export const UNIT_BUDGET = (tier: number) => 7.5 + tier * 2.6;
 
@@ -1023,6 +1023,58 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     }
   }
 
+  // ---------------- Characters: ruler traits (each an effect held while that ruler reigns), and names for people and houses. From their own seed, after everything else
+  let characters: Content['characters'];
+  if (mechanics.characters) {
+    const chr = Rng.derive(seed, 'characters');
+    const chctx = baseCtx();
+    const TRAITS: [string[], Action['kind'][]][] = [
+      [['Bold', 'Fierce', 'Brave'], ['movement', 'shield', 'improveFace']],
+      [['Scholarly', 'Bookish', 'Curious'], ['ponderPower', 'echo', 'scholars']],
+      [['Industrious', 'Builder', 'Tireless'], ['produce', 'amplify', 'coin']],
+      [['Pious', 'Devout', 'Zealous'], ['culture', 'zeal', 'mana']],
+      [['Shrewd', 'Merchant', 'Grasping'], ['tariff', 'barter', 'coin', 'plunder']],
+      [['Diplomat', 'Gracious', 'Silver-Tongued'], ['prolong', 'envoy', 'acclaim']],
+      [['Hunter', 'Woodsman', 'Tracker'], ['bane', 'harvest', 'bounty', 'sight']],
+      [['Wise', 'Learned', 'Sage'], ['eureka', 'mentor', 'ponderBoost']],
+      [['Steward', 'Frugal', 'Careful'], ['harvest', 'grow', 'shelter']],
+      [['Cheerful', 'Generous', 'Beloved'], ['delight', 'acclaim', 'culture']],
+      [['Watchful', 'Cunning', 'Wary'], ['sight', 'reveal', 'scry']],
+      [['Stalwart', 'Stubborn', 'Steadfast'], ['cityDefense', 'heal', 'shield']],
+    ];
+    const traits: Record<string, TraitDef> = {};
+    // a trait is the ruler's own way: a lasting effect or one that fires in the realm's life, never one tied to a single building
+    const BAD_TRIGGER = new Set(['buildingBuilt', 'cityCaptured']);
+    const texts = new Set<string>();
+    const fits = (e: Effect | null, verbs?: Action['kind'][]) => !!e && !BAD_TRIGGER.has(e.trigger) && (!verbs || verbs.includes(e.action.kind)) && !texts.has(describeEffect(e, namer));
+    // verbs any match has, for when a trait's own verbs belong to options that are off
+    const ALWAYS: Action['kind'][] = ['ponderPower', 'ponderBoost', 'produce', 'shield', 'movement', 'cityDefense'];
+    TRAITS.forEach(([names, verbs], i) => {
+      const id = `tr${i}`, name = chr.pick(names);
+      let e: Effect | null = null;
+      for (const v of [...chr.shuffle([...verbs]), ...chr.shuffle([...ALWAYS])]) {
+        for (let t = 0; t < 6 && !fits(e, [v]); t++) e = makeEffect(chr, 'global', 2, chctx, `ch${i}`, 3.5, v as never);
+        if (fits(e, [v])) break;
+        e = null;
+      }
+      for (let t = 0; t < 20 && !fits(e); t++) e = makeEffect(chr, 'global', 2, chctx, `ch${i}`, 3.5);
+      if (!e || !fits(e)) return;
+      texts.add(describeEffect(e, namer));
+      e.name = name; e.text = describeEffect(e, namer); effects[e.id] = e;
+      traits[id] = { id, name, effect: e.id };
+    });
+    const cap = (w: string) => w[0].toUpperCase() + w.slice(1);
+    const used = new Set<string>();
+    const names: string[] = [];
+    for (let i = 0; i < 90; i++) { const n = uniqueName(chr, used, () => cap(root(chr, chr.chance(0.6) ? 2 : 1))); names.push(n); }
+    const houses: string[] = [];
+    for (let i = 0; i < 16; i++) houses.push(uniqueName(chr, used, () => cap(root(chr, 2))));
+    // one building teaches the heir when it is raised
+    const pool = Object.values(buildings).filter(b => !b.wonder && b.tier <= 3).sort((a, b) => a.id.localeCompare(b.id));
+    if (pool.length) { const b = chr.pick(pool); const e = makeEffect(chr, 'building', b.tier, chctx, 'chtutor', 99, 'tutor'); if (e) { e.conditions = []; e.chance = 1; e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); } }
+    characters = { traits, names, houses };
+  }
+
   return {
     tree, mechanics, resources, units, buildings, effects, knowledge, techs, terrainResources, settler: 'settler',
     cityDefense: [{ value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }, { value: 5 }, { value: 6 }],
@@ -1032,6 +1084,7 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     ...(governments ? { governments } : {}),
     ...(naturalWonders ? { naturalWonders } : {}),
     ...(civics ? { civics } : {}),
+    ...(characters ? { characters } : {}),
   };
 }
 
