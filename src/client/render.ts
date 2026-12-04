@@ -34,6 +34,8 @@ export class MapRenderer {
   /** Buildings outside cities: the free tiles a work waiting for its place may go */
   sites = new Set<number>();
   hoverTile: number | null = null;
+  /** A route to show before (or after) it is ordered: the whole way, with where each turn ends. */
+  preview: { unit: number; path: number[]; perTurn: number; firm: boolean } | null = null;
   private dpr = 1;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -409,6 +411,36 @@ export class MapRenderer {
 
     // cities
     for (const c of v.cities) this.drawCity(c, v.players[c.owner].color, unitScale, px, c.id === this.selectedCity);
+
+    // route preview: the whole way to a destination, a ring and the turn number where each turn's march ends
+    if (this.preview && this.preview.path.length) {
+      const pv = this.preview, u = v.units.find(x => x.id === pv.unit);
+      if (u) {
+        const col = v.players[u.owner].color;
+        const pts = [g.center(u.tile), ...pv.path.map(t => g.center(t))];
+        ctx.save();
+        ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+        for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+        ctx.strokeStyle = col; ctx.globalAlpha = pv.firm ? 0.35 : 0.6; ctx.lineWidth = 3.4 * px; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.setLineDash([7 * px, 5 * px]); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+        const turns = Math.ceil(pv.path.length / Math.max(1, pv.perTurn));
+        ctx.font = `bold ${11 * px}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        for (let n = 1; n <= turns; n++) {
+          const i = Math.min(pv.path.length, n * pv.perTurn) - 1;
+          const c = pts[i + 1], rr = 7.5 * px;
+          ctx.beginPath(); ctx.arc(c.x, c.y, rr, 0, Math.PI * 2);
+          ctx.fillStyle = '#f4ecd8'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.8 * px; ctx.stroke();
+          ctx.fillStyle = INK; ctx.fillText(String(n), c.x, c.y + 0.5 * px);
+        }
+        const end = pts[pts.length - 1], label = turns === 1 ? '1 turn' : `${turns} turns`;
+        ctx.font = `${12 * px}px Georgia, serif`;
+        const w = ctx.measureText(label).width + 10 * px, y = end.y - 18 * px;
+        ctx.fillStyle = 'rgba(244, 236, 216, 0.92)'; ctx.strokeStyle = col; ctx.lineWidth = 1.2 * px;
+        ctx.beginPath(); ctx.rect(end.x - w / 2, y - 8 * px, w, 16 * px); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = INK; ctx.fillText(label, end.x, y + 0.5 * px);
+        ctx.restore();
+      }
+    }
 
     // planned paths
     for (const [uid, path] of this.plannedPaths) {

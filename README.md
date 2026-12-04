@@ -161,6 +161,8 @@ npm run sim -- 10 4 tri      # 4 players on triangle grids
 ## Controls
 
 - **Tap or click** a unit or city to select it. With a unit selected, tap a tile to send it there. It keeps marching over the following turns.
+- **Route preview:** with a unit selected, hovering a tile (mouse) shows the whole way there, a numbered ring where each turn's march ends, and the number of turns. On a touch screen the first tap on a tile shows the preview and the second tap gives the order. A unit already heading somewhere shows its route while selected.
+- **◎ Next unit** (top bar) or **Tab** selects the next unit with no orders and brings it into view; **Shift+Tab** goes back. The button counts the units still waiting.
 - **Drag** to pan. **Pinch** or use the **mouse wheel** to zoom.
 - City panel: choose what to build. Each option has an **ⓘ** card (what it is, what it does, its cost) and resource chips: dark means you have it, amber means you are gathering it, struck-through means none of your cities works it, **?** means a resource you have not discovered.
 - Tap any unit, yours or an enemy's, to see its card: dice, movement, abilities and upgrades. Every enemy face value is shown; a face's special ability stays hidden until you learn it.

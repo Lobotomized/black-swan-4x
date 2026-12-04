@@ -257,6 +257,7 @@ function drawTop() {
   $<HTMLButtonElement>('btn-magic-tree').hidden = !here.includes('magic');
   $('btn-book').textContent = here.length > 1 ? '∴ Knowledge' : 'Knowledge';
   for (const [id, l] of [['btn-book', 'knowledge'], ['btn-culture-tree', 'culture'], ['btn-magic-tree', 'magic']] as const) $(id).classList.toggle('on-tree', openScreen === 'tree' && uiLane === l && here.length > 1);
+  drawIdle();
   const mv = $<HTMLButtonElement>('btn-march');
   mv.hidden = view.units.filter(u => u.mine && u.type !== 'settler').length < 2;
   mv.classList.toggle('on-tree', marching);
@@ -287,6 +288,7 @@ $('btn-march').onclick = () => {
   drawTop();
 };
 $('btn-culture-tree').onclick = () => openTree('culture');
+$('btn-idle').onclick = () => nextIdleUnit();
 $('btn-magic-tree').onclick = () => openTree('magic');
 $('btn-tech').onclick = () => toggleScreen('tech');
 $('btn-diplo').onclick = () => toggleScreen('diplo');
@@ -326,8 +328,8 @@ function promptIdleCity(): boolean {
   const c = idleCities()[0];
   if (!c) return false;
   selection = { kind: 'city', id: c.id };
-  renderer.centerOn(c.tile);
   renderPanel();
+  focusTile(c.tile);
   return true;
 }
 function endTurn() {
@@ -409,7 +411,8 @@ function specialStep(u: ViewUnit, t: number): string | null {
   }
   return null;
 }
-function planPath(u: ViewUnit, goal: number): number[] {
+/** The whole known way to a tile, over as many turns as it takes. */
+function routeTo(u: ViewUnit, goal: number): number[] {
   if (!view || !grid) return [];
   const v = view;
   const pass = (t: number) => (t === goal && specialStep(u, t) !== null) || (canStand(u, t) && !v.cities.some(c => c.tile === t && !c.mine && t !== goal));
@@ -417,8 +420,88 @@ function planPath(u: ViewUnit, goal: number): number[] {
   if (!p) return [];
   // a special step always ends the path
   const out: number[] = [];
-  for (const t of p.slice(0, u.movement)) { out.push(t); if (!canStand(u, t)) break; }
+  for (const t of p) { out.push(t); if (!canStand(u, t)) break; }
   return out;
+}
+/** This turn's part of the way. */
+function planPath(u: ViewUnit, goal: number): number[] {
+  return routeTo(u, goal).slice(0, u.movement);
+}
+const turnsFor = (u: ViewUnit, route: number[]) => Math.ceil(route.length / Math.max(1, u.movement));
+const turnWord = (n: number) => `${n} ${n === 1 ? 'turn' : 'turns'}`;
+
+// ---------------------------------------------------------------- route preview
+/** On a touch screen the first tap on a destination previews it; a second tap on it gives the order. */
+let pendingMove: number | null = null;
+let lastPointer = 'mouse';
+/** The selected unit of yours that a tap on this tile would send moving, if any. */
+function moverFor(tile: number): ViewUnit | null {
+  if (!view || submitted || aiming || placing || marching || selection?.kind !== 'unit') return null;
+  const sid = selection.id;
+  const sel = view.units.find(u => u.id === sid);
+  if (!sel || !sel.mine || tile === sel.tile) return null;
+  const unit = view.units.find(u => u.tile === tile && u.carriedBy === undefined);
+  const boarding = unit?.mine && specialStep(sel, tile) === 'board';
+  return !(unit && unit.mine) || boarding ? sel : null;
+}
+/** Show the route the selected unit already follows (to its destination), or nothing. */
+function showRoute() {
+  renderer.preview = null;
+  if (!view || selection?.kind !== 'unit') return;
+  const sid = selection.id;
+  const u = view.units.find(x => x.id === sid);
+  const gl = u && goals.get(u.id);
+  if (!u || !u.mine || gl === undefined || gl === u.tile) return;
+  const r = routeTo(u, gl);
+  if (r.length) renderer.preview = { unit: u.id, path: r, perTurn: u.movement, firm: true };
+}
+/** Preview the way to a tile for the selected unit (on hover, or on a first tap). Returns the route. */
+function previewTo(tile: number): number[] {
+  const u = moverFor(tile);
+  if (!u) { showRoute(); return []; }
+  const r = routeTo(u, tile);
+  if (r.length) renderer.preview = { unit: u.id, path: r, perTurn: u.movement, firm: false };
+  else showRoute();
+  return r;
+}
+
+// ---------------------------------------------------------------- next idle unit
+/** Centre a tile in the part of the map the panel and top bar leave open (the panel is a bottom sheet on a phone, a side card on a desktop). */
+function focusTile(t: number) {
+  if (!grid) return;
+  renderer.centerOn(t);
+  const cr = canvas.getBoundingClientRect(), pr = panel.hidden ? null : panel.getBoundingClientRect();
+  let x0 = cr.left, x1 = cr.right, y1 = cr.bottom;
+  const y0 = Math.max(cr.top, topbar.getBoundingClientRect().bottom);
+  if (pr && pr.width) {
+    if (pr.top > cr.top + cr.height * 0.3) y1 = Math.min(y1, pr.top);
+    else if (pr.left > cr.left + cr.width / 2) x1 = Math.min(x1, pr.left);
+    else x0 = Math.max(x0, pr.right);
+  }
+  renderer.pan((x0 + x1) / 2 - (cr.left + cr.width / 2), (y0 + y1) / 2 - (cr.top + cr.height / 2));
+}
+/** Your units with nothing to do this turn: no move, no destination, not founding a city. */
+function idleUnits(): ViewUnit[] {
+  if (!view) return [];
+  return view.units.filter(u => u.mine && u.carriedBy === undefined && u.movement > 0 && !found.has(u.id) && !paths.get(u.id)?.length && !goals.has(u.id)).sort((a, b) => a.id - b.id);
+}
+function drawIdle() {
+  const b = $<HTMLButtonElement>('btn-idle');
+  const n = view && !submitted && view.players[view.me]?.alive ? idleUnits().length : 0;
+  b.hidden = n === 0;
+  b.textContent = `◎ Next unit (${n})`;
+}
+/** Select the next (or, going back, the previous) unit with no orders and bring it into view. */
+function nextIdleUnit(back = false) {
+  if (!view) return;
+  const list = idleUnits();
+  if (!list.length) { toast('Every unit has its orders.', 1800); return; }
+  const cur = selection?.kind === 'unit' ? selection.id : back ? Infinity : -1;
+  const u = back ? [...list].reverse().find(x => x.id < cur) ?? list[list.length - 1] : list.find(x => x.id > cur) ?? list[0];
+  aiming = null; placing = null; marching = false; pendingMove = null; hideToast();
+  selection = { kind: 'unit', id: u.id };
+  renderPanel(); drawTop();
+  focusTile(u.tile);
 }
 
 function reachableFrom(u: ViewUnit): Set<number> {
@@ -456,6 +539,7 @@ canvas.addEventListener('pointermove', e => {
   if (!prev) {
     const r = canvas.getBoundingClientRect();
     renderer.hoverTile = e.pointerType === 'mouse' ? renderer.tileAt(e.clientX - r.left, e.clientY - r.top) : null;
+    if (e.pointerType === 'mouse') { if (renderer.hoverTile !== null) previewTo(renderer.hoverTile); else showRoute(); }
     showDepositTip(renderer.hoverTile, e.clientX, e.clientY);
     return;
   }
@@ -475,7 +559,7 @@ canvas.addEventListener('pointermove', e => {
   }
   pointers.set(e.pointerId, cur);
 });
-canvas.addEventListener('pointerleave', () => { renderer.hoverTile = null; showDepositTip(null, 0, 0); });
+canvas.addEventListener('pointerleave', e => { renderer.hoverTile = null; showDepositTip(null, 0, 0); if (e.pointerType === 'mouse') showRoute(); });
 
 /** Hovering a tile with a known resource deposit names the resource and says who works it. */
 const depositTip = document.createElement('div');
@@ -513,6 +597,7 @@ const up = (e: PointerEvent) => {
   if (had && pointers.size === 0 && !dragged) {
     const r = canvas.getBoundingClientRect();
     const t = renderer.tileAt(e.clientX - r.left, e.clientY - r.top);
+    lastPointer = e.pointerType;
     if (t !== null) onTap(t);
   }
 };
@@ -526,6 +611,8 @@ canvas.addEventListener('wheel', e => {
 window.addEventListener('keydown', e => {
   if ((e.target as HTMLElement).tagName === 'INPUT') return;
   if (e.key === 'Enter' && !openScreen) endTurn();
+  if (e.key === 'Tab' && view && overlay.hidden && !openScreen && !(e.target as HTMLElement).closest?.('#panel, #screen')) { e.preventDefault(); nextIdleUnit(e.shiftKey); return; }
+  if (e.key === 'Escape' && pendingMove !== null) { pendingMove = null; hideToast(); showRoute(); return; }
   if (e.key === 'Escape' && marching) { marching = false; hideToast(); drawTop(); return; }
   if (e.key === 'Escape') { if (placing) { const c = placing.city; placing = null; hideToast(); selection = { kind: 'city', id: c }; renderPanel(); } else if (aiming) { aiming = null; hideToast(); renderPanel(); } else if (openScreen) closeScreen(); else { selection = null; renderPanel(); } }
 });
@@ -560,7 +647,14 @@ function onTap(tile: number) {
     const sel = v.units.find(u => u.id === (selection as { id: number }).id);
     const boarding = sel && unit?.mine && specialStep(sel, tile) === 'board';
     if (sel && sel.mine && tile !== sel.tile && (!(unit && unit.mine) || boarding) && !submitted) {
-      // order a move
+      // order a move; on a touch screen the first tap shows the way and how long it takes
+      if (lastPointer !== 'mouse' && pendingMove !== tile) {
+        const r = previewTo(tile);
+        if (r.length) { pendingMove = tile; toast(`${turnWord(turnsFor(sel, r))} to get there. Tap again to go.`, 0); }
+        else { pendingMove = null; toast(sel.domain === 'water' ? 'No known waterway there.' : 'No known way there.', 2000); }
+        return;
+      }
+      if (pendingMove !== null) { pendingMove = null; hideToast(); }
       if (!canOrder(sel.id)) return;
       found.delete(sel.id);
       const p = planPath(sel, tile);
@@ -571,6 +665,7 @@ function onTap(tile: number) {
     }
     if (sel && tile === sel.tile && city?.mine) { selection = { kind: 'city', id: city.id }; renderPanel(); return; }
   }
+  if (pendingMove !== null) { pendingMove = null; hideToast(); }
   if (unit) selection = { kind: 'unit', id: unit.id };
   else if (city) selection = { kind: 'city', id: city.id };
   else selection = { kind: 'tile', tile };
@@ -590,6 +685,7 @@ function renderPanel() {
   renderer.selectedCity = selection?.kind === 'city' ? selection.id : null;
   renderer.reachable = new Set();
   renderer.sites = new Set(placing?.sites ?? []);
+  showRoute(); drawIdle();
   if (!placing && selection?.kind === 'city') {
     const sc = view?.cities.find(x => x.id === (selection as { id: number }).id);
     if (sc?.pop) renderer.sites = new Set(sc.pop.plans[cityFocus.get(sc.id) ?? sc.pop.focus].worked);
@@ -688,6 +784,8 @@ function unitPanel(u: ViewUnit): string {
   const what = special === 'board' ? 'then board the ship' : special === 'strike' ? 'then strike across the shore' : special === 'bombard' ? 'then bombard the city' : '';
   h += `<p class="muted">${found.has(u.id) ? 'Will found a city here.' : p?.length ? `Moving ${p.length} step${p.length > 1 ? 's' : ''}${what ? ', ' + what : goals.get(u.id) !== last ? ' toward its destination' : ''}.` : `Holding. Tap a tile to move${t.carry ? '' : u.domain === 'water' ? ', or an enemy on the shore to strike it' : ''}.`}</p>`;
   h += `<div class="row">`;
+  const gl = goals.get(u.id);
+  if (u.mine && gl !== undefined && gl !== u.tile) { const r = routeTo(u, gl); if (r.length) h += `<p class="muted small">Arrives in ${turnWord(turnsFor(u, r))}. The numbered rings on the map show where each turn ends.</p>`; }
   if (p?.length) h += `<button class="ink-btn small" id="u-hold">Hold</button>`;
   if (t.canFound) h += `<button class="ink-btn small" id="u-found" ${u.canFoundHere ? '' : 'disabled title="Too close to another city, or not on land"'}>Found city here</button>`;
   h += `</div>`;
