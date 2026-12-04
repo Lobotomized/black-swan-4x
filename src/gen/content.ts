@@ -4,6 +4,7 @@ import type {
   Action, Adjacency, BuildingDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, SpellDef, SpellTarget, TechDef, Terrain, UnitTypeDef, WorkDef,
 } from '../core/types';
 import { clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type TreeShape } from '../core/types';
+import { knowledgeNeedsIn } from '../core/engine';
 import { actionText, describeEffect, makeAction, makeEffect, mechanicAllows, validateEffect, type GenCtx, type Namer } from './effects';
 import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, resourceName, uniqueName } from './names';
 
@@ -599,6 +600,8 @@ export function validateContent(c: Content): string[] {
       if (reach.has(k.id) || !k.sources.some(topicReachable)) continue;
       const req = k.unlocks.unit ? c.units[k.unlocks.unit].resources : k.unlocks.building ? c.buildings[k.unlocks.building].resources : k.unlocks.work ? c.works![k.unlocks.work].resources : {};
       if (!Object.keys(req).every(r => [...reach].some(x => c.knowledge[x].unlocks.resource === r))) continue;
+      // Learn in order: everything it needs must be reachable first
+      if (c.mechanics?.strictOrder && !knowledgeNeedsIn(c, k.id, true, !!c.mechanics.neighbourhood).every(n => reach.has(n))) continue;
       reach.add(k.id); changed = true;
     }
   }

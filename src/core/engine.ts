@@ -844,7 +844,7 @@ function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
     case 'stealLore': {
       const f = foeOf(ctx);
       if (!diploOn(state, 'lore') || f === undefined || f === ctx.player) break;
-      const kid = state.players[f].known.filter(k => !p.known.includes(k)).sort((x, y) => state.content.knowledge[x].tier - state.content.knowledge[y].tier || x.localeCompare(y))[0];
+      const kid = state.players[f].known.filter(k => !p.known.includes(k) && (!strictOrderOn(state) || requirementsKnown(state, p, state.content.knowledge[k]))).sort((x, y) => state.content.knowledge[x].tier - state.content.knowledge[y].tier || x.localeCompare(y))[0];
       if (!kid) break;
       grantKnowledge(state, p, kid, `deal:${f}`);
       event(state, 'stealLore', `${p.name} learned ${state.content.knowledge[kid].name} from ${state.players[f].name}.`, [p.id, f]);
@@ -1030,11 +1030,60 @@ function rollPonder(state: GameState, p: PlayerState, topic: Topic): { result: s
 
 /** A unit or building can only be discovered once every resource it needs is known. */
 export function requirementsKnown(state: GameState, p: PlayerState, k: KnowledgeDef): boolean {
-  const c = state.content;
-  const req = k.unlocks.unit ? c.units[k.unlocks.unit]?.resources : k.unlocks.building ? c.buildings[k.unlocks.building]?.resources : undefined;
-  if (!req) return true;
-  const res = new Set(knownResources(state, p));
-  return Object.keys(req).every(r => res.has(r));
+  return knowledgeNeeds(state, k.id).every(n => p.known.includes(n));
+}
+export const strictOrderOn = (state: GameState) => !!state.settings.mechanics?.strictOrder;
+const needsCache = new WeakMap<object, Map<string, string[]>>();
+/**
+ * The discoveries that must be known before this one can be learned. Always: the resources a unit or
+ * building is made of. Learn in order: also everything its effect names (resources it costs, yields or
+ * checks, units it acts on, discoveries its conditions ask about), so nothing is learned before it can work.
+ */
+export function knowledgeNeeds(state: GameState, kid: string): string[] {
+  return knowledgeNeedsIn(state.content, kid, strictOrderOn(state), neighbourhoodOn(state));
+}
+/** knowledgeNeeds, from the content alone (used to check generated content). */
+export function knowledgeNeedsIn(c: Content, kid: string, strict: boolean, nbhd: boolean): string[] {
+  let cache = needsCache.get(c);
+  if (!cache) needsCache.set(c, cache = new Map());
+  const key = `${strict ? 1 : 0}${nbhd ? 1 : 0}${kid}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const k = c.knowledge[kid];
+  const res = new Set<string>(), units = new Set<string>(), know = new Set<string>();
+  const u = k.unlocks.unit ? c.units[k.unlocks.unit] : undefined, b = k.unlocks.building ? c.buildings[k.unlocks.building] : undefined;
+  for (const r of Object.keys(u?.resources ?? b?.resources ?? {})) res.add(r);
+  if (strict) {
+    const w = k.unlocks.work ? c.works?.[k.unlocks.work] : undefined, sp = k.unlocks.spell ? c.spells?.[k.unlocks.spell] : undefined;
+    for (const r of Object.keys(w?.resources ?? sp?.cost ?? {})) res.add(r);
+    for (const r of Object.keys(b?.produces ?? {})) if (r !== 'food') res.add(r);
+    const actions: Action[] = [];
+    if (w) actions.push(w.action);
+    if (sp) actions.push(sp.action);
+    const adj = (b ?? w)?.adjacency;
+    if (adj && nbhd && c.resources[adj.gives]) res.add(adj.gives);
+    const effects = [...(u?.effects ?? []), ...(u ? [...u.attack, ...u.defense].map(f => f.effect).filter((x): x is string => !!x) : []), ...(b?.effects ?? []), ...(k.unlocks.effects ?? [])];
+    for (const id of effects) {
+      const e = c.effects[id];
+      if (!e) continue;
+      actions.push(e.action);
+      for (const cond of e.conditions) {
+        if (cond.kind === 'knows') know.add(cond.knowledge);
+        if (cond.kind === 'resourceAtLeast') res.add(cond.resource);
+      }
+      if (e.target === 'unitsOfType' && e.unitType) units.add(e.unitType);
+    }
+    for (const a of actions) if (a.kind === 'produce') res.add(a.resource);
+  }
+  const out = new Set<string>(know);
+  const ks = Object.values(c.knowledge);
+  for (const r of res) { const rk = ks.find(x => x.unlocks.resource === r)?.id; if (rk) out.add(rk); }
+  for (const t of units) { const uk = ks.find(x => x.unlocks.unit === t)?.id; if (uk) out.add(uk); }
+  out.delete(kid);
+  // standard game: the resources in the order the unit or building lists them (as before this option existed)
+  const list = strict ? [...out].sort() : [...out];
+  cache.set(key, list);
+  return list;
 }
 
 function ownsTechSubject(state: GameState, p: PlayerState, s: { unit?: string; building?: string; resource?: string; spell?: string }) {
@@ -1332,10 +1381,9 @@ export function researchPath(state: GameState, p: PlayerState, target: string): 
     stack.add(id);
     const k = c.knowledge[id];
     const parts: string[][] = [];
-    // the resources a unit or building needs come first
-    const req = k.unlocks.unit ? c.units[k.unlocks.unit]?.resources : k.unlocks.building ? c.buildings[k.unlocks.building]?.resources : undefined;
+    // what it needs (the resources a unit or building is made of; with Learn in order, all its effect names) comes first
     let ok = true;
-    for (const r of Object.keys(req ?? {})) { const rk = unlockerOf(state, 'resource', r); const pl = rk ? plan(rk, stack) : null; if (!pl) { ok = false; break; } parts.push(pl); }
+    for (const n of knowledgeNeeds(state, id)) { const pl = plan(n, stack); if (!pl) { ok = false; break; } parts.push(pl); }
     // then the cheapest open source
     let best: string[] | null = null;
     if (ok) for (const t of k.sources) {
@@ -2524,6 +2572,9 @@ function termsProblem(state: GameState, giver: number, taker: number, t: DealTer
     if (!state.content.knowledge[id]) return 'unknown discovery';
     if (!g.known.includes(id)) return `${g.name} does not know that`;
     if (k.known.includes(id)) return `${k.name} already knows ${state.content.knowledge[id].name}`;
+    // Learn in order: what it needs must be known already, or come in the same deal
+    const missing = strictOrderOn(state) ? knowledgeNeeds(state, id).find(n => !k.known.includes(n) && !lore.includes(n)) : undefined;
+    if (missing) return `${k.name} must know ${state.content.knowledge[missing].name} before ${state.content.knowledge[id].name}`;
   }
   return null;
 }

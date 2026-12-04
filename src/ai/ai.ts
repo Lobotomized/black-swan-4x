@@ -506,6 +506,7 @@ function chooseResearch(state: GameState, p: PlayerState, rng: Rng): string | un
     if (k.unlocks.resource) return 3;
     if (k.unlocks.building) return 2.4;
     if (k.unlocks.spell) return 2.6;
+    if (k.unlocks.work) return 2.4;
     return 1.6;
   };
   let best: string | undefined, bs = -1;

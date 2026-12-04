@@ -4,7 +4,7 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
@@ -88,6 +88,8 @@ export interface AtlasNode {
   open: boolean;
   /** research it costs (Science) */
   cost: number;
+  /** Learn in order: what must be known first */
+  needs?: { id: string; name: string; known: boolean }[];
 }
 export interface ViewBuilding {
   id: string; name: string; ponderPower: number; produces: Record<string, number>; effects: string[]; glyph: number;
@@ -521,7 +523,8 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
     });
     const open = scienceOn(state) ? researchable(state, p, k.id)
       : !p.known.includes(k.id) && tierAllowed(p, k.tier) && requirementsKnown(state, p, k) && k.sources.some(t => canPonder(state, p, t));
-    return { id: k.id, name: k.name, kind: k.kind, tier: k.tier, text: k.text, detail, sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id) };
+    const needs = strictOrderOn(state) ? knowledgeNeeds(state, k.id).map(n => ({ id: n, name: c.knowledge[n].name, known: p.known.includes(n) })) : undefined;
+    return { id: k.id, name: k.name, kind: k.kind, tier: k.tier, text: k.text, detail, sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id), ...(needs?.length ? { needs } : {}) };
   });
 }
 function researchView(state: GameState, p: PlayerState): NonNullable<PlayerView['research']> {

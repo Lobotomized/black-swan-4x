@@ -952,6 +952,7 @@ function showAtlasCard(id: string) {
   if (n.detail) h += `<p>${esc(n.detail)}</p>`;
   if (n.text && n.text !== n.detail) h += `<p>${esc(n.text)}</p>`;
   h += `<p class="muted">Comes from: ${from || 'anywhere'}.</p>`;
+  if (n.needs?.length) h += `<p class="muted">Learned only after: ${n.needs.map(x => `<a href="#" data-atlas-go="${esc(x.id)}">${esc(x.name)}</a>${x.known ? ' ✓' : ''}`).join(', ')}.</p>`;
   if (v.research && !n.known) {
     h += `<p>${n.cost} research.</p><button class="ink-btn small primary" id="ac-goal">${currentTopic() === n.id ? 'This is your goal' : 'Make this my goal'}</button>`;
   } else if (!n.known && !v.research) h += `<p class="muted">${n.open ? 'You could find it now by pondering one of the things it comes from.' : 'Not within reach yet: it needs more of what you know first.'}</p>`;
@@ -1215,6 +1216,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   openTree: { title: 'Visible tree', help: 'Every discovery in the match, and what leads to each, is shown on the tree from the start.', off: 'Off: the tree shows only what you have found; the rest is unknown.' },
   science: { title: 'Discovery', help: 'Only with the visible tree. Pondering: pick a topic and find something linked to it. Science: pick any discovery on the tree as a goal, however far; research works toward it step by step.', off: 'Pondering: choose a topic; what it yields is hidden until found.', on: 'Science: choose any goal on the tree; research pays for each step on the way.', labels: ['Science', 'Pondering'] },
   spells: { title: 'Global Effects', help: 'A spellbook: spells are discoveries in the knowledge tree, refined like any tech. Cast one by spending resources, on a tile you can see or on your whole realm: bolts, curses, blessings, summons, fog, blight, bounty.', off: 'Off: no spells.' },
+  strictOrder: { title: 'Learn in order', help: 'Nothing can be learned before everything it names: a unit whose ability yields a resource needs that resource first, a spell needs the resources it costs, a discovery that acts on a unit needs that unit. Applies to pondering, research, trades and theft alike.', off: 'Off: a discovery can come before what it names (it simply waits to work).', on: 'On: each discovery waits until everything it names is known.' },
   razeCities: { title: 'Taken cities', help: 'What happens to a city when it falls: it changes hands, or it is destroyed. A fallen capital still ends its realm under Conquest; destroyed, its other cities are destroyed with it.', off: 'Conquer: a taken city joins the attacker.', on: 'Destroy: a taken city is razed to the ground, and its land is free again.', labels: ['Destroy', 'Conquer'] },
   works: { title: 'Buildings outside cities', help: 'Cities raise works on tiles of their land: mines and farms that yield, workshops that add production, forts that help defenders, watchtowers, shrines. Each is a discovery. A foe at war standing on one razes it.', off: 'Off: everything is built inside the city.' },
   neighbourhood: { title: 'Neighbourhoods', help: 'Every building (and work) gains from what lies next to it: a kind of land, other works, or a city. A city building looks at the tiles around its city; a work at the tiles around itself. Where you found and build starts to matter.', off: 'Off: no bonuses from neighbouring tiles.' },
@@ -1301,7 +1303,7 @@ function showMenu() {
         <input class="ink" id="m-seed" placeholder="random" inputmode="numeric" value="${esc(seedVal)}" /></div>
       ${toggleRow('fog')}
     </section>
-    <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}${toggleRow('openTree')}${toggleRow('spells')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
+    <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
     <section class="menu-sec"><h2>Cities</h2>${toggleRow('works')}${toggleRow('neighbourhood')}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}</div>${toggleRow('razeCities')}</section>
