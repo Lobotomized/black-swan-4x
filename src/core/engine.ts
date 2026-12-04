@@ -57,6 +57,29 @@ export function carrySpace(state: GameState, u: Unit): number {
 export function canStrikeWater(state: GameState, u: { type: string }): boolean {
   return passives(state, u.type, 'canAttackWater').length > 0;
 }
+/** Ranged attacks (turn by turn only): units with the ranged verb, and cities with walls, shoot at foes a few tiles away. */
+export const rangedOn = (state: GameState) => sequentialOn(state) && !!state.settings.mechanics?.ranged;
+/** How far a unit shoots (0: it can't). */
+export function unitRange(state: GameState, u: { type: string }): number {
+  if (!rangedOn(state)) return 0;
+  return Math.max(0, ...passives(state, u.type, 'ranged').map(a => (a.kind === 'ranged' ? a.range : 0)));
+}
+/** How far a city shoots: 2 tiles once it has walls (a building that adds wall faces), else 0. */
+export function cityRange(state: GameState, c: City): number {
+  if (!rangedOn(state)) return 0;
+  return c.buildings.some(b => (state.content.buildings[b]?.effects ?? []).some(e => state.content.effects[e]?.action.kind === 'cityDefense')) ? 2 : 0;
+}
+/** The tiles a shooter at `from` may aim at: a foe's unit or city, at war, in sight, within range. */
+export function shotTargets(state: GameState, pid: number, from: number, range: number, vis = visibleTiles(state, pid)): number[] {
+  if (range <= 0) return [];
+  const grid = gridOf(state), out: number[] = [];
+  for (const t of grid.within(from, range)) {
+    if (t === from || !vis.has(t)) continue;
+    const u = unitAt(state, t), c = cityAt(state, t);
+    if ((u && u.owner !== pid && atWar(state, pid, u.owner)) || (!u && c && c.owner !== pid && atWar(state, pid, c.owner))) out.push(t);
+  }
+  return out;
+}
 export function waterMoveBonus(state: GameState, u: { type: string }): number {
   return passives(state, u.type, 'waterMovement').reduce((s, a) => s + (a.kind === 'waterMovement' ? a.amount : 0), 0);
 }
@@ -1875,6 +1898,68 @@ function strike(state: GameState, a: Unit, b: Unit) {
   event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}. ${state.content.units[lose.type].name} ${fate}.`, [a.owner, b.owner], b.tile, { ...data, out: aWins ? 'a' : 'b' });
 }
 
+/**
+ * Ranged attacks: a unit (its Attack die) or a city with walls (its wall die) shoots at a foe's unit or city a
+ * few tiles away. The target rolls its Defense (a city its walls); the shooter wins only above it. The target never
+ * strikes back: a miss costs the shooter nothing. A hit wounds (health battles) or destroys a unit, and wears
+ * down a city (health) or cracks a wall face; a shot never takes a city.
+ */
+function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit, fromCity?: City) {
+  const pa = state.players[pid];
+  const who = shooter ? `${state.content.units[shooter.type].name} (${pa.name})` : `${fromCity!.name} (${pa.name})`;
+  const target = unitAt(state, tile), city = cityAt(state, tile);
+  if (target) {
+    const pb = state.players[target.owner];
+    for (const p of [pa, pb]) for (const u of [shooter, target]) if (u && !p.seenUnitTypes.includes(u.type)) p.seenUnitTypes.push(u.type);
+    const flags = newFlags();
+    let ra: Roll & { die?: DieKind };
+    if (shooter) {
+      fire(state, 'combatStart', { player: pid, unit: shooter, enemy: target, combat: flags, depth: 0 });
+      if (!state.units[shooter.id] || !state.units[target.id]) return;
+      ra = combatRoll(state, shooter, 'attack', flags);
+      seeFace(pb, shooter, 'attack', ra.index); seeFace(pa, shooter, 'attack', ra.index);
+    } else ra = roll(state, fromCity!.defense);
+    const rb = combatRoll(state, target, 'defense', flags);
+    seeFace(pa, target, rb.die, rb.index); seeFace(pb, target, rb.die, rb.index);
+    rb.value += fortifyOf(state, target);
+    const names = `${who} shot at ${state.content.units[target.type].name} (${pb.name})`;
+    const data = { ...(shooter ? { a: shooter.id, aType: shooter.type } : { city: fromCity!.id }), b: target.id, ra: ra.value, rb: rb.value, bType: target.type, aOwner: pid, bOwner: target.owner, mode: 'shot' };
+    if (ra.value <= rb.value) { event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}. A miss.`, [pid, target.owner], tile, { ...data, out: 'miss' }); return; }
+    if (shooter) fire(state, 'combatWin', { player: pid, unit: shooter, enemy: target, combat: flags, depth: 0 });
+    if (!state.units[target.id]) return;
+    if (target.shield > 0) { target.shield -= 1; event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}; a ward took the blow.`, [pid, target.owner], tile, { ...data, out: 'a', dmg: 0 }); return; }
+    if (healthOn(state)) {
+      const dmg = ra.value - rb.value + (shooter ? pierceOf(state, shooter) : 0);
+      if (!wound(state, target, dmg)) { event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}. ${state.content.units[target.type].name} took ${dmg} damage (${unitHp(state, target)}/${maxHp(state, target)} health left).`, [pid, target.owner], tile, { ...data, out: 'a', dmg }); return; }
+    }
+    const rites = lastRites(state, target, flags, tile);
+    if (!rites) killUnit(state, target);
+    event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}. ${state.content.units[target.type].name} ${rites ?? 'was destroyed'}.`, [pid, target.owner], tile, { ...data, out: 'a' });
+    if (shooter && isMonster(state, target) && !state.units[target.id]) collectBounty(state, shooter);
+    return;
+  }
+  if (!city) return;
+  const pd = state.players[city.owner];
+  const ra = shooter ? roll(state, shooter.attack, elementPenalty(state, shooter)) : roll(state, fromCity!.defense);
+  const rd = roll(state, city.defense);
+  if (shooter) { seeFace(pd, shooter, 'attack', ra.index); if (!pd.seenUnitTypes.includes(shooter.type)) pd.seenUnitTypes.push(shooter.type); }
+  const text = `${who} shot at ${city.name}: ${ra.value} vs ${rd.value}.`;
+  if (ra.value <= rd.value) { event(state, 'siege', `${text} The walls held.`, [pid, city.owner], tile, { city: city.id, win: false, shot: true }); return; }
+  if (healthOn(state)) {
+    const dmg = ra.value - rd.value + (shooter ? pierceOf(state, shooter) : 0);
+    city.hp = Math.max(1, cityHp(state, city) - dmg); // a shot wears a city down, never takes it
+    event(state, 'siege', `${text} ${city.name} took ${dmg} damage (${cityHp(state, city)}/${cityMaxHp(state, city)}).`, [pid, city.owner], tile, { city: city.id, win: true, shot: true, dmg });
+    return;
+  }
+  let cracked = false;
+  if (city.defense.length > 3) {
+    let hi = 0;
+    for (let i = 1; i < city.defense.length; i++) if (city.defense[i].value > city.defense[hi].value) hi = i;
+    city.defense.splice(hi, 1); cracked = true;
+  }
+  event(state, 'siege', `${text} ${cracked ? 'A wall face crumbled.' : 'The walls are already at their weakest.'}`, [pid, city.owner], tile, { city: city.id, win: true, shot: true });
+}
+
 /** A water unit bombards a coastal city: it can crack walls, never take the city. */
 function bombardCity(state: GameState, u: Unit, city: City) {
   const pa = state.players[u.owner], pd = state.players[city.owner];
@@ -2468,7 +2553,7 @@ export function actionPoints(state: GameState, p: PlayerState): { total: number;
   return { total: Math.max(1, parts.reduce((s, x) => s + x.amount, 0)), parts };
 }
 /** Does this order spend an action point? (a move or founding a city) */
-export const spendsAp = (uo: UnitOrder) => !!uo.found || !!uo.path?.length;
+export const spendsAp = (uo: UnitOrder) => !!uo.found || !!uo.path?.length || uo.shoot !== undefined;
 /** The unit orders a realm can pay for: the first ones, in the order given. */
 export function affordableOrders(state: GameState, pid: number, units: UnitOrder[]): Set<number> {
   const out = new Set<number>();
@@ -2754,6 +2839,7 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
   // ---- phase 1: standing orders (ponder topic, builds)
   const paths = new Map<number, number[]>();
   const founders: Unit[] = [];
+  const shots: { pid: number; unit?: Unit; city?: City; tile: number }[] = [];
   for (const [pid, o] of byPlayer) {
     const p = state.players[pid];
     if (o.ponder && canPonder(state, p, o.ponder)) p.ponderTopic = o.ponder;
@@ -2784,6 +2870,8 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
       const u = state.units[uo.unit];
       if (!u || u.owner !== pid) continue;
       if (paid && !paid.has(u.id)) continue;
+      // Ranged attacks: a shot instead of a move
+      if (uo.shoot !== undefined && u.carriedBy === undefined && unitRange(state, u) > 0) { shots.push({ pid, unit: u, tile: uo.shoot }); continue; }
       if (uo.found && state.content.units[u.type].canFound && u.carriedBy === undefined) founders.push(u);
       else if (uo.path && uo.path.length) {
         const vp = validPath(state, u, uo.path);
@@ -2797,6 +2885,24 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
 
   // ---- phase 1b: spells (Global Effects), in player order
   if (spellsOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.casts?.length && state.players[pid].alive) castSpells(state, pid, o.casts);
+
+  // ---- phase 1c: ranged attacks (turn by turn), units then cities, in player order
+  if (rangedOn(state)) {
+    for (const [pid, o] of byPlayer) for (const co of o.cities ?? []) {
+      const c = state.cities[co.city];
+      if (c && c.owner === pid && co.shoot !== undefined) shots.push({ pid, city: c, tile: co.shoot });
+    }
+    const vis = new Map<number, Set<number>>();
+    for (const s of shots) {
+      const from = s.unit ? (state.units[s.unit.id] ? s.unit.tile : -1) : s.city && state.cities[s.city.id]?.owner === s.pid ? s.city.tile : -1;
+      if (from < 0) continue;
+      const range = s.unit ? unitRange(state, s.unit) : cityRange(state, s.city!);
+      const v = vis.get(s.pid) ?? vis.set(s.pid, visibleTiles(state, s.pid)).get(s.pid)!;
+      if (!shotTargets(state, s.pid, from, range, v).includes(s.tile)) continue;
+      if (s.unit) s.unit.moved = true;
+      rangedShot(state, s.pid, s.tile, s.unit, s.city);
+    }
+  }
 
   // ---- phase 2: founding (simultaneous; conflicting sites both fail)
   founders.sort((a, b) => a.id - b.id);

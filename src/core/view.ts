@@ -1,5 +1,6 @@
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import {
+  unitRange, cityRange, shotTargets, rangedOn,
   spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
@@ -35,6 +36,8 @@ export interface ViewUnit {
   /** health battles only */
   hp?: number; maxHp?: number;
   canFoundHere?: boolean; carrySpace?: number;
+  /** Ranged attacks: how far it shoots, and (yours) the tiles it can shoot at now */
+  range?: number; targets?: number[];
 }
 export interface BuildOption {
   id: string; label: string; cost: number; resources: Record<string, number>; kind: 'unit' | 'building' | 'work';
@@ -47,6 +50,8 @@ export interface BuildOption {
 export interface ViewCity {
   id: number; owner: number; tile: number; name: string; capital: boolean; radius: number; buildings: string[];
   defense: ViewFace[]; coastalDefense: number; mine: boolean; coastal?: boolean;
+  /** Ranged attacks: how far a walled city shoots, and (yours) the tiles it can shoot at now */
+  range?: number; targets?: number[];
   /** health battles only */
   hp?: number; maxHp?: number;
   build?: string | null; progress?: number; buildCost?: number; production?: number; stalled?: boolean;
@@ -338,6 +343,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       if (d.canFound) vu.canFoundHere = u.carriedBy === undefined && canFoundAt(state, u.tile);
       const cap = carryCapacity(state, u);
       if (cap) vu.carrySpace = cap - vu.cargo.length;
+      const r = unitRange(state, u);
+      if (r && p.alive) { vu.range = r; vu.targets = u.carriedBy === undefined ? shotTargets(state, pid, u.tile, r, vis) : []; }
       for (const f of [...u.attack, ...u.defense]) if (f.effect && canSee(f.effect)) effectIds.add(f.effect);
     }
     units.push(vu);
@@ -404,6 +411,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       buildings: mine || vis.has(city.tile) ? [...city.buildings] : [], defense: city.defense.map(f => ({ value: f.value })), mine,
       coastalDefense: city.coastalDefense,
     };
+    const cr = cityRange(state, city);
+    if (cr && (mine || vis.has(city.tile))) { vc.range = cr; if (mine && p.alive) vc.targets = shotTargets(state, pid, city.tile, cr, vis); }
     for (const b of vc.buildings) addB(b);
     const foresight = (p.foresightUntil ?? 0) >= state.turn;
     if (!mine && foresight && city.build) {

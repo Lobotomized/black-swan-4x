@@ -6,8 +6,7 @@ import { actionPointsOn, affordableOrders, spendsAp,
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
   defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
-  policiesOn, policyProblem, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem,
-} from '../core/engine';
+  policiesOn, policyProblem, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { SpellCast, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
 import { TERRAINS } from '../core/types';
@@ -55,6 +54,7 @@ function landmasses(state: GameState): Int32Array {
 /** Action points: the realm's orders, the most pressing first, so the pool goes where it matters. */
 export function decideOrders(state: GameState, pid: number): Orders {
   const o = planOrders(state, pid);
+  if (rangedOn(state)) aimShots(state, pid, o);
   if (!actionPointsOn(state)) return o;
   const grid = gridOf(state);
   const rank = (uo: UnitOrder): number => {
@@ -73,6 +73,35 @@ export function decideOrders(state: GameState, pid: number): Orders {
   const paid = affordableOrders(state, pid, o.units);
   o.units = o.units.map(uo => (spendsAp(uo) && !paid.has(uo.unit) ? { unit: uo.unit } : uo));
   return o;
+}
+
+/** Ranged attacks: a unit with a foe in range shoots instead of moving (unless it is founding); a city with walls
+ * shoots too. The softest target first: a unit before a city, the weakest defense (or least health) first. */
+function aimShots(state: GameState, pid: number, o: Orders) {
+  const vis = visibleTiles(state, pid);
+  const mean = (d: { value: number }[]) => d.reduce((s, f) => s + f.value, 0) / Math.max(1, d.length);
+  const score = (t: number) => { const u = unitAt(state, t); return u ? mean(u.defense) + (u.hp ?? 0) * 0.3 : 100; };
+  const best = (ts: number[]) => [...ts].sort((a, b) => score(a) - score(b) || a - b)[0];
+  for (const u of unitsOf(state, pid)) {
+    const r = unitRange(state, u);
+    if (!r || u.carriedBy !== undefined) continue;
+    // a city worn to its last (health) or to its weakest walls gains nothing more from shots: leave it to an assault
+    const ts = shotTargets(state, pid, u.tile, r, vis).filter(t => { const c = !unitAt(state, t) && cityAt(state, t); return !c || (healthOn(state) ? cityHp(state, c) > 1 : c.defense.length > 3); });
+    if (!ts.length) continue;
+    const i = o.units.findIndex(x => x.unit === u.id);
+    if (i >= 0 && o.units[i].found) continue;
+    // a unit about to step into a foe's city keeps its march
+    const end = i >= 0 ? o.units[i].path?.at(-1) : undefined;
+    if (end !== undefined && cityAt(state, end) && cityAt(state, end)!.owner !== pid) continue;
+    const shot = { unit: u.id, shoot: best(ts) };
+    if (i >= 0) o.units[i] = shot; else o.units.push(shot);
+  }
+  for (const c of citiesOf(state, pid)) {
+    const ts = shotTargets(state, pid, c.tile, cityRange(state, c), vis).filter(t => unitAt(state, t));
+    if (!ts.length) continue;
+    const co = o.cities.find(x => x.city === c.id);
+    if (co) co.shoot = best(ts); else o.cities.push({ city: c.id, shoot: best(ts) });
+  }
 }
 
 function planOrders(state: GameState, pid: number): Orders {

@@ -83,6 +83,7 @@ export type Action =
   | { kind: 'grantAmphibious' } // tech: a land unit type may enter water
   | { kind: 'carry'; amount: number } // passive, water units: carries land units
   | { kind: 'canAttackWater' } // passive, land units: may strike adjacent water tiles
+  | { kind: 'ranged'; range: number } // passive, units: shoots at foes up to this many tiles away; the target cannot strike back (Ranged attacks)
   | { kind: 'waterMovement'; amount: number } // passive: extra movement while on water
   | { kind: 'coastalDefense'; amount: number } // city: +amount to wall rolls against attacks from the water
   // ---- dice
@@ -433,6 +434,8 @@ export interface Mechanics {
   twoWorlds: boolean;
   /** Action points: a shared pool of orders each turn; every unit that moves or founds spends one */
   actionPoints: boolean;
+  /** Ranged attacks (only with turn-by-turn): ranged units, and cities with walls, shoot at foes a few tiles away; the target cannot strike back */
+  ranged: boolean;
   /** Ruins: one-time sites on the map; a unit that enters one finds a reward, or springs a trap */
   ruins: boolean;
   /** Magic tree: a third knowledge tree, pondered or researched with magic; spells come from it */
@@ -459,7 +462,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
-  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false,
+  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -756,6 +759,6 @@ export interface GameSettings {
 }
 
 // ---------------- orders ----------------
-export interface UnitOrder { unit: number; path?: number[]; found?: boolean }
-export interface CityOrder { city: number; build?: string | null; /** Population: what the citizens favour */ focus?: CityFocus }
+export interface UnitOrder { unit: number; path?: number[]; found?: boolean; /** Ranged attacks: the tile to shoot at this turn (instead of moving) */ shoot?: number }
+export interface CityOrder { city: number; /** Ranged attacks: the tile a city with walls shoots at this turn */ shoot?: number; build?: string | null; /** Population: what the citizens favour */ focus?: CityFocus }
 export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Three trees: the topic to ponder or the research goal in the Culture and Magic trees */ lanes?: Partial<Record<'culture' | 'magic', { ponder?: Topic; research?: string }>> }

@@ -30,12 +30,15 @@ let grid: Grid | null = null;
 const goals = new Map<number, number>(); // unit → destination tile (kept across turns)
 const paths = new Map<number, number[]>();
 const found = new Set<number>();
+/** Ranged attacks: the tile each of your units, and each of your walled cities, shoots at this turn */
+const shots = new Map<number, number>();
+const cityShots = new Map<number, number>();
 const cityBuild = new Map<number, string | null>();
 /** Population: a new focus picked for a city this turn */
 const cityFocus = new Map<number, CityFocus>();
 /** Action points: the units given an order this turn, in the order they were given (the engine pays for them in this order) */
 function acting(): number[] {
-  return [...new Set([...found, ...[...paths].filter(([, p]) => p.length).map(([id]) => id)])];
+  return [...new Set([...found, ...shots.keys(), ...[...paths].filter(([, p]) => p.length).map(([id]) => id)])];
 }
 /** Action points: may this unit take an order (it already has one, or there is a point left)? Says why not. */
 function canOrder(uid: number): boolean {
@@ -137,7 +140,7 @@ function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     submitted = false;
-    paths.clear(); found.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null;
+    paths.clear(); found.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null;
     diploAnswers.clear(); draftOffers = [];
     // keep marching toward stored destinations
     for (const [uid, goal] of [...goals]) {
@@ -189,7 +192,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶',
 };
 let rulesKey = '';
 function drawRules() {
@@ -337,6 +340,12 @@ function promptIdleCity(): boolean {
   focusTile(c.tile);
   return true;
 }
+/** What stands on a tile, for a shot's wording: a foe's unit, or a city. */
+function targetName(tile: number): string {
+  const v = view!;
+  const u = v.units.find(x => x.tile === tile && x.carriedBy === undefined), c = v.cities.find(x => x.tile === tile);
+  return u ? `${v.players[u.owner].name}'s ${v.unitTypes[u.type]?.name ?? 'unit'}` : c ? c.name : 'that tile';
+}
 function endTurn() {
   if (!view || !session || submitted) return;
   if (needsPonder()) { setLane(laneNeedingPick()!); selection = { kind: 'ponder' }; drawTop(); renderPanel(); return; }
@@ -367,6 +376,7 @@ function buildOrders(): Orders {
     if (!u.mine) continue;
     const o: Orders['units'][number] = { unit: u.id };
     if (found.has(u.id)) o.found = true;
+    else if (shots.has(u.id)) o.shoot = shots.get(u.id);
     else if (paths.get(u.id)?.length) o.path = paths.get(u.id);
     orders.units.push(o);
   }
@@ -375,6 +385,7 @@ function buildOrders(): Orders {
     const o: Orders['cities'][number] = { city: c.id };
     if (cityBuild.has(c.id)) o.build = cityBuild.get(c.id)!;
     if (cityFocus.has(c.id)) o.focus = cityFocus.get(c.id)!;
+    if (cityShots.has(c.id)) o.shoot = cityShots.get(c.id)!;
     orders.cities.push(o);
   }
   return orders;
@@ -488,7 +499,7 @@ function focusTile(t: number) {
 /** Your units with nothing to do this turn: no move, no destination, not founding a city. */
 function idleUnits(): ViewUnit[] {
   if (!view) return [];
-  return view.units.filter(u => u.mine && u.carriedBy === undefined && u.movement > 0 && !found.has(u.id) && !paths.get(u.id)?.length && !goals.has(u.id)).sort((a, b) => a.id - b.id);
+  return view.units.filter(u => u.mine && u.carriedBy === undefined && u.movement > 0 && !found.has(u.id) && !shots.has(u.id) && !paths.get(u.id)?.length && !goals.has(u.id)).sort((a, b) => a.id - b.id);
 }
 function drawIdle() {
   const b = $<HTMLButtonElement>('btn-idle');
@@ -628,7 +639,7 @@ function marchAll(tile: number) {
   marching = false;
   let sent = 0, stuck = 0, noPoints = 0;
   const ap = v.ap;
-  for (const u of v.units.filter(x => x.mine && x.carriedBy === undefined && !found.has(x.id) && x.tile !== tile).sort((a, b) => a.id - b.id)) {
+  for (const u of v.units.filter(x => x.mine && x.carriedBy === undefined && !found.has(x.id) && !shots.has(x.id) && x.tile !== tile).sort((a, b) => a.id - b.id)) {
     const p = planPath(u, tile);
     if (!p.length) { stuck++; continue; }
     if (ap && !acting().includes(u.id) && acting().length >= ap.total) { noPoints++; goals.set(u.id, tile); continue; }
@@ -648,6 +659,23 @@ function onTap(tile: number) {
   if (marching) { marchAll(tile); return; }
   const unit = v.units.find(u => u.tile === tile && u.carriedBy === undefined);
   const city = v.cities.find(c => c.tile === tile);
+  // Ranged attacks: with a shooter selected, a marked foe in range is shot (again: the shot is called off)
+  if (!submitted && selection?.kind === 'unit') {
+    const sid = selection.id, su = v.units.find(u => u.id === sid);
+    if (su?.mine && su.targets?.includes(tile)) {
+      if (shots.get(su.id) === tile) { shots.delete(su.id); toast('Shot called off.', 1500); }
+      else { if (!canOrder(su.id)) return; shots.set(su.id, tile); paths.delete(su.id); goals.delete(su.id); found.delete(su.id); toast(`${v.unitTypes[su.type]?.name ?? 'It'} will shoot at ${targetName(tile)} when the turn ends (instead of moving).`, 3000); }
+      renderPanel(); return;
+    }
+  }
+  if (!submitted && selection?.kind === 'city') {
+    const cid = selection.id, sc = v.cities.find(c => c.id === cid);
+    if (sc?.mine && sc.targets?.includes(tile)) {
+      if (cityShots.get(sc.id) === tile) { cityShots.delete(sc.id); toast('Shot called off.', 1500); }
+      else { cityShots.set(sc.id, tile); toast(`${sc.name} will shoot at ${targetName(tile)} when the turn ends.`, 3000); }
+      renderPanel(); return;
+    }
+  }
   if (selection?.kind === 'unit') {
     const sel = v.units.find(u => u.id === (selection as { id: number }).id);
     const boarding = sel && unit?.mine && specialStep(sel, tile) === 'board';
@@ -690,6 +718,11 @@ function renderPanel() {
   renderer.selectedCity = selection?.kind === 'city' ? selection.id : null;
   renderer.reachable = new Set();
   renderer.sites = new Set(placing?.sites ?? []);
+  // Ranged attacks: the selected shooter's targets, and every shot planned this turn
+  const selU = selection?.kind === 'unit' ? view?.units.find(u => u.id === (selection as { id: number }).id) : undefined;
+  const selC = selection?.kind === 'city' ? view?.cities.find(c => c.id === (selection as { id: number }).id) : undefined;
+  renderer.targets = new Set(!submitted ? (selU?.mine ? selU.targets : selC?.mine ? selC.targets : undefined) ?? [] : []);
+  renderer.shots = [...[...shots].map(([id, to]) => ({ from: view?.units.find(u => u.id === id)?.tile ?? -1, to })), ...[...cityShots].map(([id, to]) => ({ from: view?.cities.find(c => c.id === id)?.tile ?? -1, to }))].filter(s => s.from >= 0);
   showRoute(); drawIdle();
   if (!placing && selection?.kind === 'city') {
     const sc = view?.cities.find(x => x.id === (selection as { id: number }).id);
@@ -787,11 +820,15 @@ function unitPanel(u: ViewUnit): string {
   const last = p?.length ? p[p.length - 1] : undefined;
   const special = last !== undefined ? specialStep(u, last) : null;
   const what = special === 'board' ? 'then board the ship' : special === 'strike' ? 'then strike across the shore' : special === 'bombard' ? 'then bombard the city' : '';
-  h += `<p class="muted">${found.has(u.id) ? 'Will found a city here.' : p?.length ? `Moving ${p.length} step${p.length > 1 ? 's' : ''}${what ? ', ' + what : goals.get(u.id) !== last ? ' toward its destination' : ''}.` : `Holding. Tap a tile to move${t.carry ? '' : u.domain === 'water' ? ', or an enemy on the shore to strike it' : ''}.`}</p>`;
+  if (u.range) {
+    const st = shots.get(u.id);
+    h += `<p class="muted">${st !== undefined ? `<b>Will shoot at ${esc(targetName(st))}</b> when the turn ends (tap it again to call the shot off).` : u.targets?.length ? `Shoots up to ${u.range} tiles. ${u.targets.length} ${u.targets.length === 1 ? 'foe is' : 'foes are'} in range (ringed in red): tap one to shoot instead of moving.` : `Shoots up to ${u.range} tiles; no foe in range and in sight now.`}</p>`;
+  }
+  if (!shots.has(u.id)) h += `<p class="muted">${found.has(u.id) ? 'Will found a city here.' : p?.length ? `Moving ${p.length} step${p.length > 1 ? 's' : ''}${what ? ', ' + what : goals.get(u.id) !== last ? ' toward its destination' : ''}.` : `Holding. Tap a tile to move${t.carry ? '' : u.domain === 'water' ? ', or an enemy on the shore to strike it' : ''}.`}</p>`;
   h += `<div class="row">`;
   const gl = goals.get(u.id);
   if (u.mine && gl !== undefined && gl !== u.tile) { const r = routeTo(u, gl); if (r.length) h += `<p class="muted small">Arrives in ${turnWord(turnsFor(u, r))}. The numbered rings on the map show where each turn ends.</p>`; }
-  if (p?.length) h += `<button class="ink-btn small" id="u-hold">Hold</button>`;
+  if (p?.length || shots.has(u.id)) h += `<button class="ink-btn small" id="u-hold">Hold</button>`;
   if (t.canFound) h += `<button class="ink-btn small" id="u-found" ${u.canFoundHere ? '' : 'disabled title="Too close to another city, or not on land"'}>Found city here</button>`;
   h += `</div>`;
   return h;
@@ -806,6 +843,10 @@ function cityPanel(c: ViewCity): string {
   let h = `<h2 style="color:${owner.color}">${esc(c.name)}</h2><div class="meta">${c.capital ? 'capital · ' : ''}${c.mine ? 'yours' : esc(owner.name)} · reach ${c.radius} (highlighted)${c.coastal ? ' · coastal' : ''}</div>`;
   if (c.maxHp) h += hpBar(c.hp ?? c.maxHp, c.maxHp);
   h += `<h3>Walls</h3>${diceRow(v, c.defense)}${c.coastalDefense ? `<p class="muted">+${c.coastalDefense} against attacks from the water.</p>` : ''}`;
+  if (c.range) {
+    const st = cityShots.get(c.id);
+    h += `<p class="muted">${!c.mine ? `Its walls shoot at foes up to ${c.range} tiles away.` : st !== undefined ? `<b>Will shoot at ${esc(targetName(st))}</b> when the turn ends (tap it again to call the shot off).` : c.targets?.length ? `The walls shoot up to ${c.range} tiles with the wall die. ${c.targets.length} ${c.targets.length === 1 ? 'foe is' : 'foes are'} in range (ringed in red): tap one to shoot.` : `The walls shoot up to ${c.range} tiles; no foe in range and in sight now.`}</p>`;
+  }
   if (c.buildings.length) h += `<h3>Buildings</h3><div class="opts">${c.buildings.map(b => `<button class="opt" data-card="building:${esc(b)}"><span>${v.buildings[b]?.wonder ? '★' : '⌂'} ${esc(v.buildings[b]?.name ?? b)}</span><span class="info">ⓘ</span></button>`).join('')}</div>`;
   if (!c.mine) {
     const ponders = v.players[c.owner]?.ponders;
@@ -1191,9 +1232,9 @@ function wirePanel() {
   const vc = document.getElementById('v-centre');
   if (vc && view?.centreTile !== undefined) { const t = view.centreTile; vc.onclick = () => renderer.centerOn(t); }
   const hold = document.getElementById('u-hold');
-  if (hold && selection?.kind === 'unit') { const id = selection.id; hold.onclick = () => { paths.delete(id); goals.delete(id); renderPanel(); }; }
+  if (hold && selection?.kind === 'unit') { const id = selection.id; hold.onclick = () => { paths.delete(id); goals.delete(id); shots.delete(id); renderPanel(); }; }
   const fb = document.getElementById('u-found');
-  if (fb && selection?.kind === 'unit') { const id = selection.id; fb.onclick = () => { if (!canOrder(id)) return; found.add(id); paths.delete(id); goals.delete(id); renderPanel(); }; }
+  if (fb && selection?.kind === 'unit') { const id = selection.id; fb.onclick = () => { if (!canOrder(id)) return; found.add(id); shots.delete(id); paths.delete(id); goals.delete(id); renderPanel(); }; }
   const back = document.getElementById('pback');
   if (back && selection?.kind === 'card') { const b = selection.back; back.onclick = () => { selection = b; renderPanel(); }; }
   if (selection?.kind === 'city') {
@@ -1677,6 +1718,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   lore: { title: 'Knowledge trade', help: 'Offer discoveries you know for ones a rival knows: units, buildings, resources and insights.', off: 'Off: no trading of discoveries.' },
   sequential: { title: 'Turn order', help: 'Everyone plans at once and orders resolve together, or players take turns one after another and see each move before theirs.', off: 'Everyone plans at once; orders resolve together.', on: 'One after another: each player moves in turn; production and pondering happen at the end of each round.', labels: ['One after another', 'Simultaneous'] },
   realtime: { title: 'Real time', help: 'Turns resolve on a timer.', off: 'Off.' },
+  ranged: { title: 'Ranged attacks', help: 'Only with turn-by-turn play. An archer-like unit in every tier (and a warship or two) shoots at a foe up to 2 or 3 tiles away instead of moving, and cities with walls shoot up to 2 tiles. Our dice decide it: the shooter\'s Attack die (a city\'s wall die) against the target\'s Defense die, ties to the target. The target cannot strike back, so a miss costs nothing. A hit destroys a unit (with health battles: does the difference as damage) and cracks or wears down a city, but a shot never takes one.', off: 'Off: every fight is face to face.' },
   health: { title: 'Battles', help: 'Only with turn-by-turn play. Normal: the loser of a fight dies. Health: units (8) and cities (12) have health; a blow does the attack roll minus the defense roll.', off: 'Normal: the loser of a fight is destroyed.', on: 'Health: blows wear units and cities down; they mend a little each round.', labels: ['Health', 'Normal'] },
   winConquest: { title: 'Conquest', help: 'Take every rival capital.', off: 'Off: a lost capital moves to the next city; a realm is out only when it has no cities left.' },
   winDominion: { title: 'Dominion', help: 'Hold a share of all land for some rounds in a row.', off: 'Off.' },
@@ -1831,7 +1873,7 @@ function showMenu() {
     <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('ruins')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
-    <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}</div>${toggleRow('razeCities')}</section>
+    <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}${toggleRow('ranged')}</div>${toggleRow('razeCities')}</section>
     <section class="menu-sec"><h2>Diplomacy</h2>
       <div class="setting"><div class="setting-head"><span class="setting-title">Quick pick</span><span class="setting-help">Each part below is its own On / Off / Random.</span></div>
         <div class="chips"><button class="chip-opt" data-diplo="true">All on</button><button class="chip-opt" data-diplo="false">All off</button><button class="chip-opt" data-diplo="random">Random subset</button></div></div>

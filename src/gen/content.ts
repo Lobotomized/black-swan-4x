@@ -788,6 +788,25 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     }
   }
 
+  // ---------------- Ranged attacks: an archer-like land unit in each tier, and a warship or two. From their own seed, after everything else
+  if (mechanics.ranged) {
+    const qr = Rng.derive(seed, 'ranged');
+    const give = (u: UnitTypeDef) => {
+      const e = makeEffect(qr, 'unit', u.tier, baseCtx(), `rg${u.id}`, 99, 'ranged', u.domain);
+      if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; u.effects.push(e.id); }
+    };
+    const land = Object.values(units).filter(u => !u.monster && !u.canFound && u.domain === 'land');
+    for (let t = 1; t <= depth; t++) {
+      const here = land.filter(u => u.tier === t);
+      // archers are neither the swift riders nor the shield walls, if the tier has a choice; the best Attack die shoots
+      const pref = here.filter(u => !u.tags.includes('swift') && !u.tags.includes('stalwart'));
+      const pick = (pref.length ? pref : here).sort((a, b) => dieMean(b.attack) - dieMean(a.attack) || a.id.localeCompare(b.id));
+      if (pick.length) give(pick[0]);
+    }
+    const ships = Object.values(units).filter(u => !u.monster && u.domain === 'water' && !u.effects.some(e => effects[e]?.action.kind === 'carry')).sort((a, b) => a.id.localeCompare(b.id));
+    for (const s of qr.shuffle(ships).slice(0, 2)) give(s);
+  }
+
   // ---------------- Ruins: a unit or two that know how to search them. From their own seed, after everything else
   if (mechanics.ruins) {
     const rr = Rng.derive(seed, 'ruins');

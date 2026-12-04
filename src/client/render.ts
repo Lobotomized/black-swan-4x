@@ -34,6 +34,9 @@ export class MapRenderer {
   /** Buildings outside cities: the free tiles a work waiting for its place may go */
   sites = new Set<number>();
   hoverTile: number | null = null;
+  /** Ranged attacks: tiles the selected shooter can hit, and the shots planned this turn */
+  targets = new Set<number>();
+  shots: { from: number; to: number }[] = [];
   /** A route to show before (or after) it is ordered: the whole way, with where each turn ends. */
   preview: { unit: number; path: number[]; perTurn: number; firm: boolean } | null = null;
   private dpr = 1;
@@ -440,6 +443,27 @@ export class MapRenderer {
         ctx.fillStyle = INK; ctx.fillText(label, end.x, y + 0.5 * px);
         ctx.restore();
       }
+    }
+
+    // Ranged attacks: targets in range ringed in red; planned shots as an arc with a crosshair
+    if (this.targets.size || this.shots.length) {
+      ctx.save();
+      for (const t of this.targets) {
+        const c = g.center(t);
+        ctx.beginPath(); ctx.arc(c.x, c.y, 0.42 * unitScale, 0, Math.PI * 2);
+        ctx.strokeStyle = '#8c2b1e'; ctx.lineWidth = 2.2 * px; ctx.setLineDash([4 * px, 3 * px]); ctx.stroke(); ctx.setLineDash([]);
+      }
+      for (const s of this.shots) {
+        const a = g.center(s.from), b = g.center(s.to);
+        const mx = (a.x + b.x) / 2 - (b.y - a.y) * 0.3, my = (a.y + b.y) / 2 + (b.x - a.x) * 0.3;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.quadraticCurveTo(mx, my, b.x, b.y);
+        ctx.strokeStyle = '#8c2b1e'; ctx.lineWidth = 2.4 * px; ctx.setLineDash([2 * px, 4 * px]); ctx.stroke(); ctx.setLineDash([]);
+        const r = 0.3 * unitScale;
+        ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+        ctx.moveTo(b.x - r * 1.4, b.y); ctx.lineTo(b.x + r * 1.4, b.y); ctx.moveTo(b.x, b.y - r * 1.4); ctx.lineTo(b.x, b.y + r * 1.4);
+        ctx.lineWidth = 2 * px; ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // planned paths
