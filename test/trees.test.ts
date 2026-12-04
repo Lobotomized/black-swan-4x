@@ -101,3 +101,21 @@ describe('three trees', () => {
     expect(saw).toBe(true);
   });
 });
+
+describe('each tree shows only its own discoveries', () => {
+  it('the found-tree views of Knowledge, Culture and Magic share no discovery', async () => {
+    const { buildTree } = await import('../src/client/tree');
+    const s = game({ cultureTree: true, magicTree: true, spells: true });
+    play(s, 40);
+    const v = viewFor(s, 0);
+    const ids = (l: 'knowledge' | 'culture' | 'magic') => buildTree(v, l).filter(n => n.id.startsWith('k:')).map(n => n.id.slice(2));
+    const [k, c, m] = [ids('knowledge'), ids('culture'), ids('magic')];
+    expect(c.length).toBeGreaterThan(0);
+    expect(m.length).toBeGreaterThan(0);
+    for (const [l, list] of [['knowledge', k], ['culture', c], ['magic', m]] as const) for (const id of list) expect(s.content.knowledge[id].tree ?? 'knowledge').toBe(l);
+    expect(k.length + c.length + m.length).toBe(v.knowledge.length);
+    // refinements sit in one tree only
+    const techs = (l: 'knowledge' | 'culture' | 'magic') => buildTree(v, l).filter(n => n.kind === 'tech').length;
+    expect(techs('knowledge') + techs('culture') + techs('magic')).toBe(v.upgrades.length);
+  });
+});

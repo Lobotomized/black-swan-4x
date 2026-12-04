@@ -4,11 +4,11 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, lanesOf, withLane, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
-import type { Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog } from './types';
+import type { Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
 import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, type CityFocus, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
 
@@ -72,6 +72,8 @@ export interface ViewKnowledge {
   id: string; name: string; kind: string; text: string; tier: number;
   unlocks: { unit?: string; building?: string; resource?: string; effects?: string[]; work?: string };
   from: Topic; fromLabel: string; turn: number;
+  /** the tree it belongs to (Knowledge, Culture or Magic) */
+  lane: Lane;
 }
 export interface ViewSpell {
   id: string; name: string; tier: number; target: SpellTarget; text: string;
@@ -165,7 +167,8 @@ export interface PlayerView {
   buildings: Record<string, ViewBuilding>;
   resources: Record<string, ViewResource>;
   knowledge: ViewKnowledge[];
-  upgrades: UpgradeLog[];
+  /** each refinement, with the tree it was made in */
+  upgrades: (UpgradeLog & { lane: Lane })[];
   effects: Record<string, ViewEffect>;
   ponder: {
     topic: Topic; label: string; power: number; parts: { label: string; amount: number }[];
@@ -472,7 +475,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     const f = p.found[k] ?? { from: 'everything', turn: 0 };
     return {
       id: k, name: d.name, kind: d.kind, text: effects.length || d.kind !== 'bonus' ? d.text : '', tier: d.tier,
-      unlocks: { ...d.unlocks, effects }, from: f.from, fromLabel: topicLabel(state, f.from), turn: f.turn,
+      unlocks: { ...d.unlocks, effects }, from: f.from, fromLabel: topicLabel(state, f.from), turn: f.turn, lane: laneOf(d),
     };
   });
   for (const e of p.globalEffects) if (canSee(e)) effectIds.add(e);
@@ -493,7 +496,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       ponders: x.id !== pid && (p.foresightUntil ?? 0) >= state.turn && x.ponderTopic ? topicLabel(state, x.ponderTopic) : undefined,
     })),
     foresight: (p.foresightUntil ?? 0) >= state.turn ? p.foresightUntil! : 0,
-    units, cities, unitTypes, buildings, resources, knowledge, upgrades: [...p.upgrades], effects,
+    units, cities, unitTypes, buildings, resources, knowledge, upgrades: p.upgrades.map(u => ({ ...u, lane: techLane(state, u.topic) })), effects,
     ponder: {
       topic: p.ponderTopic, label: topicLabel(state, p.ponderTopic), power: pb.total, parts: pb.parts,
       topics: topicsFor(state, pid).map(t => ({ ...t, progress: p.ponder[t.topic]?.progress ?? 0 })),

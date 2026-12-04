@@ -1229,10 +1229,11 @@ function closeScreen() { openScreen = null; screen.hidden = true; screen.innerHT
 function renderScreen() {
   if (!view || !openScreen) return;
   const v = view, L = laneV();
+  const laneKnown = v.knowledge.filter(k => (k.lane ?? 'knowledge') === uiLane), laneUps = v.upgrades.filter(u => (u.lane ?? 'knowledge') === uiLane);
   screen.hidden = false;
   if (openScreen === 'diplo') { if (v.diplomacy) renderDiploScreen(); else closeScreen(); return; }
   const title = openScreen === 'tree' ? (uiLane === 'knowledge' ? 'Knowledge' : `${L.name} tree`) : 'Tech';
-  const sub = openScreen === 'tree' ? (L.atlas && treeTab === 'atlas' ? `Every discovery in this ${uiLane === 'knowledge' ? 'match' : 'tree'}: you know ${L.atlas.filter(n => n.known).length} of ${L.atlas.length}. ${L.research ? 'Tap any to make it your goal: the whole way there lights up, and research learns it step by step.' : 'Bold ones are within reach of your pondering.'}` : `${v.knowledge.length} discoveries, ${v.upgrades.length} upgrades. Only what you know is drawn.`) : 'Your units and the upgrades you have made for them';
+  const sub = openScreen === 'tree' ? (L.atlas && treeTab === 'atlas' ? `Every discovery in this ${uiLane === 'knowledge' ? 'match' : 'tree'}: you know ${L.atlas.filter(n => n.known).length} of ${L.atlas.length}. ${L.research ? 'Tap any to make it your goal: the whole way there lights up, and research learns it step by step.' : 'Bold ones are within reach of your pondering.'}` : `${laneKnown.length} ${laneKnown.length === 1 ? 'discovery' : 'discoveries'}${laneUps.length || uiLane === 'knowledge' ? `, ${laneUps.length} ${laneUps.length === 1 ? 'upgrade' : 'upgrades'}` : ''} in this tree. Only what you know is drawn.`) : 'Your units and the upgrades you have made for them';
   const switcher = openScreen === 'tree' && lanesHere().length > 1
     ? `<div class="tree-switch" role="tablist" aria-label="Trees">${lanesHere().map(l => { const lv = laneV(l); return `<button class="tree-switch-btn lane-${l} ${l === uiLane ? 'on' : ''}" role="tab" aria-selected="${l === uiLane}" data-lane-tab="${l}"><span class="mark">${l === 'knowledge' ? '∴' : lv.mark}</span> ${l === 'knowledge' ? 'Knowledge tree' : `${lv.name} tree`}${topicOf(l) ? '' : ' <small>(nothing chosen)</small>'}</button>`; }).join('')}</div>`
     : '';
@@ -1256,10 +1257,10 @@ function renderScreen() {
       showAtlasCard(id);
     }));
   } else if (openScreen === 'tree') {
-    if (v.atlas) { main.innerHTML = treeTabs(); wireTreeTabs(); }
-    if (!v.knowledge.length && !v.upgrades.length) { main.innerHTML = `<p class="muted pad">Nothing yet. Choose something to ponder from the ∴ chip at the top.</p>`; return; }
-    main.innerHTML = `${v.atlas ? treeTabs() : ''}<div class="tree-box" id="tree-box">${treeSVG(v, buildTree(v))}</div>`;
-    if (v.atlas) wireTreeTabs();
+    const empty = `<p class="muted pad">Nothing in this tree yet. ${uiLane === 'knowledge' ? 'Choose something to ponder from the ∴ chip at the top.' : `Choose what this tree works on from its ${L.mark} chip at the top.`}</p>`;
+    if (!laneKnown.length && !laneUps.length) { main.innerHTML = `${L.atlas ? treeTabs() : ''}${empty}`; if (L.atlas) wireTreeTabs(); return; }
+    main.innerHTML = `${L.atlas ? treeTabs() : ''}<div class="tree-box" id="tree-box">${treeSVG(v, buildTree(v, uiLane))}</div>`;
+    if (L.atlas) wireTreeTabs();
     const box = $('tree-box');
     const pz = enablePanZoom(box, box.querySelector('svg')!);
     box.querySelectorAll<SVGGElement>('.tnode.click').forEach(n => n.addEventListener('click', () => { if (!pz.wasDrag()) showScreenCard(n.dataset.card!); }));

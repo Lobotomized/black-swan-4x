@@ -2070,7 +2070,7 @@ export const laneOf = (k: KnowledgeDef | undefined): Lane => k?.tree ?? 'knowled
 /** Is this discovery in the tree being worked? */
 export const inLane = (k: KnowledgeDef | undefined) => laneOf(k) === LANE;
 /** Refinements (techs) belong to a tree too: spells' to the Magic tree when it is in play. */
-function techLane(state: GameState, topic: string): Lane { return topic.startsWith('spell:') && magicTreeOn(state) ? 'magic' : 'knowledge'; }
+export function techLane(state: GameState, topic: string): Lane { return topic.startsWith('spell:') && magicTreeOn(state) ? 'magic' : 'knowledge'; }
 /** Run fn with this player's pondering fields (topic, thought, barren, research) holding the given tree's. */
 export function withLane<T>(state: GameState, p: PlayerState, lane: Lane, fn: () => T): T {
   if (lane === LANE) return fn();
