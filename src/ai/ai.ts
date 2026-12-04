@@ -6,7 +6,7 @@ import { actionPointsOn, affordableOrders, spendsAp,
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
   defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
-  policiesOn, policyProblem, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp } from '../core/engine';
+  policiesOn, policyProblem, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { SpellCast, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
 import { TERRAINS } from '../core/types';
@@ -497,9 +497,14 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   // a work outside the city (Buildings outside cities), if one is worth more than any building
   const work = worksOn(state) ? bestWork(state, p, c, tight, res) : undefined;
   if (bOpts.length) {
+    // Housing and Amenities: a city out of room, or unhappy, wants what fixes it
+    const roomless = housingOn(state) && (c.size ?? 1) >= cityHousing(state, c).total - 1;
+    const sad = amenitiesOn(state) && ['displeased', 'unrest'].includes(cityAmenities(state, c).mood);
+    const needBonus = (effs: string[]) => effs.reduce((s, e) => { const k = content.effects[e]?.action.kind; return s + (roomless && k === 'shelter' ? 5 : 0) + (sad && k === 'delight' ? 6 : 0); }, 0);
     const score = (b: typeof bOpts[number]) => b.ponderPower * 1.5 + Object.entries(b.produces).reduce((s, [r, n]) => s + (r === 'food' ? 0 : n), 0) + buildingFood(state, b.id) * (tight ? 3 : 1.5) + b.effects.reduce((s, e) => s + (content.effects[e]?.cost ?? 0), 0) * 1.5
       + (b.waterProduction ? 1.5 : 0) + (b.navalDiscount ? 0.5 : 0) + adjacencyGain(state, b.adjacency, c.tile) * giveWeight(b.adjacency?.gives, tight)
-      + (b.wonder ? 4 : 0); // a wonder takes no slot, scores well, and a rival may take it first
+      + (b.wonder ? 4 : 0) // a wonder takes no slot, scores well, and a rival may take it first
+      + needBonus(b.effects);
     const best = bOpts.sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id))[0];
     if (work && work.score >= score(best)) return work.build;
     return `building:${best.id}`;

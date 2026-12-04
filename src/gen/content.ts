@@ -843,6 +843,9 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
       economic: ['produce', 'harvest', 'amplify', 'tariff', 'barter', 'grow', 'ponderPower'],
       diplomatic: ['prolong', 'envoy', 'scholars', 'sight', 'culture', 'acclaim', 'echo', 'mentor'],
     };
+    // (only when their options are on, so the rest of the deal is the same without them)
+    if (mechanics.housing) VERBS.economic.push('shelter');
+    if (mechanics.amenities) VERBS.diplomatic.push('delight');
     const KINDS: CardKind[] = ['military', 'economic', 'diplomatic'];
     const govs: Record<string, GovernmentDef> = {}, cards: Record<string, CardDef> = {};
     const nG = Math.max(4, Math.min(6, Math.round(3 + depth * 0.5)));
@@ -873,6 +876,25 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     const pool = mids.length ? mids : Object.values(buildings).filter(b => !b.wonder).sort((a, b) => a.id.localeCompare(b.id));
     if (pool.length) { const b = gr.pick(pool); const e = makeEffect(gr, 'building', b.tier, gctx, `gv${gN++}`, 99, 'charter'); if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); } }
     governments = { governments: govs, cards };
+  }
+
+  // ---------------- Housing: a building or two that house more citizens. From their own seed, after everything else
+  if (mechanics.housing && mechanics.population) {
+    const hr = Rng.derive(seed, 'housing');
+    const pool = Object.values(buildings).filter(b => !b.wonder && b.tier <= 3).sort((a, b) => a.id.localeCompare(b.id));
+    for (const b of hr.shuffle(pool).slice(0, 2)) {
+      const e = makeEffect(hr, 'building', b.tier, baseCtx(), `hs${b.id}`, 99, 'shelter');
+      if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); }
+    }
+  }
+  // ---------------- Amenities: a building or two, and every wonder, that bring amenities. From their own seed, after everything else
+  if (mechanics.amenities) {
+    const ar2 = Rng.derive(seed, 'amenities');
+    const pool = Object.values(buildings).filter(b => !b.wonder && b.tier <= 3).sort((a, b) => a.id.localeCompare(b.id));
+    for (const b of [...ar2.shuffle(pool).slice(0, 2), ...Object.values(buildings).filter(b => b.wonder).sort((a, b) => a.id.localeCompare(b.id))]) {
+      const e = makeEffect(ar2, 'building', b.tier, baseCtx(), `am${b.id}`, 99, 'delight');
+      if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); }
+    }
   }
 
   // ---------------- Gold: a market or two that make gold, and a raider that plunders. From their own seed, after everything else

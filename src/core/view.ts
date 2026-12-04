@@ -5,7 +5,7 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, housingOn, amenitiesOn, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
@@ -63,6 +63,11 @@ export interface ViewCity {
   foreseen?: string;
   /** Gold (yours): the price of what it builds now and why it can't be bought (''), and the tiles it could buy, with their prices */
   buy?: { price: number; problem: string }; buyTiles?: Record<number, number>;
+  /** Housing (yours): how many citizens the city houses, and from where; Amenities (yours): what it has and needs, and its mood */
+  housing?: { total: number; parts: { label: string; amount: number }[] };
+  amenities?: { have: number; need: number; parts: { label: string; amount: number }[]; mood: string; production: number };
+  /** Housing and Amenities: the share of the Food surplus that goes to growth, and why it is less than all */
+  growthShare?: { pct: number; why: string };
   buildOptions?: BuildOption[];
   /** what works and neighbourhoods add to this city (yours only; empty when both are off) */
   extras?: { label: string; gives: string; amount: number }[];
@@ -475,6 +480,9 @@ export function viewFor(state: GameState, pid: number): PlayerView {
         if (bp !== null) vc.buy = { price: bp, problem: buyProblem(state, city, terr) };
         vc.buyTiles = buyableTiles(state, city, terr);
       }
+      if (housingOn(state)) vc.housing = cityHousing(state, city, terr);
+      if (amenitiesOn(state)) { const a = cityAmenities(state, city, terr); vc.amenities = { ...a, production: MOOD_PRODUCTION[a.mood] }; }
+      if (populationOn(state) && (housingOn(state) || amenitiesOn(state))) vc.growthShare = growthShare(state, city, terr);
       vc.buildOptions = opts;
     }
     if (healthOn(state)) { vc.hp = cityHp(state, city); vc.maxHp = cityMaxHp(state, city); }

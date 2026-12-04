@@ -198,7 +198,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶',
 };
 let rulesKey = '';
 function drawRules() {
@@ -878,6 +878,7 @@ function cityPanel(c: ViewCity): string {
   const build = cityBuild.has(c.id) ? cityBuild.get(c.id) : c.build;
   if (c.extras?.length) h += `<h3>${v.works ? 'Works and neighbourhood' : 'Neighbourhood'}</h3><ul class="abilities">${c.extras.map(x => `<li>${esc(x.label)}: +${x.amount} ${esc(giveWord(v, x.gives))}</li>`).join('')}</ul>`;
   if (c.pop) h += popSection(c);
+  if (c.housing || c.amenities) h += moodSection(c);
   h += `<h3>Production · ${c.production}/turn</h3>`;
   if (c.amp) h += `<p class="muted">${c.amp.base} production × ${c.amp.total}% amplifier${c.amp.parts.length ? ` (100%${c.amp.parts.map(x => ` ${x.amount < 0 ? '−' : '+'}${Math.abs(x.amount)}% ${esc(x.label)}`).join(',')})` : ''}</p>`;
   if (!c.build && !cityBuild.has(c.id)) h += `<p class="warn">This city is producing nothing. Pick something to produce.</p>`;
@@ -943,16 +944,36 @@ function buyTileAt(tile: number) {
   selection = { kind: 'city', id: bt.city }; drawTop(); renderPanel();
 }
 
+const MOOD_WORD: Record<string, string> = { ecstatic: 'Ecstatic', happy: 'Happy', content: 'Content', displeased: 'Displeased', unrest: 'In unrest' };
+/** Housing and Amenities in a city panel. */
+function moodSection(c: ViewCity): string {
+  let h = '';
+  const parts = (ps: { label: string; amount: number }[]) => ps.map(x => `${esc(x.label)} ${x.amount < 0 ? '−' : '+'}${Math.abs(x.amount)}`).join(', ');
+  if (c.housing) {
+    const size = c.pop?.size ?? 1, full = size >= c.housing.total;
+    h += `<h3>Housing · ${size} of ${c.housing.total}</h3><p class="${full ? 'warn' : 'muted'} small">${full ? 'No room: the city cannot grow until it has more housing. ' : size >= c.housing.total - 1 ? 'Nearly full: growth is halved. ' : ''}From ${parts(c.housing.parts)}.</p>`;
+  }
+  if (c.amenities) {
+    const a = c.amenities, d = a.have - a.need;
+    const cls = d < 0 ? 'warn' : 'muted';
+    h += `<h3>Amenities · ${a.have} of ${a.need} needed</h3><p class="${cls} small"><b>${MOOD_WORD[a.mood] ?? a.mood}</b>${a.production ? `: production ${a.production > 0 ? '+' : '−'}${Math.abs(a.production)}%` : ''}${a.mood === 'displeased' ? ', growth halved' : a.mood === 'unrest' ? ', no growth' : ''}. From ${parts(a.parts)}.</p>`;
+  }
+  if (c.growthShare && c.growthShare.pct < 100 && c.growthShare.why) h += `<p class="muted small">Growth: ${c.growthShare.pct}% of the spare Food (${esc(c.growthShare.why)}).</p>`;
+  return h;
+}
+
 const FOCUS_LABEL: Record<CityFocus, string> = { balanced: 'Balanced', food: 'Food', production: 'Production', knowledge: 'Knowledge' };
 /** Population: size, growth, and the focus that decides which tiles the citizens work. */
 function popSection(c: ViewCity): string {
   const pop = c.pop!;
   const f = cityFocus.get(c.id) ?? pop.focus;
   const k = pop.plans[f];
-  const turns = k.net > 0 ? Math.ceil((pop.need - pop.growth) / k.net) : 0;
+  // Housing and Amenities: only a share of the surplus may go to growth
+  const share = c.growthShare?.pct ?? 100, gain = k.net > 0 ? Math.floor(k.net * share / 100) : k.net;
+  const turns = gain > 0 ? Math.ceil((pop.need - pop.growth) / gain) : 0;
   let h = `<h3>Population · size ${pop.size}</h3>`;
   h += `<div class="bar"><div style="width:${Math.min(100, (100 * pop.growth) / pop.need)}%"></div></div>`;
-  h += `<p class="muted">${pop.growth}/${pop.need} Food stored. ${k.food} Food made, ${k.eats} eaten: ${k.net > 0 ? `+${k.net} a turn, grows in ${turns} ${turns === 1 ? 'turn' : 'turns'}` : k.net === 0 ? 'no surplus, it holds its size' : `${k.net} a turn, it will shrink`}.</p>`;
+  h += `<p class="muted">${pop.growth}/${pop.need} Food stored. ${k.food} Food made, ${k.eats} eaten: ${k.net > 0 ? (gain > 0 ? `+${k.net} a turn${gain < k.net ? ` (${gain} to growth)` : ''}, grows in ${turns} ${turns === 1 ? 'turn' : 'turns'}` : `+${k.net} a turn, but it cannot grow now`) : k.net === 0 ? 'no surplus, it holds its size' : `${k.net} a turn, it will shrink`}.</p>`;
   h += `<p class="muted">${k.worked.length} working tiles (highlighted), ${k.prod} production with the centre${k.specialists ? `, ${k.specialists} ${k.specialists === 1 ? 'specialist' : 'specialists'} in buildings (+${k.specialists * 2} ponder power)` : ''}${k.idle ? `, ${k.idle} idle` : ''}.${pop.grow ? ` Buildings add ${pop.grow} Food.` : ''}</p>`;
   h += `<div class="focus" role="group" aria-label="City focus">${CITY_FOCI.map(x => `<button class="opt ${x === f ? 'sel' : ''}" data-focus="${x}">${FOCUS_LABEL[x]}</button>`).join('')}</div>`;
   if (f !== pop.focus) h += `<p class="muted">The citizens switch to ${FOCUS_LABEL[f]} when the turn ends.</p>`;
@@ -1905,6 +1926,8 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   wonders: { title: 'Wonders', help: 'Great buildings, each a discovery, that only one city in the world can raise. They take no building slot and give a lot; if a rival finishes one first, your work on it is lost.', off: 'Off: no wonders.' },
   cultureTree: { title: 'Culture tree', help: 'A second knowledge tree, worked with culture instead of ponder power (every city makes 1 culture a turn; some buildings and abilities more). It follows the Knowledge tree\'s rules: pondered, or researched with Science, hidden or visible, learned in order. Its discoveries are abilities for your realm, buildings, and (with social policies) new policies.', off: 'Off: one knowledge tree.' },
   magicTree: { title: 'Magic tree', help: 'A third knowledge tree, worked with magic (every city makes 1 magic a turn; some buildings and abilities more). It follows the Knowledge tree\'s rules. With the spellbook on, every spell is in it; its other discoveries are magical abilities and buildings.', off: 'Off: no Magic tree; spells (if on) are in the Knowledge tree.' },
+  housing: { title: 'Housing', help: 'Only with Population. Each city houses so many citizens: 3, 2 more by the water, plus what its buildings, works on its land and abilities add. One citizen short of the cap, growth is halved; at the cap it stops. Adds the shelter verb.', off: 'Off: cities grow as far as their Food allows.' },
+  amenities: { title: 'Amenities', help: 'Cities need amenities as they grow (one for every two citizens; without Population, one plus one for every two buildings). Each city has one (the capital two), one more for every three kinds of resource your realm gathers, and what buildings, wonders and abilities add. A surplus speeds production (+10%, +20% at three or more); a shortfall slows it (−15%, −35% at three or more short) and halves or stops growth. Adds the delight verb.', off: 'Off: no amenities and no moods.' },
   gold: { title: 'Gold and buying', help: 'Cities make gold each turn (3 each, the capital 2 more; markets and some abilities add). Units cost 1 gold a turn (2 from tier 3; settlers nothing) and buildings past the first tier cost 1. If the treasury runs dry, units are disbanded. Spend gold to buy what a city is building (done this turn; wonders cannot be bought) or a tile next to its land. Adds the coin and plunder verbs.', off: 'Off: no gold, no upkeep and no buying.' },
   governments: { title: 'Governments', help: 'Take a government (in the style of Civilization VI): it gives one bonus and slots for military, economic, diplomatic and wildcard policy cards. Fill the slots with cards and swap them any turn; the government can change every 5 turns. Better governments and cards open with more discoveries, and a building adds a wildcard slot. Governments and cards come from the effect grammar. Works with or without Social policies.', off: 'Off: no governments and no policy cards.' },
   policies: { title: 'Social policies', help: 'Cities make culture each turn; spend it on policies in themed branches (in the style of Civilization V). Embrace a branch, adopt its policies one by one, and finish it for its crown. Later branches open with more discoveries; some shut each other out. Every policy comes from the effect grammar.', off: 'Off: no culture and no policies.' },
@@ -2036,7 +2059,7 @@ function showMenu() {
       ${toggleRow('fog')}
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${prebuiltRow()}<div class="${blueprintOf(prebuilt) ? 'disabled-setting' : ''}">${settingRow('depth')}${settingRow('breadth')}</div>${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
-    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('gold')}</section>
+    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('gold')}<div class="${toggles.population === false ? 'disabled-setting' : ''}">${toggleRow('housing')}</div>${toggleRow('amenities')}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('ruins')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}${toggleRow('ranged')}</div>${toggleRow('razeCities')}</section>

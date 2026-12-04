@@ -145,6 +145,8 @@ export type Action =
   | { kind: 'fortify'; amount: number } // passive (work): your units on it or next to it roll this much higher when defending
   | { kind: 'industry'; amount: number } // passive (work): the city whose land it stands on gets this much more production
   // ---- Seasons (they only ever touch abilities)
+  | { kind: 'shelter'; amount: number } // passive: Housing: this city (or every city of yours) houses this many more citizens
+  | { kind: 'delight'; amount: number } // passive: Amenities: this city (or every city of yours) has this many more amenities
   | { kind: 'coin'; amount: number } // passive: Gold: this city (or every city of yours) makes this much more gold each turn
   | { kind: 'plunder'; amount: number } // Gold: you gain this much gold
   | { kind: 'charter'; amount: number } // passive (building): Governments: this many more wildcard policy slots while the city stands
@@ -465,6 +467,10 @@ export interface Mechanics {
   governments: boolean;
   /** Gold: cities make gold; units and buildings cost gold upkeep; gold buys units, buildings and tiles outright */
   gold: boolean;
+  /** Housing (needs Population): each city houses only so many citizens; growth slows near the cap and stops at it; water, buildings and works raise it */
+  housing: boolean;
+  /** Amenities: cities need amenities as they grow (from resources, buildings, wonders and abilities); a surplus speeds production, a shortfall slows it and stalls growth */
+  amenities: boolean;
   /** Learn in order: nothing can be learned (found, researched, traded, stolen) before everything its effect names is known */
   strictOrder: boolean;
   /** Taken cities: a city that falls is destroyed (on) instead of changing hands (off, the standard game) */
@@ -483,7 +489,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
-  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false,
+  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */

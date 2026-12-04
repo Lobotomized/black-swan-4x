@@ -189,12 +189,28 @@ export function cityCitizens(state: GameState, c: City, tiles: number[]): Citize
   }
   return { size, worked: worked.sort((a, b) => a - b), specialists, idle, food, prod, eats, net: food - eats, grow, growth: c.growth ?? 0, need: growthNeed(size), focus };
 }
+/** Housing and Amenities: what of a city's Food surplus goes to growth (all of it when both are off). */
+export function growthShare(state: GameState, c: City, terr = territory(state)): { pct: number; why: string } {
+  let pct = 100, why = '';
+  if (housingOn(state)) {
+    const h = cityHousing(state, c, terr).total, size = Math.max(1, c.size ?? 1);
+    if (size >= h) { pct = 0; why = `no room: housing ${h}`; }
+    else if (size >= h - 1) { pct = 50; why = `nearly out of housing (${h})`; }
+  }
+  if (amenitiesOn(state)) {
+    const m = cityAmenities(state, c, terr).mood;
+    if (m === 'unrest') { pct = 0; why = why || 'unrest'; }
+    else if (m === 'displeased') { pct = Math.min(pct, 50); why = why || 'displeased'; }
+  }
+  return { pct, why };
+}
 /** Phase 4: every city stores its Food surplus and grows (or shrinks when it goes hungry). */
 function growCities(state: GameState, terr: Int32Array) {
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) {
     const k = cityCitizens(state, c, cityTiles(state, c, terr));
     c.size = k.size;
-    c.growth = (c.growth ?? 0) + k.net;
+    const net = k.net > 0 && (housingOn(state) || amenitiesOn(state)) ? Math.floor(k.net * growthShare(state, c, terr).pct / 100) : k.net;
+    c.growth = (c.growth ?? 0) + net;
     if (c.growth >= k.need) {
       c.size++; c.growth = 0;
       event(state, 'growth', `${c.name} grew to size ${c.size}.`, [c.owner], c.tile, { city: c.id });
@@ -203,6 +219,41 @@ function growCities(state: GameState, terr: Int32Array) {
       if (c.size > 1) { c.size--; event(state, 'growth', `${c.name} went hungry and shrank to size ${c.size}.`, [c.owner], c.tile, { city: c.id }); }
     }
   }
+}
+
+// ---------------------------------------------------------------- Housing and Amenities
+// Housing (with Population): each city houses so many citizens: 3, +2 by the water, plus what its buildings,
+// the realm's abilities (the shelter verb) and the works on its land add. Growth halves one short of the cap
+// and stops at it. Amenities: a city needs one for every two citizens (without Population: one, and one more
+// for every two buildings); it has one of its own (the capital two), one for every three kinds of resource
+// the realm gathers, and what buildings, wonders and abilities add (the delight verb). The balance sets its mood.
+export const housingOn = (state: GameState) => !!state.settings.mechanics?.housing && populationOn(state);
+export const amenitiesOn = (state: GameState) => !!state.settings.mechanics?.amenities;
+export interface CityPart { label: string; amount: number }
+export function cityHousing(state: GameState, c: City, terr = territory(state)): { total: number; parts: CityPart[] } {
+  const parts: CityPart[] = [{ label: 'the city', amount: 3 }];
+  if (isCoastal(state, c, terr)) parts.push({ label: 'by the water', amount: 2 });
+  for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b]?.effects ?? [], 'shelter')) if (e.action.kind === 'shelter') parts.push({ label: state.content.buildings[b].name, amount: e.action.amount });
+  const p = state.players[c.owner];
+  if (p) for (const e of FOOD_PASSIVE(state, p.globalEffects, 'shelter')) if (e.action.kind === 'shelter') parts.push({ label: e.name || 'an ability', amount: e.action.amount });
+  if (worksOn(state)) { const n = cityTiles(state, c, terr).filter(t => workAt(state, t)).length; if (n) parts.push({ label: `${n} ${n === 1 ? 'work' : 'works'} on its land`, amount: n }); }
+  return { total: parts.reduce((s, x) => s + x.amount, 0), parts };
+}
+export type Mood = 'ecstatic' | 'happy' | 'content' | 'displeased' | 'unrest';
+/** Production change by mood, in percent. */
+export const MOOD_PRODUCTION: Record<Mood, number> = { ecstatic: 20, happy: 10, content: 0, displeased: -15, unrest: -35 };
+export function cityAmenities(state: GameState, c: City, terr = territory(state)): { have: number; need: number; parts: CityPart[]; mood: Mood } {
+  const parts: CityPart[] = [{ label: c.capital ? 'the capital' : 'the city', amount: c.capital ? 2 : 1 }];
+  const kinds = Object.values(resourceIncome(state, c.owner, terr)).filter(n => n > 0).length;
+  if (kinds >= 3) parts.push({ label: `${kinds} kinds of resource`, amount: Math.floor(kinds / 3) });
+  for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b]?.effects ?? [], 'delight')) if (e.action.kind === 'delight') parts.push({ label: state.content.buildings[b].name, amount: e.action.amount });
+  const p = state.players[c.owner];
+  if (p) for (const e of FOOD_PASSIVE(state, p.globalEffects, 'delight')) if (e.action.kind === 'delight') parts.push({ label: e.name || 'an ability', amount: e.action.amount });
+  const have = parts.reduce((s, x) => s + x.amount, 0);
+  const need = populationOn(state) ? Math.ceil(Math.max(1, c.size ?? 1) / 2) : 1 + Math.floor(c.buildings.filter(b => !state.content.buildings[b]?.wonder).length / 2);
+  const d = have - need;
+  const mood: Mood = d >= 3 ? 'ecstatic' : d >= 1 ? 'happy' : d === 0 ? 'content' : d >= -2 ? 'displeased' : 'unrest';
+  return { have, need, parts, mood };
 }
 
 // ---------------------------------------------------------------- Production (amplifier)
@@ -221,7 +272,8 @@ export function cityAmplifier(state: GameState, c: City): { total: number; parts
 }
 /** What a city adds to its build each turn: its production, amplified (just its production when the option is off). */
 export function cityOutput(state: GameState, c: City, tiles: number[]): number {
-  const prod = cityProduction(state, c, tiles);
+  let prod = cityProduction(state, c, tiles);
+  if (amenitiesOn(state)) prod = Math.max(0, Math.round(prod * (100 + MOOD_PRODUCTION[cityAmenities(state, c).mood]) / 100));
   return productionOn(state) ? Math.round(prod * cityAmplifier(state, c).total / 100) : prod;
 }
 
