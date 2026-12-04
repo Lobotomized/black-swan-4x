@@ -145,6 +145,8 @@ export type Action =
   | { kind: 'fortify'; amount: number } // passive (work): your units on it or next to it roll this much higher when defending
   | { kind: 'industry'; amount: number } // passive (work): the city whose land it stands on gets this much more production
   // ---- Seasons (they only ever touch abilities)
+  | { kind: 'coin'; amount: number } // passive: Gold: this city (or every city of yours) makes this much more gold each turn
+  | { kind: 'plunder'; amount: number } // Gold: you gain this much gold
   | { kind: 'charter'; amount: number } // passive (building): Governments: this many more wildcard policy slots while the city stands
   | { kind: 'command'; amount: number } // passive: this many more action points each turn (a building, or the whole realm)
   | { kind: 'delve' } // passive: ruins spring no traps on this unit (or your units), and give it more
@@ -279,6 +281,10 @@ export const SLOT_KINDS: SlotKind[] = ['military', 'economic', 'diplomatic', 'wi
 export interface GovernmentDef { id: string; name: string; effect: string; slots: Record<SlotKind, number>; minKnown: number }
 /** Governments: a policy card fills one slot of its kind (or a wildcard); its effect holds only while it sits in a slot. */
 export interface CardDef { id: string; name: string; kind: CardKind; effect: string; minKnown: number }
+/** Gold: gold every city makes each turn (the capital makes more), what a unit or a building costs in upkeep, and the price of production. */
+export const GOLD_PER_CITY = 3;
+export const GOLD_CAPITAL = 2;
+export const GOLD_PER_PRODUCTION = 2.5;
 /** Governments: turns between changes of government. */
 export const GOVERNMENT_COOLDOWN = 5;
 export interface PolicyDef { id: string; name: string; branch: string; effect: string; requires?: string; /** Culture tree: the discovery that opens this policy (it is not needed for the branch's crown) */ culture?: string }
@@ -457,6 +463,8 @@ export interface Mechanics {
   policies: boolean;
   /** Governments: a realm picks a government (its bonus, and slots for military, economic, diplomatic and wildcard cards) and fills the slots with policy cards it can swap */
   governments: boolean;
+  /** Gold: cities make gold; units and buildings cost gold upkeep; gold buys units, buildings and tiles outright */
+  gold: boolean;
   /** Learn in order: nothing can be learned (found, researched, traded, stolen) before everything its effect names is known */
   strictOrder: boolean;
   /** Taken cities: a city that falls is destroyed (on) instead of changing hands (off, the standard game) */
@@ -475,7 +483,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
-  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false,
+  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -603,6 +611,8 @@ export interface PlayerState {
   government?: string;
   cards?: string[];
   governedSince?: number;
+  /** Gold: the treasury */
+  gold?: number;
   /** Three trees: pondering or research in the Culture and Magic trees (the Knowledge tree uses the fields above) */
   lanes?: Partial<Record<'culture' | 'magic', LaneState>>;
   /** Global Effects: refinements per spell, and the turn each spell is ready again */
@@ -674,6 +684,8 @@ export interface City {
   stalled?: string;
   /** Population: citizens, Food stored toward the next one, and what the citizens favour */
   size?: number; growth?: number; focus?: CityFocus;
+  /** Gold: tiles bought for this city (its land, beyond its radius) */
+  bought?: number[];
 }
 /** Population: what a city's citizens favour when they pick their tiles. */
 export type CityFocus = 'balanced' | 'food' | 'production' | 'knowledge';
@@ -779,5 +791,5 @@ export interface GameSettings {
 
 // ---------------- orders ----------------
 export interface UnitOrder { unit: number; path?: number[]; found?: boolean; /** Ranged attacks: the tile to shoot at this turn (instead of moving) */ shoot?: number }
-export interface CityOrder { city: number; /** Ranged attacks: the tile a city with walls shoots at this turn */ shoot?: number; build?: string | null; /** Population: what the citizens favour */ focus?: CityFocus }
+export interface CityOrder { city: number; /** Gold: buy what the city is building now (it is done this turn), and/or buy a tile for its land */ buy?: boolean; buyTile?: number; /** Ranged attacks: the tile a city with walls shoots at this turn */ shoot?: number; build?: string | null; /** Population: what the citizens favour */ focus?: CityFocus }
 export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Governments: a government to take, and/or the cards to sit in its slots */ government?: { id?: string; cards?: string[] }; /** Three trees: the topic to ponder or the research goal in the Culture and Magic trees */ lanes?: Partial<Record<'culture' | 'magic', { ponder?: Topic; research?: string }>> }

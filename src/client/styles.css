@@ -322,3 +322,4 @@ details.online[open] summary { margin-bottom: 10px; }
 .slot.economic { border-color: #8a7a2e; }
 .slot.diplomatic { border-color: #3a6aa5; }
 .slot.wildcard { border-color: #7a4aa0; }
+.chip.gold b { color: #8a6a12; }

@@ -5,7 +5,7 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
@@ -46,6 +46,8 @@ export interface BuildOption {
   /** Food a unit eats (0 for buildings) */
   food: number;
   affordable: boolean; blocked?: string;
+  /** Gold: what it costs to buy outright (absent: it can't be bought) */
+  goldPrice?: number;
 }
 export interface ViewCity {
   id: number; owner: number; tile: number; name: string; capital: boolean; radius: number; buildings: string[];
@@ -59,6 +61,8 @@ export interface ViewCity {
   amp?: { total: number; base: number; parts: { label: string; amount: number }[] };
   /** foresight: what a foe's city is building */
   foreseen?: string;
+  /** Gold (yours): the price of what it builds now and why it can't be bought (''), and the tiles it could buy, with their prices */
+  buy?: { price: number; problem: string }; buyTiles?: Record<number, number>;
   buildOptions?: BuildOption[];
   /** what works and neighbourhoods add to this city (yours only; empty when both are off) */
   extras?: { label: string; gives: string; amount: number }[];
@@ -232,6 +236,8 @@ export interface PlayerView {
     /** what each rival has adopted (public, like Civ's) */
     rivals: { id: number; adopted: number; branches: string[] }[];
   };
+  /** Gold (null when off): the treasury, and what comes in and goes out each turn */
+  gold: null | { amount: number; net: number; income: { label: string; amount: number }[]; upkeep: { label: string; amount: number }[] };
   /** Governments (null when off): the government in power, its slots, the cards in them, and every government and card */
   governments: null | {
     current: string | null; since: number | null; changeIn: number;
@@ -463,6 +469,12 @@ export function viewFor(state: GameState, pid: number): PlayerView {
         opts.push({ id: `work:${w.id}`, label: w.name, cost: w.cost, resources: w.resources, kind: 'work', food: 0, affordable: resOk(w.resources), sites, blocked: sites.length ? undefined : `no free ${w.terrains.join(' or ')} in this city's land` });
       }
       if (worksOn(state) || neighbourhoodOn(state)) vc.extras = cityExtras(state, city, tiles).map(x => ({ label: x.label, gives: x.gives, amount: x.amount }));
+      if (goldOn(state)) {
+        for (const o of opts) { const gp = o.kind === 'work' ? null : buyPrice(state, city, o.id); if (gp !== null) o.goldPrice = gp; }
+        const bp = buyPrice(state, city);
+        if (bp !== null) vc.buy = { price: bp, problem: buyProblem(state, city, terr) };
+        vc.buyTiles = buyableTiles(state, city, terr);
+      }
       vc.buildOptions = opts;
     }
     if (healthOn(state)) { vc.hp = cityHp(state, city); vc.maxHp = cityMaxHp(state, city); }
@@ -543,6 +555,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     research: scienceOn(state) ? researchView(state, p) : null,
     works: worksOn(state) ? { tiles: workTiles, types: works } : null,
     policies: policiesOn(state) ? policiesView(state, p) : null,
+    gold: goldOn(state) ? { amount: p.gold ?? 0, ...goldBreakdown(state, p) } : null,
     governments: governmentsOn(state) ? governmentsView(state, p) : null,
     lanes: lanesOf(state).slice(1).map(l => laneView(state, p, l as 'culture' | 'magic')),
     ...(actionPointsOn(state) ? { ap: actionPoints(state, p) } : {}),

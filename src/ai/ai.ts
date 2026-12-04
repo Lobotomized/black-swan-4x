@@ -6,7 +6,7 @@ import { actionPointsOn, affordableOrders, spendsAp,
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
   defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
-  policiesOn, policyProblem, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp } from '../core/engine';
+  policiesOn, policyProblem, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { SpellCast, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
 import { TERRAINS } from '../core/types';
@@ -181,6 +181,9 @@ function planOrders(state: GameState, pid: number): Orders {
   const nearWater = (t: number) => grid.neighbors(t).some(n => isWater(state, n));
   const navalReason = enemyCities.some(c => nearWater(c.tile)) || enemiesVisible.some(e => e.domain === 'water' || nearWater(e.tile)) || islandSites.length > 0 || state.turn > 25;
   const wonderOpen = Object.values(state.content.buildings).some(b => b.wonder && canBuildBuilding(state, p, b.id) && !wonderCity(state, b.id));
+  // Gold: what the treasury makes each turn; one purchase a turn, keeping a reserve
+  const gold = goldOn(state) ? goldBreakdown(state, p) : null;
+  let treasury = p.gold ?? 0, bought = false;
   for (const c of myCities) {
     const o: CityOrder = { city: c.id };
     const threatened = enemiesVisible.some(e => grid.distance(e.tile, c.tile) <= 3);
@@ -199,6 +202,27 @@ function planOrders(state: GameState, pid: number): Orders {
       wantCarrier: islandSites.length > 0 && !ships.some(s => carryCapacity(state, s) > 0) && myCities.length + settlers.length >= targetCities - 1,
     });
     if (hoarding && !threatened && o.build && Object.values(buildResources(state, o.build)).some(n => n > 0)) o.build = c.build && !stuck ? undefined : null;
+    if (gold) {
+      // short of gold: no new soldiers unless the city is threatened
+      const nb = o.build;
+      if (nb?.startsWith('unit:') && unitUpkeep(state, nb.slice(5)) > 0 && !threatened && gold.net <= 0 && treasury < 25) {
+        const alt = chooseBuild(state, p, c, { wantSettler: false, militaryCount: 999, threatened: false, targetCities, losing, wantShip: false, income, spare, wantCarrier: false });
+        if (alt && !alt.startsWith('unit:')) o.build = alt;
+      }
+      const build = o.build !== undefined ? o.build : c.build;
+      if (!bought && build) {
+        const price = buyPrice(state, c, build);
+        const reserve = Math.max(10, -gold.net * 4);
+        // settlers, buildings and soldiers for a threatened city at once; anything else when the treasury is deep
+        const urgent = build === `unit:${settlerId}` || (threatened && build.startsWith('unit:')) || !build.startsWith('unit:');
+        const res = Object.entries(buildResources(state, build)).every(([r, n]) => (p.resources[r] ?? 0) >= n);
+        if (price !== null && res && treasury - price >= (urgent ? reserve : Math.max(reserve, price))) { o.buy = true; treasury -= price; bought = true; }
+      }
+      if (!bought && treasury > 80) {
+        const tiles = Object.entries(buyableTiles(state, c, terr)).sort((a, b) => a[1] - b[1] || Number(a[0]) - Number(b[0]));
+        if (tiles.length && treasury - tiles[0][1] >= 40) { o.buyTile = Number(tiles[0][0]); treasury -= tiles[0][1]; bought = true; }
+      }
+    }
     if (o.build?.startsWith('unit:')) spare -= typeFood(state, o.build.slice(5));
     orders.cities.push(o);
   }

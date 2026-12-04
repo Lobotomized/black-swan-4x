@@ -875,6 +875,21 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     governments = { governments: govs, cards };
   }
 
+  // ---------------- Gold: a market or two that make gold, and a raider that plunders. From their own seed, after everything else
+  if (mechanics.gold) {
+    const or = Rng.derive(seed, 'gold');
+    const pool = Object.values(buildings).filter(b => !b.wonder && b.tier <= 2).sort((a, b) => a.id.localeCompare(b.id));
+    for (const b of or.shuffle(pool).slice(0, 2)) {
+      const e = makeEffect(or, 'building', b.tier, baseCtx(), `gd${b.id}`, 99, 'coin');
+      if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); }
+    }
+    const raiders = Object.values(units).filter(u => !u.monster && !u.canFound && u.domain === 'land').sort((a, b) => a.id.localeCompare(b.id));
+    for (const u of or.shuffle(raiders).slice(0, 1)) {
+      const e = makeEffect(or, 'unit', u.tier, baseCtx(), `gd${u.id}`, 99, 'plunder');
+      if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; u.effects.push(e.id); }
+    }
+  }
+
   return {
     tree, mechanics, resources, units, buildings, effects, knowledge, techs, terrainResources, settler: 'settler',
     cityDefense: [{ value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }, { value: 5 }, { value: 6 }],

@@ -7,7 +7,7 @@ import type {
   Action, Adjacency, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
   DieKind, KnowledgeDef, PlayerState, SpellCast, SpellMods, Terrain, Topic, Trigger, Unit, UnitOrder, UnitTypeDef, WorkDef,
 } from './types';
-import { CITY_FOCI, type CityFocus, SEASONS, DEFAULT_SEASON_LENGTH, type Season, type Lane, CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP, GOVERNMENT_COOLDOWN, type SlotKind } from './types';
+import { CITY_FOCI, type CityFocus, SEASONS, DEFAULT_SEASON_LENGTH, type Season, type Lane, CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP, GOVERNMENT_COOLDOWN, GOLD_PER_CITY, GOLD_CAPITAL, GOLD_PER_PRODUCTION, type SlotKind } from './types';
 
 // ---------------------------------------------------------------- helpers
 
@@ -113,12 +113,16 @@ export function territory(state: GameState): Int32Array {
       if (d < dist[t]) { dist[t] = d; owner[t] = c.id; }
     }
   }
+  // Gold: a bought tile belongs to the city that bought it
+  for (const c of cities) for (const t of c.bought ?? []) if (dist[t] > 0) { dist[t] = 0; owner[t] = c.id; }
   return owner;
 }
 
 export function cityTiles(state: GameState, city: City, terr = territory(state)): number[] {
   const grid = gridOf(state);
-  return grid.within(city.tile, city.radius).filter(t => terr[t] === city.id);
+  const own = grid.within(city.tile, city.radius).filter(t => terr[t] === city.id);
+  for (const t of city.bought ?? []) if (terr[t] === city.id && !own.includes(t)) own.push(t);
+  return own;
 }
 
 export function playerUnitStats(state: GameState, p: PlayerState, typeId: string): { attack: Die; defense: Die; movement: number; domain: Domain } {
@@ -968,6 +972,7 @@ function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
       event(state, 'season', `${p.name} hastened the seasons: it is ${currentSeason(state)} now.`, [], undefined, { season: currentSeason(state) });
     } break;
     case 'zeal': if (cultureOn(state)) p.culture = (p.culture ?? 0) + a.amount; break;
+    case 'plunder': if (goldOn(state)) p.gold = (p.gold ?? 0) + a.amount; break;
     case 'acclaim': if (winOn(state, 'winScore')) p.acclaim = (p.acclaim ?? 0) + a.amount; break;
     case 'eureka': eureka(state, p, a.tier); break;
     case 'scry': addWatch(state, ctx.player, ctxTile(state, ctx), foeOf(ctx), a.turns); break;
@@ -2136,6 +2141,95 @@ function adoptPolicy(state: GameState, p: PlayerState, id: string) {
   }
 }
 
+// ---------------------------------------------------------------- Gold
+// Cities make gold each turn (the capital more; buildings and effects with the coin verb add to it). Units and
+// buildings cost upkeep. A realm whose treasury would run dry disbands units until it can pay. Gold buys what a
+// city is building (not a wonder), finished this turn, and tiles next to a city's land.
+export const goldOn = (state: GameState) => !!state.settings.mechanics?.gold;
+export interface GoldPart { label: string; amount: number }
+/** Gold a unit costs each turn: founders nothing, the rest 1 (2 from tier 3). */
+export function unitUpkeep(state: GameState, typeId: string): number {
+  const d = state.content.units[typeId];
+  if (!d || d.monster || d.canFound) return 0;
+  return d.tier >= 3 ? 2 : 1;
+}
+/** Gold a building costs each turn: the first tier and wonders nothing, the rest 1. */
+export function buildingUpkeep(state: GameState, id: string): number {
+  const d = state.content.buildings[id];
+  return !d || d.wonder || d.tier < 2 ? 0 : 1;
+}
+/** Gold per turn: income and upkeep, and where each comes from. */
+export function goldBreakdown(state: GameState, p: PlayerState): { income: GoldPart[]; upkeep: GoldPart[]; net: number } {
+  const cities = citiesOf(state, p.id), income: GoldPart[] = [], upkeep: GoldPart[] = [];
+  if (cities.length) income.push({ label: `${cities.length} ${cities.length === 1 ? 'city' : 'cities'}`, amount: cities.length * GOLD_PER_CITY });
+  if (cities.some(c => c.capital)) income.push({ label: 'the capital', amount: GOLD_CAPITAL });
+  const group = new Map<string, number>();
+  const addG = (label: string, n: number) => { if (n) group.set(label, (group.get(label) ?? 0) + n); };
+  for (const c of cities) for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b].effects, 'coin')) if (e.action.kind === 'coin') addG(state.content.buildings[b].name, e.action.amount);
+  for (const e of FOOD_PASSIVE(state, p.globalEffects, 'coin')) if (e.action.kind === 'coin') addG(e.name || 'an ability', e.action.amount * (e.target === 'allCities' ? cities.length : 1));
+  for (const [label, amount] of group) income.push({ label, amount });
+  const units = unitsOf(state, p.id).reduce((n, u) => n + unitUpkeep(state, u.type), 0);
+  if (units) upkeep.push({ label: 'units', amount: units });
+  const blds = cities.reduce((n, c) => n + c.buildings.reduce((m, b) => m + buildingUpkeep(state, b), 0), 0);
+  if (blds) upkeep.push({ label: 'buildings', amount: blds });
+  const net = income.reduce((n, x) => n + x.amount, 0) - upkeep.reduce((n, x) => n + x.amount, 0);
+  return { income, upkeep, net };
+}
+/** A build in words ("a Spearman", "the Granary"). */
+function buildLabel(state: GameState, build: string): string {
+  const [kind, id] = build.split(':');
+  return kind === 'unit' ? `a ${state.content.units[id]?.name ?? 'unit'}` : kind === 'work' ? `a ${state.content.works?.[id]?.name ?? 'work'}` : `the ${state.content.buildings[id]?.name ?? 'building'}`;
+}
+/** Gold to buy what this city is building now (null: it can't be bought). */
+export function buyPrice(state: GameState, c: City, build = c.build): number | null {
+  if (!build) return null;
+  const [kind, id] = build.split(':');
+  if (kind === 'building' && state.content.buildings[id]?.wonder) return null;
+  const left = Math.max(0, buildCost(state, c, build) - (build === c.build ? c.progress : 0));
+  return left ? Math.max(1, Math.ceil(left * GOLD_PER_PRODUCTION)) : null;
+}
+/** Why this city can't buy what it is building now; '' if it can. */
+export function buyProblem(state: GameState, c: City, terr = territory(state)): string {
+  const p = state.players[c.owner];
+  if (!goldOn(state)) return 'gold is off';
+  if (!c.build) return 'nothing to buy';
+  const price = buyPrice(state, c);
+  if (price === null) return c.build.startsWith('building:') && state.content.buildings[c.build.split(':')[1]]?.wonder ? 'wonders cannot be bought' : 'already done';
+  const missing = Object.entries(buildResources(state, c.build)).filter(([r, n]) => (p.resources[r] ?? 0) < n);
+  if (missing.length) return `needs ${missing.map(([r, n]) => `${n} ${state.content.resources[r]?.name ?? r}`).join(', ')}`;
+  if (c.build.startsWith('unit:')) {
+    const id = c.build.split(':')[1];
+    if (foodOn(state) && foodSpare(state, c.owner, terr) < typeFood(state, id)) return 'not enough spare Food';
+  }
+  if ((p.gold ?? 0) < price) return `costs ${price} gold`;
+  return '';
+}
+/** Tiles this city could buy, with their price: next to its land, within 2 of its reach, and no one's. */
+export function buyableTiles(state: GameState, c: City, terr = territory(state)): Record<number, number> {
+  const grid = gridOf(state), own = new Set(cityTiles(state, c, terr)), out: Record<number, number> = {};
+  const n = c.bought?.length ?? 0;
+  for (const t of grid.within(c.tile, c.radius + 2)) {
+    if (terr[t] !== -1 || own.has(t) || !grid.neighbors(t).some(x => own.has(x))) continue;
+    out[t] = 10 + 6 * Math.max(1, grid.distance(c.tile, t) - c.radius) + 4 * n;
+  }
+  return out;
+}
+/** Pay upkeep; when the treasury can't, disband units (the costliest first) until it can. */
+function payGold(state: GameState, p: PlayerState) {
+  const gb = goldBreakdown(state, p);
+  p.gold = (p.gold ?? 0) + gb.net;
+  const lost: string[] = [];
+  while (p.gold < 0) {
+    const u = unitsOf(state, p.id).filter(x => unitUpkeep(state, x.type) > 0 && x.carriedBy === undefined).sort((a, b) => unitUpkeep(state, b.type) - unitUpkeep(state, a.type) || b.id - a.id)[0];
+    if (!u) break;
+    p.gold += unitUpkeep(state, u.type);
+    lost.push(state.content.units[u.type].name);
+    killUnit(state, u);
+  }
+  if (p.gold < 0) p.gold = 0;
+  if (lost.length) event(state, 'gold', `${p.name} could not pay its upkeep: ${lost.length === 1 ? `a ${lost[0]} was` : `${lost.length} units were`} disbanded.`, [p.id], undefined, { disbanded: lost.length });
+}
+
 // ---------------------------------------------------------------- Governments
 // A realm takes a government (its bonus, and its slots) and fills the slots with policy cards: a card sits in a
 // slot of its kind or in a wildcard slot. Cards may be swapped every turn, for free; the government may change
@@ -2929,6 +3023,17 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
         else if (isBuildable(state, p, c, co.build) && co.build !== c.build) { c.build = co.build; c.progress = 0; c.stalled = undefined; }
       }
       if (populationOn(state) && co.focus && CITY_FOCI.includes(co.focus)) c.focus = co.focus;
+      if (goldOn(state) && co.buyTile !== undefined) {
+        const price = buyableTiles(state, c)[co.buyTile];
+        if (price !== undefined && (p.gold ?? 0) >= price) { p.gold = (p.gold ?? 0) - price; (c.bought ??= []).push(co.buyTile); event(state, 'gold', `${c.name} bought a tile for ${price} gold.`, [pid], co.buyTile, { city: c.id, tile: co.buyTile }); }
+      }
+      if (goldOn(state) && co.buy && c.build && !buyProblem(state, c)) {
+        const price = buyPrice(state, c)!;
+        p.gold = (p.gold ?? 0) - price;
+        c.progress = buildCost(state, c, c.build);
+        c.stalled = undefined;
+        event(state, 'gold', `${c.name} bought ${buildLabel(state, c.build)} for ${price} gold.`, [pid], c.tile, { city: c.id, buy: c.build });
+      }
     }
     const paid = actionPointsOn(state) ? affordableOrders(state, pid, o.units ?? []) : null;
     if (paid) {
@@ -2999,6 +3104,7 @@ function endRound(state: GameState) {
   for (const p of state.players) if (p.alive) {
     for (const [r, n] of Object.entries(resourceIncome(state, p.id, terr))) p.resources[r] = (p.resources[r] ?? 0) + n;
     if (cultureOn(state)) p.culture = (p.culture ?? 0) + cultureBreakdown(state, p).total;
+    if (goldOn(state) && !p.wild) payGold(state, p);
   }
   if (populationOn(state)) growCities(state, terr);
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) {

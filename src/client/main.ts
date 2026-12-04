@@ -34,6 +34,10 @@ const found = new Set<number>();
 const shots = new Map<number, number>();
 const cityShots = new Map<number, number>();
 const cityBuild = new Map<number, string | null>();
+/** Gold: cities whose build is bought this turn, tiles bought for cities, and a city picking a tile to buy */
+const cityBuy = new Set<number>();
+const cityBuyTile = new Map<number, number>();
+let buyingTile: { city: number; prices: Record<number, number> } | null = null;
 /** Population: a new focus picked for a city this turn */
 const cityFocus = new Map<number, CityFocus>();
 /** Action points: the units given an order this turn, in the order they were given (the engine pays for them in this order) */
@@ -118,7 +122,7 @@ requestAnimationFrame(frame);
 function startSession(s: Session) {
   session?.close?.();
   session = s;
-  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null;
+  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
   view = null;
   closeScreen();
   s.subscribe(onSessionEvent);
@@ -142,7 +146,7 @@ function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     submitted = false;
-    paths.clear(); found.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null;
+    paths.clear(); found.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
     diploAnswers.clear(); draftOffers = [];
     // keep marching toward stored destinations
     for (const [uid, goal] of [...goals]) {
@@ -194,7 +198,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶',
 };
 let rulesKey = '';
 function drawRules() {
@@ -233,6 +237,7 @@ function drawTop() {
       : view.supply ? `<span class="chip" title="Units / supply limit">Units <b>${view.supply.used}/${view.supply.cap}</b></span>` : '') +
     (view.policies ? `<button class="chip culture ${canAdoptPolicy() ? 'ready' : ''}" id="chip-culture" title="${esc(`Culture: ${view.policies.culture} stored, +${view.policies.perTurn} a turn. The next policy costs ${view.policies.cost}.`)}">✿ Culture <b>${view.policies.culture}/${view.policies.cost}</b>${view.policies.perTurn ? `<small>+${view.policies.perTurn}</small>` : ''}</button>`
  : '') +
+    (view.gold ? `<span class="chip gold" title="${esc(`Gold: ${view.gold.amount} in the treasury, ${view.gold.net >= 0 ? '+' : '−'}${Math.abs(view.gold.net)} a turn. In: ${view.gold.income.map(x => `${x.label} +${x.amount}`).join(', ') || 'nothing'}. Upkeep: ${view.gold.upkeep.map(x => `${x.label} −${x.amount}`).join(', ') || 'none'}. If the treasury runs dry, units are disbanded.`)}">● Gold <b>${goldLeft()}</b><small>${view.gold.net >= 0 ? '+' : '−'}${Math.abs(view.gold.net)}</small></span>` : '') +
     (view.ap ? `<span class="chip ap ${acting().length >= view.ap.total ? 'full' : ''}" title="${esc(`Action points: ${view.ap.total} orders this turn (${view.ap.parts.map(x => `${x.label} ${x.amount}`).join(', ')}). Every unit you move, or that founds a city, spends one. Units without orders hold. Unspent points are lost.`)}">◆ Orders <b>${acting().length}/${view.ap.total}</b></span>` : '') +
     (view.season ? `<span class="chip season" title="${esc(`Seasons turn every ${view.season.length} turns. Only abilities that name a season care which one it is.`)}">${SEASON_MARK[view.season.name] ?? ''} ${view.season.name[0].toUpperCase() + view.season.name.slice(1)} <small>${view.season.turnsLeft} left</small></span>` : '') +
     (res || '<span class="chip"><i>no resources known yet</i></span>');
@@ -398,6 +403,8 @@ function buildOrders(): Orders {
     if (cityBuild.has(c.id)) o.build = cityBuild.get(c.id)!;
     if (cityFocus.has(c.id)) o.focus = cityFocus.get(c.id)!;
     if (cityShots.has(c.id)) o.shoot = cityShots.get(c.id)!;
+    if (cityBuy.has(c.id)) o.buy = true;
+    if (cityBuyTile.has(c.id)) o.buyTile = cityBuyTile.get(c.id)!;
     orders.cities.push(o);
   }
   return orders;
@@ -464,7 +471,7 @@ let pendingMove: number | null = null;
 let lastPointer = 'mouse';
 /** The selected unit of yours that a tap on this tile would send moving, if any. */
 function moverFor(tile: number): ViewUnit | null {
-  if (!view || submitted || aiming || placing || marching || selection?.kind !== 'unit') return null;
+  if (!view || submitted || aiming || placing || buyingTile || marching || selection?.kind !== 'unit') return null;
   const sid = selection.id;
   const sel = view.units.find(u => u.id === sid);
   if (!sel || !sel.mine || tile === sel.tile) return null;
@@ -526,7 +533,7 @@ function nextIdleUnit(back = false) {
   if (!list.length) { toast('Every unit has its orders.', 1800); return; }
   const cur = selection?.kind === 'unit' ? selection.id : back ? Infinity : -1;
   const u = back ? [...list].reverse().find(x => x.id < cur) ?? list[list.length - 1] : list.find(x => x.id > cur) ?? list[0];
-  aiming = null; placing = null; marching = false; pendingMove = null; hideToast();
+  aiming = null; placing = null; buyingTile = null; marching = false; pendingMove = null; hideToast();
   selection = { kind: 'unit', id: u.id };
   renderPanel(); drawTop();
   focusTile(u.tile);
@@ -642,6 +649,7 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Tab' && view && overlay.hidden && !openScreen && !(e.target as HTMLElement).closest?.('#panel, #screen')) { e.preventDefault(); nextIdleUnit(e.shiftKey); return; }
   if (e.key === 'Escape' && pendingMove !== null) { pendingMove = null; hideToast(); showRoute(); return; }
   if (e.key === 'Escape' && marching) { marching = false; hideToast(); drawTop(); return; }
+  if (e.key === 'Escape' && buyingTile) { const c = buyingTile.city; buyingTile = null; hideToast(); selection = { kind: 'city', id: c }; renderPanel(); return; }
   if (e.key === 'Escape') { if (placing) { const c = placing.city; placing = null; hideToast(); selection = { kind: 'city', id: c }; renderPanel(); } else if (aiming) { aiming = null; hideToast(); renderPanel(); } else if (openScreen) closeScreen(); else { selection = null; renderPanel(); } }
 });
 
@@ -668,6 +676,7 @@ function onTap(tile: number) {
   const v = view;
   if (aiming) { aimAt(tile); return; }
   if (placing) { placeAt(tile); return; }
+  if (buyingTile) { buyTileAt(tile); return; }
   if (marching) { marchAll(tile); return; }
   const unit = v.units.find(u => u.tile === tile && u.carriedBy === undefined);
   const city = v.cities.find(c => c.tile === tile);
@@ -729,14 +738,14 @@ function renderPanel() {
   renderer.selectedUnit = selection?.kind === 'unit' ? selection.id : null;
   renderer.selectedCity = selection?.kind === 'city' ? selection.id : null;
   renderer.reachable = new Set();
-  renderer.sites = new Set(placing?.sites ?? []);
+  renderer.sites = new Set(placing?.sites ?? (buyingTile ? Object.keys(buyingTile.prices).map(Number) : []));
   // Ranged attacks: the selected shooter's targets, and every shot planned this turn
   const selU = selection?.kind === 'unit' ? view?.units.find(u => u.id === (selection as { id: number }).id) : undefined;
   const selC = selection?.kind === 'city' ? view?.cities.find(c => c.id === (selection as { id: number }).id) : undefined;
   renderer.targets = new Set(!submitted ? (selU?.mine ? selU.targets : selC?.mine ? selC.targets : undefined) ?? [] : []);
   renderer.shots = [...[...shots].map(([id, to]) => ({ from: view?.units.find(u => u.id === id)?.tile ?? -1, to })), ...[...cityShots].map(([id, to]) => ({ from: view?.cities.find(c => c.id === id)?.tile ?? -1, to }))].filter(s => s.from >= 0);
   showRoute(); drawIdle();
-  if (!placing && selection?.kind === 'city') {
+  if (!placing && !buyingTile && selection?.kind === 'city') {
     const sc = view?.cities.find(x => x.id === (selection as { id: number }).id);
     if (sc?.pop) renderer.sites = new Set(sc.pop.plans[cityFocus.get(sc.id) ?? sc.pop.focus].worked);
   }
@@ -876,6 +885,7 @@ function cityPanel(c: ViewCity): string {
     h += `<div class="bar"><div style="width:${Math.min(100, (100 * (c.progress ?? 0)) / c.buildCost)}%"></div></div><p class="muted">${c.progress}/${c.buildCost}</p>`;
     if (c.stalled) h += `<p class="warn">Stalled: waiting for ${foodShort(v, c.build) ? `Food (it eats ${foodChip(v, buildFood(c.build))}, you have ${v.food ? Math.max(0, v.food.cap - v.food.used) : 0} to spare)` : `resources ${resChips(v, buildReq(c.build))}`}</p>`;
   }
+  if (v.gold) h += goldSection(c, build ?? null);
   h += `<div class="opts">`;
   for (const o of c.buildOptions ?? []) {
     const here = o.kind === 'work' && !!build && build.startsWith(o.id + ':');
@@ -888,6 +898,49 @@ function cityPanel(c: ViewCity): string {
   }
   h += `<div class="opt ${!build && cityBuild.has(c.id) ? 'sel' : ''}"><button class="pick" data-build=""><span class="muted">Nothing</span></button></div></div>`;
   return h;
+}
+
+// ---------------- Gold
+/** Gold you have left this turn, after the purchases you've ordered. */
+function goldLeft(except?: number): number {
+  const v = view!;
+  let g = v.gold?.amount ?? 0;
+  for (const id of cityBuy) if (id !== except) g -= buyCost(v.cities.find(c => c.id === id)!, cityBuild.has(id) ? cityBuild.get(id) ?? null : v.cities.find(c => c.id === id)?.build ?? null) ?? 0;
+  for (const [id, t] of cityBuyTile) if (id !== except) g -= v.cities.find(c => c.id === id)?.buyTiles?.[t] ?? 0;
+  return g;
+}
+/** The price of buying this build in this city (null: it can't be bought). */
+function buyCost(c: ViewCity | undefined, build: string | null): number | null {
+  if (!c || !build) return null;
+  if (build === c.build) return c.buy?.price ?? null;
+  return c.buildOptions?.find(o => o.id === build)?.goldPrice ?? null;
+}
+/** Gold in a city panel: buy what it builds, and buy a tile. */
+function goldSection(c: ViewCity, build: string | null): string {
+  const v = view!;
+  let h = `<h3>Gold · ${v.gold!.amount} in the treasury</h3>`;
+  const price = buyCost(c, build), left = goldLeft(c.id);
+  if (build && price !== null) {
+    const opt = c.buildOptions?.find(o => o.id === build);
+    const why = build === c.build && c.buy?.problem && !c.buy.problem.startsWith('costs') ? c.buy.problem : opt && !opt.affordable ? 'missing resources or Food' : left < price ? `you have ${left} gold to spend` : '';
+    if (cityBuy.has(c.id)) h += `<p><b>Bought for ${price} gold</b>: it is done when the turn ends. <button class="ink-btn small" id="c-unbuy">Cancel</button></p>`;
+    else h += `<p><button class="ink-btn small" id="c-buy" ${why || submitted ? 'disabled' : ''}>Buy now for ${price} gold</button>${why ? ` <span class="muted small">(${esc(why)})</span>` : ''}</p>`;
+  } else if (build?.startsWith('building:') && v.buildings[build.slice(9)]?.wonder) h += `<p class="muted small">Wonders cannot be bought.</p>`;
+  const tiles = Object.values(c.buyTiles ?? {});
+  if (cityBuyTile.has(c.id)) h += `<p><b>Buying a tile for ${c.buyTiles?.[cityBuyTile.get(c.id)!] ?? '?'} gold</b> when the turn ends. <button class="ink-btn small" id="c-untile">Cancel</button></p>`;
+  else if (tiles.length) h += `<p><button class="ink-btn small" id="c-tile" ${submitted || left < Math.min(...tiles) ? 'disabled' : ''}>Buy a tile</button> <span class="muted small">${goldRange(tiles)}, next to this city's land</span></p>`;
+  return h;
+}
+const goldRange = (ps: number[]) => Math.min(...ps) === Math.max(...ps) ? `${ps[0]} gold` : `${Math.min(...ps)} to ${Math.max(...ps)} gold`;
+/** A tap while a city picks a tile to buy. */
+function buyTileAt(tile: number) {
+  const bt = buyingTile!;
+  const price = bt.prices[tile];
+  if (price === undefined) { toast('Pick one of the highlighted tiles next to this city\'s land.', 2500); return; }
+  if (goldLeft(bt.city) < price) { toast(`That tile costs ${price} gold.`, 2500); return; }
+  cityBuyTile.set(bt.city, tile);
+  buyingTile = null; hideToast();
+  selection = { kind: 'city', id: bt.city }; drawTop(); renderPanel();
 }
 
 const FOCUS_LABEL: Record<CityFocus, string> = { balanced: 'Balanced', food: 'Food', production: 'Production', knowledge: 'Knowledge' };
@@ -1350,8 +1403,17 @@ function wirePanel() {
         toast(`Tap a highlighted tile for the ${opt.label}. Esc to cancel.`, 8000); selection = null; renderPanel();
         return;
       }
-      cityBuild.set(id, bid); drawTop(); renderPanel();
+      cityBuild.set(id, bid); cityBuy.delete(id); drawTop(); renderPanel();
     }; });
+    const cb = document.getElementById('c-buy'); if (cb) cb.onclick = () => { cityBuy.add(id); drawTop(); renderPanel(); };
+    const cu = document.getElementById('c-unbuy'); if (cu) cu.onclick = () => { cityBuy.delete(id); drawTop(); renderPanel(); };
+    const ct = document.getElementById('c-tile'); if (ct) ct.onclick = () => {
+      const prices = view!.cities.find(x => x.id === id)?.buyTiles ?? {};
+      buyingTile = { city: id, prices };
+      const ps = Object.values(prices);
+      toast(`Tap a highlighted tile to buy it (${goldRange(ps)}). Esc to cancel.`, 8000); selection = null; renderPanel();
+    };
+    const cn = document.getElementById('c-untile'); if (cn) cn.onclick = () => { cityBuyTile.delete(id); drawTop(); renderPanel(); };
     panel.querySelectorAll<HTMLButtonElement>('[data-build-all]').forEach(b => { b.onclick = () => buildEverywhere(b.dataset.buildAll!); });
     panel.querySelectorAll<HTMLButtonElement>('[data-focus]').forEach(b => { b.onclick = () => {
       const f = b.dataset.focus as CityFocus;
@@ -1843,6 +1905,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   wonders: { title: 'Wonders', help: 'Great buildings, each a discovery, that only one city in the world can raise. They take no building slot and give a lot; if a rival finishes one first, your work on it is lost.', off: 'Off: no wonders.' },
   cultureTree: { title: 'Culture tree', help: 'A second knowledge tree, worked with culture instead of ponder power (every city makes 1 culture a turn; some buildings and abilities more). It follows the Knowledge tree\'s rules: pondered, or researched with Science, hidden or visible, learned in order. Its discoveries are abilities for your realm, buildings, and (with social policies) new policies.', off: 'Off: one knowledge tree.' },
   magicTree: { title: 'Magic tree', help: 'A third knowledge tree, worked with magic (every city makes 1 magic a turn; some buildings and abilities more). It follows the Knowledge tree\'s rules. With the spellbook on, every spell is in it; its other discoveries are magical abilities and buildings.', off: 'Off: no Magic tree; spells (if on) are in the Knowledge tree.' },
+  gold: { title: 'Gold and buying', help: 'Cities make gold each turn (3 each, the capital 2 more; markets and some abilities add). Units cost 1 gold a turn (2 from tier 3; settlers nothing) and buildings past the first tier cost 1. If the treasury runs dry, units are disbanded. Spend gold to buy what a city is building (done this turn; wonders cannot be bought) or a tile next to its land. Adds the coin and plunder verbs.', off: 'Off: no gold, no upkeep and no buying.' },
   governments: { title: 'Governments', help: 'Take a government (in the style of Civilization VI): it gives one bonus and slots for military, economic, diplomatic and wildcard policy cards. Fill the slots with cards and swap them any turn; the government can change every 5 turns. Better governments and cards open with more discoveries, and a building adds a wildcard slot. Governments and cards come from the effect grammar. Works with or without Social policies.', off: 'Off: no governments and no policy cards.' },
   policies: { title: 'Social policies', help: 'Cities make culture each turn; spend it on policies in themed branches (in the style of Civilization V). Embrace a branch, adopt its policies one by one, and finish it for its crown. Later branches open with more discoveries; some shut each other out. Every policy comes from the effect grammar.', off: 'Off: no culture and no policies.' },
   spells: { title: 'Magic (spellbook)', help: 'Spells (Global Effects): spells are discoveries in the knowledge tree, refined like any tech. Cast one by spending resources, on a tile you can see or on your whole realm: bolts, curses, blessings, summons, fog, blight, bounty.', off: 'Off: no spells.' },
@@ -1973,7 +2036,7 @@ function showMenu() {
       ${toggleRow('fog')}
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${prebuiltRow()}<div class="${blueprintOf(prebuilt) ? 'disabled-setting' : ''}">${settingRow('depth')}${settingRow('breadth')}</div>${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
-    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}</section>
+    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('gold')}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('ruins')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}${toggleRow('ranged')}</div>${toggleRow('razeCities')}</section>
