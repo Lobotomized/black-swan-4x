@@ -4,7 +4,8 @@ import type { GridShape } from '../core/grid';
 import type { SpellCast, DealTerms, DiploOrder, Orders, SettingChoice, Topic } from '../core/types';
 import { CITY_FOCI, type CityFocus, BREADTH_RANGE, SEASON_RANGE, MAP_SIZE_RANGE, DRAFT_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
-import { PRESETS, presetMechanics, type Preset as ModePreset } from '../core/presets';
+import { PRESETS, presetMechanics, presetTree, type Preset as ModePreset } from '../core/presets';
+import { TREE_BLUEPRINTS, TREE_CHOICES, blueprintOf } from '../core/trees';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
 import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE, workCard, WORK_MARK } from './cards';
 import { resourceSVG } from './ink';
@@ -1726,13 +1727,26 @@ const presetSetting = (p: ModePreset, k: SettingKey): SettingChoice => (p.allRan
 function activePreset(): ModePreset | undefined {
   return PRESETS.find(p => {
     const m = presetMechanics(p);
-    return MECHANIC_IDS.every(id => m[id] === toggles[id]) && (Object.keys(SETTINGS) as SettingKey[]).every(k => sameChoice(presetSetting(p, k), setup[k]));
+    return presetTree(p) === prebuilt && MECHANIC_IDS.every(id => m[id] === toggles[id]) && (Object.keys(SETTINGS) as SettingKey[]).every(k => sameChoice(presetSetting(p, k), setup[k]));
   });
 }
 function applyPreset(p: ModePreset) {
   Object.assign(toggles, presetMechanics(p));
   for (const k of Object.keys(SETTINGS) as SettingKey[]) setup[k] = presetSetting(p, k);
+  setPrebuilt(presetTree(p));
   localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); saveSetup();
+}
+/** The tree: generated each match (standard), one of the pre-built trees, or Random. */
+const PREBUILT_KEY = 'blackswan.prebuilt';
+let prebuilt: string = (() => { const s = localStorage.getItem(PREBUILT_KEY) ?? 'generated'; return [...TREE_CHOICES(), 'random'].includes(s) ? s : 'generated'; })();
+function setPrebuilt(v: string) { prebuilt = v; localStorage.setItem(PREBUILT_KEY, v); }
+function prebuiltRow(): string {
+  const opts: [string, string, string][] = [['generated', 'Generated', 'A new tree every match, made from the seed (the standard).'], ...TREE_BLUEPRINTS.map(b => [b.id, b.name, b.blurb] as [string, string, string]), ['random', 'Random', 'Any of these, chosen when the match starts.']];
+  const now = opts.find(o => o[0] === prebuilt) ?? opts[0];
+  const bp = blueprintOf(prebuilt);
+  return `<div class="setting"><div class="setting-head"><span class="setting-title">Tree</span><span class="setting-help">A generated tree, or a pre-built one: the same tree in every match that picks it, chosen for balance. A pre-built tree sets its own depth and breadth.</span></div>
+    <div class="chips">${opts.map(([id, name, blurb]) => `<button class="chip-opt ${prebuilt === id ? 'on' : ''}" data-prebuilt="${esc(id)}" title="${esc(blurb)}">${esc(name)}</button>`).join('')}</div>
+    <div class="setting-now">${esc(now[1])}: ${esc(now[2])}${bp ? ` ${bp.depth} tiers, breadth ×${bp.breadth}.` : ''}</div></div>`;
 }
 function presetRow(): string {
   const on = activePreset();
@@ -1796,7 +1810,7 @@ function showMenu() {
       ${toggleRow('twoWorlds')}
       ${toggleRow('fog')}
     </section>
-    <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
+    <section class="menu-sec"><h2>Knowledge tree</h2>${prebuiltRow()}<div class="${blueprintOf(prebuilt) ? 'disabled-setting' : ''}">${settingRow('depth')}${settingRow('breadth')}</div>${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
     <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('ruins')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
@@ -1833,6 +1847,7 @@ function showMenu() {
   overlay.querySelectorAll<HTMLInputElement>('[data-seat-name]').forEach(inp => { inp.oninput = () => { seats[Number(inp.dataset.seatName)].name = inp.value; }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-kind]').forEach(b => { b.onclick = () => { seats[Number(b.dataset.seatKind)].isAI = b.dataset.ai === '1'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-del]').forEach(b => { b.onclick = () => { seats.splice(Number(b.dataset.seatDel), 1); showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-prebuilt]').forEach(b => { b.onclick = () => { setPrebuilt(b.dataset.prebuilt!); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(b => { b.onclick = () => { shape = b.dataset.shape as GridShape | 'random'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach(b => { b.onclick = () => { const k = b.dataset.set as SettingKey; setup[k] = SETTINGS[k].presets[Number(b.dataset.preset)].value; saveSetup(); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-diplo]').forEach(b => {
@@ -1855,7 +1870,7 @@ function showMenu() {
   document.getElementById('m-add')?.addEventListener('click', () => { seats.push({ name: PLAYER_NAMES[seats.length], isAI: true }); showMenu(); });
   document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
-  const choices = () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mapSize: setup.mapSize, draftCards: setup.draftCards, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile } });
+  const choices = () => ({ prebuilt, tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mapSize: setup.mapSize, draftCards: setup.draftCards, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile } });
   $('m-start').onclick = () => {
     if (!seats.some(s => !s.isAI)) seats[0].isAI = false;
     startSession(new LocalSession({ seed: seedOf(), players: seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: shape === 'random' ? undefined : shape, ...choices() }));

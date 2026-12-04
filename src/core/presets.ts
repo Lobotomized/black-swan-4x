@@ -8,6 +8,8 @@ export interface Preset {
   mechanics: Partial<Record<keyof Mechanics, ToggleChoice>>;
   /** numeric settings, by start-menu key (depth, breadth, food, mapSize, monsterDensity, ...); the rest take their defaults */
   settings?: Record<string, SettingChoice>;
+  /** the knowledge tree: a pre-built tree's id (absent = a generated tree) */
+  tree?: string;
   /** every switch and number left to chance */
   allRandom?: boolean;
 }
@@ -20,12 +22,13 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 'civilization', name: 'Civilization',
-    blurb: 'Everything from the empire-building classics: the open tree and Science, culture and policies, wonders, growing cities that work their land, tile works and districts, barbarians on land, ruins to explore, diplomacy, turn-by-turn play with health.',
+    blurb: 'Everything from the empire-building classics: a history tree in five eras with real-world names (Agriculture, Bronze Working, Spearmen, Knights, Granary, Library; Iron, Horses, Wheat, Gold), the open tree and Science, culture and policies, wonders, growing cities that work their land, tile works and districts, barbarians on land, ruins to explore, diplomacy, turn-by-turn play with health.',
     mechanics: {
       openTree: true, science: true, policies: true, wonders: true, population: true, production: true, works: true, neighbourhood: true,
       ruins: true, monstersLand: true, peace: true, trade: true, lore: true, sequential: true, realtime: false, health: true,
       winConquest: true, winScore: true,
     },
+    tree: 'civ',
   },
   {
     id: 'arcane', name: 'Arcane',
@@ -69,3 +72,6 @@ export function presetMechanics(p: Preset): Record<keyof Mechanics, ToggleChoice
   for (const id of MECHANIC_IDS) out[id] = p.allRandom ? 'random' : p.mechanics[id] ?? DEFAULT_MECHANICS[id];
   return out;
 }
+
+/** The tree a preset picks: its own pre-built tree, Random for Chaos, or a generated tree. */
+export const presetTree = (p: Preset): string => (p.allRandom ? 'random' : p.tree ?? 'generated');

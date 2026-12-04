@@ -742,6 +742,8 @@ export interface GameSettings {
   victory?: VictorySettings;
   /** Draft mode: the mechanics the deal handed out */
   dealt?: string[];
+  /** the pre-built tree the match was made with (absent = a generated tree) */
+  prebuilt?: string;
   /** Map size: the multiplier on the number of tiles the match was made with (absent = 1) */
   mapSize?: number;
   /** Seasons: turns each season lasts (only when seasons are in play) */

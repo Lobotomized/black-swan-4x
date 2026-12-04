@@ -3,6 +3,7 @@
 // - WebSocket rooms: players submit orders, the server resolves each turn with the core engine
 //   once every living human has submitted. Clients only ever receive their own PlayerView.
 // Usage: npm run build && npm run server   (PORT env var, default 8787)
+import { TREE_CHOICES } from '../core/trees';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
@@ -36,6 +37,7 @@ interface Room {
   seasons?: SettingChoice;
   mapSize?: SettingChoice;
   draftCards?: SettingChoice;
+  prebuilt?: string;
   /** real time: drafts (orders as they stand) and the turn clock */
   drafts?: Map<number, Orders>;
   timer?: ReturnType<typeof setTimeout>;
@@ -130,7 +132,7 @@ function cleanOrders(seat: number, o: Orders): Orders {
 function maybeStart(room: Room) {
   if (room.state) return;
   if (room.seats.some(s => !s.isAI && !s.token)) { broadcastLobby(room); return; }
-  room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, food: room.food, tick: room.tick, victory: room.victory, monsters: room.monsters, seasons: room.seasons, mapSize: room.mapSize, draftCards: room.draftCards, mechanics: room.mechanics, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
+  room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, food: room.food, tick: room.tick, victory: room.victory, monsters: room.monsters, seasons: room.seasons, mapSize: room.mapSize, draftCards: room.draftCards, prebuilt: room.prebuilt, mechanics: room.mechanics, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
   // turn by turn: AIs ahead of the first human take their turns now
   if (sequentialOn(room.state) && room.state.players[activePlayer(room.state)].isAI) playTurn(room.state, [], decideOrders);
   saveRoom(room);
@@ -174,6 +176,7 @@ function onMessage(ws: WebSocket, raw: string) {
       seasons: choiceOf(msg.seasons),
       mapSize: choiceOf(msg.mapSize),
       draftCards: choiceOf(msg.draftCards),
+      prebuilt: [...TREE_CHOICES(), 'random'].includes(String(msg.prebuilt)) ? String(msg.prebuilt) : undefined,
       monsters: Object.fromEntries((['density', 'strength'] as const).map(k => [k, choiceOf((msg.monsters as Record<string, unknown> | undefined)?.[k])]).filter(([, v]) => v !== undefined)),
       victory: Object.fromEntries((Object.keys(DEFAULT_VICTORY) as (keyof VictorySettings)[]).map(k => [k, choiceOf((msg.victory as Record<string, unknown> | undefined)?.[k])]).filter(([, v]) => v !== undefined)),
       mechanics: Object.fromEntries(MECHANIC_IDS.filter(id => isToggle((msg.mechanics as Record<string, unknown> | undefined)?.[id])).map(id => [id, (msg.mechanics as Record<string, ToggleChoice>)[id]])),

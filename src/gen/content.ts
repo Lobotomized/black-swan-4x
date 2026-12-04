@@ -6,6 +6,7 @@ import type {
 import { clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type TreeShape } from '../core/types';
 import { knowledgeNeedsIn } from '../core/engine';
 import { actionText, describeEffect, makeAction, makeEffect, mechanicAllows, validateEffect, type GenCtx, type Namer } from './effects';
+import { applyTheme, type TreeTheme } from './themes';
 import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, BRANCH_NOUNS, POLICY_NOUNS, WONDER_NOUNS, CULTURE_NOUNS, CULTURE_BUILDING_NOUNS, resourceName, uniqueName } from './names';
 
 export const UNIT_BUDGET = (tier: number) => 7.5 + tier * 2.6;
@@ -36,7 +37,11 @@ function pickFaces(rng: Rng): number {
 
 const dieMean = (d: Die) => d.reduce((s, f) => s + f.value, 0) / d.length;
 
-export function generateContent(seed: number, treeShape?: Partial<TreeShape>, mech: Partial<Mechanics> = {}): Content {
+export function generateContent(seed: number, treeShape?: Partial<TreeShape>, mech: Partial<Mechanics> = {}, theme?: TreeTheme): Content {
+  const c = generateRaw(seed, treeShape, mech);
+  return theme ? applyTheme(c, theme) : c;
+}
+function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial<Mechanics> = {}): Content {
   const mechanics: Mechanics = { ...DEFAULT_MECHANICS, ...mech };
   const food = mechanics.food;
   const tree = clampTree(treeShape);
