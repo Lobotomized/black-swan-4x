@@ -1374,11 +1374,12 @@ function showAtlasCard(id: string) {
   const v = { ...view!, ...laneV() }, n = v.atlas!.find(x => x.id === id)!;
   const c = $('s-card');
   c.hidden = false;
-  const kindWord: Record<string, string> = { resource: 'A resource', unit: 'A unit', building: 'A building', bonus: 'An insight' };
+  const kindWord: Record<string, string> = { resource: 'A resource', unit: 'A unit', building: 'A building', bonus: 'An insight', work: 'A work (a building outside the city)', spell: 'A spell' };
   const from = n.sources.map(s => s.via ? `<a href="#" data-atlas-go="${esc(s.via)}">${esc(s.label)}</a>` : esc(s.label)).join(', ');
   let h = `<button class="close" id="sc-close" aria-label="Close">×</button><h2>${esc(n.name)}</h2><div class="meta">${kindWord[n.kind] ?? 'A discovery'} · tier ${n.tier}${n.known ? ' · known' : n.open ? ' · open now' : ''}</div>`;
   if (n.detail) h += `<p>${esc(n.detail)}</p>`;
   if (n.text && n.text !== n.detail) h += `<p>${esc(n.text)}</p>`;
+  if (n.does?.length) h += `<h3>What it does</h3><ul class="abilities">${n.does.map(d => `<li>${esc(d)}</li>`).join('')}</ul>`;
   h += `<p class="muted">Comes from: ${from || 'anywhere'}.</p>`;
   const leads = v.atlas!.filter(x => x.id !== n.id && x.sources.some(s => s.via === n.id));
   if (leads.length) h += `<p class="muted">Leads to: ${leads.map(x => `<a href="#" data-atlas-go="${esc(x.id)}">${esc(x.name)}</a>${x.known ? ' ✓' : ''}`).join(', ')}.</p>`;

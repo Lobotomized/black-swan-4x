@@ -39,3 +39,17 @@ describe('information hiding', () => {
     if (s.winner !== null) expect(v.terrain.every(t => t !== null)).toBe(true);
   });
 });
+
+describe('open tree cards say what each unlock does', () => {
+  it('units list their abilities, buildings what they make, resources what needs them', () => {
+    const s = createGame({ seed: 41, players: [{ isAI: true }, { isAI: true }], mechanics: { openTree: true, wonders: true, works: true } });
+    const atlas = viewFor(s, 0).atlas!;
+    for (const n of atlas) if (['unit', 'building', 'resource'].includes(n.kind)) expect(n.does.length).toBeGreaterThan(0);
+    const unit = atlas.find(n => n.kind === 'unit' && s.content.units[s.content.knowledge[n.id].unlocks.unit!].effects.length)!;
+    const e = s.content.effects[s.content.units[s.content.knowledge[unit.id].unlocks.unit!].effects[0]];
+    expect(unit.does.join(' ')).toContain(e.text);
+    const wonder = atlas.find(n => s.content.buildings[s.content.knowledge[n.id].unlocks.building ?? '']?.wonder)!;
+    expect(wonder.does[0]).toMatch(/^A wonder/);
+    expect(wonder.does.length).toBeGreaterThan(1);
+  });
+});

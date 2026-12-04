@@ -94,7 +94,7 @@ button.opt { justify-content: space-between; align-items: center; padding: 6px 9
 .screen-head h1 { margin: 0; font-weight: normal; letter-spacing: 5px; font-size: 24px; text-transform: uppercase; }
 .screen-head .ink-btn { margin-left: auto; }
 .screen-body { flex: 1; display: flex; min-height: 0; position: relative; }
-.screen-main { flex: 1; overflow: auto; min-width: 0; }
+.screen-main { flex: 1; overflow: auto; min-width: 0; position: relative; }
 .screen-main > h3 { font-weight: normal; letter-spacing: 1.6px; font-size: 12px; text-transform: uppercase; color: var(--sepia); margin: 16px 18px 8px; }
 .screen-card { width: 340px; flex: none; border-left: 1.5px solid var(--ink); padding: 14px 16px; overflow-y: auto; position: relative; font-size: 14px; background: #f7eed8; }
 .screen-card h2 { margin: 0; font-weight: normal; font-size: 21px; }

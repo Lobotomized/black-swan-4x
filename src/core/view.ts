@@ -88,6 +88,8 @@ export interface ViewSpell {
 }
 export interface AtlasNode {
   id: string; name: string; kind: string; tier: number; text: string; detail: string;
+  /** what the thing it unlocks does: its abilities, ability faces, what it makes, what it costs to keep */
+  does: string[];
   /** where it can come from: land, or another discovery (via: the discovery behind a unit or building source) */
   sources: { topic: Topic; label: string; via?: string }[];
   known: boolean;
@@ -606,6 +608,39 @@ function describeSpell(state: GameState, target: SpellTarget, a: Action, base: s
   const body = a.kind === 'summon' ? `a unit answers your call there for ${a.turns} turns` : a.kind === 'fog' ? `fog covers the land there for ${a.turns} turns` : a.kind === 'reveal' ? 'the land around it is revealed' : a.kind === 'razeTerrain' ? `the land there becomes ${a.to}` : actionText(a, tgt, n);
   return `${aim}: ${body}.`;
 }
+/** What a discovery's unit, building, wonder, work or resource does, line by line (the open tree's cards). */
+function unlockDoes(state: GameState, k: GameState['content']['knowledge'][string]): string[] {
+  const c = state.content, out: string[] = [];
+  const eff = (id: string) => { const e = c.effects[id]; return e ? `${e.name ? `${e.name}: ` : ''}${e.text}` : ''; };
+  const u = k.unlocks.unit ? c.units[k.unlocks.unit] : undefined;
+  if (u) {
+    if (u.ponderPower) out.push(`${u.ponderPower > 0 ? '+' : '−'}${Math.abs(u.ponderPower)} ponder power while it lives.`);
+    if (state.settings.mechanics?.food !== false && u.food) out.push(`Eats ${u.food} Food from your Food limit.`);
+    for (const e of u.effects) { const t = eff(e); if (t) out.push(t); }
+    for (const [die, faces] of [['Attack', u.attack], ['Defense', u.defense]] as const) for (const f of faces) if (f.effect && c.effects[f.effect]) out.push(`${die} face ${f.value}: ${c.effects[f.effect].text}`);
+    if (!out.length) out.push('No special abilities: it fights with its dice alone.');
+  }
+  const b = k.unlocks.building ? c.buildings[k.unlocks.building] : undefined;
+  if (b) {
+    if (b.wonder) out.push('A wonder: only one city in the world can raise it, and it takes no building slot.');
+    if (b.coastal) out.push('Coastal cities only.');
+    if (b.ponderPower) out.push(`${b.ponderPower > 0 ? '+' : '−'}${Math.abs(b.ponderPower)} ponder power while it stands.`);
+    for (const [r, n] of Object.entries(b.produces)) out.push(r === 'food' ? `+${n} Food limit while it stands.` : `+${n} ${c.resources[r]?.name ?? r} each turn.`);
+    if (b.waterProduction) out.push(`+1 production for every ${b.waterProduction} water tiles the city holds.`);
+    if (b.navalDiscount) out.push(`Ships cost ${Math.round(b.navalDiscount * 100)}% less to build there.`);
+    for (const e of b.effects) { const t = eff(e); if (t) out.push(t); }
+    if (!out.length || (out.length === 1 && b.wonder)) out.push('Nothing more: it fills a building slot for what it costs.');
+  }
+  const w = k.unlocks.work ? c.works?.[k.unlocks.work] : undefined;
+  if (w && w.text && w.text !== k.text) out.push(w.text);
+  const r = k.unlocks.resource ? c.resources[k.unlocks.resource] : undefined;
+  if (r) {
+    const need = [...Object.values(c.units).filter(x => !x.monster && x.resources[r.id]).map(x => `${x.name} (${x.resources[r.id]})`), ...Object.values(c.buildings).filter(x => x.resources[r.id]).map(x => `${x.name} (${x.resources[r.id]})`)];
+    out.push(`Its deposits show on the map; a city gathers from the ones in its land.`);
+    if (need.length) out.push(`Needed by: ${need.join(', ')}.`);
+  }
+  return out;
+}
 function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
   const c = state.content;
   const by = (key: 'unit' | 'building' | 'spell', id: string) => Object.values(c.knowledge).find(k => k.unlocks[key] === id)?.id;
@@ -627,7 +662,7 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
       : !p.known.includes(k.id) && tierAllowed(p, k.tier) && requirementsKnown(state, p, k) && k.sources.some(t => canPonder(state, p, t));
     const needs = strictOrderOn(state) ? knowledgeNeeds(state, k.id).map(n => ({ id: n, name: c.knowledge[n].name, known: p.known.includes(n) })) : undefined;
     const path = paths && !p.known.includes(k.id) ? paths.get(k.id) ?? null : undefined;
-    return { id: k.id, name: k.name, kind: k.kind, tier: k.tier, text: k.text, detail, sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id), ...(needs?.length ? { needs } : {}), ...(path !== undefined ? { path } : {}) };
+    return { id: k.id, name: k.name, kind: k.kind, tier: k.tier, text: k.text, detail, does: unlockDoes(state, k), sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id), ...(needs?.length ? { needs } : {}), ...(path !== undefined ? { path } : {}) };
   });
 }
 function researchView(state: GameState, p: PlayerState): NonNullable<PlayerView['research']> {

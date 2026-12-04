@@ -211,7 +211,7 @@ export function knowledgeCard(v: PlayerView, kid: string, inner?: (key: string) 
     : `<p class="warn">${DOES_NOTHING_ALONE}</p>`;
   h += `<p class="muted">You can ponder on it to find what it leads to.</p>`;
   // the thing it unlocked, in full, so one tap shows everything
-  const main = k.unlocks.unit ? `unit:${k.unlocks.unit}` : k.unlocks.building ? `building:${k.unlocks.building}` : k.unlocks.resource ? `res:${k.unlocks.resource}` : '';
+  const main = k.unlocks.unit ? `unit:${k.unlocks.unit}` : k.unlocks.building ? `building:${k.unlocks.building}` : k.unlocks.work ? `work:${k.unlocks.work}` : k.unlocks.resource ? `res:${k.unlocks.resource}` : '';
   if (main && inner) h += `<div class="inner-card">${inner(main)}</div>`;
   return h;
 }
