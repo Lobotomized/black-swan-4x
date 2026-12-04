@@ -294,3 +294,22 @@ details.online[open] summary { margin-bottom: 10px; }
 #btn-culture-tree.on-tree { background: #3f6b3a; color: #fbf4e2; } #btn-magic-tree.on-tree { background: #5b2f86; color: #fbf4e2; }
 .opt .all { flex: none; width: 40px; border: none; border-left: 1px dashed var(--sepia); background: none; cursor: pointer; font: inherit; font-size: 12px; letter-spacing: .5px; color: var(--sepia); }
 .opt .all:hover { background: #fff3d6; color: var(--ink); }
+
+/* the open tree: faint links, the ones near what you know a little stronger; a focused discovery shows its own */
+.atlas .edge { stroke: #6b4a2b; stroke-width: 1; opacity: .09; transition: opacity .15s; }
+.atlas .edge.near { opacity: .3; }
+.atlas .edge.side { display: none; }
+.atlas .edge.gold { stroke: #b08428; stroke-width: 2.6; opacity: 1; }
+.atlas .tnode { transition: opacity .15s; }
+.atlas .tnode.far { opacity: .5; }
+.atlas .tnode.far.path { opacity: 1; }
+.atlas.focus .edge { opacity: .04; }
+.atlas.focus .edge.gold { opacity: .35; }
+.atlas.focus .edge.on { display: inline; opacity: .95; stroke-width: 2.2; }
+.atlas.focus .edge.on.in { stroke: #24406b; }
+.atlas.focus .edge.on.out { stroke: #8c2b1e; }
+.atlas.focus .tnode { opacity: .2; }
+.atlas.focus .tnode.on { opacity: 1; }
+.lk { font-weight: bold; }
+.lk.in { color: #24406b; }
+.lk.out { color: #8c2b1e; }

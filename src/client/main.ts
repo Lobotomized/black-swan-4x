@@ -11,7 +11,7 @@ import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, r
 import { resourceSVG } from './ink';
 import { MapRenderer } from './render';
 import { LocalSession, RemoteSession, type Session, type SessionEvent } from './session';
-import { atlasSVG, buildTree, enablePanZoom, treeSVG } from './tree';
+import { atlasSVG, focusAtlas, buildTree, enablePanZoom, treeSVG } from './tree';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -1254,6 +1254,12 @@ function renderScreen() {
     wireTreeTabs();
     const box = $('tree-box');
     const pz = enablePanZoom(box, box.querySelector('svg')!);
+    atlasFocus = null;
+    // hovering a discovery shows its own links; leaving it goes back to the one whose card is open
+    box.querySelectorAll<SVGGElement>('[data-atlas]').forEach(n => {
+      n.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') setAtlasFocus(n.dataset.atlas!); });
+      n.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') setAtlasFocus(atlasFocus); });
+    });
     box.querySelectorAll<SVGGElement>('[data-atlas]').forEach(n => n.addEventListener('click', () => {
       if (pz.wasDrag()) return;
       const id = n.dataset.atlas!, node = L.atlas!.find(x => x.id === id);
@@ -1358,6 +1364,12 @@ function laneTabs(): string {
 function wireLaneTabs(root: HTMLElement) {
   root.querySelectorAll<HTMLButtonElement>('[data-lane-tab]').forEach(b => { b.onclick = () => { setLane(b.dataset.laneTab as UILane); drawTop(); if (openScreen) renderScreen(); if (selection?.kind === 'ponder') renderPanel(); }; });
 }
+/** The open tree: the discovery in focus (its card is open), shown with its links. */
+let atlasFocus: string | null = null;
+function setAtlasFocus(id: string | null) {
+  const svg = document.querySelector<SVGSVGElement>('#tree-box svg.atlas');
+  if (svg) focusAtlas(svg, id);
+}
 function showAtlasCard(id: string) {
   const v = { ...view!, ...laneV() }, n = v.atlas!.find(x => x.id === id)!;
   const c = $('s-card');
@@ -1368,6 +1380,9 @@ function showAtlasCard(id: string) {
   if (n.detail) h += `<p>${esc(n.detail)}</p>`;
   if (n.text && n.text !== n.detail) h += `<p>${esc(n.text)}</p>`;
   h += `<p class="muted">Comes from: ${from || 'anywhere'}.</p>`;
+  const leads = v.atlas!.filter(x => x.id !== n.id && x.sources.some(s => s.via === n.id));
+  if (leads.length) h += `<p class="muted">Leads to: ${leads.map(x => `<a href="#" data-atlas-go="${esc(x.id)}">${esc(x.name)}</a>${x.known ? ' ✓' : ''}`).join(', ')}.</p>`;
+  h += `<p class="muted small"><span class="lk in">━</span> lines lead here, <span class="lk out">━</span> lines lead on.</p>`;
   if (n.needs?.length) h += `<p class="muted">Learned only after: ${n.needs.map(x => `<a href="#" data-atlas-go="${esc(x.id)}">${esc(x.name)}</a>${x.known ? ' ✓' : ''}`).join(', ')}.</p>`;
   if (v.research && !n.known) {
     const isGoal = currentTopic() === n.id;
@@ -1383,7 +1398,8 @@ function showAtlasCard(id: string) {
     } else h += `<p class="muted">${n.cost} research. Out of reach for now: the way to it is shut (a resource or discovery it needs can't be researched yet).</p>`;
   } else if (!n.known && !v.research) h += `<p class="muted">${n.open ? 'You could find it now by pondering one of the things it comes from.' : 'Not within reach yet: it needs more of what you know first.'}</p>`;
   c.innerHTML = h;
-  $('sc-close').onclick = () => { c.hidden = true; };
+  atlasFocus = id; setAtlasFocus(id);
+  $('sc-close').onclick = () => { c.hidden = true; atlasFocus = null; setAtlasFocus(null); };
   c.querySelectorAll<HTMLAnchorElement>('[data-atlas-go]').forEach(a => { a.onclick = e => { e.preventDefault(); showAtlasCard(a.dataset.atlasGo!); }; });
   const g = document.getElementById('ac-goal');
   if (g) g.onclick = () => setGoal(n.id);

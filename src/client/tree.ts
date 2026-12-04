@@ -125,6 +125,21 @@ export function treeSVG(v: PlayerView, nodes: TreeNode[]): string {
   return out.join('');
 }
 
+/** Focus one discovery on the open tree: its own links (both ways) and the discoveries at their ends stand out,
+ * everything else fades. null clears the focus. */
+export function focusAtlas(svg: SVGSVGElement, id: string | null) {
+  svg.classList.toggle('focus', !!id);
+  svg.querySelectorAll('.edge.on, .tnode.on').forEach(e => e.classList.remove('on', 'in', 'out'));
+  if (!id) return;
+  svg.querySelectorAll<SVGPathElement>('.edge').forEach(e => {
+    const a = e.dataset.a, b = e.dataset.b;
+    if (a !== id && b !== id) return;
+    e.classList.add('on', b === id ? 'in' : 'out');
+    svg.querySelector(`[data-atlas="${CSS.escape(a === id ? b! : a!)}"]`)?.classList.add('on');
+  });
+  svg.querySelector(`[data-atlas="${CSS.escape(id)}"]`)?.classList.add('on');
+}
+
 /** Pan (drag) and zoom (wheel / pinch) for an SVG inside a scrolling-free box. */
 export function enablePanZoom(box: HTMLElement, svg: SVGSVGElement) {
   const g = svg.querySelector('.tree-g') as SVGGElement;
@@ -165,29 +180,53 @@ export function atlasSVG(v: PlayerView, goal = '', path: string[] = []): string 
   const BW = 200, BH = 40, COL = 270, ROW = 54;
   const kindOrder: Record<string, number> = { resource: 0, unit: 1, building: 2, bonus: 3 };
   const tiers = [...new Set(nodes.map(n => n.tier))].sort((a, b) => a - b);
-  const pos = new Map<string, { x: number; y: number }>();
-  let maxRows = 0;
-  tiers.forEach((t, ci) => {
-    const col = nodes.filter(n => n.tier === t).sort((a, b) => (kindOrder[a.kind] ?? 9) - (kindOrder[b.kind] ?? 9) || a.name.localeCompare(b.name));
-    col.forEach((n, i) => pos.set(n.id, { x: ci * COL, y: 30 + i * ROW }));
-    maxRows = Math.max(maxRows, col.length);
-  });
-  const width = tiers.length * COL, height = 30 + maxRows * ROW;
-  const onPath = new Set(path);
-  const out: string[] = [`<svg class="tree atlas" xmlns="http://www.w3.org/2000/svg" viewBox="-20 -30 ${width + 40} ${height + 40}" width="${width + 40}" height="${height + 40}"><g class="tree-g">`];
-  tiers.forEach((t, ci) => out.push(`<text x="${ci * COL + BW / 2}" y="-6" text-anchor="middle" font-size="13" fill="#6b4a2b" font-family="Georgia,serif" letter-spacing="2">TIER ${t}</text>`));
-  for (const n of nodes) {
-    const b = pos.get(n.id)!;
-    for (const s of n.sources) {
-      if (!s.via) continue;
-      const a = pos.get(s.via);
-      if (!a) continue;
-      const gold = onPath.has(n.id) && (onPath.has(s.via) || v.atlas!.find(x => x.id === s.via)?.known);
-      const x1 = a.x + BW, y1 = a.y, x2 = b.x, y2 = b.y;
-      const mx = x2 > x1 ? (x1 + x2) / 2 : x1 + 40;
-      out.push(`<path d="M${x1},${y1} C${mx},${y1} ${x2 > x1 ? mx : x2 - 40},${y2} ${x2},${y2}" fill="none" stroke="${gold ? '#b08428' : '#6b4a2b'}" stroke-width="${gold ? 2.6 : 1}" opacity="${gold ? 1 : n.known || n.open ? 0.55 : 0.22}"/>`);
+  const byId = new Map(nodes.map(n => [n.id, n]));
+  // links between discoveries (a → b: knowing a can lead to b)
+  const links: { a: string; b: string }[] = [];
+  for (const n of nodes) for (const s of n.sources) if (s.via && byId.has(s.via) && s.via !== n.id && !links.some(l => l.a === s.via && l.b === n.id)) links.push({ a: s.via, b: n.id });
+  // order each tier to cut crossings: start by kind and name, then sweep left and right, placing each node at the
+  // mean height of its links in the neighbouring tiers (the barycentre method)
+  const cols = tiers.map(t => nodes.filter(n => n.tier === t).sort((a, b) => (kindOrder[a.kind] ?? 9) - (kindOrder[b.kind] ?? 9) || a.name.localeCompare(b.name)).map(n => n.id));
+  const colOf = new Map<string, number>(); cols.forEach((c, ci) => c.forEach(id => colOf.set(id, ci)));
+  const nb = new Map<string, string[]>();
+  for (const l of links) if (colOf.get(l.a) !== colOf.get(l.b)) { (nb.get(l.a) ?? nb.set(l.a, []).get(l.a)!).push(l.b); (nb.get(l.b) ?? nb.set(l.b, []).get(l.b)!).push(l.a); }
+  const rank = new Map<string, number>();
+  const setRanks = () => cols.forEach(c => c.forEach((id, i) => rank.set(id, (i + 0.5) / c.length)));
+  setRanks();
+  for (let sweep = 0; sweep < 8; sweep++) {
+    const order = sweep % 2 === 0 ? cols.map((_, i) => i) : cols.map((_, i) => cols.length - 1 - i);
+    for (const ci of order) {
+      const side = (id: string) => (nb.get(id) ?? []).filter(o => sweep % 2 === 0 ? colOf.get(o)! < ci : colOf.get(o)! > ci);
+      const key = new Map(cols[ci].map(id => { const ns = side(id).length ? side(id) : nb.get(id) ?? []; return [id, ns.length ? ns.reduce((s, o) => s + rank.get(o)!, 0) / ns.length : rank.get(id)!]; }));
+      cols[ci].sort((a, b) => key.get(a)! - key.get(b)! || rank.get(a)! - rank.get(b)!);
+      cols[ci].forEach((id, i) => rank.set(id, (i + 0.5) / cols[ci].length));
     }
   }
+  // columns are centred on the tallest, so short tiers sit in the middle of what they link to
+  const maxRows = Math.max(1, ...cols.map(c => c.length));
+  const pos = new Map<string, { x: number; y: number }>();
+  cols.forEach((c, ci) => { const off = ((maxRows - c.length) * ROW) / 2; c.forEach((id, i) => pos.set(id, { x: ci * COL, y: 30 + off + i * ROW })); });
+  const width = tiers.length * COL, height = 30 + maxRows * ROW;
+  const onPath = new Set(path);
+  const out: string[] = [`<svg class="tree atlas" xmlns="http://www.w3.org/2000/svg" viewBox="-60 -30 ${width + 80} ${height + 40}" width="${width + 80}" height="${height + 40}"><g class="tree-g">`];
+  tiers.forEach((t, ci) => out.push(`<text x="${ci * COL + BW / 2}" y="-6" text-anchor="middle" font-size="13" fill="#6b4a2b" font-family="Georgia,serif" letter-spacing="2">TIER ${t}</text>`));
+  // links: faint by default (stronger into what you know or can reach); a link inside one tier or back to an
+  // earlier one is drawn only when its node is in focus; the way to your goal is gold
+  const gold: string[] = [];
+  for (const { a: ia, b: ib } of links) {
+    const a = pos.get(ia)!, b = pos.get(ib)!, n = byId.get(ib)!;
+    const isGold = onPath.has(ib) && (onPath.has(ia) || byId.get(ia)!.known);
+    const back = b.x <= a.x;
+    // inside one tier: a loop out to the left; back to an earlier tier: from its left side to the other's right
+    const d = back && b.x === a.x
+      ? `M${a.x},${a.y} C${a.x - 50},${a.y} ${b.x - 50},${b.y} ${b.x},${b.y}`
+      : back ? `M${a.x},${a.y} C${(a.x + b.x + BW) / 2},${a.y} ${(a.x + b.x + BW) / 2},${b.y} ${b.x + BW},${b.y}`
+      : `M${a.x + BW},${a.y} C${(a.x + BW + b.x) / 2},${a.y} ${(a.x + BW + b.x) / 2},${b.y} ${b.x},${b.y}`;
+    const cls = `edge${back ? ' side' : ''}${n.known || n.open ? ' near' : ''}`;
+    const el = `<path class="${cls}${isGold ? ' gold' : ''}" data-a="${esc(ia)}" data-b="${esc(ib)}" d="${d}" fill="none"/>`;
+    if (isGold) gold.push(el); else out.push(el);
+  }
+  out.push(...gold);
   for (const n of nodes) {
     const p = pos.get(n.id)!;
     const col = KIND_COLOR[(n.kind as TreeNode['kind'])] ?? '#6b4a2b';
@@ -196,7 +235,7 @@ export function atlasSVG(v: PlayerView, goal = '', path: string[] = []): string 
     const land = n.sources.filter(s => s.topic.startsWith('terrain:')).map(s => s.label.toLowerCase());
     const sub = n.known ? 'known' : `${n.open ? 'open · ' : ''}${v.research ? `${n.cost} research` : land.length ? `from ${land.join(', ')}` : `tier ${n.tier}`}`;
     const label = n.name.length > 24 ? n.name.slice(0, 23) + '…' : n.name;
-    out.push(`<g class="tnode click ${n.known ? 'known' : n.open ? 'open' : 'far'}" data-atlas="${esc(n.id)}" opacity="${n.known || n.open || inPath || isGoal ? 1 : 0.5}">
+    out.push(`<g class="tnode click ${n.known ? 'known' : n.open ? 'open' : 'far'}${inPath || isGoal ? ' path' : ''}" data-atlas="${esc(n.id)}">
       <rect x="${p.x}" y="${p.y - BH / 2}" width="${BW}" height="${BH}" rx="5" fill="${n.known ? '#efe2c4' : '#faf3e0'}" stroke="${isGoal || inPath ? '#b08428' : col}" stroke-width="${isGoal ? 3.5 : inPath ? 2.4 : n.open ? 2 : 1}" ${n.known || n.open || isGoal ? '' : 'stroke-dasharray="4 3"'}/>
       ${glyph ? `<text x="${p.x + 18}" y="${p.y + 5}" text-anchor="middle" font-size="14" fill="${col}">${glyph}</text>` : `<g transform="translate(${p.x + 11},${p.y - 7})">${resourceSVG(0, 14)}</g>`}
       <text x="${p.x + 32}" y="${p.y - 2}" font-size="13" fill="#2a1d12" font-family="Georgia,serif">${esc(label)}${isGoal ? ' ★' : ''}</text>
