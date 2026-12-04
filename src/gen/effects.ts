@@ -411,7 +411,7 @@ export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   winConquest: [], winDominion: [], winScore: ['acclaim'], winCentre: [], winFood: [], winStock: [],
   monstersLand: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], monstersWater: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], monstersAmphibious: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'],
   openTree: [], science: ['eureka', 'mentor'], spells: ['smite', 'blight', 'attune', 'channel', 'empower'],
-  works: ['fortify', 'industry'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['culture', 'zeal'], seasons: ['hasten', 'perennial'], wonders: [], production: ['amplify'], cultureTree: ['culture', 'zeal'], magicTree: ['mana'], population: ['grow'], ruins: ['delve'], actionPoints: ['command'],
+  works: ['fortify', 'industry'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['culture', 'zeal'], seasons: ['hasten', 'perennial'], wonders: [], production: ['amplify'], cultureTree: ['culture', 'zeal'], magicTree: ['mana'], population: ['grow'], ruins: ['delve'], actionPoints: ['command'], twoWorlds: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], draft: [],
 };
 /** Grammar conditions that belong to an optional mechanic. */
 export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> = {
@@ -426,7 +426,7 @@ export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> =
   winConquest: [], winDominion: [], winScore: [], winCentre: ['nearCentre'], winFood: [], winStock: [],
   monstersLand: ['nearMonster'], monstersWater: ['nearMonster'], monstersAmphibious: ['nearMonster'],
   openTree: [], science: [], spells: [],
-  works: ['nearWork'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['policiesAtLeast'], seasons: ['season'], wonders: [], production: [], cultureTree: [], magicTree: [], population: [], ruins: [], actionPoints: [],
+  works: ['nearWork'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['policiesAtLeast'], seasons: ['season'], wonders: [], production: [], cultureTree: [], magicTree: [], population: [], ruins: [], actionPoints: [], twoWorlds: ['nearMonster'], draft: [],
 };
 export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean {
   if (!m) return true;

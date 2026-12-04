@@ -31,9 +31,10 @@ function pairCover(): Record<string, boolean>[] {
 }
 const all = (v: boolean) => Object.fromEntries(ids.map(id => [id, v]));
 const sets: [string, Record<string, boolean>][] = [
-  ['everything on', { ...all(true), sequential: false }],
-  ['everything on, turn by turn', { ...all(true), realtime: false }],
-  ['everything on, real time', { ...all(true), sequential: false }],
+  ['everything on', { ...all(true), sequential: false, draft: false }],
+  ['everything on, turn by turn', { ...all(true), realtime: false, draft: false }],
+  ['everything on, real time', { ...all(true), sequential: false, draft: false }],
+  ['a deal on top of everything', { ...all(true), sequential: false }],
   ['everything off', all(false)],
   ...pairCover().map((m, i) => [`pair cover ${i + 1}: ${ids.filter(id => m[id]).join(' ')}`, m] as [string, Record<string, boolean>]),
 ];

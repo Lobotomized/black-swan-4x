@@ -35,6 +35,7 @@ interface Room {
   monsters?: Partial<Record<keyof MonsterSettings, SettingChoice>>;
   seasons?: SettingChoice;
   mapSize?: SettingChoice;
+  draftCards?: SettingChoice;
   /** real time: drafts (orders as they stand) and the turn clock */
   drafts?: Map<number, Orders>;
   timer?: ReturnType<typeof setTimeout>;
@@ -129,7 +130,7 @@ function cleanOrders(seat: number, o: Orders): Orders {
 function maybeStart(room: Room) {
   if (room.state) return;
   if (room.seats.some(s => !s.isAI && !s.token)) { broadcastLobby(room); return; }
-  room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, food: room.food, tick: room.tick, victory: room.victory, monsters: room.monsters, seasons: room.seasons, mapSize: room.mapSize, mechanics: room.mechanics, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
+  room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, food: room.food, tick: room.tick, victory: room.victory, monsters: room.monsters, seasons: room.seasons, mapSize: room.mapSize, draftCards: room.draftCards, mechanics: room.mechanics, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
   // turn by turn: AIs ahead of the first human take their turns now
   if (sequentialOn(room.state) && room.state.players[activePlayer(room.state)].isAI) playTurn(room.state, [], decideOrders);
   saveRoom(room);
@@ -172,6 +173,7 @@ function onMessage(ws: WebSocket, raw: string) {
       tick: choiceOf(msg.tick),
       seasons: choiceOf(msg.seasons),
       mapSize: choiceOf(msg.mapSize),
+      draftCards: choiceOf(msg.draftCards),
       monsters: Object.fromEntries((['density', 'strength'] as const).map(k => [k, choiceOf((msg.monsters as Record<string, unknown> | undefined)?.[k])]).filter(([, v]) => v !== undefined)),
       victory: Object.fromEntries((Object.keys(DEFAULT_VICTORY) as (keyof VictorySettings)[]).map(k => [k, choiceOf((msg.victory as Record<string, unknown> | undefined)?.[k])]).filter(([, v]) => v !== undefined)),
       mechanics: Object.fromEntries(MECHANIC_IDS.filter(id => isToggle((msg.mechanics as Record<string, unknown> | undefined)?.[id])).map(id => [id, (msg.mechanics as Record<string, ToggleChoice>)[id]])),

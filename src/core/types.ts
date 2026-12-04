@@ -55,6 +55,10 @@ export type Season = (typeof SEASONS)[number];
 export const SEASON_RANGE: [number, number] = [2, 15];
 /** Map size: a multiplier on the number of tiles (1 = the standard map) */
 export const MAP_SIZE_RANGE: [number, number] = [0.5, 3];
+/** Draft mode: how many mechanics the deal hands out */
+export const DRAFT_RANGE: [number, number] = [3, 10];
+/** Draft mode: the mechanics the deal draws from (never the turn order or battles, which change how the match is played, nor Conquest). Science comes with the open tree. */
+export const DRAFT_POOL = ['food', 'peace', 'trade', 'lore', 'monstersLand', 'monstersWater', 'monstersAmphibious', 'openTree', 'science', 'spells', 'works', 'neighbourhood', 'razeCities', 'strictOrder', 'policies', 'seasons', 'wonders', 'production', 'cultureTree', 'magicTree', 'population', 'ruins', 'actionPoints', 'twoWorlds', 'winDominion', 'winScore', 'winCentre', 'winStock'] as const;
 export const DEFAULT_SEASON_LENGTH = 5;
 
 export type Action =
@@ -423,6 +427,10 @@ export interface Mechanics {
   cultureTree: boolean;
   /** Population: cities grow in size from Food; each citizen works a tile (food, production) or a building (a specialist: ponder power) */
   population: boolean;
+  /** Draft mode: before turn 1 the match deals 5-8 mechanics as cards; the deal decides which of the pool are on */
+  draft: boolean;
+  /** Two worlds: a second map beside the first, with its own terrain and monsters, joined only by portals */
+  twoWorlds: boolean;
   /** Action points: a shared pool of orders each turn; every unit that moves or founds spends one */
   actionPoints: boolean;
   /** Ruins: one-time sites on the map; a unit that enters one finds a reward, or springs a trap */
@@ -451,7 +459,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
-  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false,
+  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -697,7 +705,7 @@ export interface GameState {
   winReason?: string;
   /** Roaming monsters: the Wilds' player id, and the lairs monsters come from */
   wild?: number;
-  lairs?: { tile: number; domain: Domain }[];
+  lairs?: { tile: number; domain: Domain; /** beasts of this tier (the second world's are fiercer) */ strength?: number }[];
   /** Roaming monsters roused against a realm's rivals: player id → the last turn it lasts */
   roused?: Record<number, number>;
   /** Seasons: seasons skipped ahead (hasten) */
@@ -732,6 +740,8 @@ export interface GameSettings {
   tickSeconds?: number;
   /** the numbers of the victory conditions in play */
   victory?: VictorySettings;
+  /** Draft mode: the mechanics the deal handed out */
+  dealt?: string[];
   /** Map size: the multiplier on the number of tiles the match was made with (absent = 1) */
   mapSize?: number;
   /** Seasons: turns each season lasts (only when seasons are in play) */

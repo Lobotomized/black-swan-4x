@@ -148,7 +148,7 @@ input.ink { padding: 6px 8px; font-family: inherit; font-size: 14px; background:
   .cartouche .title { font-size: 14px; letter-spacing: 3px; }
   .actions { margin-left: 0; width: 100%; justify-content: flex-end; }
   .ink-btn { padding: 6px 10px; font-size: 13px; }
-  #panel { top: auto; bottom: 0; left: 0; right: 0; width: auto; max-height: 46%; border-left: none; border-right: none; border-bottom: none; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  #panel { top: auto; bottom: var(--rules-h, 0px); left: 0; right: 0; width: auto; max-height: 46%; border-left: none; border-right: none; border-bottom: none; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   .toast { bottom: auto; top: 120px; }
   .sheet { padding: 20px 16px; }
   .screen-card { position: absolute; left: 0; right: 0; bottom: 0; width: auto; max-height: 55%; border-left: none; border-top: 1.5px solid var(--ink); }
@@ -271,3 +271,9 @@ details.online[open] summary { margin-bottom: 10px; }
 .focus { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 6px 0; }
 .focus .opt { justify-content: center; padding: 6px 2px; font-size: 0.85em; }
 .chip.ap.full { background: #e9d3b0; border-color: #8b2a1f; }
+.deal { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
+.deal-card { border: 1.5px solid var(--ink, #2b2118); border-radius: 8px; padding: 10px 10px 12px; background: #fbf4e2; box-shadow: 2px 3px 0 rgba(43, 33, 24, 0.18); animation: deal-in 0.35s ease-out both; }
+.deal-mark { font-size: 26px; line-height: 1; margin-bottom: 4px; }
+.deal-title { font-weight: bold; margin-bottom: 4px; }
+.deal-help { font-size: 0.82em; line-height: 1.35; color: #4a3b2a; }
+@keyframes deal-in { from { opacity: 0; transform: translateY(-14px) rotate(-3deg); } to { opacity: 1; transform: none; } }

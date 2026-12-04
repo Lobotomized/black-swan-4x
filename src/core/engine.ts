@@ -2248,10 +2248,12 @@ export const vset = (state: GameState) => state.settings.victory ?? DEFAULT_VICT
 /** The land tile nearest the middle of the map, away from every capital. */
 export function pickCentre(state: GameState): number {
   const grid = gridOf(state);
-  const b = grid.bounds();
-  const mid = { x: b.w / 2, y: b.h / 2 };
+  // the first world only: its own centre (Two worlds draws the second beside it)
+  let w = 0, h = 0;
+  for (let t = 0; t < grid.cells; t++) for (const p of grid.polygon(t)) { if (p.x > w) w = p.x; if (p.y > h) h = p.y; }
+  const mid = { x: w / 2, y: h / 2 };
   let best = 0, bd = Infinity;
-  for (let t = 0; t < grid.size; t++) {
+  for (let t = 0; t < grid.cells; t++) {
     if (isWater(state, t) || cityAt(state, t)) continue;
     const c = grid.center(t);
     const d = (c.x - mid.x) ** 2 + (c.y - mid.y) ** 2;
@@ -2552,15 +2554,15 @@ function exploreRuin(state: GameState, u: Unit, tile: number) {
 }
 
 /** Monster kinds that may roam: the domain's beasts at the match's strength (that tier, or one below). */
-function monsterTypes(state: GameState, domain: Domain): UnitTypeDef[] {
-  const k = state.settings.monsters?.strength ?? 2;
+function monsterTypes(state: GameState, domain: Domain, strength?: number): UnitTypeDef[] {
+  const k = strength ?? state.settings.monsters?.strength ?? 2;
   const all = Object.values(state.content.units).filter(u => u.monster && u.domain === domain);
   const fit = all.filter(u => u.tier <= k && u.tier >= k - 1);
   return fit.length ? fit : all;
 }
 /** Put a new monster on a lair (or next to it). */
-export function spawnMonster(state: GameState, lair: { tile: number; domain: Domain }, rng: Rng): Unit | undefined {
-  const types = monsterTypes(state, lair.domain);
+export function spawnMonster(state: GameState, lair: { tile: number; domain: Domain; strength?: number }, rng: Rng): Unit | undefined {
+  const types = monsterTypes(state, lair.domain, lair.strength);
   if (!types.length) return undefined;
   const grid = gridOf(state);
   const spot = [lair.tile, ...grid.neighbors(lair.tile)].find(t => terrainOk(state, lair.domain, t) && !unitAt(state, t) && !cityAt(state, t));
@@ -2680,9 +2682,12 @@ export function playTurn(state: GameState, humanOrders: Orders[], ai: (state: Ga
   for (const pid of need) if (state.players[pid].isAI && !orders.some(o => o.player === pid)) orders.push(ai(state, pid));
   resolveTurn(state, orders);
   if (sequentialOn(state)) {
+    // the AI seats move until a person is up; with no person left in the match, until the round is over
+    const round = state.turn, people = state.players.some(p => p.alive && !p.isAI);
     for (let guard = 0; guard < 10000 && state.winner === null; guard++) {
       const a = activePlayer(state);
-      if (!state.players[a].isAI && state.players.some(p => p.alive && !p.isAI)) break;
+      if (!state.players[a].isAI && people) break;
+      if (!people && state.turn > round) break;
       resolveTurn(state, [ai(state, a)]);
     }
   }

@@ -23,7 +23,7 @@ describe('monster verbs', () => {
     for (const v of VERBS) expect(mechanicAllows(DEFAULT_MECHANICS, v)).toBe(false);
   });
   it('each of them is guaranteed to show up when monsters are on', () => {
-    for (const mech of [{ monstersLand: true }, { monstersWater: true }, { monstersAmphibious: true }])
+    for (const mech of [{ monstersLand: true }, { monstersWater: true }, { monstersAmphibious: true }] as Record<string, boolean>[])
       for (const seed of [4100, 4101, 4102]) {
         const s = game(mech, seed);
         expect(validateContent(s.content)).toEqual([]);

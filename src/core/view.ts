@@ -149,6 +149,8 @@ export interface LaneView {
 export interface PlayerView {
   /** the rules in play this match (public) */
   mechanics: Mechanics;
+  /** Draft mode: the mechanics the deal handed out */
+  dealt?: string[];
   turn: number; me: number; seed: number; grid: GridSpec;
   terrain: (Terrain | null)[]; visible: boolean[]; owner: number[]; // owner: city id per tile (-1) for explored tiles
   /** known resource deposit per explored tile */
@@ -501,6 +503,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     winner: state.winner,
     foodPerDeposit: state.settings.foodPerDeposit,
     mechanics: { ...DEFAULT_MECHANICS, ...(state.settings.mechanics ?? {}) },
+    ...(state.settings.dealt ? { dealt: [...state.settings.dealt] } : {}),
     food: fed ? { used, cap: fb.cap, parts: fb.parts, eaters } : null,
     diplomacy: diplomacyView(state, pid),
     turnOrder: sequentialOn(state) ? { active: activePlayer(state), step: state.step ?? 0 } : null,

@@ -402,7 +402,7 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
   }
 
   // ---------------- roaming monsters: generated last, from their own seed, so they never change anything else
-  const roam: Domain[] = [mechanics.monstersLand && 'land', mechanics.monstersWater && 'water', mechanics.monstersAmphibious && 'amphibious'].filter(Boolean) as Domain[];
+  const roam: Domain[] = [(mechanics.monstersLand || mechanics.twoWorlds) && 'land', mechanics.monstersWater && 'water', mechanics.monstersAmphibious && 'amphibious'].filter(Boolean) as Domain[];
   if (roam.length) {
     const mr = Rng.derive(seed, 'monsters');
     const mctx = (): GenCtx => ({ ...baseCtx(), unitTypes: Object.keys(units).filter(u => u !== 'settler' && !units[u].monster) });

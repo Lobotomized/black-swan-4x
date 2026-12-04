@@ -51,7 +51,7 @@ export class MapRenderer {
 
   setView(v: PlayerView, animate: boolean) {
     const prev = this.view;
-    if (!this.grid || this.grid.shape !== v.grid.shape || this.grid.width !== v.grid.width || this.grid.height !== v.grid.height) {
+    if (!this.grid || this.grid.shape !== v.grid.shape || this.grid.width !== v.grid.width || this.grid.height !== v.grid.height || this.grid.planes !== (v.grid.planes ?? 1)) {
       this.grid = new Grid(v.grid);
       this.edgeCache.clear();
       this.fit();
@@ -84,7 +84,7 @@ export class MapRenderer {
 
   fit() {
     if (!this.grid) return;
-    const b = this.grid.bounds();
+    const b = this.grid.planeBounds(); // Two worlds: the first world fills the view; the second is beside it
     const w = this.canvas.width / this.dpr, h = this.canvas.height / this.dpr;
     const scale = Math.min(w / (b.w + 1), h / (b.h + 1));
     this.cam = { scale, x: -(w / scale - b.w) / 2, y: -(h / scale - b.h) / 2 };
@@ -115,6 +115,17 @@ export class MapRenderer {
   }
 
   pan(dx: number, dy: number) { this.cam.x -= dx / this.cam.scale; this.cam.y -= dy / this.cam.scale; }
+
+  /** Two worlds: which world the view is over, and a jump to the other one (same spot, same zoom). */
+  viewPlane(): number {
+    if (!this.grid || this.grid.planes < 2) return 0;
+    const w = this.canvas.width / this.dpr;
+    return this.cam.x + w / 2 / this.cam.scale > this.grid.dx() - 1.5 ? 1 : 0;
+  }
+  otherWorld() {
+    if (!this.grid || this.grid.planes < 2) return;
+    this.cam.x += (this.viewPlane() ? -1 : 1) * this.grid.dx();
+  }
 
   centerOn(tile: number) {
     if (!this.grid) return;
@@ -174,6 +185,18 @@ export class MapRenderer {
         const at = { x: cc.x * S + (corner.x - cc.x * S) * k - S * 0.06, y: cc.y * S + (corner.y - cc.y * S) * k - S * 0.04 };
         drawFood(ctx, at, ts * 0.15, fd <= 5);
       }
+      if (g.plane(i) > 0) {
+        // the second world: a violet cast over its land and water
+        roughPolygon(ctx, poly, seeded(i + 7), 0);
+        ctx.fillStyle = 'rgba(88, 52, 120, 0.16)'; ctx.fill();
+      }
+      if (g.portalOf(i) !== undefined) {
+        // a portal: a ringed swirl
+        ctx.save();
+        ctx.strokeStyle = '#5b2f86'; ctx.lineWidth = S * 0.06;
+        for (const r of [0.42, 0.28, 0.14]) { ctx.beginPath(); ctx.arc(cc.x * S, cc.y * S, ts * r, 0.3, Math.PI * 2 - 0.3); ctx.stroke(); }
+        ctx.restore();
+      }
       if (!v.visible[i]) {
         // remembered but not currently seen: a grey-sepia veil with diagonal hatching
         roughPolygon(ctx, poly, seeded(i), 0);
@@ -191,11 +214,20 @@ export class MapRenderer {
       ctx.fillStyle = TERRAIN_FILL[fill!]; ctx.globalAlpha = 0.8; ctx.fill(); ctx.globalAlpha = 1;
       ctx.strokeStyle = INK; ctx.lineWidth = 0.8; ctx.stroke();
     }
-    // Terra incognita label over the biggest unexplored area
-    const unknown = [...Array(g.size).keys()].filter(i => !v.terrain[i]);
-    if (unknown.length > g.size * 0.15) {
+    // Two worlds: the second world's name over it
+    if (g.planes > 1) {
+      const pb = g.planeBounds();
+      ctx.save();
+      ctx.font = `italic ${Math.round(S * 0.9)}px Georgia, serif`; ctx.fillStyle = '#5b2f86'; ctx.globalAlpha = 0.6; ctx.textAlign = 'center';
+      ctx.fillText('The Otherworld', (g.dx() + pb.w / 2) * S, S * 0.55);
+      ctx.fillText('The Known World', (pb.w / 2) * S, S * 0.55);
+      ctx.restore();
+    }
+    // Terra incognita label over the biggest unexplored area (of the first world)
+    const unknown = [...Array(g.cells).keys()].filter(i => !v.terrain[i]);
+    if (unknown.length > g.cells * 0.15) {
       // place the label on the unknown tile farthest from anything explored
-      const known = [...Array(g.size).keys()].filter(i => v.terrain[i]);
+      const known = [...Array(g.cells).keys()].filter(i => v.terrain[i]);
       let best = unknown[0], bd = -1;
       for (const i of unknown) { const d = Math.min(...known.map(k => g.distance(i, k))); if (d > bd) { bd = d; best = i; } }
       const bc = g.center(best);

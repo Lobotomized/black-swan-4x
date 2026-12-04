@@ -2,7 +2,7 @@
 import { Grid } from '../core/grid';
 import type { GridShape } from '../core/grid';
 import type { SpellCast, DealTerms, DiploOrder, Orders, SettingChoice, Topic } from '../core/types';
-import { CITY_FOCI, type CityFocus, BREADTH_RANGE, SEASON_RANGE, MAP_SIZE_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
+import { CITY_FOCI, type CityFocus, BREADTH_RANGE, SEASON_RANGE, MAP_SIZE_RANGE, DRAFT_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
 import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE, workCard, WORK_MARK } from './cards';
@@ -88,7 +88,7 @@ let offerTo: number | null = null;
 
 type Selection =
   | { kind: 'unit'; id: number } | { kind: 'city'; id: number } | { kind: 'tile'; tile: number }
-  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'card'; key: string; back: Selection }
+  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'deal' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'card'; key: string; back: Selection }
   | null;
 let selection: Selection = null;
 let openScreen: 'tree' | 'tech' | 'diplo' | null = null;
@@ -157,7 +157,8 @@ function applyView(v: PlayerView) {
   drawTop();
   if (newTurn && v.events.length && v.turn > 1 && (!selection || selection.kind === 'log')) selection = { kind: 'log' };
   // nothing chosen to ponder: ask, and explain how it works
-  if (newTurn && needsPonder()) { setLane(laneNeedingPick()!); selection = { kind: 'ponder' }; }
+  if (newTurn && v.dealt && v.turn <= 1 && dealSeen !== v.seed) selection = { kind: 'deal' };
+  else if (newTurn && needsPonder()) { setLane(laneNeedingPick()!); selection = { kind: 'ponder' }; }
   else if (newTurn && v.turn > 1 && idleCities().length && (!selection || selection.kind === 'log')) { const c = idleCities()[0]; selection = { kind: 'city', id: c.id }; }
   renderPanel();
   if (openScreen) renderScreen();
@@ -184,7 +185,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠',
 };
 let rulesKey = '';
 function drawRules() {
@@ -247,6 +248,9 @@ function drawTop() {
   pb.textContent = pendingPolicy ? 'Policies (1)' : 'Policies';
   pb.title = view.policies ? `Social policies: ${view.policies.culture} culture (+${view.policies.perTurn} a turn); the next costs ${view.policies.cost}` : '';
   pb.classList.toggle('must-ponder', canAdopt && !submitted);
+  const ow = $<HTMLButtonElement>('btn-world');
+  ow.hidden = (view.grid.planes ?? 1) < 2;
+  ow.textContent = renderer.viewPlane() ? 'Known world' : 'Otherworld';
   const dip = $<HTMLButtonElement>('btn-diplo');
   dip.hidden = !view.diplomacy;
   const waiting = view.diplomacy?.incoming.filter(d => !diploAnswers.has(d.id)).length ?? 0;
@@ -260,6 +264,7 @@ $('btn-end').onclick = () => endTurn();
 $('btn-book').onclick = () => toggleScreen('tree');
 $('btn-tech').onclick = () => toggleScreen('tech');
 $('btn-diplo').onclick = () => toggleScreen('diplo');
+$('btn-world').onclick = () => { renderer.otherWorld(); drawTop(); };
 $('btn-spells').onclick = () => { aiming = null; selection = selection?.kind === 'spells' ? null : { kind: 'spells' }; renderPanel(); };
 $('btn-policies').onclick = () => { selection = selection?.kind === 'policies' ? null : { kind: 'policies' }; renderPanel(); };
 $('btn-victory').onclick = () => { selection = selection?.kind === 'victory' ? null : { kind: 'victory' }; renderPanel(); };
@@ -562,6 +567,7 @@ function renderPanel() {
   else if (selection.kind === 'spells') html += spellPanel();
   else if (selection.kind === 'policies') html += policyPanel();
   else if (selection.kind === 'victory') { html += victoryPanel(); victorySeen = true; drawTop(); }
+  else if (selection.kind === 'deal') html += dealPanel();
   else if (selection.kind === 'card') html += cardPanel(selection.key, selection.back);
   panel.innerHTML = html;
   $('pclose').onclick = () => { selection = null; renderPanel(); };
@@ -886,6 +892,18 @@ function policyPanel(): string {
 }
 
 let victorySeen = false;
+/** Draft mode: the match whose deal has been shown (by seed) */
+let dealSeen = -1;
+/** Draft mode: the cards the match dealt, face up. */
+function dealPanel(): string {
+  const v = view!;
+  const ids = (v.dealt ?? []) as (keyof Mechanics)[];
+  let h = `<h2>The deal</h2><div class="meta">${ids.length} rules for this match, dealt before turn 1</div>`;
+  h += `<div class="deal">${ids.map((id, i) => `<div class="deal-card" style="animation-delay:${i * 90}ms"><div class="deal-mark">${RULE_MARK[id] ?? '•'}</div><div class="deal-title">${esc(TOGGLES[id]?.title ?? id)}</div><div class="deal-help">${esc(TOGGLES[id]?.help ?? '')}</div></div>`).join('')}</div>`;
+  h += `<p class="muted">Every other option the deal draws from is off. The rules strip at the bottom keeps them all in view.</p>`;
+  h += `<div class="center"><button class="ink-btn primary" id="deal-begin">Begin</button></div>`;
+  return h;
+}
 /** Every way to win in play, with each realm's progress. All of it is public. */
 function victoryPanel(): string {
   const v = view!;
@@ -993,6 +1011,12 @@ function wireCards(root: HTMLElement) {
 }
 
 function wirePanel() {
+  const begin = document.getElementById('deal-begin');
+  if (begin) begin.onclick = () => {
+    dealSeen = view!.seed;
+    selection = needsPonder() ? (setLane(laneNeedingPick()!), { kind: 'ponder' }) : null;
+    drawTop(); renderPanel();
+  };
   if (selection?.kind === 'spells') wireSpells();
   const later = document.getElementById('policy-later');
   if (later) later.onclick = () => { policyLater = view?.turn ?? 0; drawTop(); renderPanel(); };
@@ -1306,7 +1330,16 @@ let shape: GridShape | 'random' = 'random';
  */
 interface Preset { label: string; value: SettingChoice; tip: string }
 interface SettingDef { key: string; title: string; help: string; presets: Preset[]; full: [number, number]; step: number; dflt: SettingChoice; fmt: (n: number) => string; range: (lo: number, hi: number) => string }
-const SETTINGS: Record<'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+const SETTINGS: Record<'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+  draftCards: {
+    key: 'draftCards', title: 'Cards dealt', help: 'How many mechanics the deal hands out.',
+    presets: [
+      { label: 'Few', value: [3, 4], tip: '3-4' },
+      { label: 'Standard', value: [5, 8], tip: '5-8' },
+      { label: 'Many', value: [9, 10], tip: '9-10' },
+    ],
+    full: DRAFT_RANGE, step: 1, dflt: [5, 8], fmt: n => `${n} cards`, range: (a, b) => `${a}-${b}`,
+  },
   mapSize: {
     key: 'mapSize', title: 'Map size', help: 'How many tiles the world has, for the number of realms. Larger maps mean more room to settle and longer marches.',
     presets: [
@@ -1466,6 +1499,8 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   openTree: { title: 'Visible tree', help: 'Every discovery in the match, and what leads to each, is shown on the tree from the start.', off: 'Off: the tree shows only what you have found; the rest is unknown.' },
   science: { title: 'Discovery', help: 'Only with the visible tree. Pondering: pick a topic and find something linked to it. Science: pick any discovery on the tree as a goal, however far; research works toward it step by step.', off: 'Pondering: choose a topic; what it yields is hidden until found.', on: 'Science: choose any goal on the tree; research pays for each step on the way.', labels: ['Science', 'Pondering'] },
   seasons: { title: 'Seasons', help: 'Spring, summer, autumn and winter turn in a cycle. Seasons change nothing by themselves: only abilities that name a season ("in winter: ...") care, and new verbs can hasten the seasons or make a unit ignore them.', off: 'Off: no seasons.' },
+  draft: { title: 'Draft mode', help: 'Before turn 1 the match deals you its rules as cards: 5 to 8 mechanics (or as many as you pick below) drawn from the options on this screen. Those are on; every other dealable option is off, whatever it is set to here. The turn order, battles and Conquest stay as you set them. Mixes that cannot work are never dealt (Science always comes with the open tree).', off: 'Off: the options below are exactly as you set them.' },
+  twoWorlds: { title: 'Two worlds', help: 'A second world lies beside the first, with land of its own (little water; more forest, hills, mountains and desert) and its own monsters, a tier fiercer. The only ways between the two are portals: step onto one and the next step takes you through. Every realm starts in the first world. The Otherworld button switches the view.', off: 'Off: one world.' },
   actionPoints: { title: 'Action points', help: 'A shared pool of orders each turn for all your units: 3, plus 1 per city, plus what buildings and abilities add ("+1 action point each turn"). Every unit you move, or that founds a city, spends one; the rest hold. You cannot move everything every turn, so pick what matters.', off: 'Off: every unit can move every turn.' },
   ruins: { title: 'Ruins', help: 'Old ruins (Ω) lie scattered on the land. The first unit to enter one searches it, once: usually it finds something (resources, lore for pondering, a relic that raises an attack face, old maps, survivors who join you), but about one time in three it springs a trap (a collapse, a curse, a beast, or the unit is lost). Some units, and some abilities, spring no traps and find more.', off: 'Off: no ruins.' },
   population: { title: 'Population', help: 'Cities grow in size from Food. Each citizen works one tile of the city\'s land (plains and water give Food, hills and forests production, deposits a little more) or a building as a specialist (+2 ponder power). Citizens eat 2 Food each; a surplus grows the city, a shortage shrinks it. Pick a focus for each city. Production comes from the worked tiles.', off: 'Off: a city has no size; its production comes from how much land it holds.' },
@@ -1556,11 +1591,13 @@ function showMenu() {
     ${saved && saved.winner === null ? `<div class="center"><button class="ink-btn primary" id="m-continue">Continue saved match (turn ${saved.turn})</button></div>` : ''}
     <section class="menu-sec"><h2>Players</h2>${seatHtml}
       ${seats.length < 6 ? '<button class="ink-btn small" id="m-add">+ Add player</button>' : ''}</section>
+    <section class="menu-sec"><h2>Draft</h2>${toggleRow('draft')}${toggles.draft !== false ? settingRow('draftCards') : ''}</section>
     <section class="menu-sec"><h2>Map</h2>
       <div class="setting"><div class="setting-head"><span class="setting-title">Grid</span><span class="setting-help">The shape of every tile.</span></div><div class="chips">${shapes}</div></div>
       <div class="setting"><div class="setting-head"><span class="setting-title">Seed</span><span class="setting-help">Leave empty for a random world. The same seed and settings make the same world.</span></div>
         <input class="ink" id="m-seed" placeholder="random" inputmode="numeric" value="${esc(seedVal)}" /></div>
       ${settingRow('mapSize')}
+      ${toggleRow('twoWorlds')}
       ${toggleRow('fog')}
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
@@ -1621,7 +1658,7 @@ function showMenu() {
   document.getElementById('m-add')?.addEventListener('click', () => { seats.push({ name: PLAYER_NAMES[seats.length], isAI: true }); showMenu(); });
   document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
-  const choices = () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mapSize: setup.mapSize, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile } });
+  const choices = () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mapSize: setup.mapSize, draftCards: setup.draftCards, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile } });
   $('m-start').onclick = () => {
     if (!seats.some(s => !s.isAI)) seats[0].isAI = false;
     startSession(new LocalSession({ seed: seedOf(), players: seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: shape === 'random' ? undefined : shape, ...choices() }));

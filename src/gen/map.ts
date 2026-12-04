@@ -106,3 +106,50 @@ export function generateMap(seed: number, players: number, forceShape?: GridShap
   }
   throw new Error('map generation failed');
 }
+
+/**
+ * Two worlds: a second world beside the first, with terrain of its own (little water, more forest, hills,
+ * mountains and desert), joined to the first only by portals. From its own seed, so the first world is
+ * exactly the map it would be without it. Each portal's first-world end is on the main landmass, away from
+ * the capitals; its far end is the same spot in the second world (or the nearest land there).
+ */
+export function addSecondWorld(seed: number, map: MapResult): { spec: GridSpec; terrain: Terrain[]; portals: [number, number][] } {
+  const rng = Rng.derive(seed, 'world2');
+  const grid = new Grid({ shape: map.spec.shape, width: map.spec.width, height: map.spec.height });
+  const elev = noiseField(rng, grid, [3, 5]);
+  const moist = noiseField(rng, grid, [3]);
+  const cut = (arr: number[], f: number) => [...arr].sort((a, z) => a - z)[Math.floor(arr.length * f)];
+  const waterCut = cut(elev, rng.range(10, 16) / 100), mountCut = cut(elev, 0.86), hillCut = cut(elev, 0.66);
+  const wetCut = cut(moist, 0.5), dryCut = cut(moist, 0.3);
+  const t2: Terrain[] = [];
+  for (let i = 0; i < grid.size; i++) {
+    const e = elev[i];
+    t2.push(e < waterCut ? 'water' : e > mountCut ? 'mountains' : e > hillCut ? 'hills' : moist[i] > wetCut ? 'forest' : moist[i] < dryCut ? 'desert' : 'plains');
+  }
+  // the second world's main landmass (the portals all land on it)
+  const comp = new Int32Array(grid.size).fill(-1);
+  let best = -1, bestN = 0;
+  for (let i = 0; i < grid.size; i++) {
+    if (t2[i] === 'water' || comp[i] >= 0) continue;
+    const q = [i]; comp[i] = i;
+    for (let k = 0; k < q.length; k++) for (const nb of grid.neighbors(q[k])) if (t2[nb] !== 'water' && comp[nb] < 0) { comp[nb] = i; q.push(nb); }
+    if (q.length > bestN) { bestN = q.length; best = i; }
+  }
+  const main2 = [...Array(grid.size).keys()].filter(i => comp[i] === best && t2[i] !== 'mountains');
+  const want = Math.max(2, Math.round(grid.size / 70));
+  const sites = rng.shuffle([...Array(grid.size).keys()].filter(i => map.landmass[i] === 0 && map.terrain[i] !== 'mountains' && map.starts.every(s => grid.distance(s, i) >= 4)));
+  const ends: number[] = [];
+  for (const minGap of [5, 3, 2]) {
+    for (const t of sites) { if (ends.length >= want) break; if (!ends.includes(t) && ends.every(e => grid.distance(e, t) >= minGap)) ends.push(t); }
+    if (ends.length >= want) break;
+  }
+  const used = new Set<number>();
+  const portals: [number, number][] = [];
+  for (const a of ends) {
+    const b = main2.filter(t => !used.has(t)).sort((x, z) => grid.distance(a, x) - grid.distance(a, z) || x - z)[0];
+    if (b === undefined) continue;
+    used.add(b);
+    portals.push([a, b + grid.size]);
+  }
+  return { spec: { ...map.spec, planes: 2, portals }, terrain: [...map.terrain, ...t2], portals };
+}
