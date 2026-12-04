@@ -155,7 +155,7 @@ function drawTop() {
   const notMine = !!view.turnOrder && view.turnOrder.active !== view.me;
   end.disabled = submitted || view.winner !== null || !me.alive || notMine;
   const mustPick = needsPonder(), idle = idleCities().length;
-  end.textContent = notMine ? `${view.players[view.turnOrder!.active].name}'s turn` : submitted ? 'Waiting…' : mustPick ? 'Pick what to ponder' : idle ? 'Next' : 'End turn';
+  end.textContent = notMine ? `${view.players[view.turnOrder!.active].name}'s turn` : submitted ? 'Waiting…' : mustPick ? (view.research ? 'Pick a research goal' : 'Pick what to ponder') : idle ? 'Next' : 'End turn';
   end.title = !submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : '';
   end.classList.toggle('must-ponder', (mustPick || !!idle) && !submitted);
   $('btn-victory').classList.toggle('must-ponder', !victorySeen && view.turn <= 1);
