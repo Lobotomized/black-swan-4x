@@ -6,9 +6,9 @@ import { actionPointsOn, affordableOrders, spendsAp,
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
   defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
-  policiesOn, policyProblem, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp } from '../core/engine';
+  policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp } from '../core/engine';
 import { Rng } from '../core/rng';
-import type { SpellCast, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
+import type { SpellCast, CivicDef, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
 import { TERRAINS } from '../core/types';
 
 /** An enemy unit's die: every face value is visible to everyone. */
@@ -163,6 +163,7 @@ function planOrders(state: GameState, pid: number): Orders {
   // ---------------- spells (Global Effects): one cast a turn, where it helps
   if (policiesOn(state)) { const pol = choosePolicy(state, p); if (pol) orders.policy = pol; }
   if (governmentsOn(state)) { const g = chooseGovernment(state, p); if (g) orders.government = g; }
+  if (civicsOn(state)) { const cv = openCivics(state, p).map(c => ({ id: c.id, choice: chooseCivic(state, p, c) })); if (cv.length) orders.civics = cv; }
   // Three trees: a topic (or a goal) in the Culture and Magic trees too
   for (const lane of lanesOf(state).slice(1)) {
     const lo = withLane(state, p, lane, () => scienceOn(state) ? { research: chooseResearch(state, p, rng) } : { ponder: choosePonder(state, p, rng) });
@@ -625,6 +626,13 @@ function chooseGovernment(state: GameState, p: PlayerState): { id?: string; card
   if (same) return undefined;
   void slotsOf;
   return { ...(gov !== p.government ? { id: gov } : {}), cards };
+}
+
+/** Civics: the stronger option, and the one that leans further the way the realm already leans (toward a pole's effects). */
+function chooseCivic(state: GameState, p: PlayerState, c: CivicDef): 0 | 1 {
+  const axes = p.civics?.axes ?? [];
+  const sc = (k: 0 | 1) => (state.content.effects[c.options[k].effect]?.cost ?? 1) + c.options[k].shifts.reduce((s, x) => s + (Math.sign(axes[x.axis] ?? 0) === Math.sign(x.amount) ? 0.6 * Math.abs(x.amount) : 0), 0);
+  return sc(1) > sc(0) ? 1 : 0;
 }
 
 /** Food a building adds to the limit (granaries and passive harvests). */

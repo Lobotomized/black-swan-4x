@@ -1,7 +1,7 @@
 // Effect grammar generator, cost model, validator and describer.
 import type { Rng } from '../core/rng';
 import type { Action, Condition, Domain, Effect, Mechanics, Target, Terrain, Trigger } from '../core/types';
-import { LAND_TERRAINS, SEASONS } from '../core/types';
+import { AXES, LAND_TERRAINS, SEASONS } from '../core/types';
 import { ADJ, CONCEPTS } from './names';
 
 export type Host = 'unit' | 'face' | 'building' | 'global';
@@ -45,14 +45,14 @@ export const COMBOS: Record<Host, Combo[]> = {
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['shield', 'movement'] },
     { trigger: 'buildingBuilt', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'coastalDefense', 'flood', 'drain', 'fog'] },
     { trigger: 'buildingBuilt', target: 'allCities', actions: ['cityDefense'] },
-    { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry', 'prolong', 'barter', 'acclaim', 'eureka', 'channel', 'zeal', 'hasten', 'rouse'] },
+    { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry', 'prolong', 'barter', 'acclaim', 'eureka', 'channel', 'zeal', 'hasten', 'rouse', 'sway'] },
   ],
   global: [
     { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight', 'tariff', 'scholars', 'bane', 'mentor', 'attune', 'culture', 'amplify', 'mana', 'delve', 'command', 'bounty', 'coin', 'shelter', 'delight'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'shield'] },
     { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce'] },
     ...UNIT_COMBAT,
-    { trigger: 'ponderComplete', target: 'owner', actions: ['produce', 'harvest', 'scry', 'prolong', 'barter', 'acclaim', 'channel', 'zeal', 'plunder', 'hasten', 'rouse'] },
+    { trigger: 'ponderComplete', target: 'owner', actions: ['produce', 'harvest', 'scry', 'prolong', 'barter', 'acclaim', 'channel', 'zeal', 'plunder', 'hasten', 'rouse', 'sway'] },
     { trigger: 'ponderComplete', target: 'allCities', actions: ['ponderBoost', 'cityDefense'] },
     { trigger: 'ponderComplete', target: 'unitsOfType', actions: ['improveFace', 'shield', 'growDie', 'shrinkDie', 'heal'] },
     { trigger: 'cityFounded', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'ponderBoost', 'flood', 'drain'] },
@@ -160,6 +160,7 @@ export function actionValue(a: Action): number {
     case 'shelter': return 0.9 * a.amount;
     case 'marvel': return 1.1 * a.amount;
     case 'aid': return 1.2 * a.amount;
+    case 'sway': return 0.5 * a.amount;
     case 'delight': return 1.3 * a.amount;
     case 'plunder': return 0.08 * a.amount;
     case 'beckon': return 2.5;
@@ -265,6 +266,7 @@ export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number
     case 'shelter': return { kind, amount: rng.range(1, 1 + tier) };
     case 'marvel': return { kind, amount: rng.range(1, 1 + tier) };
     case 'aid': return { kind, amount: tier >= 3 ? 2 : 1 };
+    case 'sway': return { kind, axis: rng.int(AXES.length), pole: rng.chance(0.5) ? 1 : 0, amount: rng.range(1, 2) };
     case 'delight': return { kind, amount: rng.range(1, 1 + Math.ceil(tier / 2)) };
     case 'plunder': return { kind, amount: rng.range(5, 10) * tier };
     case 'beckon': return { kind };
@@ -427,7 +429,7 @@ export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   winConquest: [], winDominion: [], winScore: ['acclaim'], winCentre: [], winFood: [], winStock: [],
   monstersLand: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], monstersWater: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], monstersAmphibious: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'],
   openTree: [], science: ['eureka', 'mentor'], spells: ['smite', 'blight', 'attune', 'channel', 'empower'],
-  works: ['fortify', 'industry'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['culture', 'zeal'], seasons: ['hasten', 'perennial'], wonders: [], production: ['amplify'], cultureTree: ['culture', 'zeal'], magicTree: ['mana'], population: ['grow'], ruins: ['delve'], actionPoints: ['command'], twoWorlds: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], draft: [], ranged: ['ranged'], governments: ['charter'], gold: ['coin', 'plunder'], housing: ['shelter'], amenities: ['delight'], naturalWonders: ['marvel'], support: ['aid'],
+  works: ['fortify', 'industry'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['culture', 'zeal'], seasons: ['hasten', 'perennial'], wonders: [], production: ['amplify'], cultureTree: ['culture', 'zeal'], magicTree: ['mana'], population: ['grow'], ruins: ['delve'], actionPoints: ['command'], twoWorlds: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], draft: [], ranged: ['ranged'], governments: ['charter'], gold: ['coin', 'plunder'], housing: ['shelter'], amenities: ['delight'], naturalWonders: ['marvel'], support: ['aid'], civics: ['sway'],
 };
 /** Grammar conditions that belong to an optional mechanic. */
 export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> = {
@@ -442,7 +444,7 @@ export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> =
   winConquest: [], winDominion: [], winScore: [], winCentre: ['nearCentre'], winFood: [], winStock: [],
   monstersLand: ['nearMonster'], monstersWater: ['nearMonster'], monstersAmphibious: ['nearMonster'],
   openTree: [], science: [], spells: [],
-  works: ['nearWork'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['policiesAtLeast'], seasons: ['season'], wonders: [], production: [], cultureTree: [], magicTree: [], population: [], ruins: [], actionPoints: [], twoWorlds: ['nearMonster'], draft: [], ranged: [], governments: [], gold: [], housing: [], amenities: [], naturalWonders: [], support: [],
+  works: ['nearWork'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['policiesAtLeast'], seasons: ['season'], wonders: [], production: [], cultureTree: [], magicTree: [], population: [], ruins: [], actionPoints: [], twoWorlds: ['nearMonster'], draft: [], ranged: [], governments: [], gold: [], housing: [], amenities: [], naturalWonders: [], support: [], civics: [],
 };
 export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean {
   if (!m) return true;
@@ -626,6 +628,7 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'beckon': return tgt === 'this city' ? 'a monster within 2 tiles of this city leaves the Wilds and joins you' : 'a monster next to it leaves the Wilds and joins you';
     case 'rouse': return `the monsters turn on your rivals for ${a.turns} turns: they hunt their units, raid their cities, and leave yours alone`;
     case 'bounty': return `${tgt === 'you' ? 'every monster your units slay brings' : 'every monster it slays brings'} ${a.amount} thought`;
+    case 'sway': return `your realm leans ${a.amount} toward ${AXES[a.axis][a.pole]}`;
     case 'aid': return `the unit it escorts rolls +${a.amount} in every fight`;
     case 'marvel': return tgt === 'you' ? `+${a.amount} production in every city of yours` : `+${a.amount} production each turn`;
     case 'shelter': return tgt === 'you' ? `+${a.amount} housing in every city of yours` : `+${a.amount} housing in ${tgt}`;

@@ -93,6 +93,8 @@ let pendingPolicy: string | null = null;
 let policyLater = 0;
 /** Governments: the government to take and the cards to slot when the turn ends (null: no change) */
 let pendingGov: { id?: string; cards: string[] } | null = null;
+/** Civics: the options picked this turn (decision id → option) */
+const pendingCivics = new Map<string, 0 | 1>();
 let submitted = false;
 // diplomacy this turn: answers to offers, and new offers drafted
 const diploAnswers = new Map<number, 'accept' | 'decline'>();
@@ -101,7 +103,7 @@ let offerTo: number | null = null;
 
 type Selection =
   | { kind: 'unit'; id: number } | { kind: 'city'; id: number } | { kind: 'tile'; tile: number }
-  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'deal' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'government' } | { kind: 'card'; key: string; back: Selection }
+  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'deal' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'government' } | { kind: 'civics' } | { kind: 'card'; key: string; back: Selection }
   | null;
 let selection: Selection = null;
 let openScreen: 'tree' | 'tech' | 'diplo' | null = null;
@@ -122,7 +124,7 @@ requestAnimationFrame(frame);
 function startSession(s: Session) {
   session?.close?.();
   session = s;
-  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
+  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
   view = null;
   closeScreen();
   s.subscribe(onSessionEvent);
@@ -146,7 +148,7 @@ function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     submitted = false;
-    paths.clear(); found.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
+    paths.clear(); found.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
     diploAnswers.clear(); draftOffers = [];
     // keep marching toward stored destinations
     for (const [uid, goal] of [...goals]) {
@@ -198,7 +200,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶',
 };
 let rulesKey = '';
 function drawRules() {
@@ -262,6 +264,14 @@ function drawTop() {
   pb.textContent = pendingPolicy ? 'Policies (1)' : 'Policies';
   pb.title = view.policies ? `Social policies: ${view.policies.culture} culture (+${view.policies.perTurn} a turn); the next costs ${view.policies.cost}` : '';
   pb.classList.toggle('must-ponder', canAdopt && !submitted);
+  const cvb = $<HTMLButtonElement>('btn-civics');
+  cvb.hidden = !view.civics;
+  if (view.civics) {
+    const waiting = view.civics.open.filter(c => !pendingCivics.has(c.id)).length;
+    cvb.textContent = waiting ? `Civics (${waiting})` : 'Civics';
+    cvb.title = waiting ? `${waiting} civic ${waiting === 1 ? 'decision waits' : 'decisions wait'} for you` : 'Civics: your ideology and the decisions you settled';
+    cvb.classList.toggle('must-ponder', !!waiting && !submitted);
+  }
   const gb = $<HTMLButtonElement>('btn-government');
   gb.hidden = !view.governments;
   if (view.governments) {
@@ -318,6 +328,7 @@ $('btn-diplo').onclick = () => toggleScreen('diplo');
 $('btn-world').onclick = () => { renderer.otherWorld(); drawTop(); };
 $('btn-spells').onclick = () => { aiming = null; selection = selection?.kind === 'spells' ? null : { kind: 'spells' }; renderPanel(); };
 $('btn-policies').onclick = () => { selection = selection?.kind === 'policies' ? null : { kind: 'policies' }; renderPanel(); };
+$('btn-civics').onclick = () => { selection = selection?.kind === 'civics' ? null : { kind: 'civics' }; renderPanel(); };
 $('btn-government').onclick = () => { selection = selection?.kind === 'government' ? null : { kind: 'government' }; renderPanel(); };
 $('btn-victory').onclick = () => { selection = selection?.kind === 'victory' ? null : { kind: 'victory' }; renderPanel(); };
 $('btn-log').onclick = () => { selection = selection?.kind === 'log' ? null : { kind: 'log' }; renderPanel(); };
@@ -386,6 +397,7 @@ function buildOrders(): Orders {
   }
   if (pendingCasts.length) orders.casts = [...pendingCasts];
   if (pendingPolicy) orders.policy = pendingPolicy;
+  if (pendingCivics.size) orders.civics = [...pendingCivics].map(([id, choice]) => ({ id, choice }));
   if (pendingGov) orders.government = { ...(pendingGov.id ? { id: pendingGov.id } : {}), cards: [...pendingGov.cards] };
   if (v.diplomacy) orders.diplomacy = [...[...diploAnswers].map(([deal, kind]) => ({ kind, deal })), ...draftOffers];
   const first = acting();
@@ -773,6 +785,7 @@ function renderPanel() {
   else if (selection.kind === 'spells') html += spellPanel();
   else if (selection.kind === 'policies') html += policyPanel();
   else if (selection.kind === 'government') html += governmentPanel();
+  else if (selection.kind === 'civics') html += civicsPanel();
   else if (selection.kind === 'victory') { html += victoryPanel(); victorySeen = true; drawTop(); }
   else if (selection.kind === 'deal') html += dealPanel();
   else if (selection.kind === 'card') html += cardPanel(selection.key, selection.back);
@@ -1166,6 +1179,31 @@ function aimAt(tile: number) {
   selection = { kind: 'spells' }; drawTop(); renderPanel();
 }
 
+// ---------------- Civics
+/** Civics: the decisions open now, where your realm stands on each axis, and what you settled. */
+function civicsPanel(): string {
+  const cv = view!.civics!;
+  let h = `<h2>Civics</h2>`;
+  if (cv.open.length) {
+    h += `<p class="warn">${cv.open.length === 1 ? 'A decision waits' : `${cv.open.length} decisions wait`}. Each choice lasts for good and moves your realm along its ideals.</p>`;
+    for (const c of cv.open) {
+      const pick = pendingCivics.get(c.id);
+      h += `<div class="branch"><h4>${esc(c.name)}</h4><div class="civic-opts">${c.options.map((o, k) => `<button class="civic-opt ${pick === k ? 'sel' : ''}" data-civic="${c.id}" data-choice="${k}" ${submitted ? 'disabled' : ''}><b>${esc(o.name)}</b><span>${esc(o.text)}</span><small>Leans ${esc(o.shifts)}</small></button>`).join('')}</div></div>`;
+    }
+    if (pendingCivics.size) h += `<p class="muted small">Your choices take hold when you end the turn.</p>`;
+  } else h += `<p class="muted">No decision waits now.${cv.next ? ` The next opens ${esc(cv.next)}.` : ''}</p>`;
+  h += `<h3>Ideals</h3>`;
+  for (const a of cv.axes) {
+    const pct = 50 + (a.value / 10) * 50;
+    h += `<div class="axis"><div class="axis-row"><span class="${a.value < 0 ? 'lean' : ''}">${esc(a.poles[0])}</span><div class="axis-bar"><div class="axis-mid"></div><div class="axis-dot" style="left:${pct}%"></div></div><span class="${a.value > 0 ? 'lean' : ''}">${esc(a.poles[1])}</span></div>`;
+    const held = a.effects.filter(e => e.active);
+    h += `<p class="small ${held.length ? '' : 'muted'}">${held.length ? held.map(e => `<b>${esc(a.poles[e.pole])}</b>: ${esc(e.text)}`).join(' ') : `Lean ${a.effects[0].step} toward a side for its first ideal, ${a.effects[1].step} for its second.`}</p></div>`;
+  }
+  if (cv.decided.length) h += `<h3>Settled</h3><ul class="abilities">${cv.decided.map(d => `<li>${esc(d.name)}: <b>${esc(d.option)}</b>. <span class="small">${esc(d.text)}</span></li>`).join('')}</ul>`;
+  h += `<details class="how"><summary>How civics work</summary><p>Now and then, as you make discoveries or found cities, your realm faces a decision between two options. The option you pick keeps its effect for good, and moves your realm along one or two of four axes: ${esc(cv.axes.map(a => `${a.poles[0]} or ${a.poles[1]}`).join(', '))}. Lean 3 toward a side and you gain its first ideal; lean 6 and you gain its second. Drift back, and they go.</p></details>`;
+  return h;
+}
+
 // ---------------- Governments
 type SlotK = 'military' | 'economic' | 'diplomatic' | 'wildcard';
 const SLOT_ORDER: SlotK[] = ['military', 'economic', 'diplomatic', 'wildcard'];
@@ -1403,6 +1441,11 @@ function wirePanel() {
   if (selection?.kind === 'spells') wireSpells();
   const later = document.getElementById('policy-later');
   if (later) later.onclick = () => { policyLater = view?.turn ?? 0; drawTop(); renderPanel(); };
+  if (selection?.kind === 'civics') panel.querySelectorAll<HTMLButtonElement>('[data-civic]').forEach(b => { b.onclick = () => {
+    const id = b.dataset.civic!, k = Number(b.dataset.choice) as 0 | 1;
+    if (pendingCivics.get(id) === k) pendingCivics.delete(id); else pendingCivics.set(id, k);
+    drawTop(); renderPanel();
+  }; });
   if (selection?.kind === 'government' && view?.governments) {
     panel.querySelectorAll<HTMLButtonElement>('[data-slot]').forEach(b => { b.onclick = () => setGov({ ...(pendingGov?.id ? { id: pendingGov.id } : {}), cards: [...govCards(), b.dataset.slot!] }); });
     panel.querySelectorAll<HTMLButtonElement>('[data-unslot]').forEach(b => { b.onclick = () => setGov({ ...(pendingGov?.id ? { id: pendingGov.id } : {}), cards: govCards().filter(c => c !== b.dataset.unslot) }); });
@@ -1943,6 +1986,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   housing: { title: 'Housing', help: 'Only with Population. Each city houses so many citizens: 3, 2 more by the water, plus what its buildings, works on its land and abilities add. One citizen short of the cap, growth is halved; at the cap it stops. Adds the shelter verb.', off: 'Off: cities grow as far as their Food allows.' },
   amenities: { title: 'Amenities', help: 'Cities need amenities as they grow (one for every two citizens; without Population, one plus one for every two buildings). Each city has one (the capital two), one more for every three kinds of resource your realm gathers, and what buildings, wonders and abilities add. A surplus speeds production (+10%, +20% at three or more); a shortfall slows it (−15%, −35% at three or more short) and halves or stops growth. Adds the delight verb.', off: 'Off: no amenities and no moods.' },
   gold: { title: 'Gold and buying', help: 'Cities make gold each turn (3 each, the capital 2 more; markets and some abilities add). Units cost 1 gold a turn (2 from tier 3; settlers nothing) and buildings past the first tier cost 1. If the treasury runs dry, units are disbanded. Spend gold to buy what a city is building (done this turn; wonders cannot be bought) or a tile next to its land. Adds the coin and plunder verbs.', off: 'Off: no gold, no upkeep and no buying.' },
+  civics: { title: 'Civics as choices', help: 'In the style of Humankind. As your realm makes discoveries or founds cities, it faces civic decisions between two lasting options. Each pick keeps its effect for good and moves the realm along four ideal axes (Order or Liberty, Tradition or Progress, Homeland or Openness, Community or Ambition); leaning far enough toward a side brings that side\'s ideals, which go if you drift back. Every option and ideal comes from the effect grammar. Adds the sway verb.', off: 'Off: no civic decisions and no ideals.' },
   governments: { title: 'Governments', help: 'Take a government (in the style of Civilization VI): it gives one bonus and slots for military, economic, diplomatic and wildcard policy cards. Fill the slots with cards and swap them any turn; the government can change every 5 turns. Better governments and cards open with more discoveries, and a building adds a wildcard slot. Governments and cards come from the effect grammar. Works with or without Social policies.', off: 'Off: no governments and no policy cards.' },
   policies: { title: 'Social policies', help: 'Cities make culture each turn; spend it on policies in themed branches (in the style of Civilization V). Embrace a branch, adopt its policies one by one, and finish it for its crown. Later branches open with more discoveries; some shut each other out. Every policy comes from the effect grammar.', off: 'Off: no culture and no policies.' },
   spells: { title: 'Magic (spellbook)', help: 'Spells (Global Effects): spells are discoveries in the knowledge tree, refined like any tech. Cast one by spending resources, on a tile you can see or on your whole realm: bolts, curses, blessings, summons, fog, blight, bounty.', off: 'Off: no spells.' },
@@ -2073,7 +2117,7 @@ function showMenu() {
       ${toggleRow('fog')}
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${prebuiltRow()}<div class="${blueprintOf(prebuilt) ? 'disabled-setting' : ''}">${settingRow('depth')}${settingRow('breadth')}</div>${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
-    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('gold')}<div class="${toggles.population === false ? 'disabled-setting' : ''}">${toggleRow('housing')}</div>${toggleRow('amenities')}</section>
+    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civics')}${toggleRow('gold')}<div class="${toggles.population === false ? 'disabled-setting' : ''}">${toggleRow('housing')}</div>${toggleRow('amenities')}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('ruins')}${toggleRow('naturalWonders')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}${toggleRow('ranged')}</div>${toggleRow('support')}${toggleRow('razeCities')}</section>

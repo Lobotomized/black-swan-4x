@@ -323,3 +323,18 @@ details.online[open] summary { margin-bottom: 10px; }
 .slot.diplomatic { border-color: #3a6aa5; }
 .slot.wildcard { border-color: #7a4aa0; }
 .chip.gold b { color: #8a6a12; }
+
+/* Civics: two options side by side, and the ideal axes */
+.civic-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0 8px; }
+.civic-opt { text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border: 1px solid var(--line, #b9a77f); border-radius: 6px; background: rgba(255,255,255,.35); font: inherit; font-size: 13px; cursor: pointer; }
+.civic-opt.sel { border-color: #24406b; box-shadow: inset 0 0 0 2px #24406b33; background: rgba(36,64,107,.08); }
+.civic-opt small { opacity: .7; font-size: 11px; }
+.axis { margin: 4px 0 6px; }
+.axis-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.axis-row span { width: 78px; }
+.axis-row span:last-child { text-align: right; }
+.axis-row .lean { font-weight: bold; }
+.axis-bar { position: relative; flex: 1; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #a5453a55, #ddd 50%, #3a6aa555); }
+.axis-mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: #0004; }
+.axis-dot { position: absolute; top: -4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #2a2a2a; border: 2px solid #f4ecd8; }
+@media (max-width: 480px) { .civic-opts { grid-template-columns: 1fr; } }

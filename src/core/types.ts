@@ -145,6 +145,7 @@ export type Action =
   | { kind: 'fortify'; amount: number } // passive (work): your units on it or next to it roll this much higher when defending
   | { kind: 'industry'; amount: number } // passive (work): the city whose land it stands on gets this much more production
   // ---- Seasons (they only ever touch abilities)
+  | { kind: 'sway'; axis: number; pole: 0 | 1; amount: number } // Civics: your realm's ideology moves this far toward a pole
   | { kind: 'aid'; amount: number } // passive (support unit): Support units: the unit it escorts rolls this much higher in every fight
   | { kind: 'marvel'; amount: number } // passive (building): Natural wonders: this city makes this much more production
   | { kind: 'shelter'; amount: number } // passive: Housing: this city (or every city of yours) houses this many more citizens
@@ -281,6 +282,14 @@ export interface BranchDef {
   /** the branch this one shuts out (and that shuts out this one) */
   excludes?: string;
 }
+/** Civics: the ideology axes (pole 0, pole 1); a realm sits between -10 (pole 0) and +10 (pole 1) on each. */
+export const AXES: [string, string][] = [['Order', 'Liberty'], ['Tradition', 'Progress'], ['Homeland', 'Openness'], ['Community', 'Ambition']];
+export const AXIS_LIMIT = 10;
+/** Civics: how far toward a pole a realm must lean for each of the pole's two effects. */
+export const POLE_STEPS = [3, 6];
+/** Civics: a decision between two lasting options, opened by enough discoveries or enough cities. */
+export interface CivicOption { name: string; effect: string; shifts: { axis: number; amount: number }[] }
+export interface CivicDef { id: string; name: string; minKnown: number; minCities: number; options: [CivicOption, CivicOption] }
 /** Governments: the kinds of policy slot (a wildcard slot takes any card). */
 export type SlotKind = 'military' | 'economic' | 'diplomatic' | 'wildcard';
 export type CardKind = Exclude<SlotKind, 'wildcard'>;
@@ -481,6 +490,8 @@ export interface Mechanics {
   naturalWonders: boolean;
   /** Support units: some units are support units (medics, rams, towers, observers) that join a combat unit, move with it and lend it their abilities; they cannot attack, and alone they are captured */
   support: boolean;
+  /** Civics as choices: now and then a realm faces a civic decision between two lasting options; each pick moves it along ideology axes, whose poles bring their own effects */
+  civics: boolean;
   /** Learn in order: nothing can be learned (found, researched, traded, stolen) before everything its effect names is known */
   strictOrder: boolean;
   /** Taken cities: a city that falls is destroyed (on) instead of changing hands (off, the standard game) */
@@ -499,7 +510,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
-  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false,
+  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -556,6 +567,8 @@ export interface Content {
   works?: Record<string, WorkDef>;
   /** Social policies: branches and the policies in them */
   policies?: { branches: Record<string, BranchDef>; policies: Record<string, PolicyDef> };
+  /** Civics: the decisions, and each pole's two effects (poles[axis][pole] = [at 3, at 6]) */
+  civics?: { civics: Record<string, CivicDef>; poles: [string, string][][] };
   /** Natural wonders: each one's name, the building it lends to nearby cities, and what the first realm to find it gains (an effect) */
   naturalWonders?: Record<string, { id: string; name: string; building: string; find: string; findText: string }>;
   /** Governments: the governments and the policy cards */
@@ -631,6 +644,8 @@ export interface PlayerState {
   governedSince?: number;
   /** Gold: the treasury */
   gold?: number;
+  /** Civics: the option picked in each decision so far, and where the realm stands on each axis */
+  civics?: { chosen: Record<string, 0 | 1>; axes: number[] };
   /** Three trees: pondering or research in the Culture and Magic trees (the Knowledge tree uses the fields above) */
   lanes?: Partial<Record<'culture' | 'magic', LaneState>>;
   /** Global Effects: refinements per spell, and the turn each spell is ready again */
@@ -812,4 +827,4 @@ export interface GameSettings {
 // ---------------- orders ----------------
 export interface UnitOrder { unit: number; path?: number[]; found?: boolean; /** Ranged attacks: the tile to shoot at this turn (instead of moving) */ shoot?: number }
 export interface CityOrder { city: number; /** Gold: buy what the city is building now (it is done this turn), and/or buy a tile for its land */ buy?: boolean; buyTile?: number; /** Ranged attacks: the tile a city with walls shoots at this turn */ shoot?: number; build?: string | null; /** Population: what the citizens favour */ focus?: CityFocus }
-export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Governments: a government to take, and/or the cards to sit in its slots */ government?: { id?: string; cards?: string[] }; /** Three trees: the topic to ponder or the research goal in the Culture and Magic trees */ lanes?: Partial<Record<'culture' | 'magic', { ponder?: Topic; research?: string }>> }
+export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Governments: a government to take, and/or the cards to sit in its slots */ government?: { id?: string; cards?: string[] }; /** Civics: the options picked this turn */ civics?: { id: string; choice: 0 | 1 }[]; /** Three trees: the topic to ponder or the research goal in the Culture and Magic trees */ lanes?: Partial<Record<'culture' | 'magic', { ponder?: Topic; research?: string }>> }

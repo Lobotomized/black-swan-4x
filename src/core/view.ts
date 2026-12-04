@@ -5,12 +5,12 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
 import type { Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
-import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOWN, type SlotKind, type CardKind, type CityFocus, type Mechanics } from './types';
+import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOWN, AXES, POLE_STEPS, type SlotKind, type CardKind, type CityFocus, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
@@ -247,6 +247,13 @@ export interface PlayerView {
   };
   /** Gold (null when off): the treasury, and what comes in and goes out each turn */
   gold: null | { amount: number; net: number; income: { label: string; amount: number }[]; upkeep: { label: string; amount: number }[] };
+  /** Civics (null when off): where you stand on each axis and what each pole brings, the decisions open now, and those settled */
+  civics: null | {
+    axes: { poles: [string, string]; value: number; effects: { pole: 0 | 1; step: number; text: string; active: boolean }[] }[];
+    open: { id: string; name: string; options: { name: string; text: string; shifts: string }[] }[];
+    decided: { name: string; option: string; text: string }[];
+    next: string | null;
+  };
   /** Governments (null when off): the government in power, its slots, the cards in them, and every government and card */
   governments: null | {
     current: string | null; since: number | null; changeIn: number;
@@ -570,6 +577,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     policies: policiesOn(state) ? policiesView(state, p) : null,
     gold: goldOn(state) ? { amount: p.gold ?? 0, ...goldBreakdown(state, p) } : null,
     governments: governmentsOn(state) ? governmentsView(state, p) : null,
+    civics: civicsOn(state) ? civicsView(state, p) : null,
     lanes: lanesOf(state).slice(1).map(l => laneView(state, p, l as 'culture' | 'magic')),
     ...(actionPointsOn(state) ? { ap: actionPoints(state, p) } : {}),
     season: seasonsOn(state) ? { name: currentSeason(state), turnsLeft: seasonTurnsLeft(state), length: seasonLength(state) } : null,
@@ -621,6 +629,20 @@ function policiesView(state: GameState, p: PlayerState): NonNullable<PlayerView[
       policies: b.policies.map(id => ({ id, name: pc.policies[id].name, text: txt(pc.policies[id].effect), adopted: mine.includes(id), problem: mine.includes(id) ? '' : policyProblem(state, p, id, true), requires: pc.policies[id].requires })),
     })),
     rivals: state.players.filter(x => x.id !== p.id && x.alive && !x.wild).map(x => ({ id: x.id, adopted: adoptedCount(x), branches: (x.policies ?? []).filter(y => y.startsWith('branch:')).map(y => pc.branches[y.slice(7)].name) })),
+  };
+}
+
+function civicsView(state: GameState, p: PlayerState): NonNullable<PlayerView['civics']> {
+  const cc = state.content.civics!, txt = (id: string) => state.content.effects[id]?.text ?? '';
+  const axes = p.civics?.axes ?? AXES.map(() => 0), held = new Set(poleEffects(state, p));
+  const shiftText = (sh: { axis: number; amount: number }[]) => sh.map(x => `${Math.abs(x.amount)} toward ${AXES[x.axis][x.amount < 0 ? 0 : 1]}`).join(', ');
+  const chosen = p.civics?.chosen ?? {};
+  const later = Object.values(cc.civics).filter(c => chosen[c.id] === undefined && !openCivics(state, p).includes(c)).sort((a, b) => (a.minKnown + a.minCities * 3) - (b.minKnown + b.minCities * 3))[0];
+  return {
+    axes: AXES.map((poles, a) => ({ poles, value: axes[a] ?? 0, effects: ([0, 1] as const).flatMap(k => POLE_STEPS.map((step, i) => ({ pole: k, step, text: txt(cc.poles[a][k][i]), active: held.has(cc.poles[a][k][i]) }))) })),
+    open: openCivics(state, p).map(c => ({ id: c.id, name: c.name, options: c.options.map(o => ({ name: o.name, text: txt(o.effect), shifts: shiftText(o.shifts) })) })),
+    decided: Object.entries(chosen).map(([id, k]) => ({ name: cc.civics[id]?.name ?? id, option: cc.civics[id]?.options[k].name ?? '', text: txt(cc.civics[id]?.options[k].effect ?? '') })),
+    next: later ? (later.minCities ? `with ${later.minCities} cities` : `after ${later.minKnown} discoveries`) : null,
   };
 }
 

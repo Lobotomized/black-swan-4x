@@ -1,9 +1,9 @@
 // Generates all per-match content: resources, units, buildings, effects, knowledge graph, techs.
 import { Rng } from '../core/rng';
 import type {
-  Action, Adjacency, BranchDef, BuildingDef, CardDef, CardKind, GovernmentDef, SlotKind, PolicyDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, SpellDef, SpellTarget, TechDef, Terrain, UnitTypeDef, WorkDef,
+  Action, Adjacency, BranchDef, BuildingDef, CardDef, CivicDef, CardKind, GovernmentDef, SlotKind, PolicyDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, SpellDef, SpellTarget, TechDef, Terrain, UnitTypeDef, WorkDef,
 } from '../core/types';
-import { clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type TreeShape } from '../core/types';
+import { AXES, clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type TreeShape } from '../core/types';
 import { knowledgeNeedsIn } from '../core/engine';
 import { actionText, describeEffect, makeAction, makeEffect, mechanicAllows, validateEffect, type GenCtx, type Namer } from './effects';
 import { applyTheme, type TreeTheme } from './themes';
@@ -933,6 +933,65 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     }
   }
 
+  // ---------------- Civics: decisions between two lasting options, and the effects of each ideology pole. From their own seed, after everything else
+  let civics: Content['civics'];
+  if (mechanics.civics) {
+    const cr = Rng.derive(seed, 'civics');
+    const cctx = baseCtx();
+    let cN = 0;
+    // each pole leans on a few verbs; anything the grammar allows if none of them fits
+    const POLE_VERBS: Action['kind'][][][] = [
+      [['cityDefense', 'shield', 'heal', 'prolong'], ['movement', 'sight', 'echo', 'tariff']],
+      [['culture', 'zeal', 'acclaim', 'harvest'], ['ponderPower', 'eureka', 'mentor', 'scholars', 'ponderBoost']],
+      [['produce', 'cityDefense', 'harvest', 'amplify'], ['barter', 'tariff', 'envoy', 'sight', 'prolong']],
+      [['harvest', 'grow', 'culture', 'heal'], ['improveFace', 'stealFace', 'plunder', 'acclaim']],
+    ];
+    const POLE_ADJ: string[][][] = [
+      [['Ordered', 'Lawful', 'Sworn'], ['Free', 'Open', 'Unbound']],
+      [['Ancestral', 'Customary', 'Old'], ['Reformed', 'Learned', 'New']],
+      [['Rooted', 'Walled', 'Homebound'], ['Seafaring', 'Wide', 'Welcoming']],
+      [['Common', 'Shared', 'Kindred'], ['Proud', 'Self-Made', 'Private']],
+    ];
+    const TOPICS = ['Markets', 'Laws', 'Faith', 'Schools', 'Borders', 'Roads', 'Harvests', 'Armies', 'Councils', 'Guilds', 'Temples', 'Oaths', 'Heirs', 'Tongues'];
+    const cEffect = (tier: number, budget: number, verbs: Action['kind'][], name: string) => {
+      for (const v of cr.shuffle([...verbs])) {
+        const e = makeEffect(cr, 'global', tier, cctx, `cv${cN}`, budget, v as never);
+        if (e) { cN++; e.name = name; e.text = describeEffect(e, namer); effects[e.id] = e; return e; }
+      }
+      const e = makeEffect(cr, 'global', tier, cctx, `cv${cN++}`, budget);
+      if (e) { e.name = name; e.text = describeEffect(e, namer); effects[e.id] = e; }
+      return e;
+    };
+    const poles: [string, string][][] = AXES.map((ax, a) => ax.map((pole, k) => {
+      let lo = cEffect(1, 2.5, POLE_VERBS[a][k], `${pole}`), hi = cEffect(2, 4.5, POLE_VERBS[a][k], `${pole}, deeply held`);
+      // the deeper hold is the stronger one
+      if (lo && hi && lo.cost > hi.cost) { [lo, hi] = [hi, lo]; [lo.name, hi.name] = [hi.name, lo.name]; }
+      return [lo?.id ?? '', hi?.id ?? ''] as [string, string];
+    }) as [string, string][]);
+    const list: Record<string, CivicDef> = {};
+    const n = Math.max(6, Math.min(12, 4 + depth * 2));
+    const topics = cr.shuffle([...TOPICS]);
+    for (let i = 0; i < n; i++) {
+      const id = `cv${i}`, axis = i % AXES.length, topic = topics[i % topics.length];
+      const other = (axis + 1 + cr.int(AXES.length - 1)) % AXES.length;
+      const opts = ([0, 1] as const).map(k => {
+        const name = `${cr.pick(POLE_ADJ[axis][k])} ${topic}`;
+        const e = cEffect(1 + Math.floor(i / 4), 2 + i * 0.3, POLE_VERBS[axis][k], name);
+        const shifts = [{ axis, amount: (k === 0 ? -1 : 1) * cr.range(2, 3) }];
+        if (cr.chance(0.5)) shifts.push({ axis: other, amount: cr.chance(0.5) ? 1 : -1 });
+        return e ? { name, effect: e.id, shifts } : null;
+      });
+      if (!opts[0] || !opts[1]) continue;
+      // the first few open with discoveries; some with a realm's size instead
+      const byCities = i >= 2 && cr.chance(0.3);
+      list[id] = { id, name: `The question of ${topic.toLowerCase()}`, minKnown: byCities ? 0 : i === 0 ? 1 : Math.round(i * (1.5 + depth * 0.4)), minCities: byCities ? 2 + Math.floor(i / 3) : 0, options: [opts[0], opts[1]] };
+    }
+    // one building sways the realm's ideology when it is raised
+    const pool = Object.values(buildings).filter(b => !b.wonder && b.tier <= 3).sort((a, b) => a.id.localeCompare(b.id));
+    if (pool.length) { const b = cr.pick(pool); const e = makeEffect(cr, 'building', b.tier, cctx, `cv${cN++}`, 99, 'sway'); if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); } }
+    civics = { civics: list, poles };
+  }
+
   // ---------------- Natural wonders: six landmarks, each with a gift for nearby cities and a find for the first realm. From their own seed, after everything else
   let naturalWonders: Content['naturalWonders'];
   if (mechanics.naturalWonders) {
@@ -972,6 +1031,7 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     ...(policies ? { policies } : {}),
     ...(governments ? { governments } : {}),
     ...(naturalWonders ? { naturalWonders } : {}),
+    ...(civics ? { civics } : {}),
   };
 }
 

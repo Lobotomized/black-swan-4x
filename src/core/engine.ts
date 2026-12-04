@@ -7,7 +7,7 @@ import type {
   Action, Adjacency, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
   DieKind, KnowledgeDef, PlayerState, SpellCast, SpellMods, Terrain, Topic, Trigger, Unit, UnitOrder, UnitTypeDef, WorkDef,
 } from './types';
-import { CITY_FOCI, type CityFocus, SEASONS, DEFAULT_SEASON_LENGTH, type Season, type Lane, CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP, GOVERNMENT_COOLDOWN, GOLD_PER_CITY, GOLD_CAPITAL, GOLD_PER_PRODUCTION, type SlotKind } from './types';
+import { CITY_FOCI, type CityFocus, SEASONS, DEFAULT_SEASON_LENGTH, type Season, type Lane, CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP, GOVERNMENT_COOLDOWN, AXES, AXIS_LIMIT, POLE_STEPS, type CivicDef, GOLD_PER_CITY, GOLD_CAPITAL, GOLD_PER_PRODUCTION, type SlotKind } from './types';
 
 // ---------------------------------------------------------------- helpers
 
@@ -1121,6 +1121,7 @@ function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
       event(state, 'season', `${p.name} hastened the seasons: it is ${currentSeason(state)} now.`, [], undefined, { season: currentSeason(state) });
     } break;
     case 'zeal': if (cultureOn(state)) p.culture = (p.culture ?? 0) + a.amount; break;
+    case 'sway': if (civicsOn(state)) shiftAxis(state, p, a.axis, a.pole === 0 ? -a.amount : a.amount); break;
     case 'plunder': if (goldOn(state)) p.gold = (p.gold ?? 0) + a.amount; break;
     case 'acclaim': if (winOn(state, 'winScore')) p.acclaim = (p.acclaim ?? 0) + a.amount; break;
     case 'eureka': eureka(state, p, a.tier); break;
@@ -2380,6 +2381,52 @@ function payGold(state: GameState, p: PlayerState) {
   if (lost.length) event(state, 'gold', `${p.name} could not pay its upkeep: ${lost.length === 1 ? `a ${lost[0]} was` : `${lost.length} units were`} disbanded.`, [p.id], undefined, { disbanded: lost.length });
 }
 
+// ---------------------------------------------------------------- Civics as choices
+// Decisions open as a realm makes discoveries or grows (in cities); each offers two lasting options. A pick adds
+// its effect for good and moves the realm along ideology axes; leaning far enough toward a pole brings that
+// pole's effects (POLE_STEPS), which go again if the realm drifts back.
+export const civicsOn = (state: GameState) => !!state.settings.mechanics?.civics && !!state.content.civics;
+export function civicsOf(p: PlayerState): { chosen: Record<string, 0 | 1>; axes: number[] } {
+  return (p.civics ??= { chosen: {}, axes: AXES.map(() => 0) });
+}
+/** Decisions this realm faces now (open, and not yet decided). */
+export function openCivics(state: GameState, p: PlayerState): CivicDef[] {
+  if (!civicsOn(state)) return [];
+  const chosen = p.civics?.chosen ?? {}, cities = citiesOf(state, p.id).length;
+  return Object.values(state.content.civics!.civics).filter(c => chosen[c.id] === undefined && p.known.length >= c.minKnown && cities >= c.minCities).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+}
+/** The pole effects a realm holds for where it stands. */
+export function poleEffects(state: GameState, p: PlayerState): string[] {
+  const poles = state.content.civics?.poles ?? [], axes = p.civics?.axes ?? [], out: string[] = [];
+  poles.forEach((pp, a) => {
+    const v = axes[a] ?? 0, k = v < 0 ? 0 : 1;
+    POLE_STEPS.forEach((step, i) => { if (Math.abs(v) >= step && pp[k]?.[i]) out.push(pp[k][i]); });
+  });
+  return out;
+}
+function syncPoles(state: GameState, p: PlayerState) {
+  const all = new Set((state.content.civics?.poles ?? []).flat(2).filter(Boolean));
+  const before = p.globalEffects.filter(e => all.has(e));
+  const now = poleEffects(state, p);
+  p.globalEffects = p.globalEffects.filter(e => !all.has(e)).concat(now);
+  for (const e of now) if (!before.includes(e)) event(state, 'civic', `${p.name} now holds to ${state.content.effects[e]?.name ?? 'an ideal'}: ${state.content.effects[e]?.text ?? ''}`, [p.id], undefined, { pole: e });
+}
+/** Move a realm along an axis (clamped), and keep its pole effects in step. */
+export function shiftAxis(state: GameState, p: PlayerState, axis: number, amount: number) {
+  const c = civicsOf(p);
+  c.axes[axis] = Math.max(-AXIS_LIMIT, Math.min(AXIS_LIMIT, (c.axes[axis] ?? 0) + amount));
+  syncPoles(state, p);
+}
+function decideCivic(state: GameState, p: PlayerState, id: string, choice: 0 | 1) {
+  const def = state.content.civics!.civics[id];
+  if (!def || !openCivics(state, p).some(c => c.id === id) || (choice !== 0 && choice !== 1)) return;
+  const opt = def.options[choice];
+  civicsOf(p).chosen[id] = choice;
+  p.globalEffects.push(opt.effect);
+  event(state, 'civic', `${p.name} settled ${def.name}: ${opt.name}.`, [], undefined, { civic: id, choice });
+  for (const sh of opt.shifts) shiftAxis(state, p, sh.axis, sh.amount);
+}
+
 // ---------------------------------------------------------------- Governments
 // A realm takes a government (its bonus, and its slots) and fills the slots with policy cards: a card sits in a
 // slot of its kind or in a wildcard slot. Cards may be swapped every turn, for free; the government may change
@@ -3206,6 +3253,8 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
 
   // ---- phase 1a: social policies, in player order
   if (policiesOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.policy && state.players[pid].alive) adoptPolicy(state, state.players[pid], o.policy);
+  // ---- Civics: the decisions settled this turn
+  if (civicsOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.civics?.length && state.players[pid].alive) for (const c of o.civics) decideCivic(state, state.players[pid], c.id, c.choice);
   // ---- Governments: take one, swap cards; every realm's cards stay within its slots
   if (governmentsOn(state)) for (const p of state.players) if (p.alive && !p.wild && (p.government || byPlayer.get(p.id)?.government)) applyGovernment(state, p, byPlayer.get(p.id)?.government);
 
