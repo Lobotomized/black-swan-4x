@@ -277,3 +277,18 @@ details.online[open] summary { margin-bottom: 10px; }
 .deal-title { font-weight: bold; margin-bottom: 4px; }
 .deal-help { font-size: 0.82em; line-height: 1.35; color: #4a3b2a; }
 @keyframes deal-in { from { opacity: 0; transform: translateY(-14px) rotate(-3deg); } to { opacity: 1; transform: none; } }
+/* Three trees: each tree its own view, switched from the head of the tree screen */
+.tree-switch { flex-basis: 100%; display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.tree-switch-btn { font: inherit; font-size: 15px; padding: 7px 14px; border: 1.5px solid var(--ink); border-radius: 6px; background: var(--paper-light); cursor: pointer; color: var(--ink); }
+.tree-switch-btn .mark { font-size: 17px; }
+.tree-switch-btn small { font-style: italic; opacity: .75; }
+.tree-switch-btn.on { color: #fbf4e2; }
+.tree-switch-btn.lane-knowledge.on { background: #3a2a1a; border-color: #3a2a1a; }
+.tree-switch-btn.lane-culture { border-color: #3f6b3a; } .tree-switch-btn.lane-culture.on { background: #3f6b3a; }
+.tree-switch-btn.lane-magic { border-color: #5b2f86; } .tree-switch-btn.lane-magic.on { background: #5b2f86; }
+#screen.lane-culture .screen-head { border-bottom: 3px solid #3f6b3a; } #screen.lane-culture .screen-head h1 { color: #3f6b3a; }
+#screen.lane-magic .screen-head { border-bottom: 3px solid #5b2f86; } #screen.lane-magic .screen-head h1 { color: #5b2f86; }
+#screen.lane-culture .tree-box { background: rgba(63, 107, 58, 0.05); } #screen.lane-magic .tree-box { background: rgba(91, 47, 134, 0.05); }
+.ink-btn.on-tree { background: var(--ink); color: var(--paper-light); }
+#btn-culture-tree { color: #3f6b3a; } #btn-magic-tree { color: #5b2f86; }
+#btn-culture-tree.on-tree { background: #3f6b3a; color: #fbf4e2; } #btn-magic-tree.on-tree { background: #5b2f86; color: #fbf4e2; }

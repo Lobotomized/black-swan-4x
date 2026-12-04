@@ -249,6 +249,12 @@ function drawTop() {
   pb.textContent = pendingPolicy ? 'Policies (1)' : 'Policies';
   pb.title = view.policies ? `Social policies: ${view.policies.culture} culture (+${view.policies.perTurn} a turn); the next costs ${view.policies.cost}` : '';
   pb.classList.toggle('must-ponder', canAdopt && !submitted);
+  // Three trees: a button for each, so every tree is one tap away
+  const here = lanesHere();
+  $<HTMLButtonElement>('btn-culture-tree').hidden = !here.includes('culture');
+  $<HTMLButtonElement>('btn-magic-tree').hidden = !here.includes('magic');
+  $('btn-book').textContent = here.length > 1 ? '∴ Knowledge' : 'Knowledge';
+  for (const [id, l] of [['btn-book', 'knowledge'], ['btn-culture-tree', 'culture'], ['btn-magic-tree', 'magic']] as const) $(id).classList.toggle('on-tree', openScreen === 'tree' && uiLane === l && here.length > 1);
   const ow = $<HTMLButtonElement>('btn-world');
   ow.hidden = (view.grid.planes ?? 1) < 2;
   ow.textContent = renderer.viewPlane() ? 'Known world' : 'Otherworld';
@@ -262,7 +268,14 @@ function drawTop() {
 }
 
 $('btn-end').onclick = () => endTurn();
-$('btn-book').onclick = () => toggleScreen('tree');
+/** The tree buttons: one per tree (Knowledge, and the Culture and Magic trees when they are in play); each opens its own tree. */
+function openTree(l: UILane) {
+  if (openScreen === 'tree' && uiLane === l) { closeScreen(); return; }
+  setLane(l); openScreen = 'tree'; drawTop(); renderScreen();
+}
+$('btn-book').onclick = () => openTree('knowledge');
+$('btn-culture-tree').onclick = () => openTree('culture');
+$('btn-magic-tree').onclick = () => openTree('magic');
 $('btn-tech').onclick = () => toggleScreen('tech');
 $('btn-diplo').onclick = () => toggleScreen('diplo');
 $('btn-world').onclick = () => { renderer.otherWorld(); drawTop(); };
@@ -772,7 +785,7 @@ function sciencePanel(): string {
       if (r.power > 0) h += `<p class="muted small">About ${Math.max(1, Math.ceil(left / r.power))} turns at this pace.</p>`;
     } else if (!changed && r.power === 0) h += `<p class="warn">Your research is 0 per turn.</p>`;
   }
-  h += `<div class="chips tight"><button class="ink-btn small primary" id="r-tree">Open the tree</button>${goal ? '<button class="ink-btn small" id="r-clear">Clear the goal</button>' : ''}</div>`;
+  h += `<div class="chips tight"><button class="ink-btn small primary" id="r-tree">Open the ${uiLane === 'knowledge' ? (lanesHere().length > 1 ? 'Knowledge tree' : 'tree') : `${L.name} tree`}</button>${goal ? '<button class="ink-btn small" id="r-clear">Clear the goal</button>' : ''}</div>`;
   const open = (L.atlas ?? []).filter(n => n.open).sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
   if (open.length) h += `<h3>Open now</h3><div class="opts">${open.map(n => `<div class="opt ${n.id === goal ? 'sel' : ''}"><button class="pick" data-goal="${esc(n.id)}"><span class="nm">${esc(n.name)}</span><span class="cost">${n.cost} research · tier ${n.tier}</span></button></div>`).join('')}</div>`;
   if (r.refinements.length) h += `<h3>Refinements</h3><div class="opts">${r.refinements.map(x => `<div class="opt ${x.id === goal ? 'sel' : ''}"><button class="pick" data-goal="${esc(x.id)}" title="${esc(x.text)}"><span class="nm">${esc(x.name)}</span><span class="cost">${x.cost} research · ${esc(x.text)}</span></button></div>`).join('')}</div>`;
@@ -1062,7 +1075,7 @@ function wirePanel() {
 
 // ---------------------------------------------------------------- full screens: knowledge tree, tech
 function toggleScreen(which: 'tree' | 'tech' | 'diplo') { if (openScreen === which) closeScreen(); else { openScreen = which; renderScreen(); } }
-function closeScreen() { openScreen = null; screen.hidden = true; screen.innerHTML = ''; }
+function closeScreen() { openScreen = null; screen.hidden = true; screen.innerHTML = ''; screen.className = ''; if (view) drawTop(); }
 
 function renderScreen() {
   if (!view || !openScreen) return;
@@ -1071,8 +1084,13 @@ function renderScreen() {
   if (openScreen === 'diplo') { if (v.diplomacy) renderDiploScreen(); else closeScreen(); return; }
   const title = openScreen === 'tree' ? (uiLane === 'knowledge' ? 'Knowledge' : `${L.name} tree`) : 'Tech';
   const sub = openScreen === 'tree' ? (L.atlas && treeTab === 'atlas' ? `Every discovery in this ${uiLane === 'knowledge' ? 'match' : 'tree'}: you know ${L.atlas.filter(n => n.known).length} of ${L.atlas.length}. ${L.research ? 'Tap any to make it your goal: the whole way there lights up, and research learns it step by step.' : 'Bold ones are within reach of your pondering.'}` : `${v.knowledge.length} discoveries, ${v.upgrades.length} upgrades. Only what you know is drawn.`) : 'Your units and the upgrades you have made for them';
-  screen.innerHTML = `<div class="screen-head"><h1>${title}</h1><span class="muted">${sub}</span><button class="ink-btn small" id="s-close">Close</button></div><div class="screen-body"><div class="screen-main" id="s-main"></div><aside class="screen-card" id="s-card" hidden></aside></div>`;
+  const switcher = openScreen === 'tree' && lanesHere().length > 1
+    ? `<div class="tree-switch" role="tablist" aria-label="Trees">${lanesHere().map(l => { const lv = laneV(l); return `<button class="tree-switch-btn lane-${l} ${l === uiLane ? 'on' : ''}" role="tab" aria-selected="${l === uiLane}" data-lane-tab="${l}"><span class="mark">${l === 'knowledge' ? '∴' : lv.mark}</span> ${l === 'knowledge' ? 'Knowledge tree' : `${lv.name} tree`}${topicOf(l) ? '' : ' <small>(nothing chosen)</small>'}</button>`; }).join('')}</div>`
+    : '';
+  screen.className = openScreen === 'tree' ? `tree-screen lane-${uiLane}` : '';
+  screen.innerHTML = `<div class="screen-head"><h1>${openScreen === 'tree' && uiLane !== 'knowledge' ? `${L.mark} ` : ''}${title}${openScreen === 'tree' && uiLane === 'knowledge' && lanesHere().length > 1 ? ' tree' : ''}</h1><span class="muted">${sub}</span><button class="ink-btn small" id="s-close">Close</button>${switcher}</div><div class="screen-body"><div class="screen-main" id="s-main"></div><aside class="screen-card" id="s-card" hidden></aside></div>`;
   $('s-close').onclick = closeScreen;
+  wireLaneTabs(screen.querySelector('.screen-head') as HTMLElement);
   const main = $('s-main');
   if (openScreen === 'tree' && L.atlas && treeTab === 'atlas') {
     const goal = L.research ? currentTopic() : '';
@@ -1175,7 +1193,7 @@ function setGoal(id: string) {
 }
 /** Visible tree: the whole tree, or the story of what you found. */
 let treeTab: 'atlas' | 'history' = 'atlas';
-const treeTabs = () => laneTabs() + `<div class="chips tight tree-tabs"><button class="chip-opt ${treeTab === 'atlas' ? 'on' : ''}" data-tree-tab="atlas">The whole tree</button><button class="chip-opt ${treeTab === 'history' ? 'on' : ''}" data-tree-tab="history">What you found</button></div>`;
+const treeTabs = () => `<div class="chips tight tree-tabs"><button class="chip-opt ${treeTab === 'atlas' ? 'on' : ''}" data-tree-tab="atlas">The whole tree</button><button class="chip-opt ${treeTab === 'history' ? 'on' : ''}" data-tree-tab="history">What you found</button></div>`;
 function wireTreeTabs() { screen.querySelectorAll<HTMLButtonElement>('[data-tree-tab]').forEach(b => { b.onclick = () => { treeTab = b.dataset.treeTab as 'atlas' | 'history'; renderScreen(); }; }); wireLaneTabs(screen); }
 /** Three trees: tabs to switch between the Knowledge, Culture and Magic trees (none when there is only one). */
 function laneTabs(): string {
