@@ -122,7 +122,7 @@ export interface ViewBuilding {
   /** Neighbourhood: what it gains from the tiles around its city, in words */
   adjacency?: string;
   /** Wonders: one city in the world may raise it; where it stands, if raised */
-  wonder?: boolean; heldBy?: string;
+  wonder?: boolean; heldBy?: string; /** Natural wonders: the gift of a natural wonder nearby (never built) */ natural?: boolean;
 }
 export interface ViewResource {
   id: string; name: string; terrains: Terrain[]; amount: number; glyph: number;
@@ -217,6 +217,8 @@ export interface PlayerView {
   centreTile?: number;
   /** Ruins: unexplored ruins on tiles you have seen */
   ruins?: number[];
+  /** Natural wonders on tiles you have seen: what the first to find it gains, the gift to nearby cities, and who found it */
+  naturalWonders?: { tile: number; id: string; name: string; find: string; gift: string[]; foundBy: number | null }[];
   /** how the match was won */
   winReason?: string;
   /** null when no part of diplomacy is in play */
@@ -412,7 +414,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       effects, glyph: b.glyph, cost: known ? b.cost : undefined, resources: known ? b.resources : undefined,
       coastal: b.coastal, waterProduction: b.waterProduction, navalDiscount: b.navalDiscount, known,
       ...(neighbourhoodOn(state) && b.adjacency ? { adjacency: adjacencyText(state, p, b.adjacency, 'its city') } : {}),
-      ...(b.wonder ? { wonder: true, heldBy: wonderCity(state, id)?.name } : {}),
+      ...(b.natural ? { wonder: true, natural: true } : b.wonder ? { wonder: true, heldBy: wonderCity(state, id)?.name } : {}),
     };
     for (const e of effects) effectIds.add(e);
   };
@@ -568,13 +570,17 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     lanes: lanesOf(state).slice(1).map(l => laneView(state, p, l as 'culture' | 'magic')),
     ...(actionPointsOn(state) ? { ap: actionPoints(state, p) } : {}),
     season: seasonsOn(state) ? { name: currentSeason(state), turnsLeft: seasonTurnsLeft(state), length: seasonLength(state) } : null,
-    wonders: wondersOn(state) ? Object.values(c.buildings).filter(b => b.wonder).flatMap(b => {
+    wonders: wondersOn(state) ? Object.values(c.buildings).filter(b => b.wonder && !b.natural).flatMap(b => {
       const at = wonderCity(state, b.id);
       if (!at && !everything && !canBuildBuilding(state, p, b.id)) return [];
       return [{ id: b.id, name: b.name, ...(at ? { city: at.name, owner: at.owner } : {}) }];
     }) : null,
     centreTile: state.centreTile,
     ...(state.ruins ? { ruins: state.ruins.filter(explored) } : {}),
+    ...(state.naturalWonders && state.content.naturalWonders ? { naturalWonders: state.naturalWonders.filter(w => explored(w.tile)).map(w => {
+      const d = state.content.naturalWonders![w.id];
+      return { tile: w.tile, id: w.id, name: d.name, find: d.findText, gift: state.content.buildings[d.building].effects.map(e => state.content.effects[e]?.text ?? '').filter(Boolean), foundBy: w.foundBy ?? null };
+    }) } : {}),
     winReason: state.winReason,
     supply: fed ? undefined : { used: myUnits.length, cap: supplyCap(state, pid) },
   };

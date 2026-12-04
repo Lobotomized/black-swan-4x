@@ -23,12 +23,22 @@ export const dieMean = (d: Die): number => d.reduce((s, f) => s + f.value, 0) / 
 
 /** Land passability (settlers, cities, land units). */
 export function isPassable(state: GameState, tile: number): boolean {
-  return state.terrain[tile] !== 'water';
+  return state.terrain[tile] !== 'water' && !naturalAt(state, tile);
+}
+const NATURAL_TILES = new WeakMap<object, Set<number>>();
+/** Natural wonders: the one standing on this tile (no unit may enter it). */
+export function naturalAt(state: GameState, tile: number): { tile: number; id: string; foundBy?: number } | undefined {
+  const list = state.naturalWonders;
+  if (!list?.length) return undefined;
+  let set = NATURAL_TILES.get(list);
+  if (!set) { set = new Set(list.map(w => w.tile)); NATURAL_TILES.set(list, set); }
+  return set.has(tile) ? list.find(w => w.tile === tile) : undefined;
 }
 export const isWater = (state: GameState, tile: number) => state.terrain[tile] === 'water';
 
 /** Can a unit of this domain stand on this tile's terrain? */
 export function terrainOk(state: GameState, domain: Domain, tile: number): boolean {
+  if (state.naturalWonders && naturalAt(state, tile)) return false;
   if (domain === 'amphibious') return true;
   return (state.terrain[tile] === 'water') === (domain === 'water');
 }
@@ -139,14 +149,21 @@ export function cityProduction(state: GameState, c: City, tiles: number[]): numb
   if (populationOn(state)) {
     let prod = state.settings.cityBaseProduction + cityCitizens(state, c, tiles).prod;
     if (worksOn(state) || neighbourhoodOn(state)) prod += extraOf(cityExtras(state, c, tiles), 'production');
-    return prod;
+    return prod + marvelOf(state, c);
   }
   const land = tiles.filter(t => !isWater(state, t)).length;
   const water = tiles.length - land;
   let prod = state.settings.cityBaseProduction + Math.floor(land / 3) + Math.floor(water / 4);
   for (const b of c.buildings) { const w = state.content.buildings[b].waterProduction; if (w) prod += Math.floor(water / w); }
   if (worksOn(state) || neighbourhoodOn(state)) prod += extraOf(cityExtras(state, c, tiles), 'production');
-  return prod;
+  return prod + marvelOf(state, c);
+}
+/** Natural wonders: production the marvel verb adds to this city (its buildings, and the gifts of nearby wonders). */
+function marvelOf(state: GameState, c: City): number {
+  if (!state.settings.mechanics?.naturalWonders) return 0;
+  let n = 0;
+  for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b]?.effects ?? [], 'marvel')) if (e.action.kind === 'marvel') n += e.action.amount;
+  return n;
 }
 
 // ---------------------------------------------------------------- Population
@@ -218,6 +235,36 @@ function growCities(state: GameState, terr: Int32Array) {
       c.growth = 0;
       if (c.size > 1) { c.size--; event(state, 'growth', `${c.name} went hungry and shrank to size ${c.size}.`, [c.owner], c.tile, { city: c.id }); }
     }
+  }
+}
+
+// ---------------------------------------------------------------- Natural wonders
+// Rare landmark tiles no unit may enter. The first realm to bring a unit within 2 tiles of one, or to hold land
+// next to it, finds it and gains its find (once). Every city whose land holds or borders one has its gift: a
+// hidden building with the wonder's effects, kept in step with the city's land each turn.
+export const naturalWondersOn = (state: GameState) => !!state.settings.mechanics?.naturalWonders && !!state.content.naturalWonders;
+/** The natural wonders a city's land holds or borders. */
+export function naturalNear(state: GameState, c: City, terr = territory(state)): string[] {
+  const grid = gridOf(state), own = new Set(cityTiles(state, c, terr));
+  return (state.naturalWonders ?? []).filter(w => own.has(w.tile) || grid.neighbors(w.tile).some(n => own.has(n))).map(w => w.id);
+}
+function updateNatural(state: GameState, terr: Int32Array) {
+  const nc = state.content.naturalWonders!, grid = gridOf(state);
+  for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) {
+    const want = naturalNear(state, c, terr).map(id => nc[id].building);
+    const had = c.buildings.filter(b => state.content.buildings[b]?.natural);
+    for (const b of had) if (!want.includes(b)) c.buildings.splice(c.buildings.indexOf(b), 1);
+    for (const b of want) if (!had.includes(b)) { c.buildings.push(b); event(state, 'natural', `${c.name} lies by ${state.content.buildings[b].name}: ${state.content.buildings[b].effects.map(e => state.content.effects[e]?.text).filter(Boolean).join(' ')}`, [c.owner], c.tile, { city: c.id }); }
+  }
+  for (const w of state.naturalWonders ?? []) {
+    if (w.foundBy !== undefined) continue;
+    const finder = state.players.filter(p => p.alive && !p.wild).find(p =>
+      Object.values(state.units).some(u => u.owner === p.id && grid.distance(u.tile, w.tile) <= 2) || grid.neighbors(w.tile).some(n => terr[n] >= 0 && state.cities[terr[n]]?.owner === p.id));
+    if (!finder) continue;
+    w.foundBy = finder.id;
+    const def = nc[w.id], eff = state.content.effects[def.find];
+    event(state, 'natural', `${finder.name} found ${def.name}, a natural wonder: ${def.findText}.`, [], w.tile, { natural: w.id, player: finder.id });
+    if (eff) applyEffect(state, eff, { player: finder.id, tile: w.tile, depth: 0 });
   }
 }
 
@@ -2569,7 +2616,7 @@ export function scoreOf(state: GameState, pid: number): number {
   const cities = citiesOf(state, pid);
   const units = unitsOf(state, pid).filter(u => u.type !== state.content.settler && u.expires === undefined).length;
   const wealth = Object.values(p.resources).reduce((s, n) => s + n, 0);
-  return cities.length * 10 + p.known.length * 3 + cities.reduce((s, c) => s + c.buildings.reduce((n, b) => n + (state.content.buildings[b]?.wonder ? 8 : 2), 0), 0) + units + Math.floor(wealth / 25) + (p.acclaim ?? 0);
+  return cities.length * 10 + p.known.length * 3 + cities.reduce((s, c) => s + c.buildings.reduce((n, b) => n + (state.content.buildings[b]?.natural ? 0 : state.content.buildings[b]?.wonder ? 8 : 2), 0), 0) + units + Math.floor(wealth / 25) + (p.acclaim ?? 0);
 }
 export function landShare(state: GameState, pid: number, terr = territory(state)): number {
   let land = 0, mine = 0;
@@ -3153,6 +3200,7 @@ function endRound(state: GameState) {
   // ---- phase 4: production and resources
   const terr = territory(state);
   if (worksOn(state)) razeWorks(state, terr);
+  if (naturalWondersOn(state)) updateNatural(state, terr);
   for (const p of state.players) if (p.alive) {
     for (const [r, n] of Object.entries(resourceIncome(state, p.id, terr))) p.resources[r] = (p.resources[r] ?? 0) + n;
     if (cultureOn(state)) p.culture = (p.culture ?? 0) + cultureBreakdown(state, p).total;

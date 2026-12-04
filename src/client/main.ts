@@ -198,7 +198,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶',
 };
 let rulesKey = '';
 function drawRules() {
@@ -606,7 +606,8 @@ function showDepositTip(tile: number | null, x: number, y: number) {
   const d = v && tile !== null ? v.deposits[tile] : null;
   const r = v && d ? v.resources[d] : undefined;
   const food = v && tile !== null ? v.foodDeposits[tile] : 0;
-  if (!v || tile === null || (!r && !food)) { depositTip.hidden = true; return; }
+  const nw = v && tile !== null ? v.naturalWonders?.find(x => x.tile === tile) : undefined;
+  if (!v || tile === null || (!r && !food && !nw)) { depositTip.hidden = true; return; }
   const city = v.cities.find(c => c.id === v.owner[tile]);
   let html = '';
   if (r) {
@@ -619,6 +620,7 @@ function showDepositTip(tile: number | null, x: number, y: number) {
     const left = city ? `${food} turn${food === 1 ? '' : 's'} of harvest left${v.visible[tile] ? '' : ' when last seen'}` : `${food} turns of harvest; it runs down only while a city works it`;
     html += `${r ? '<hr>' : ''}${foodSVG(16, food <= 5)} <b>Food</b> deposit<br><span class="muted">${who}. ${left}.</span>`;
   }
+  if (nw) html = `✺ <b>${esc(nw.name)}</b>, a natural wonder<br><span class="muted">${nw.foundBy !== null ? `Found by ${esc(v.players[nw.foundBy]?.name ?? 'a realm')}` : `The first to come near gains: ${esc(nw.find)}`}. Cities beside it gain: ${nw.gift.map(esc).join(' ')}</span>${html ? '<hr>' + html : ''}`;
   depositTip.innerHTML = html;
   depositTip.hidden = false;
   const w = depositTip.offsetWidth, ht = depositTip.offsetHeight;
@@ -869,7 +871,7 @@ function cityPanel(c: ViewCity): string {
     const st = cityShots.get(c.id);
     h += `<p class="muted">${!c.mine ? `Its walls shoot at foes up to ${c.range} tiles away.` : st !== undefined ? `<b>Will shoot at ${esc(targetName(st))}</b> when the turn ends (tap it again to call the shot off).` : c.targets?.length ? `The walls shoot up to ${c.range} tiles with the wall die. ${c.targets.length} ${c.targets.length === 1 ? 'foe is' : 'foes are'} in range (ringed in red): tap one to shoot.` : `The walls shoot up to ${c.range} tiles; no foe in range and in sight now.`}</p>`;
   }
-  if (c.buildings.length) h += `<h3>Buildings</h3><div class="opts">${c.buildings.map(b => `<button class="opt" data-card="building:${esc(b)}"><span>${v.buildings[b]?.wonder ? '★' : '⌂'} ${esc(v.buildings[b]?.name ?? b)}</span><span class="info">ⓘ</span></button>`).join('')}</div>`;
+  if (c.buildings.length) h += `<h3>Buildings</h3><div class="opts">${c.buildings.map(b => `<button class="opt" data-card="building:${esc(b)}"><span>${v.buildings[b]?.natural ? '✺' : v.buildings[b]?.wonder ? '★' : '⌂'} ${esc(v.buildings[b]?.name ?? b)}</span><span class="info">ⓘ</span></button>`).join('')}</div>`;
   if (!c.mine) {
     const ponders = v.players[c.owner]?.ponders;
     if (c.foreseen || ponders) h += `<h3>Foresight</h3><p>${c.foreseen ? `Building <b>${esc(c.foreseen)}</b>. ` : 'Building nothing. '}${ponders ? `${esc(v.players[c.owner].name)} ponders <b>${esc(ponders)}</b>.` : ''}</p><p class="muted">You see this until turn ${v.foresight}.</p>`;
@@ -1033,6 +1035,8 @@ function tilePanel(tile: number): string {
   const cid = v.owner[tile];
   const city = v.cities.find(c => c.id === cid);
   let h = `<h2>${t[0].toUpperCase() + t.slice(1)}</h2><div class="meta">${city ? `land of ${esc(city.name)}${city.mine ? ' (yours)' : ''}` : 'unclaimed'}${v.visible[tile] ? '' : ' · remembered'}</div>`;
+  const nw = v.naturalWonders?.find(x => x.tile === tile);
+  if (nw) h += `<p>✺ <b>${esc(nw.name)}</b>, a natural wonder. No unit may enter it.</p><p class="small"><b>Find</b> (the first realm to come near): ${esc(nw.find)}. ${nw.foundBy !== null ? `Found by ${esc(v.players[nw.foundBy]?.name ?? 'a realm')}.` : 'Not found yet.'}</p><p class="small"><b>Gift</b> to every city whose land holds or borders it: ${nw.gift.map(esc).join(' ')}</p>`;
   const work = v.works?.tiles.find(x => x.tile === tile);
   if (work) {
     const w = v.works!.types[work.id];
@@ -1920,6 +1924,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   draft: { title: 'Draft mode', help: 'Before turn 1 the match deals you its rules as cards: 5 to 8 mechanics (or as many as you pick below) drawn from the options on this screen. Those are on; every other dealable option is off, whatever it is set to here. The turn order, battles and Conquest stay as you set them. Mixes that cannot work are never dealt (Science always comes with the open tree).', off: 'Off: the options below are exactly as you set them.' },
   twoWorlds: { title: 'Two worlds', help: 'A second world lies beside the first, with land of its own (little water; more forest, hills, mountains and desert) and its own monsters, a tier fiercer. The only ways between the two are portals: step onto one and the next step takes you through. Every realm starts in the first world. The Otherworld button switches the view.', off: 'Off: one world.' },
   actionPoints: { title: 'Action points', help: 'A shared pool of orders each turn for all your units: 3, plus 1 per city, plus what buildings and abilities add ("+1 action point each turn"). Every unit you move, or that founds a city, spends one; the rest hold. You cannot move everything every turn, so pick what matters.', off: 'Off: every unit can move every turn.' },
+  naturalWonders: { title: 'Natural wonders', help: 'Rare landmarks (✺) on the land, 2 or more a map. No unit may enter one. The first realm to bring a unit within 2 tiles, or to hold land next to it, finds it and gains its find at once. Every city whose land holds or borders one gets its gift each turn: production (the marvel verb) and one more ability. Their finds and gifts come from the effect grammar.', off: 'Off: no natural wonders.' },
   ruins: { title: 'Ruins', help: 'Old ruins (Ω) lie scattered on the land. The first unit to enter one searches it, once: usually it finds something (resources, lore for pondering, a relic that raises an attack face, old maps, survivors who join you), but about one time in three it springs a trap (a collapse, a curse, a beast, or the unit is lost). Some units, and some abilities, spring no traps and find more.', off: 'Off: no ruins.' },
   population: { title: 'Population', help: 'Cities grow in size from Food. Each citizen works one tile of the city\'s land (plains and water give Food, hills and forests production, deposits a little more) or a building as a specialist (+2 ponder power). Citizens eat 2 Food each; a surplus grows the city, a shortage shrinks it. Pick a focus for each city. Production comes from the worked tiles.', off: 'Off: a city has no size; its production comes from how much land it holds.' },
   production: { title: 'Production', help: 'Every city has a production amplifier: 100% to start. What it builds each turn is its production times the amplifier. Some buildings raise it for their city, and some abilities for every city you have ("+20% production").', off: 'Off: a city builds exactly its production each turn.' },
@@ -2060,7 +2065,7 @@ function showMenu() {
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${prebuiltRow()}<div class="${blueprintOf(prebuilt) ? 'disabled-setting' : ''}">${settingRow('depth')}${settingRow('breadth')}</div>${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
     <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('gold')}<div class="${toggles.population === false ? 'disabled-setting' : ''}">${toggleRow('housing')}</div>${toggleRow('amenities')}</section>
-    <section class="menu-sec"><h2>World</h2>${toggleRow('ruins')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
+    <section class="menu-sec"><h2>World</h2>${toggleRow('ruins')}${toggleRow('naturalWonders')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}${toggleRow('ranged')}</div>${toggleRow('razeCities')}</section>
     <section class="menu-sec"><h2>Diplomacy</h2>

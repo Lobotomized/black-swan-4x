@@ -145,6 +145,7 @@ export type Action =
   | { kind: 'fortify'; amount: number } // passive (work): your units on it or next to it roll this much higher when defending
   | { kind: 'industry'; amount: number } // passive (work): the city whose land it stands on gets this much more production
   // ---- Seasons (they only ever touch abilities)
+  | { kind: 'marvel'; amount: number } // passive (building): Natural wonders: this city makes this much more production
   | { kind: 'shelter'; amount: number } // passive: Housing: this city (or every city of yours) houses this many more citizens
   | { kind: 'delight'; amount: number } // passive: Amenities: this city (or every city of yours) has this many more amenities
   | { kind: 'coin'; amount: number } // passive: Gold: this city (or every city of yours) makes this much more gold each turn
@@ -230,6 +231,8 @@ export interface UnitTypeDef {
 }
 
 export interface BuildingDef {
+  /** Natural wonders: the gift of a natural wonder to a city that holds or borders it (never built) */
+  natural?: boolean;
   id: string;
   name: string;
   cost: number;
@@ -471,6 +474,8 @@ export interface Mechanics {
   housing: boolean;
   /** Amenities: cities need amenities as they grow (from resources, buildings, wonders and abilities); a surplus speeds production, a shortfall slows it and stalls growth */
   amenities: boolean;
+  /** Natural wonders: rare landmark tiles no unit can enter; the first realm to come near one is rewarded, and cities whose land holds or borders one gain from it */
+  naturalWonders: boolean;
   /** Learn in order: nothing can be learned (found, researched, traded, stolen) before everything its effect names is known */
   strictOrder: boolean;
   /** Taken cities: a city that falls is destroyed (on) instead of changing hands (off, the standard game) */
@@ -489,7 +494,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
-  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false,
+  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -546,6 +551,8 @@ export interface Content {
   works?: Record<string, WorkDef>;
   /** Social policies: branches and the policies in them */
   policies?: { branches: Record<string, BranchDef>; policies: Record<string, PolicyDef> };
+  /** Natural wonders: each one's name, the building it lends to nearby cities, and what the first realm to find it gains (an effect) */
+  naturalWonders?: Record<string, { id: string; name: string; building: string; find: string; findText: string }>;
   /** Governments: the governments and the policy cards */
   governments?: { governments: Record<string, GovernmentDef>; cards: Record<string, CardDef> };
   /** terrain → resources that terrain can yield */
@@ -739,6 +746,8 @@ export interface GameState {
   dealLog?: DealRecord[];
   /** Ruins: the tiles of ruins not yet explored */
   ruins?: number[];
+  /** Natural wonders: where each stands, and the realm that found it first */
+  naturalWonders?: { tile: number; id: string; foundBy?: number }[];
   /** Hold the centre: the marked tile */
   centreTile?: number;
   /** how the match was won */

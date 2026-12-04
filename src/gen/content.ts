@@ -7,7 +7,7 @@ import { clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, 
 import { knowledgeNeedsIn } from '../core/engine';
 import { actionText, describeEffect, makeAction, makeEffect, mechanicAllows, validateEffect, type GenCtx, type Namer } from './effects';
 import { applyTheme, type TreeTheme } from './themes';
-import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, BRANCH_NOUNS, POLICY_NOUNS, WONDER_NOUNS, CULTURE_NOUNS, CULTURE_BUILDING_NOUNS, GOVERNMENT_NOUNS, CARD_NOUNS, resourceName, uniqueName } from './names';
+import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, BRANCH_NOUNS, POLICY_NOUNS, WONDER_NOUNS, CULTURE_NOUNS, CULTURE_BUILDING_NOUNS, GOVERNMENT_NOUNS, CARD_NOUNS, NATURAL_NOUNS, resourceName, uniqueName } from './names';
 
 export const UNIT_BUDGET = (tier: number) => 7.5 + tier * 2.6;
 
@@ -912,6 +912,37 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     }
   }
 
+  // ---------------- Natural wonders: six landmarks, each with a gift for nearby cities and a find for the first realm. From their own seed, after everything else
+  let naturalWonders: Content['naturalWonders'];
+  if (mechanics.naturalWonders) {
+    const nr2 = Rng.derive(seed, 'naturalWonders');
+    const nctx = baseCtx();
+    naturalWonders = {};
+    const FIND: Action['kind'][] = ['ponderBoost', 'produce', 'eureka', 'acclaim', 'zeal', 'plunder', 'reveal', 'prolong'];
+    for (let i = 0; i < 6; i++) {
+      const id = `nw${i}`, bid = `nwb${i}`;
+      const name = uniqueName(nr2, usedNames, () => `The ${nr2.pick(ADJ)} ${nr2.pick(NATURAL_NOUNS)}`);
+      const b: BuildingDef = { id: bid, name, cost: 0, resources: {}, produces: {}, ponderPower: 0, effects: [], tier: 2, glyph: nr2.int(1e9), wonder: true, natural: true };
+      const m = makeEffect(nr2, 'building', 2, nctx, `nm${i}`, 99, 'marvel');
+      if (m) { m.text = describeEffect(m, namer); effects[m.id] = m; b.effects.push(m.id); }
+      for (let t = 0; t < 10; t++) {
+        const e = makeEffect(nr2, 'building', 2, nctx, `nx${i}`, 3.5);
+        if (e && e.trigger !== 'buildingBuilt') { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); break; }
+      }
+      // what the first realm to find it gains, at once
+      let find: Effect | null = null;
+      for (const v of nr2.shuffle([...FIND])) { find = makeEffect(nr2, 'global', 4, nctx, `nf${i}`, 99, v as never); if (find) break; }
+      if (!find) continue;
+      find.conditions = []; find.chance = 1; find.name = name;
+      // a find is a great moment: three times the usual amount
+      if ('amount' in find.action && typeof find.action.amount === 'number') (find.action as { amount: number }).amount *= 3;
+      find.text = describeEffect(find, namer);
+      effects[find.id] = find;
+      buildings[bid] = b;
+      naturalWonders[id] = { id, name, building: bid, find: find.id, findText: actionText(find.action, 'you', namer) };
+    }
+  }
+
   return {
     tree, mechanics, resources, units, buildings, effects, knowledge, techs, terrainResources, settler: 'settler',
     cityDefense: [{ value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }, { value: 5 }, { value: 6 }],
@@ -919,6 +950,7 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     ...(works ? { works } : {}),
     ...(policies ? { policies } : {}),
     ...(governments ? { governments } : {}),
+    ...(naturalWonders ? { naturalWonders } : {}),
   };
 }
 

@@ -396,6 +396,22 @@ export class MapRenderer {
       ctx.restore();
     }
 
+    // natural wonders: a ringed landmark star, and the name beneath it
+    if (v.naturalWonders?.length) {
+      ctx.save();
+      for (const w of v.naturalWonders) {
+        const c = g.center(w.tile);
+        ctx.beginPath(); polyPath(ctx, g.polygon(w.tile));
+        ctx.fillStyle = 'rgba(70, 120, 110, 0.28)'; ctx.fill();
+        ctx.strokeStyle = '#2f6a5e'; ctx.lineWidth = 2.2 * px; ctx.stroke();
+        ctx.font = `bold ${unitScale * 0.7}px Georgia, serif`; ctx.fillStyle = '#1f5248'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('✺', c.x, c.y - unitScale * 0.08);
+        ctx.font = `italic ${unitScale * 0.2}px Georgia, serif`;
+        ctx.fillText(w.name.replace(/^The /, ''), c.x, c.y + unitScale * 0.42);
+      }
+      ctx.restore();
+    }
+
     // works outside cities: a small mark in the lower part of the tile, in the owner's colour
     if (v.works) {
       const r = 0.36 * unitScale;
