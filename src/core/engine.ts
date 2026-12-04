@@ -7,7 +7,7 @@ import type {
   Action, Adjacency, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
   DieKind, KnowledgeDef, PlayerState, SpellCast, SpellMods, Terrain, Topic, Trigger, Unit, UnitTypeDef, WorkDef,
 } from './types';
-import { SEASONS, DEFAULT_SEASON_LENGTH, type Season, CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP } from './types';
+import { SEASONS, DEFAULT_SEASON_LENGTH, type Season, type Lane, CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP } from './types';
 
 // ---------------------------------------------------------------- helpers
 
@@ -997,7 +997,7 @@ export const canPonder = topicKnownToPlayer;
 
 /** A topic to fall back on: land you hold (stored thought first), then something you know. '' when there is nothing. */
 export function defaultTopic(state: GameState, p: PlayerState): Topic {
-  const opts: Topic[] = [...TERRAINS.map(t => `terrain:${t}`), ...p.known.map(k => `knowledge:${k}`)].filter(t => canPonder(state, p, t));
+  const opts: Topic[] = [...TERRAINS.map(t => `terrain:${t}`), ...p.known.map(k => `knowledge:${k}`)].filter(t => canPonder(state, p, t) && topicUseful(state, p, t));
   return opts.find(t => (p.ponder[t]?.progress ?? 0) > 0) ?? opts[0] ?? '';
 }
 
@@ -1039,7 +1039,7 @@ function rollPonder(state: GameState, p: PlayerState, topic: Topic): { result: s
   const knownSet = new Set(p.known);
   const cands: { id: string; w: number; tier: number }[] = [];
   for (const k of Object.values(c.knowledge)) {
-    if (knownSet.has(k.id)) continue;
+    if (knownSet.has(k.id) || !inLane(k)) continue;
     if (!k.sources.includes(topic)) continue;
     if (!tierAllowed(p, k.tier)) continue;
     if (!requirementsKnown(state, p, k)) continue;
@@ -1049,7 +1049,7 @@ function rollPonder(state: GameState, p: PlayerState, topic: Topic): { result: s
   }
   const lvl = p.techLevels[topic] ?? 0;
   const tech = techFor(c, topic, lvl);
-  if (tech && ownsTechSubject(state, p, tech.subject)) cands.push({ id: `tech:${topic}:${lvl}`, w: 2.5, tier: Math.min(4, 1 + lvl) });
+  if (tech && techLane(state, topic) === LANE && ownsTechSubject(state, p, tech.subject)) cands.push({ id: `tech:${topic}:${lvl}`, w: 2.5, tier: Math.min(4, 1 + lvl) });
   const pick = withRng(state, r => r.weighted(cands, x => x.w));
   if (!pick) return { result: 'none', threshold: Math.round(TIER_COST[1] * topicFactor(topic)) };
   return { result: pick.id, threshold: Math.round(TIER_COST[pick.tier] * topicFactor(topic)) };
@@ -1146,8 +1146,7 @@ export function canBuildUnit(state: GameState, p: PlayerState, unitId: string) {
   return unitId === c.settler || p.known.some(k => c.knowledge[k].unlocks.unit === unitId);
 }
 export function canBuildBuilding(state: GameState, p: PlayerState, bId: string) {
-  return p.known.some(k => state.content.knowledge[k].unlocks.building === bId)
-    || (!!p.cultureNodes && cultureTreeOn(state) && p.cultureNodes.some(n => { const r = state.content.cultureTree![n]?.reward; return r?.kind === 'building' && r.building === bId; }));
+  return p.known.some(k => state.content.knowledge[k].unlocks.building === bId);
 }
 export function knownResources(state: GameState, p: PlayerState): string[] {
   return p.known.map(k => state.content.knowledge[k].unlocks.resource).filter((x): x is string => !!x);
@@ -1240,7 +1239,7 @@ function completePonder(state: GameState, p: PlayerState, topic: Topic) {
     const level = Number(result.split(':').pop());
     grantTech(state, p, topic, level);
   } else grantKnowledge(state, p, result, topic);
-  if (result !== 'none') {
+  if (result !== 'none' && LANE === 'knowledge') {
     // echo: other realms hear of it
     for (const q of state.players) {
       if (q.id === p.id || !q.alive || !q.ponderTopic) continue;
@@ -1380,7 +1379,7 @@ function sourceOpen(state: GameState, p: PlayerState, topic: Topic): boolean {
 export function researchable(state: GameState, p: PlayerState, id: string): boolean {
   if (id.startsWith('tech:')) return refinements(state, p).includes(id);
   const k = state.content.knowledge[id];
-  if (!k || p.known.includes(id)) return false;
+  if (!k || p.known.includes(id) || !inLane(k)) return false;
   return tierAllowed(p, k.tier) && requirementsKnown(state, p, k) && k.sources.some(t => sourceOpen(state, p, t));
 }
 /** Refinements open to research: the next level of every topic whose subject the realm has. */
@@ -1389,7 +1388,7 @@ export function refinements(state: GameState, p: PlayerState): string[] {
   for (const topic of Object.keys(state.content.techs).sort()) {
     const lvl = p.techLevels[topic] ?? 0;
     const t = techFor(state.content, topic, lvl);
-    if (t && ownsTechSubject(state, p, t.subject)) out.push(`tech:${topic}:${lvl}`);
+    if (t && techLane(state, topic) === LANE && ownsTechSubject(state, p, t.subject)) out.push(`tech:${topic}:${lvl}`);
   }
   return out;
 }
@@ -1402,6 +1401,8 @@ function researchPlanner(state: GameState, p: PlayerState, keepFailures: boolean
   const memo = new Map<string, string[] | null>();
   const plan = (id: string, stack: Set<string>): string[] | null => {
     if (p.known.includes(id)) return [];
+    // a step in another tree can't be researched from this one
+    if (!inLane(c.knowledge[id])) return null;
     if (memo.has(id)) return memo.get(id)!;
     if (stack.has(id)) return null;
     stack.add(id);
@@ -1437,7 +1438,7 @@ export function researchPath(state: GameState, p: PlayerState, target: string): 
 export function researchPaths(state: GameState, p: PlayerState): Map<string, string[] | null> {
   const plan = researchPlanner(state, p, false);
   const out = new Map<string, string[] | null>();
-  for (const id of Object.keys(state.content.knowledge)) if (!p.known.includes(id)) out.set(id, plan(id));
+  for (const id of Object.keys(state.content.knowledge)) if (!p.known.includes(id) && inLane(state.content.knowledge[id])) out.set(id, plan(id));
   return out;
 }
 /** What the research works on now: the first open step toward the goal, or (while a tier is still closed) the cheapest open discovery. */
@@ -1951,7 +1952,7 @@ export function policyProblem(state: GameState, p: PlayerState, id: string, igno
     if (!pol) return 'unknown';
     if (!mine.includes(`branch:${pol.branch}`)) return `open ${pc.branches[pol.branch].name} first`;
     if (pol.requires && !mine.includes(pol.requires)) return `needs ${pc.policies[pol.requires].name} first`;
-    if (pol.culture && !(p.cultureNodes ?? []).includes(pol.culture)) return `opens with ${state.content.cultureTree?.[pol.culture]?.name ?? 'the culture tree'} (culture tree)`;
+    if (pol.culture && !p.known.includes(pol.culture)) return `opens with ${state.content.knowledge[pol.culture]?.name ?? 'a discovery'} (Culture tree)`;
   }
   if (!ignoreCulture && (p.culture ?? 0) < policyCost(state, p)) return `needs ${policyCost(state, p)} culture`;
   return '';
@@ -1974,44 +1975,63 @@ function adoptPolicy(state: GameState, p: PlayerState, id: string) {
   }
 }
 
-// ---------------------------------------------------------------- Culture tree
-// A second tree, bought with culture: each node needs the ones it names first, and gives an ability for the
-// realm, a building only culture teaches, a discovery from the knowledge tree, or a new policy.
-export const cultureTreeOn = (state: GameState) => !!state.settings.mechanics?.cultureTree && !!state.content.cultureTree;
-/** Is culture in play at all (social policies, or the culture tree)? */
+// ---------------------------------------------------------------- Three trees
+// The Culture tree and the Magic tree are knowledge of their own (KnowledgeDef.tree). Each is pondered or
+// researched like the Knowledge tree, with its own power (culture, magic) and its own topic or goal. The rules
+// are the Knowledge tree's: while a tree is worked, the player's pondering fields hold that tree's (withLane).
+export const cultureTreeOn = (state: GameState) => !!state.settings.mechanics?.cultureTree;
+export const magicTreeOn = (state: GameState) => !!state.settings.mechanics?.magicTree;
+/** Is culture in play at all (social policies, or the Culture tree)? */
 export const cultureOn = (state: GameState) => policiesOn(state) || cultureTreeOn(state);
-/** Why this realm can't buy this node now; '' if it can. */
-export function cultureNodeProblem(state: GameState, p: PlayerState, id: string, ignoreCulture = false): string {
-  const ct = state.content.cultureTree;
-  if (!cultureTreeOn(state) || !ct?.[id]) return 'unknown';
-  const node = ct[id];
-  const mine = p.cultureNodes ?? [];
-  if (mine.includes(id)) return 'already yours';
-  const missing = node.requires.filter(r => !mine.includes(r));
-  if (missing.length) return `needs ${missing.map(r => ct[r].name).join(' and ')} first`;
-  if (node.reward.kind === 'lore' && strictOrderOn(state)) {
-    const k = node.reward.knowledge;
-    const need = knowledgeNeeds(state, k).filter(x => !p.known.includes(x) && x !== k);
-    if (!p.known.includes(k) && need.length) return `needs ${state.content.knowledge[need[0]].name} known first (learn in order)`;
-  }
-  if (!ignoreCulture && (p.culture ?? 0) < node.cost) return `needs ${node.cost} culture`;
-  return '';
+/** The trees in this match, the Knowledge tree first. */
+export function lanesOf(state: GameState): Lane[] {
+  return ['knowledge', ...(cultureTreeOn(state) ? ['culture' as const] : []), ...(magicTreeOn(state) ? ['magic' as const] : [])];
 }
-function buyCultureNode(state: GameState, p: PlayerState, id: string) {
-  if (cultureNodeProblem(state, p, id)) return;
-  const node = state.content.cultureTree![id];
-  p.culture = (p.culture ?? 0) - node.cost;
-  (p.cultureNodes ??= []).push(id);
-  const r = node.reward;
-  let what = '';
-  if (r.kind === 'effect') { if (!p.globalEffects.includes(r.effect)) p.globalEffects.push(r.effect); }
-  else if (r.kind === 'building') what = `: ${state.content.buildings[r.building].name} can be built`;
-  else if (r.kind === 'policy') what = `: the policy ${state.content.policies?.policies[r.policy]?.name ?? ''} opens`;
-  else if (r.kind === 'lore') {
-    if (p.known.includes(r.knowledge)) { p.culture += Math.floor(node.cost / 2); what = ' (its lore was known: half the culture comes back)'; }
-    else grantKnowledge(state, p, r.knowledge, `culture:${id}`);
+let LANE: Lane = 'knowledge';
+/** The tree being worked right now. */
+export const currentLane = () => LANE;
+export const laneOf = (k: KnowledgeDef | undefined): Lane => k?.tree ?? 'knowledge';
+/** Is this discovery in the tree being worked? */
+export const inLane = (k: KnowledgeDef | undefined) => laneOf(k) === LANE;
+/** Refinements (techs) belong to a tree too: spells' to the Magic tree when it is in play. */
+function techLane(state: GameState, topic: string): Lane { return topic.startsWith('spell:') && magicTreeOn(state) ? 'magic' : 'knowledge'; }
+/** Run fn with this player's pondering fields (topic, thought, barren, research) holding the given tree's. */
+export function withLane<T>(state: GameState, p: PlayerState, lane: Lane, fn: () => T): T {
+  if (lane === LANE) return fn();
+  if (LANE !== 'knowledge') throw new Error('nested trees');
+  const ls = ((p.lanes ??= {})[lane as 'culture' | 'magic'] ??= { ponderTopic: '', ponder: {}, barren: [] });
+  const saved = { ponderTopic: p.ponderTopic, ponder: p.ponder, barren: p.barren, research: p.research };
+  p.ponderTopic = ls.ponderTopic; p.ponder = ls.ponder; p.barren = ls.barren; p.research = ls.research;
+  LANE = lane;
+  try { return fn(); } finally {
+    ls.ponderTopic = p.ponderTopic; ls.ponder = p.ponder; ls.barren = p.barren; ls.research = p.research;
+    if (!ls.research) delete ls.research;
+    p.ponderTopic = saved.ponderTopic; p.ponder = saved.ponder; p.barren = saved.barren; p.research = saved.research;
+    if (!saved.research) delete p.research;
+    LANE = 'knowledge';
   }
-  event(state, 'culture', `${p.name} embraced ${node.name}${what}.`, [p.id], undefined, { node: id });
+}
+/** Could pondering this topic lead anywhere in the tree being worked? (Every topic counts in the Knowledge tree.) */
+export function topicUseful(state: GameState, p: PlayerState, topic: Topic): boolean {
+  if (LANE === 'knowledge') return true;
+  if (Object.values(state.content.knowledge).some(k => inLane(k) && !p.known.includes(k.id) && k.sources.includes(topic))) return true;
+  return techLane(state, topic) === LANE && !!techFor(state.content, topic, p.techLevels[topic] ?? 0);
+}
+/** Magic per turn: every city makes 1, and buildings and abilities that make magic add more. */
+export function magicBreakdown(state: GameState, p: PlayerState): { total: number; parts: CulturePart[] } {
+  const parts: CulturePart[] = [];
+  const cities = citiesOf(state, p.id);
+  if (cities.length) parts.push({ label: `${cities.length} ${cities.length === 1 ? 'city' : 'cities'}`, amount: cities.length });
+  const group = new Map<string, number>();
+  const addG = (label: string, n: number) => { if (n) group.set(label, (group.get(label) ?? 0) + n); };
+  for (const c of cities) for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b].effects, 'mana')) if (e.action.kind === 'mana') addG(state.content.buildings[b].name, e.action.amount);
+  for (const e of FOOD_PASSIVE(state, p.globalEffects, 'mana')) if (e.action.kind === 'mana') addG(e.name, e.action.amount);
+  for (const [label, amount] of group) parts.push({ label, amount });
+  return { total: Math.max(0, parts.reduce((s, x) => s + x.amount, 0)), parts };
+}
+/** The power that works a tree: ponder power, culture or magic per turn. */
+export function lanePower(state: GameState, p: PlayerState, lane: Lane): { total: number; parts: PonderPart[] } {
+  return lane === 'culture' ? cultureBreakdown(state, p) : lane === 'magic' ? magicBreakdown(state, p) : ponderBreakdown(state, p);
 }
 
 // ---------------------------------------------------------------- Wonders
@@ -2457,6 +2477,38 @@ function autoPick(state: GameState, o: Orders, aiOrders: () => Orders) {
   }
 }
 
+/**
+ * Phase 5 for one player and one tree: the tree's power goes into the topic being pondered (or, with Science,
+ * into research toward the goal); then (ponderComplete) whatever is complete is discovered.
+ */
+function ponderAdd(state: GameState, p: PlayerState, lane: Lane) {
+  const power = lane === 'knowledge' ? ponderPowerOf(state, p) : lanePower(state, p, lane).total;
+  if (scienceOn(state)) {
+    if (lane !== 'knowledge' && p.isAI && !p.research?.target) aiLaneGoal(state, p);
+    addPonder(state, p, '', power); advanceResearch(state, p);
+    return;
+  }
+  if (p.ponderTopic && (!canPonder(state, p, p.ponderTopic) || !topicUseful(state, p, p.ponderTopic))) {
+    if (!p.isAI) event(state, 'ponder-lost', `${p.name} can no longer ponder ${topicLabel(state, p.ponderTopic)}${lane === 'knowledge' ? '' : ` in the ${lane === 'culture' ? 'Culture' : 'Magic'} tree`}. Choose something new to ponder.`, [p.id], undefined, { topic: p.ponderTopic, lane });
+    p.ponderTopic = p.isAI ? defaultTopic(state, p) : '';
+  } else if (!p.ponderTopic && p.isAI) p.ponderTopic = defaultTopic(state, p);
+  if (p.ponderTopic) addPonder(state, p, p.ponderTopic, power);
+}
+function ponderComplete(state: GameState, p: PlayerState) {
+  for (const topic of Object.keys(p.ponder).sort()) {
+    const ps = p.ponder[topic];
+    if (ps && ps.progress >= ps.threshold) {
+      completePonder(state, p, topic);
+      fire(state, 'ponderComplete', { player: p.id, depth: 0 });
+    }
+  }
+}
+/** An AI realm without a goal in a Culture or Magic tree under Science: the cheapest open discovery there. */
+function aiLaneGoal(state: GameState, p: PlayerState) {
+  const open = Object.keys(state.content.knowledge).filter(id => researchable(state, p, id)).sort((a, b) => researchCost(state, p, a) - researchCost(state, p, b) || a.localeCompare(b));
+  if (open.length) (p.research ??= { target: '', progress: 0 }).target = open[0];
+}
+
 /** Phases 0-3: diplomacy, standing orders, founding, movement. */
 function act(state: GameState, byPlayer: Map<number, Orders>) {
   const grid = gridOf(state);
@@ -2471,6 +2523,14 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
     const p = state.players[pid];
     if (o.ponder && canPonder(state, p, o.ponder)) p.ponderTopic = o.ponder;
     if (scienceOn(state) && o.research !== undefined && (o.research === '' || researchPath(state, p, o.research))) (p.research ??= { target: '', progress: 0 }).target = o.research;
+    // Three trees: the same, in the Culture and Magic trees
+    for (const lane of lanesOf(state).slice(1)) {
+      const lo = o.lanes?.[lane as 'culture' | 'magic'];
+      if (lo) withLane(state, p, lane, () => {
+        if (lo.ponder && canPonder(state, p, lo.ponder) && topicUseful(state, p, lo.ponder)) p.ponderTopic = lo.ponder;
+        if (scienceOn(state) && lo.research !== undefined && (lo.research === '' || researchPath(state, p, lo.research))) (p.research ??= { target: '', progress: 0 }).target = lo.research;
+      });
+    }
     for (const co of o.cities ?? []) {
       const c = state.cities[co.city];
       if (!c || c.owner !== pid) continue;
@@ -2492,7 +2552,6 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
 
   // ---- phase 1a: social policies, in player order
   if (policiesOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.policy && state.players[pid].alive) adoptPolicy(state, state.players[pid], o.policy);
-  if (cultureTreeOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.cultureNode && state.players[pid].alive) buyCultureNode(state, state.players[pid], o.cultureNode);
 
   // ---- phase 1b: spells (Global Effects), in player order
   if (spellsOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.casts?.length && state.players[pid].alive) castSpells(state, pid, o.casts);
@@ -2587,24 +2646,10 @@ function endRound(state: GameState) {
 
   // ---- phase 5: pondering. One topic per player; power comes from cities and modifiers.
   // Science: the same power goes into research toward each realm's goal instead
-  if (scienceOn(state)) for (const p of state.players) if (p.alive) { addPonder(state, p, '', ponderPowerOf(state, p)); advanceResearch(state, p); }
-  for (const p of state.players) {
-    if (!p.alive || scienceOn(state)) continue;
-    if (p.ponderTopic && !canPonder(state, p, p.ponderTopic)) {
-      if (!p.isAI) event(state, 'ponder-lost', `${p.name} can no longer ponder ${topicLabel(state, p.ponderTopic)}. Choose something new to ponder.`, [p.id], undefined, { topic: p.ponderTopic });
-      p.ponderTopic = p.isAI ? defaultTopic(state, p) : '';
-    } else if (!p.ponderTopic && p.isAI) p.ponderTopic = defaultTopic(state, p);
-    if (p.ponderTopic) addPonder(state, p, p.ponderTopic, ponderPowerOf(state, p));
-  }
-  for (const p of state.players) {
-    if (!p.alive || scienceOn(state)) continue;
-    for (const topic of Object.keys(p.ponder).sort()) {
-      const ps = p.ponder[topic];
-      if (ps && ps.progress >= ps.threshold) {
-        completePonder(state, p, topic);
-        fire(state, 'ponderComplete', { player: p.id, depth: 0 });
-      }
-    }
+  // (every realm adds its thought, then every realm's complete topics are discovered: one tree after another)
+  for (const lane of lanesOf(state)) {
+    for (const p of state.players) if (p.alive) withLane(state, p, lane, () => ponderAdd(state, p, lane));
+    if (!scienceOn(state)) for (const p of state.players) if (p.alive) withLane(state, p, lane, () => ponderComplete(state, p));
   }
 
   // ---- phase 6: elimination / victory

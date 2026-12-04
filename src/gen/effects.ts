@@ -41,14 +41,14 @@ export const COMBOS: Record<Host, Combo[]> = {
   ],
   building: [
     { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce', 'summon', 'heal'] },
-    { trigger: 'passive', target: 'thisCity', actions: ['harvest', 'sight', 'tariff', 'ward', 'culture', 'amplify'] },
+    { trigger: 'passive', target: 'thisCity', actions: ['harvest', 'sight', 'tariff', 'ward', 'culture', 'amplify', 'mana'] },
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['shield', 'movement'] },
     { trigger: 'buildingBuilt', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'coastalDefense', 'flood', 'drain', 'fog'] },
     { trigger: 'buildingBuilt', target: 'allCities', actions: ['cityDefense'] },
     { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry', 'prolong', 'barter', 'acclaim', 'eureka', 'channel', 'zeal', 'hasten'] },
   ],
   global: [
-    { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight', 'tariff', 'scholars', 'bane', 'mentor', 'attune', 'culture', 'amplify'] },
+    { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight', 'tariff', 'scholars', 'bane', 'mentor', 'attune', 'culture', 'amplify', 'mana'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'shield'] },
     { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce'] },
     ...UNIT_COMBAT,
@@ -68,7 +68,7 @@ const ONE_SHOT: Trigger[] = ['buildingBuilt', 'cityFounded', 'cityCaptured'];
 const STACKING: ActionKind[] = ['addFace', 'improveFace', 'cityRadius', 'cityDefense', 'coastalDefense', 'stealFace', 'growDie', 'shrinkDie'];
 const WATER_ONLY: ActionKind[] = ['carry', 'waterMovement'];
 /** passives the generator may roll at random (water ones and drawbacks are handed out on purpose) */
-const RANDOM_PASSIVE: ActionKind[] = ['explode', 'convert', 'ambush', 'echo', 'harvest', 'forage', 'siege', 'sight', 'veil', 'tariff', 'scholars', 'toughness', 'pierce', 'regenerate', 'bane', 'mentor', 'attune', 'culture', 'perennial', 'amplify'];
+const RANDOM_PASSIVE: ActionKind[] = ['explode', 'convert', 'ambush', 'echo', 'harvest', 'forage', 'siege', 'sight', 'veil', 'tariff', 'scholars', 'toughness', 'pierce', 'regenerate', 'bane', 'mentor', 'attune', 'culture', 'perennial', 'amplify', 'mana'];
 const NEEDS_FOE: ActionKind[] = ['blight', 'stealThought', 'forget', 'tribute', 'spoil', 'stealFace', 'envoy', 'stealLore'];
 const COMBAT_TRIGGERS: Trigger[] = ['combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
 
@@ -150,6 +150,7 @@ export function actionValue(a: Action): number {
     case 'fortify': return 1.2 * a.amount;
     case 'culture': return 1.4 * a.amount;
     case 'amplify': return 0.12 * a.amount;
+    case 'mana': return 1.4 * a.amount;
     case 'hasten': return 1.2 * a.amount;
     case 'perennial': return 1.5;
     case 'zeal': return 0.35 * a.amount;
@@ -240,6 +241,7 @@ export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number
     case 'fortify': return { kind, amount: rng.range(1, 1 + Math.ceil(tier / 2)) };
     case 'culture': return { kind, amount: rng.range(1, 1 + Math.floor(tier / 2)) };
     case 'amplify': return { kind, amount: 5 * rng.range(2, 3 + tier) };
+    case 'mana': return { kind, amount: rng.range(1, 1 + Math.floor(tier / 2)) };
     case 'hasten': return { kind, amount: rng.range(1, 2) };
     case 'perennial': return { kind };
     case 'zeal': return { kind, amount: rng.range(2, 3 + tier * 2) };
@@ -397,7 +399,7 @@ export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   winConquest: [], winDominion: [], winScore: ['acclaim'], winCentre: [], winFood: [], winStock: [],
   monstersLand: ['bane', 'tame', 'ward'], monstersWater: ['bane', 'tame', 'ward'], monstersAmphibious: ['bane', 'tame', 'ward'],
   openTree: [], science: ['eureka', 'mentor'], spells: ['smite', 'blight', 'attune', 'channel', 'empower'],
-  works: ['fortify', 'industry'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['culture', 'zeal'], seasons: ['hasten', 'perennial'], wonders: [], production: ['amplify'], cultureTree: ['culture', 'zeal'],
+  works: ['fortify', 'industry'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['culture', 'zeal'], seasons: ['hasten', 'perennial'], wonders: [], production: ['amplify'], cultureTree: ['culture', 'zeal'], magicTree: ['mana'],
 };
 /** Grammar conditions that belong to an optional mechanic. */
 export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> = {
@@ -412,7 +414,7 @@ export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> =
   winConquest: [], winDominion: [], winScore: [], winCentre: ['nearCentre'], winFood: [], winStock: [],
   monstersLand: ['nearMonster'], monstersWater: ['nearMonster'], monstersAmphibious: ['nearMonster'],
   openTree: [], science: [], spells: [],
-  works: ['nearWork'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['policiesAtLeast'], seasons: ['season'], wonders: [], production: [], cultureTree: [],
+  works: ['nearWork'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['policiesAtLeast'], seasons: ['season'], wonders: [], production: [], cultureTree: [], magicTree: [],
 };
 export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean {
   if (!m) return true;
@@ -589,6 +591,7 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'channel': return 'every spell of yours is ready to cast again';
     case 'empower': return ({ power: 'the spell grows stronger', cheaper: 'the spell costs less', radius: 'the spell reaches farther', quicker: 'the spell is ready sooner' } as const)[a.what];
     case 'culture': return `+${a.amount} culture each turn`;
+    case 'mana': return `+${a.amount} magic each turn`;
     case 'amplify': return tgt === 'you' ? `+${a.amount}% production in every city of yours` : `+${a.amount}% production in ${tgt}`;
     case 'hasten': return `the season turns ${a.amount === 1 ? 'one season' : `${a.amount} seasons`} ahead, for everyone`;
     case 'perennial': return 'its seasonal abilities work in every season';

@@ -32,6 +32,30 @@ const cityBuild = new Map<number, string | null>();
 let ponderChoice: Topic | null = null;
 /** Science: the goal picked this turn (sent with the orders) */
 let researchChoice: string | null = null;
+/** Three trees: the tree the ponder panel and the tree screen show; ponderChoice and researchChoice hold its choices, laneChoices the others' */
+type UILane = 'knowledge' | 'culture' | 'magic';
+let uiLane: UILane = 'knowledge';
+const laneChoices: Record<UILane, { ponder: Topic | null; research: string | null }> = { knowledge: { ponder: null, research: null }, culture: { ponder: null, research: null }, magic: { ponder: null, research: null } };
+/** Switch the tree being shown, keeping each tree's choices. */
+function setLane(l: UILane) {
+  if (l === uiLane) return;
+  laneChoices[uiLane] = { ponder: ponderChoice, research: researchChoice };
+  uiLane = l;
+  ({ ponder: ponderChoice, research: researchChoice } = laneChoices[l]);
+}
+/** A tree's choices, whichever is shown. */
+const choicesOf = (l: UILane) => l === uiLane ? { ponder: ponderChoice, research: researchChoice } : laneChoices[l];
+/** The view of a tree: the Knowledge tree's parts of the view, or a Culture or Magic tree's. */
+function laneV(l: UILane = uiLane): Pick<PlayerView, 'ponder' | 'research' | 'atlas' | 'barren'> & { name: string; mark: string; unit: string } {
+  const v = view!;
+  if (l === 'knowledge') return { ponder: v.ponder, research: v.research, atlas: v.atlas, barren: v.barren, name: 'Knowledge', mark: v.research ? '⚗' : '∴', unit: v.research ? 'research' : 'ponder power' };
+  const lv = v.lanes.find(x => x.id === l)!;
+  return { ponder: lv.ponder, research: lv.research, atlas: lv.atlas, barren: lv.barren, name: lv.name, mark: lv.mark, unit: lv.unit };
+}
+/** The trees in this match. */
+const lanesHere = (): UILane[] => ['knowledge', ...(view?.lanes ?? []).map(l => l.id)];
+/** A tree's topic, or (Science) its goal. */
+function topicOf(l: UILane): Topic { const lv = laneV(l), ch = choicesOf(l); return lv.research ? ch.research ?? lv.research.target : ch.ponder ?? lv.ponder.topic; }
 /** Global Effects: spells to cast when the turn ends, and the spell waiting for a target */
 let pendingCasts: SpellCast[] = [];
 let aiming: string | null = null;
@@ -41,8 +65,6 @@ let placing: { city: number; work: string; sites: number[] } | null = null;
 let pendingPolicy: string | null = null;
 /** Social policies: the turn on which you chose to keep your culture for later (Next stops asking until the next turn) */
 let policyLater = 0;
-/** Culture tree: the node chosen to buy when the turn ends */
-let pendingNode: string | null = null;
 let submitted = false;
 // diplomacy this turn: answers to offers, and new offers drafted
 const diploAnswers = new Map<number, 'accept' | 'decline'>();
@@ -51,7 +73,7 @@ let offerTo: number | null = null;
 
 type Selection =
   | { kind: 'unit'; id: number } | { kind: 'city'; id: number } | { kind: 'tile'; tile: number }
-  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'culture' } | { kind: 'card'; key: string; back: Selection }
+  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'card'; key: string; back: Selection }
   | null;
 let selection: Selection = null;
 let openScreen: 'tree' | 'tech' | 'diplo' | null = null;
@@ -72,7 +94,7 @@ requestAnimationFrame(frame);
 function startSession(s: Session) {
   session?.close?.();
   session = s;
-  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; pendingCasts = []; aiming = null; placing = null; pendingPolicy = null; pendingNode = null;
+  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; pendingPolicy = null;
   view = null;
   closeScreen();
   s.subscribe(onSessionEvent);
@@ -96,7 +118,7 @@ function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     submitted = false;
-    paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; pendingCasts = []; aiming = null; placing = null; pendingPolicy = null; pendingNode = null;
+    paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; pendingPolicy = null;
     diploAnswers.clear(); draftOffers = [];
     // keep marching toward stored destinations
     for (const [uid, goal] of [...goals]) {
@@ -118,7 +140,7 @@ function applyView(v: PlayerView) {
   drawTop();
   if (newTurn && v.events.length && v.turn > 1 && (!selection || selection.kind === 'log')) selection = { kind: 'log' };
   // nothing chosen to ponder: ask, and explain how it works
-  if (newTurn && !currentTopic() && v.players[v.me].alive && v.winner === null) selection = { kind: 'ponder' };
+  if (newTurn && needsPonder()) { setLane(laneNeedingPick()!); selection = { kind: 'ponder' }; }
   else if (newTurn && v.turn > 1 && idleCities().length && (!selection || selection.kind === 'log')) { const c = idleCities()[0]; selection = { kind: 'city', id: c.id }; }
   renderPanel();
   if (openScreen) renderScreen();
@@ -128,14 +150,15 @@ function applyView(v: PlayerView) {
 
 // ---------------------------------------------------------------- top bar
 /** The topic pondered, or (Science) the research goal. */
-function currentTopic(): Topic { return view!.research ? researchChoice ?? view!.research.target : ponderChoice ?? view!.ponder.topic; }
+function currentTopic(): Topic { return topicOf(uiLane); }
 function goalLabel(id: string): string {
-  const v = view!;
+  const v = laneV();
   return v.atlas?.find(n => n.id === id)?.name ?? v.research?.refinements.find(x => x.id === id)?.name ?? (id === v.research?.target ? v.research.targetLabel : id);
 }
 function topicLabel(t: Topic) {
-  if (view!.research) return t ? goalLabel(t) : 'Choose a research goal';
-  return t ? view!.ponder.topics.find(x => x.topic === t)?.label ?? t : 'Choose what to ponder';
+  const lv = laneV();
+  if (lv.research) return t ? goalLabel(t) : 'Choose a research goal';
+  return t ? lv.ponder.topics.find(x => x.topic === t)?.label ?? t : 'Choose what to ponder';
 }
 
 const SEASON_MARK: Record<string, string> = { spring: '❀', summer: '☀', autumn: '❦', winter: '❄' };
@@ -144,7 +167,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', cultureTree: '✿', seasons: '❄', wonders: '♜', production: '⚙',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙',
 };
 let rulesKey = '';
 function drawRules() {
@@ -169,26 +192,32 @@ function drawTop() {
   $('turn').innerHTML = `${esc(me.name)} · turn ${view.turn}`;
   $('turn').style.color = me.color;
   const res = Object.values(view.resources).map(r => `<button class="chip res" data-res="${esc(r.id)}" title="${esc(r.name)}: ${r.amount} stored, +${r.income}/turn">${resourceSVG(r.glyph, 14)} ${esc(r.name)} <b>${r.amount}</b>${r.income ? `<small>+${r.income}</small>` : ''}</button>`).join('');
-  const pw = view.ponder.power;
+  const shown = uiLane;
+  const chips = lanesHere().map(l => {
+    setLane(l);
+    const lv = laneV(l), pw = lv.ponder.power, t = currentTopic(), tree = l === 'knowledge' ? '' : `${lv.name} tree: `;
+    const h = `<button class="chip ponder lane-${l} ${pw === 0 ? 'zero' : ''} ${t ? '' : 'unset'}" ${l === 'knowledge' ? 'id="chip-ponder"' : ''} data-lane-chip="${l}" title="${esc(`${tree}${lv.research ? `research goal ${topicLabel(t)}, ${pw} ${l === 'knowledge' ? 'research' : lv.unit} per turn` : `pondering ${topicLabel(t)} with ${pw} ${lv.unit} per turn`}`)}">${l === 'knowledge' ? lv.mark : `${lv.mark}${lv.research ? '⚗' : ''}`} ${esc(topicLabel(t))} <b>+${pw}</b></button>`;
+    return h;
+  }).join('');
+  setLane(shown);
   $('resources').innerHTML =
-    (view.research ? `<button class="chip ponder ${pw === 0 ? 'zero' : ''} ${currentTopic() ? '' : 'unset'}" id="chip-ponder" title="Research goal: ${esc(topicLabel(currentTopic()))}, ${pw} research per turn">⚗ ${esc(topicLabel(currentTopic()))} <b>+${pw}</b></button>`
-      : `<button class="chip ponder ${pw === 0 ? 'zero' : ''} ${currentTopic() ? '' : 'unset'}" id="chip-ponder" title="Pondering ${esc(topicLabel(currentTopic()))} with ${pw} ponder power per turn">∴ ${esc(topicLabel(currentTopic()))} <b>+${pw}</b></button>`) +
+    chips +
     (view.food ? `<button class="chip res ${view.food.used >= view.food.cap ? 'full' : ''}" data-res="food" title="${esc(`Food: your cities and units eat ${view.food.used} of ${view.food.cap}. Each city eats 1, most units 1, heavy ones 2.`)}">${foodSVG(14)} Food <b>${view.food.used}/${view.food.cap}</b></button>`
       : view.supply ? `<span class="chip" title="Units / supply limit">Units <b>${view.supply.used}/${view.supply.cap}</b></span>` : '') +
-    (view.policies ? `<button class="chip culture ${canAdoptPolicy() || canBuyNode() ? 'ready' : ''}" id="chip-culture" title="${esc(`Culture: ${view.policies.culture} stored, +${view.policies.perTurn} a turn. The next policy costs ${view.policies.cost}.`)}">✿ Culture <b>${view.policies.culture}/${view.policies.cost}</b>${view.policies.perTurn ? `<small>+${view.policies.perTurn}</small>` : ''}</button>`
-      : view.cultureTree ? `<button class="chip culture ${canBuyNode() ? 'ready' : ''}" id="chip-culture" title="${esc(`Culture: ${view.cultureTree.culture} stored, +${view.cultureTree.perTurn} a turn. Spend it in the culture tree.`)}">✿ Culture <b>${view.cultureTree.culture}</b>${view.cultureTree.perTurn ? `<small>+${view.cultureTree.perTurn}</small>` : ''}</button>` : '') +
+    (view.policies ? `<button class="chip culture ${canAdoptPolicy() ? 'ready' : ''}" id="chip-culture" title="${esc(`Culture: ${view.policies.culture} stored, +${view.policies.perTurn} a turn. The next policy costs ${view.policies.cost}.`)}">✿ Culture <b>${view.policies.culture}/${view.policies.cost}</b>${view.policies.perTurn ? `<small>+${view.policies.perTurn}</small>` : ''}</button>`
+ : '') +
     (view.season ? `<span class="chip season" title="${esc(`Seasons turn every ${view.season.length} turns. Only abilities that name a season care which one it is.`)}">${SEASON_MARK[view.season.name] ?? ''} ${view.season.name[0].toUpperCase() + view.season.name.slice(1)} <small>${view.season.turnsLeft} left</small></span>` : '') +
     (res || '<span class="chip"><i>no resources known yet</i></span>');
   $('resources').querySelectorAll<HTMLButtonElement>('[data-res]').forEach(b => { b.onclick = () => openCard(`res:${b.dataset.res}`); });
-  $('chip-ponder').onclick = () => { selection = selection?.kind === 'ponder' ? null : { kind: 'ponder' }; renderPanel(); };
+  $('resources').querySelectorAll<HTMLButtonElement>('[data-lane-chip]').forEach(b => { b.onclick = () => { const l = b.dataset.laneChip as UILane; selection = selection?.kind === 'ponder' && uiLane === l ? null : { kind: 'ponder' }; setLane(l); drawTop(); renderPanel(); }; });
   const cc = document.getElementById('chip-culture');
-  if (cc) cc.onclick = () => { const k = view!.policies && !(canBuyNode() && !canAdoptPolicy()) ? 'policies' : 'culture'; selection = selection?.kind === k ? null : { kind: k }; renderPanel(); };
+  if (cc) cc.onclick = () => { selection = selection?.kind === 'policies' ? null : { kind: 'policies' }; renderPanel(); };
   const end = $<HTMLButtonElement>('btn-end');
   const notMine = !!view.turnOrder && view.turnOrder.active !== view.me;
   end.disabled = submitted || view.winner !== null || !me.alive || notMine;
   const mustPick = needsPonder(), idle = idleCities().length, adopt = needsPolicy();
   end.textContent = notMine ? `${view.players[view.turnOrder!.active].name}'s turn` : submitted ? 'Waiting…' : mustPick ? (view.research ? 'Pick a research goal' : 'Pick what to ponder') : idle || adopt ? 'Next' : 'End turn';
-  end.title = !submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : !submitted && !mustPick && adopt ? (canAdoptPolicy() ? 'You can adopt a policy' : 'You can buy a node of the culture tree') : '';
+  end.title = !submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : !submitted && !mustPick && adopt ? 'You can adopt a policy' : '';
   end.classList.toggle('must-ponder', (mustPick || !!idle || adopt) && !submitted);
   $('btn-victory').classList.toggle('must-ponder', !victorySeen && view.turn <= 1);
   const sb = $<HTMLButtonElement>('btn-spells');
@@ -200,10 +229,6 @@ function drawTop() {
   pb.textContent = pendingPolicy ? 'Policies (1)' : 'Policies';
   pb.title = view.policies ? `Social policies: ${view.policies.culture} culture (+${view.policies.perTurn} a turn); the next costs ${view.policies.cost}` : '';
   pb.classList.toggle('must-ponder', canAdopt && !submitted);
-  const cb = $<HTMLButtonElement>('btn-culture');
-  cb.hidden = !view.cultureTree;
-  cb.textContent = pendingNode ? 'Culture (1)' : 'Culture';
-  cb.classList.toggle('must-ponder', canBuyNode() && !submitted);
   const dip = $<HTMLButtonElement>('btn-diplo');
   dip.hidden = !view.diplomacy;
   const waiting = view.diplomacy?.incoming.filter(d => !diploAnswers.has(d.id)).length ?? 0;
@@ -218,7 +243,6 @@ $('btn-book').onclick = () => toggleScreen('tree');
 $('btn-tech').onclick = () => toggleScreen('tech');
 $('btn-diplo').onclick = () => toggleScreen('diplo');
 $('btn-spells').onclick = () => { aiming = null; selection = selection?.kind === 'spells' ? null : { kind: 'spells' }; renderPanel(); };
-$('btn-culture').onclick = () => { selection = selection?.kind === 'culture' ? null : { kind: 'culture' }; renderPanel(); };
 $('btn-policies').onclick = () => { selection = selection?.kind === 'policies' ? null : { kind: 'policies' }; renderPanel(); };
 $('btn-victory').onclick = () => { selection = selection?.kind === 'victory' ? null : { kind: 'victory' }; renderPanel(); };
 $('btn-log').onclick = () => { selection = selection?.kind === 'log' ? null : { kind: 'log' }; renderPanel(); };
@@ -228,25 +252,21 @@ function canAdoptPolicy(): boolean {
   const pv = view?.policies;
   return !!pv && !pendingPolicy && pv.culture >= pv.cost && pv.branches.some(b => (!b.open && !b.problem) || b.policies.some(x => !x.adopted && !x.problem));
 }
-/** Culture left to spend this turn, after a policy already chosen. */
-function cultureFree(): number {
-  const c = view?.policies?.culture ?? view?.cultureTree?.culture ?? 0;
-  return c - (pendingPolicy && view?.policies ? view.policies.cost : 0);
-}
-/** Culture tree: is there a node you could buy now (and none chosen yet)? */
-function canBuyNode(): boolean {
-  const ct = view?.cultureTree;
-  return !!ct && !pendingNode && ct.nodes.some(n => !n.owned && !n.problem && cultureFree() >= n.cost);
-}
-/** Next asks for a policy or a culture node while one can be had, unless you chose to keep your culture this turn. */
+/** Next asks for a policy while one can be adopted, unless you chose to keep your culture this turn. */
 function needsPolicy(): boolean {
-  return !!view && view.winner === null && view.players[view.me].alive && policyLater !== view.turn && (canAdoptPolicy() || canBuyNode());
+  return !!view && view.winner === null && view.players[view.me].alive && policyLater !== view.turn && canAdoptPolicy();
 }
 /** A turn can't end while nothing is being pondered (unless there is nothing you could ponder). */
-function needsPonder(): boolean {
-  if (!view || currentTopic() || !view.players[view.me].alive || view.winner !== null) return false;
-  if (view.research) return !!view.atlas?.some(n => n.open) || view.research.refinements.length > 0;
-  return view.ponder.topics.length > 0;
+function needsPonder(): boolean { return !!laneNeedingPick(); }
+/** The first tree with nothing pondered (or no goal) while something could be: a turn can't end until it has one. */
+function laneNeedingPick(): UILane | undefined {
+  if (!view || !view.players[view.me].alive || view.winner !== null) return undefined;
+  return lanesHere().find(l => {
+    if (topicOf(l)) return false;
+    const lv = laneV(l);
+    if (lv.research) return !!lv.atlas?.some(n => n.open) || lv.research.refinements.length > 0;
+    return lv.ponder.topics.length > 0;
+  });
 }
 /** Your cities with nothing in production and no choice made this turn ("Nothing" picked on purpose counts as a choice). */
 function idleCities(): ViewCity[] {
@@ -263,9 +283,9 @@ function promptIdleCity(): boolean {
 }
 function endTurn() {
   if (!view || !session || submitted) return;
-  if (needsPonder()) { selection = { kind: 'ponder' }; renderPanel(); return; }
+  if (needsPonder()) { setLane(laneNeedingPick()!); selection = { kind: 'ponder' }; drawTop(); renderPanel(); return; }
   if (promptIdleCity()) return;
-  if (needsPolicy() && selection?.kind !== 'policies' && selection?.kind !== 'culture') { selection = { kind: canAdoptPolicy() ? 'policies' : 'culture' }; renderPanel(); return; }
+  if (needsPolicy() && selection?.kind !== 'policies') { selection = { kind: 'policies' }; renderPanel(); return; }
   const orders = buildOrders();
   submitted = true;
   drawTop();
@@ -276,11 +296,15 @@ function endTurn() {
 function buildOrders(): Orders {
   const v = view!;
   const orders: Orders = { player: v.me, units: [], cities: [] };
-  if (ponderChoice) orders.ponder = ponderChoice;
-  if (researchChoice !== null) orders.research = researchChoice;
+  const kc = choicesOf('knowledge');
+  if (kc.ponder) orders.ponder = kc.ponder;
+  if (kc.research !== null) orders.research = kc.research;
+  for (const l of lanesHere().slice(1) as ('culture' | 'magic')[]) {
+    const c = choicesOf(l);
+    if (c.ponder || c.research !== null) (orders.lanes ??= {})[l] = { ...(c.ponder ? { ponder: c.ponder } : {}), ...(c.research !== null ? { research: c.research } : {}) };
+  }
   if (pendingCasts.length) orders.casts = [...pendingCasts];
   if (pendingPolicy) orders.policy = pendingPolicy;
-  if (pendingNode) orders.cultureNode = pendingNode;
   if (v.diplomacy) orders.diplomacy = [...[...diploAnswers].map(([deal, kind]) => ({ kind, deal })), ...draftOffers];
   for (const u of v.units) {
     if (!u.mine) continue;
@@ -511,7 +535,6 @@ function renderPanel() {
   else if (selection.kind === 'diplo') html += diploPanel();
   else if (selection.kind === 'spells') html += spellPanel();
   else if (selection.kind === 'policies') html += policyPanel();
-  else if (selection.kind === 'culture') html += culturePanel();
   else if (selection.kind === 'victory') { html += victoryPanel(); victorySeen = true; drawTop(); }
   else if (selection.kind === 'card') html += cardPanel(selection.key, selection.back);
   panel.innerHTML = html;
@@ -683,10 +706,10 @@ function tilePanel(tile: number): string {
 
 /** Science: the goal, the step at hand, the way there, and refinements. */
 function sciencePanel(): string {
-  const v = view!, r = v.research!;
+  const v = view!, L = laneV(), r = L.research!;
   const goal = currentTopic();
   const changed = researchChoice !== null && researchChoice !== r.target;
-  let h = `<h2>⚗ Research</h2><div class="meta">${r.power} research per turn · pick any discovery in the tree as your goal</div>`;
+  let h = laneTabs() + `<h2>${uiLane === 'knowledge' ? '⚗ Research' : `${L.mark} ${L.name} tree: research`}</h2><div class="meta">${r.power} ${uiLane === 'knowledge' ? 'research' : L.unit} per turn · pick any discovery in the tree as your goal</div>`;
   if (!goal) h += `<p class="warn">Choose a goal. Open the tree and tap any discovery, however far: the whole way there is chosen, and research learns it step by step.</p>`;
   else {
     h += `<h3>Goal</h3><p><b>${esc(goalLabel(goal))}</b>${changed ? ' <span class="muted">(from next turn)</span>' : ''}</p>`;
@@ -695,30 +718,31 @@ function sciencePanel(): string {
       const pct = Math.min(100, Math.round(100 * r.progress / Math.max(1, r.cost)));
       h += `<p>Now: <b>${esc(r.stepLabel ?? '')}</b> ${r.progress}/${r.cost}${r.step !== r.target && !r.path.includes(r.step) ? ' <span class="muted">(a higher tier opens after more discoveries; this one fills the wait)</span>' : ''}</p><div class="win-bar"><span style="width:${pct}%;background:#24406b"></span></div>`;
       if (r.path.length > 1) h += `<p class="muted small">The way there: ${r.path.map(id => esc(goalLabel(id))).join(' → ')}</p>`;
-      const left = r.path.reduce((s, id) => s + (v.atlas?.find(n => n.id === id)?.cost ?? r.cost), 0) - r.progress;
+      const left = r.path.reduce((s, id) => s + (L.atlas?.find(n => n.id === id)?.cost ?? r.cost), 0) - r.progress;
       if (r.power > 0) h += `<p class="muted small">About ${Math.max(1, Math.ceil(left / r.power))} turns at this pace.</p>`;
     } else if (!changed && r.power === 0) h += `<p class="warn">Your research is 0 per turn.</p>`;
   }
   h += `<div class="chips tight"><button class="ink-btn small primary" id="r-tree">Open the tree</button>${goal ? '<button class="ink-btn small" id="r-clear">Clear the goal</button>' : ''}</div>`;
-  const open = (v.atlas ?? []).filter(n => n.open).sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
+  const open = (L.atlas ?? []).filter(n => n.open).sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
   if (open.length) h += `<h3>Open now</h3><div class="opts">${open.map(n => `<div class="opt ${n.id === goal ? 'sel' : ''}"><button class="pick" data-goal="${esc(n.id)}"><span class="nm">${esc(n.name)}</span><span class="cost">${n.cost} research · tier ${n.tier}</span></button></div>`).join('')}</div>`;
   if (r.refinements.length) h += `<h3>Refinements</h3><div class="opts">${r.refinements.map(x => `<div class="opt ${x.id === goal ? 'sel' : ''}"><button class="pick" data-goal="${esc(x.id)}" title="${esc(x.text)}"><span class="nm">${esc(x.name)}</span><span class="cost">${x.cost} research · ${esc(x.text)}</span></button></div>`).join('')}</div>`;
-  h += `<h3>Research per turn</h3><ul class="breakdown">${v.ponder.parts.map(p => `<li><span>${esc(p.label)}</span><b class="${p.amount < 0 ? 'neg' : ''}">${p.amount >= 0 ? '+' : '−'}${Math.abs(p.amount)}</b></li>`).join('')}<li class="tot"><span>Total</span><b>${v.ponder.power}</b></li></ul>`;
+  h += `<h3>${uiLane === 'knowledge' ? 'Research' : L.name} per turn</h3><ul class="breakdown">${L.ponder.parts.map(p => `<li><span>${esc(p.label)}</span><b class="${p.amount < 0 ? 'neg' : ''}">${p.amount >= 0 ? '+' : '−'}${Math.abs(p.amount)}</b></li>`).join('')}<li class="tot"><span>Total</span><b>${L.ponder.power}</b></li></ul>`;
   h += `<details class="how"><summary>How Science works</summary><p>Every discovery in the match is on the tree from the start. Pick any of them as your goal. Each turn your research goes into the next missing step on the cheapest way there, and a step is learned as soon as it is paid for. Higher tiers open once you know enough (3 discoveries per tier).</p><p>Research left over carries on to the next step. Effects that add thought add research instead.</p></details>`;
   return h;
 }
 
 function ponderPanel(): string {
   const v = view!;
-  if (v.research) return sciencePanel();
+  const L = laneV();
+  if (L.research) return sciencePanel();
   const cur = currentTopic();
-  let h = `<h2>∴ Pondering</h2><div class="meta">one topic at a time · ${v.ponder.power} ponder power per turn</div>`;
-  if (!cur) h += `<p class="warn">Choose what your realm ponders. Each turn your ponder power adds thought to it, and when enough gathers you discover something linked to it.</p>`;
-  let power = `<h3>Ponder power</h3><ul class="breakdown">${v.ponder.parts.map(p => `<li><span>${esc(p.label)}</span><b class="${p.amount < 0 ? 'neg' : ''}">${p.amount >= 0 ? '+' : '−'}${Math.abs(p.amount)}</b></li>`).join('')}<li class="tot"><span>Total</span><b>${v.ponder.power}</b></li></ul>`;
-  if (v.ponder.power === 0) power += `<p class="warn">Your ponder power is 0: no thought advances until it rises.</p>`;
+  let h = laneTabs() + `<h2>${uiLane === 'knowledge' ? '∴ Pondering' : `${L.mark} ${L.name} tree: pondering`}</h2><div class="meta">one topic at a time · ${L.ponder.power} ${L.unit} per turn</div>`;
+  if (!cur) h += `<p class="warn">Choose what your realm ponders${uiLane === 'knowledge' ? '' : ` in the ${L.name} tree`}. Each turn your ${L.unit} adds thought to it, and when enough gathers you discover something linked to it${uiLane === 'knowledge' ? '' : ` in this tree`}.</p>`;
+  let power = `<h3>${uiLane === 'knowledge' ? 'Ponder power' : `${L.name} per turn`}</h3><ul class="breakdown">${L.ponder.parts.map(p => `<li><span>${esc(p.label)}</span><b class="${p.amount < 0 ? 'neg' : ''}">${p.amount >= 0 ? '+' : '−'}${Math.abs(p.amount)}</b></li>`).join('')}<li class="tot"><span>Total</span><b>${L.ponder.power}</b></li></ul>`;
+  if (L.ponder.power === 0) power += `<p class="warn">Your ponder power is 0: no thought advances until it rises.</p>`;
   let topics = `<h3>Topic</h3><div class="opts">`;
-  for (const t of v.ponder.topics) {
-    const barren = v.barren.some(b => b.topic === t.topic);
+  for (const t of L.ponder.topics) {
+    const barren = L.barren.some(b => b.topic === t.topic);
     topics += `<div class="opt ${t.topic === cur ? 'sel' : ''}"><button class="pick" data-topic="${esc(t.topic)}"><span class="nm">${esc(t.label)}</span><span class="cost">${t.progress ? `${t.progress} thought stored` : ''}${barren ? ' · yielded nothing last time' : ''}</span></button></div>`;
   }
   topics += `</div>`;
@@ -815,36 +839,6 @@ function policyPanel(): string {
   }
   if (pv.rivals.length) h += `<h3>Rivals</h3>${pv.rivals.map(r => `<p class="small"><b style="color:${v.players[r.id].color}">${esc(v.players[r.id].name)}</b>: ${r.adopted} adopted${r.branches.length ? ` (${r.branches.map(esc).join(', ')})` : ''}</p>`).join('')}`;
   h += `<details class="how"><summary>How policies work</summary><p>Every city makes culture each turn, and some buildings and discoveries make more. Spend it to embrace a branch (its opening effect) or adopt a policy in a branch you have embraced; some policies need another first. Adopt every policy of a branch to win its crown. Later branches open only after enough discoveries, and some branches shut each other out. Adoption happens when you end the turn.</p></details>`;
-  return h;
-}
-
-/** Culture tree: culture, and every node by tier. */
-function culturePanel(): string {
-  const v = view!, ct = v.cultureTree!;
-  const free = cultureFree();
-  const owned = ct.nodes.filter(n => n.owned).length;
-  let h = `<h2>Culture tree</h2><div class="meta">${ct.culture} culture, +${ct.perTurn} each turn · ${owned} of ${ct.nodes.length} nodes</div>`;
-  h += `<p class="muted small">Culture: ${ct.parts.map(x => `${esc(x.label)} +${x.amount}`).join(', ') || 'none yet'}.${v.policies ? ' Policies spend the same culture.' : ''}</p>`;
-  if (pendingNode) h += `<p><b>Buying ${esc(ct.nodes.find(n => n.id === pendingNode)?.name ?? '')}</b> when you end the turn.</p>`;
-  else if (canBuyNode() && !submitted) {
-    h += `<p class="warn">You can buy a node: pick one below${policyLater === v.turn ? '' : ', or keep your culture for later'}.</p>`;
-    if (policyLater !== v.turn) h += `<p><button class="ink-btn small" id="policy-later">Keep culture for later</button></p>`;
-  }
-  const KIND: Record<string, string> = { effect: 'ability', building: 'building', lore: 'discovery', policy: 'policy' };
-  const tiers = [...new Set(ct.nodes.map(n => n.tier))].sort((a, b) => a - b);
-  for (const t of tiers) {
-    h += `<h3>Tier ${t}</h3>`;
-    for (const n of ct.nodes.filter(x => x.tier === t)) {
-      const sel = pendingNode === n.id;
-      const act = n.owned ? '<span class="small">✓ yours</span>'
-        : n.problem ? `<span class="muted small">${esc(n.problem)}</span>`
-        : !sel && free < n.cost ? `<span class="muted small">needs ${n.cost} culture</span>`
-        : `<button class="ink-btn small ${sel ? '' : 'primary'}" data-node="${esc(n.id)}" ${submitted || (!sel && !!pendingNode) ? 'disabled' : ''}>${sel ? 'Cancel' : 'Buy'}</button>`;
-      h += `<div class="deal branch ${n.owned ? 'owned' : ''}"><p><b>${esc(n.name)}</b> <span class="muted small">· ${KIND[n.kind]} · ${n.cost} culture${n.requires.length ? ` · after ${n.requires.map(esc).join(' and ')}` : ''}</span></p><p class="small">${esc(n.does)}</p><p>${act}</p></div>`;
-    }
-  }
-  if (ct.rivals.length) h += `<h3>Rivals</h3>${ct.rivals.map(r => `<p class="small"><b style="color:${v.players[r.id].color}">${esc(v.players[r.id].name)}</b>: ${r.owned} nodes</p>`).join('')}`;
-  h += `<details class="how"><summary>How the culture tree works</summary><p>Every city makes culture each turn, and some buildings and abilities make more. Spend it here, one node a turn: each needs the nodes it names first, and gives an ability for your whole realm, a building only culture teaches, a discovery from the knowledge tree${v.policies ? ', or a new policy in one of the branches' : ''}. Buying happens when you end the turn.</p></details>`;
   return h;
 }
 
@@ -959,7 +953,6 @@ function wirePanel() {
   if (selection?.kind === 'spells') wireSpells();
   const later = document.getElementById('policy-later');
   if (later) later.onclick = () => { policyLater = view?.turn ?? 0; drawTop(); renderPanel(); };
-  if (selection?.kind === 'culture') panel.querySelectorAll<HTMLButtonElement>('[data-node]').forEach(b => { b.onclick = () => { pendingNode = pendingNode === b.dataset.node ? null : b.dataset.node!; drawTop(); renderPanel(); }; });
   if (selection?.kind === 'policies') panel.querySelectorAll<HTMLButtonElement>('[data-adopt]').forEach(b => { b.onclick = () => { pendingPolicy = pendingPolicy === b.dataset.adopt ? null : b.dataset.adopt!; drawTop(); renderPanel(); }; });
   const vc = document.getElementById('v-centre');
   if (vc && view?.centreTile !== undefined) { const t = view.centreTile; vc.onclick = () => renderer.centerOn(t); }
@@ -985,6 +978,7 @@ function wirePanel() {
   }
   if (selection?.kind === 'diplo') wireDiplo();
   if (selection?.kind === 'ponder') {
+    wireLaneTabs(panel);
     panel.querySelectorAll<HTMLButtonElement>('[data-topic]').forEach(b => { b.onclick = () => { ponderChoice = b.dataset.topic!; drawTop(); renderPanel(); }; });
     panel.querySelectorAll<HTMLButtonElement>('[data-goal]').forEach(b => { b.onclick = () => { researchChoice = b.dataset.goal!; drawTop(); renderPanel(); }; });
     const rt = document.getElementById('r-tree'); if (rt) rt.onclick = () => { openScreen = 'tree'; renderScreen(); };
@@ -999,26 +993,26 @@ function closeScreen() { openScreen = null; screen.hidden = true; screen.innerHT
 
 function renderScreen() {
   if (!view || !openScreen) return;
-  const v = view;
+  const v = view, L = laneV();
   screen.hidden = false;
   if (openScreen === 'diplo') { if (v.diplomacy) renderDiploScreen(); else closeScreen(); return; }
-  const title = openScreen === 'tree' ? 'Knowledge' : 'Tech';
-  const sub = openScreen === 'tree' ? (v.atlas && treeTab === 'atlas' ? `Every discovery in this match: you know ${v.knowledge.length} of ${v.atlas.length}. ${v.research ? 'Tap any to make it your goal: the whole way there lights up, and research learns it step by step.' : 'Bold ones are within reach of your pondering.'}` : `${v.knowledge.length} discoveries, ${v.upgrades.length} upgrades. Only what you know is drawn.`) : 'Your units and the upgrades you have made for them';
+  const title = openScreen === 'tree' ? (uiLane === 'knowledge' ? 'Knowledge' : `${L.name} tree`) : 'Tech';
+  const sub = openScreen === 'tree' ? (L.atlas && treeTab === 'atlas' ? `Every discovery in this ${uiLane === 'knowledge' ? 'match' : 'tree'}: you know ${L.atlas.filter(n => n.known).length} of ${L.atlas.length}. ${L.research ? 'Tap any to make it your goal: the whole way there lights up, and research learns it step by step.' : 'Bold ones are within reach of your pondering.'}` : `${v.knowledge.length} discoveries, ${v.upgrades.length} upgrades. Only what you know is drawn.`) : 'Your units and the upgrades you have made for them';
   screen.innerHTML = `<div class="screen-head"><h1>${title}</h1><span class="muted">${sub}</span><button class="ink-btn small" id="s-close">Close</button></div><div class="screen-body"><div class="screen-main" id="s-main"></div><aside class="screen-card" id="s-card" hidden></aside></div>`;
   $('s-close').onclick = closeScreen;
   const main = $('s-main');
-  if (openScreen === 'tree' && v.atlas && treeTab === 'atlas') {
-    const goal = v.research ? currentTopic() : '';
-    const path = v.research ? goalPath(goal) : [];
-    main.innerHTML = `${treeTabs()}<div class="tree-box" id="tree-box">${atlasSVG(v, goal, path)}</div>`;
+  if (openScreen === 'tree' && L.atlas && treeTab === 'atlas') {
+    const goal = L.research ? currentTopic() : '';
+    const path = L.research ? goalPath(goal) : [];
+    main.innerHTML = `${treeTabs()}<div class="tree-box" id="tree-box">${atlasSVG({ ...v, atlas: L.atlas, research: L.research }, goal, path)}</div>`;
     wireTreeTabs();
     const box = $('tree-box');
     const pz = enablePanZoom(box, box.querySelector('svg')!);
     box.querySelectorAll<SVGGElement>('[data-atlas]').forEach(n => n.addEventListener('click', () => {
       if (pz.wasDrag()) return;
-      const id = n.dataset.atlas!, node = v.atlas!.find(x => x.id === id);
+      const id = n.dataset.atlas!, node = L.atlas!.find(x => x.id === id);
       // Science: a click on a discovery you can reach makes it your goal; the whole way there lights up
-      if (v.research && node && !node.known && node.path && !submitted && currentTopic() !== id) { setGoal(id); return; }
+      if (L.research && node && !node.known && node.path && !submitted && currentTopic() !== id) { setGoal(id); return; }
       showAtlasCard(id);
     }));
   } else if (openScreen === 'tree') {
@@ -1093,8 +1087,9 @@ function renderDiploScreen() {
 
 /** Science: the steps to a goal, in order: the server's plan for the goal in play, the atlas's plan for a new one. */
 function goalPath(goal: string): string[] {
-  const v = view;
-  if (!v?.research || !goal) return [];
+  if (!view || !goal) return [];
+  const v = laneV();
+  if (!v.research) return [];
   if (goal === v.research.target && researchChoice === null) return v.research.path;
   return v.atlas?.find(n => n.id === goal)?.path ?? (goal === v.research.target ? v.research.path : [goal]);
 }
@@ -1107,10 +1102,18 @@ function setGoal(id: string) {
 }
 /** Visible tree: the whole tree, or the story of what you found. */
 let treeTab: 'atlas' | 'history' = 'atlas';
-const treeTabs = () => `<div class="chips tight tree-tabs"><button class="chip-opt ${treeTab === 'atlas' ? 'on' : ''}" data-tree-tab="atlas">The whole tree</button><button class="chip-opt ${treeTab === 'history' ? 'on' : ''}" data-tree-tab="history">What you found</button></div>`;
-function wireTreeTabs() { screen.querySelectorAll<HTMLButtonElement>('[data-tree-tab]').forEach(b => { b.onclick = () => { treeTab = b.dataset.treeTab as 'atlas' | 'history'; renderScreen(); }; }); }
+const treeTabs = () => laneTabs() + `<div class="chips tight tree-tabs"><button class="chip-opt ${treeTab === 'atlas' ? 'on' : ''}" data-tree-tab="atlas">The whole tree</button><button class="chip-opt ${treeTab === 'history' ? 'on' : ''}" data-tree-tab="history">What you found</button></div>`;
+function wireTreeTabs() { screen.querySelectorAll<HTMLButtonElement>('[data-tree-tab]').forEach(b => { b.onclick = () => { treeTab = b.dataset.treeTab as 'atlas' | 'history'; renderScreen(); }; }); wireLaneTabs(screen); }
+/** Three trees: tabs to switch between the Knowledge, Culture and Magic trees (none when there is only one). */
+function laneTabs(): string {
+  if (!view?.lanes.length) return '';
+  return `<div class="chips tight lane-tabs">${lanesHere().map(l => { const lv = laneV(l); return `<button class="chip-opt ${l === uiLane ? 'on' : ''} ${topicOf(l) ? '' : 'unset'}" data-lane-tab="${l}">${l === 'knowledge' ? '∴' : lv.mark} ${lv.name}</button>`; }).join('')}</div>`;
+}
+function wireLaneTabs(root: HTMLElement) {
+  root.querySelectorAll<HTMLButtonElement>('[data-lane-tab]').forEach(b => { b.onclick = () => { setLane(b.dataset.laneTab as UILane); drawTop(); if (openScreen) renderScreen(); if (selection?.kind === 'ponder') renderPanel(); }; });
+}
 function showAtlasCard(id: string) {
-  const v = view!, n = v.atlas!.find(x => x.id === id)!;
+  const v = { ...view!, ...laneV() }, n = v.atlas!.find(x => x.id === id)!;
   const c = $('s-card');
   c.hidden = false;
   const kindWord: Record<string, string> = { resource: 'A resource', unit: 'A unit', building: 'A building', bonus: 'An insight' };
@@ -1128,7 +1131,7 @@ function showAtlasCard(id: string) {
       h += `<h3>The way there</h3><ol class="small path-steps">${steps.map(id => { const s = v.atlas!.find(x => x.id === id); return `<li><a href="#" data-atlas-go="${esc(id)}">${esc(s?.name ?? id)}</a> <span class="muted">${s?.cost ?? ''} research</span></li>`; }).join('')}</ol>`;
       h += `<p class="muted small">${steps.length} ${steps.length === 1 ? 'step' : 'steps'}, ${total} research${pace}. They are learned one after the other.</p>`;
       const top = Math.max(...steps.map(id => v.atlas!.find(x => x.id === id)?.tier ?? 1));
-      const need = (top - 1) * 3, have = v.knowledge.length;
+      const need = (top - 1) * 3, have = view!.knowledge.length;
       if (need > have + steps.length - 1) h += `<p class="muted small">Tier ${top} opens once you know ${need} discoveries (you know ${have}): until then research also takes the cheapest open discoveries, and the full route shows in the research panel from next turn.</p>`;
       h += isGoal ? `<p><b>★ This is your goal.</b> <button class="ink-btn small" id="ac-clear" ${submitted ? 'disabled' : ''}>Clear the goal</button></p>` : `<button class="ink-btn small primary" id="ac-goal" ${submitted ? 'disabled' : ''}>Make this my goal</button>`;
     } else h += `<p class="muted">${n.cost} research. Out of reach for now: the way to it is shut (a resource or discovery it needs can't be researched yet).</p>`;
@@ -1407,7 +1410,8 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   seasons: { title: 'Seasons', help: 'Spring, summer, autumn and winter turn in a cycle. Seasons change nothing by themselves: only abilities that name a season ("in winter: ...") care, and new verbs can hasten the seasons or make a unit ignore them.', off: 'Off: no seasons.' },
   production: { title: 'Production', help: 'Every city has a production amplifier: 100% to start. What it builds each turn is its production times the amplifier. Some buildings raise it for their city, and some abilities for every city you have ("+20% production").', off: 'Off: a city builds exactly its production each turn.' },
   wonders: { title: 'Wonders', help: 'Great buildings, each a discovery, that only one city in the world can raise. They take no building slot and give a lot; if a rival finishes one first, your work on it is lost.', off: 'Off: no wonders.' },
-  cultureTree: { title: 'Culture tree', help: 'A second tree, bought with culture (every city makes it). Its nodes give abilities for your whole realm, buildings only culture teaches, discoveries from the knowledge tree, and, with social policies on, new policies. Each node needs the ones before it.', off: 'Off: no culture tree.' },
+  cultureTree: { title: 'Culture tree', help: 'A second knowledge tree, worked with culture instead of ponder power (every city makes 1 culture a turn; some buildings and abilities more). It follows the Knowledge tree\'s rules: pondered, or researched with Science, hidden or visible, learned in order. Its discoveries are abilities for your realm, buildings, and (with social policies) new policies.', off: 'Off: one knowledge tree.' },
+  magicTree: { title: 'Magic tree', help: 'A third knowledge tree, worked with magic (every city makes 1 magic a turn; some buildings and abilities more). It follows the Knowledge tree\'s rules. With the spellbook on, every spell is in it; its other discoveries are magical abilities and buildings.', off: 'Off: no Magic tree; spells (if on) are in the Knowledge tree.' },
   policies: { title: 'Social policies', help: 'Cities make culture each turn; spend it on policies in themed branches (in the style of Civilization V). Embrace a branch, adopt its policies one by one, and finish it for its crown. Later branches open with more discoveries; some shut each other out. Every policy comes from the effect grammar.', off: 'Off: no culture and no policies.' },
   spells: { title: 'Magic (spellbook)', help: 'Spells (Global Effects): spells are discoveries in the knowledge tree, refined like any tech. Cast one by spending resources, on a tile you can see or on your whole realm: bolts, curses, blessings, summons, fog, blight, bounty.', off: 'Off: no spells.' },
   strictOrder: { title: 'Learn in order', help: 'Nothing can be learned before everything it names: a unit whose ability yields a resource needs that resource first, a spell needs the resources it costs, a discovery that acts on a unit needs that unit. Applies to pondering, research, trades and theft alike.', off: 'Off: a discovery can come before what it names (it simply waits to work).', on: 'On: each discovery waits until everything it names is known.' },
@@ -1497,8 +1501,8 @@ function showMenu() {
         <input class="ink" id="m-seed" placeholder="random" inputmode="numeric" value="${esc(seedVal)}" /></div>
       ${toggleRow('fog')}
     </section>
-    <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
-    <section class="menu-sec"><h2>Cities</h2>${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('cultureTree')}</section>
+    <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
+    <section class="menu-sec"><h2>Cities</h2>${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}</div>${toggleRow('razeCities')}</section>

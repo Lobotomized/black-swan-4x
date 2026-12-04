@@ -118,7 +118,10 @@ function cleanOrders(seat: number, o: Orders): Orders {
   return { player: seat, units: Array.isArray(o.units) ? o.units : [], cities: Array.isArray(o.cities) ? o.cities : [], ponder: typeof o.ponder === 'string' ? o.ponder : undefined, diplomacy: cleanDiplomacy(o.diplomacy),
     research: typeof o.research === 'string' ? o.research : undefined,
     policy: typeof o.policy === 'string' ? o.policy : undefined,
-    cultureNode: typeof o.cultureNode === 'string' ? o.cultureNode : undefined,
+    lanes: o.lanes && typeof o.lanes === 'object' ? Object.fromEntries((['culture', 'magic'] as const).filter(l => o.lanes![l] && typeof o.lanes![l] === 'object').map(l => [l, {
+      ...(typeof o.lanes![l]!.ponder === 'string' ? { ponder: o.lanes![l]!.ponder } : {}),
+      ...(typeof o.lanes![l]!.research === 'string' ? { research: o.lanes![l]!.research } : {}),
+    }])) : undefined,
     casts: Array.isArray(o.casts) ? o.casts.slice(0, 8).filter(c => c && typeof c.spell === 'string' && (c.tile === undefined || Number.isInteger(c.tile))).map(c => ({ spell: c.spell, ...(c.tile !== undefined ? { tile: c.tile } : {}) })) : undefined };
 }
 

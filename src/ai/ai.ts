@@ -6,7 +6,7 @@ import {
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
   defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
-  policiesOn, policyProblem, cultureTreeOn, cultureNodeProblem, adoptedCount, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem,
+  policiesOn, policyProblem, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem,
 } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { SpellCast, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
@@ -110,10 +110,12 @@ export function decideOrders(state: GameState, pid: number): Orders {
 
   // ---------------- spells (Global Effects): one cast a turn, where it helps
   if (policiesOn(state)) { const pol = choosePolicy(state, p); if (pol) orders.policy = pol; }
-  // Culture tree: one pool of culture for both; take turns between policies and nodes
-  if (cultureTreeOn(state)) {
-    const node = chooseCultureNode(state, p);
-    if (node && (!orders.policy || (p.cultureNodes?.length ?? 0) < adoptedCount(p))) { delete orders.policy; orders.cultureNode = node; }
+  // Three trees: a topic (or a goal) in the Culture and Magic trees too
+  for (const lane of lanesOf(state).slice(1)) {
+    const lo = withLane(state, p, lane, () => scienceOn(state) ? { research: chooseResearch(state, p, rng) } : { ponder: choosePonder(state, p, rng) });
+    if (lo.research === undefined) delete lo.research;
+    if (lo.ponder === undefined || lo.ponder === '') delete lo.ponder;
+    (orders.lanes ??= {})[lane as 'culture' | 'magic'] = lo;
   }
   if (spellsOn(state)) { const c = chooseCast(state, p, enemiesVisible, myCities, vis); if (c) orders.casts = [c]; }
 
@@ -471,21 +473,6 @@ function bestWork(state: GameState, p: PlayerState, c: City, tight: boolean, res
 }
 
 /** Social policies: adopt the best affordable policy, finishing open branches before opening new ones. */
-/** Culture tree: the best node this realm can buy now (abilities by their cost, buildings, lore, new policies). */
-function chooseCultureNode(state: GameState, p: PlayerState): string | undefined {
-  const ct = state.content.cultureTree!;
-  let best: string | undefined, bs = -Infinity;
-  for (const n of Object.values(ct).sort((a, b) => a.id.localeCompare(b.id))) {
-    if (cultureNodeProblem(state, p, n.id)) continue;
-    const r = n.reward;
-    const v = r.kind === 'effect' ? state.content.effects[r.effect]?.cost ?? 1 : r.kind === 'building' ? 2.5 : r.kind === 'lore' ? (p.known.includes(r.knowledge) ? 0.5 : 3) : policiesOn(state) ? 2 : 0;
-    // cheap now, and what it opens later
-    const sc = v / Math.sqrt(n.cost) + Object.values(ct).filter(x => x.requires.includes(n.id)).length * 0.1;
-    if (sc > bs) { bs = sc; best = n.id; }
-  }
-  return best;
-}
-
 function choosePolicy(state: GameState, p: PlayerState): string | undefined {
   const pc = state.content.policies!;
   const mine = p.policies ?? [];
@@ -560,6 +547,7 @@ function chooseResearch(state: GameState, p: PlayerState, rng: Rng): string | un
     const k = c.knowledge[id];
     if (k.unlocks.unit) { const u = c.units[k.unlocks.unit]; return 2 + unitValue(u) / 6 + (u.domain === 'water' ? -0.8 : 0); }
     if (k.unlocks.resource) return 3;
+    if (k.unlocks.policy) return 2.2;
     if (k.unlocks.building) return c.buildings[k.unlocks.building].wonder ? 3.4 : 2.4;
     if (k.unlocks.spell) return 2.6;
     if (k.unlocks.work) return 2.4;
@@ -590,7 +578,8 @@ function choosePonder(state: GameState, p: PlayerState, rng: Rng): Topic {
     const enemyHas = Object.values(state.units).some(u => u.type === ut && u.owner !== p.id);
     opts.push({ t: `unit:${ut}`, w: enemyHas ? 2.2 : 0.6 });
   }
-  const valid = opts.filter(o => !p.barren.includes(o.t) && canPonder(state, p, o.t));
+  if (currentLane() !== 'knowledge') for (const b of new Set(Object.values(state.cities).filter(c => c.owner === p.id).flatMap(c => c.buildings))) opts.push({ t: `building:${b}`, w: 0.5 });
+  const valid = opts.filter(o => !p.barren.includes(o.t) && canPonder(state, p, o.t) && topicUseful(state, p, o.t));
   // stored progress is worth a lot: it's already paid for
   return rng.weighted(valid, o => o.w * (1 + Math.min(4, (p.ponder[o.t]?.progress ?? 0) / 4)))?.t ?? defaultTopic(state, p);
 }
