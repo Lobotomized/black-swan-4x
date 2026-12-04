@@ -27,7 +27,7 @@ const UNIT_COMBAT: Combo[] = [
 
 export const COMBOS: Record<Host, Combo[]> = {
   unit: [
-    { trigger: 'passive', target: 'self', actions: ['carry', 'canAttackWater', 'ranged', 'aid', 'waterMovement', 'explode', 'convert', 'upkeep', 'ambush', 'forage', 'siege', 'sight', 'veil', 'toughness', 'pierce', 'regenerate', 'bane', 'tame', 'perennial', 'delve', 'bounty'] },
+    { trigger: 'passive', target: 'self', actions: ['carry', 'canAttackWater', 'ranged', 'aid', 'breach', 'waterMovement', 'explode', 'convert', 'upkeep', 'ambush', 'forage', 'siege', 'sight', 'veil', 'toughness', 'pierce', 'regenerate', 'bane', 'tame', 'perennial', 'delve', 'bounty'] },
     { trigger: 'passive', target: 'owner', actions: ['harvest'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'ponderBoost', 'shield', 'fog', 'summon', 'decoy', 'plague', 'heal', 'beckon'] },
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['movement', 'shield'] },
@@ -101,6 +101,8 @@ export function actionValue(a: Action): number {
     case 'grantAmphibious': return 3;
     case 'carry': return 2 * a.amount;
     case 'canAttackWater': return 1.5;
+    // a strong bonus, less the price of never fighting in the field
+    case 'breach': return Math.max(0.3, 0.5 * a.amount - 1.2);
     case 'ranged': return 1.5 + a.range * 0.8;
     case 'waterMovement': return 1.5 * a.amount;
     case 'coastalDefense': return a.amount;
@@ -215,6 +217,7 @@ export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number
     case 'truce': return { kind, turns: rng.range(3, 6) };
     case 'ponderPower': return { kind, amount: rng.range(1, Math.min(3, 1 + Math.floor(tier / 2))), turns: 0 };
     case 'grantAmphibious': case 'canAttackWater': return { kind };
+    case 'breach': return { kind, amount: rng.range(2, 2 + tier) };
     case 'ranged': return { kind, range: tier >= 3 ? 3 : 2 };
     case 'carry': return { kind, amount: rng.chance(0.7) ? 1 : 2 };
     case 'waterMovement': return { kind, amount: 1 };
@@ -390,6 +393,7 @@ export function validateEffect(e: Effect, host: Host, domain?: Domain): string[]
   if (WATER_ONLY.includes(a.kind) && host === 'unit' && domain !== 'water' && domain !== 'amphibious') errs.push('water ability on a unit that never swims');
   if (a.kind === 'carry' && domain !== 'water') errs.push('only ships carry');
   if (a.kind === 'canAttackWater' && domain !== 'land') errs.push('only land units need a shore strike');
+  if (a.kind === 'breach' && domain !== 'land') errs.push('only land units are siege engines');
   if (host === 'unit' && domain === 'land' && kinds.includes('onWater')) errs.push('a land unit is never on water');
   if (host === 'unit' && domain === 'water' && (kinds.includes('onLand') || kinds.includes('terrain'))) errs.push('a ship is never on land');
   if (kinds.includes('onWater') && kinds.includes('onLand')) errs.push('contradictory water/land');
@@ -431,7 +435,7 @@ export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   winConquest: [], winDominion: [], winScore: ['acclaim'], winCentre: [], winFood: [], winStock: [],
   monstersLand: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], monstersWater: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], monstersAmphibious: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'],
   openTree: [], science: ['eureka', 'mentor'], spells: ['smite', 'blight', 'attune', 'channel', 'empower'],
-  works: ['fortify', 'industry'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['culture', 'zeal'], seasons: ['hasten', 'perennial'], wonders: [], production: ['amplify'], cultureTree: ['culture', 'zeal'], magicTree: ['mana'], population: ['grow'], ruins: ['delve'], actionPoints: ['command'], twoWorlds: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], draft: [], ranged: ['ranged'], governments: ['charter'], gold: ['coin', 'plunder'], housing: ['shelter'], amenities: ['delight'], naturalWonders: ['marvel'], support: ['aid'], civics: ['sway'], characters: ['tutor'],
+  works: ['fortify', 'industry'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['culture', 'zeal'], seasons: ['hasten', 'perennial'], wonders: [], production: ['amplify'], cultureTree: ['culture', 'zeal'], magicTree: ['mana'], population: ['grow'], ruins: ['delve'], actionPoints: ['command'], twoWorlds: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], draft: [], ranged: ['ranged'], governments: ['charter'], gold: ['coin', 'plunder'], housing: ['shelter'], amenities: ['delight'], naturalWonders: ['marvel'], support: ['aid'], civics: ['sway'], characters: ['tutor'], siegeEngines: ['breach'],
 };
 /** Grammar conditions that belong to an optional mechanic. */
 export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> = {
@@ -446,7 +450,7 @@ export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> =
   winConquest: [], winDominion: [], winScore: [], winCentre: ['nearCentre'], winFood: [], winStock: [],
   monstersLand: ['nearMonster'], monstersWater: ['nearMonster'], monstersAmphibious: ['nearMonster'],
   openTree: [], science: [], spells: [],
-  works: ['nearWork'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['policiesAtLeast'], seasons: ['season'], wonders: [], production: [], cultureTree: [], magicTree: [], population: [], ruins: [], actionPoints: [], twoWorlds: ['nearMonster'], draft: [], ranged: [], governments: [], gold: [], housing: [], amenities: [], naturalWonders: [], support: [], civics: [], characters: [],
+  works: ['nearWork'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['policiesAtLeast'], seasons: ['season'], wonders: [], production: [], cultureTree: [], magicTree: [], population: [], ruins: [], actionPoints: [], twoWorlds: ['nearMonster'], draft: [], ranged: [], governments: [], gold: [], housing: [], amenities: [], naturalWonders: [], support: [], civics: [], characters: [], siegeEngines: [],
 };
 export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean {
   if (!m) return true;
@@ -584,6 +588,7 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'grantAmphibious': return `${tgt} can enter water`;
     case 'carry': return `${tgt} carries ${a.amount} land unit${a.amount > 1 ? 's' : ''}`;
     case 'canAttackWater': return `${tgt} can strike units on adjacent water`;
+    case 'breach': return `${tgt} can attack only cities (and the units in them), never units in the field; +${a.amount} against cities`;
     case 'ranged': return `${tgt} shoots at foes up to ${a.range} tiles away instead of moving; the target cannot strike back`;
     case 'waterMovement': return `${tgt} gets +${a.amount} movement on water`;
     case 'coastalDefense': return `${tgt}'s walls roll +${a.amount} against attacks from the water`;

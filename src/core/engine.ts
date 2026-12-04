@@ -114,7 +114,17 @@ export function carrySpace(state: GameState, u: Unit): number {
   return carryCapacity(state, u) - cargoOf(state, u).length;
 }
 export function canStrikeWater(state: GameState, u: { type: string }): boolean {
-  return passives(state, u.type, 'canAttackWater').length > 0;
+  return passives(state, u.type, 'canAttackWater').length > 0 && !cityOnly(state, u);
+}
+/** Siege engines: units with the breach verb attack only cities (and the units in them), never units in the field. */
+export const siegeOn = (state: GameState) => !!state.settings.mechanics?.siegeEngines;
+export function cityOnly(state: GameState, u: { type: string }): boolean {
+  return siegeOn(state) && !state.content.units[u.type]?.monster && passives(state, u.type, 'breach').length > 0;
+}
+/** How much higher a siege engine rolls against a city (its walls, its garrison, or a shot at it). */
+export function breachOf(state: GameState, u: { type: string }): number {
+  if (!cityOnly(state, u)) return 0;
+  return passives(state, u.type, 'breach').reduce((n, a) => n + (a.kind === 'breach' ? a.amount : 0), 0);
 }
 /** Ranged attacks (turn by turn only): units with the ranged verb, and cities with walls, shoot at foes a few tiles away. */
 export const rangedOn = (state: GameState) => sequentialOn(state) && !!state.settings.mechanics?.ranged;
@@ -129,12 +139,13 @@ export function cityRange(state: GameState, c: City): number {
   return c.buildings.some(b => (state.content.buildings[b]?.effects ?? []).some(e => state.content.effects[e]?.action.kind === 'cityDefense')) ? 2 : 0;
 }
 /** The tiles a shooter at `from` may aim at: a foe's unit or city, at war, in sight, within range. */
-export function shotTargets(state: GameState, pid: number, from: number, range: number, vis = visibleTiles(state, pid)): number[] {
+export function shotTargets(state: GameState, pid: number, from: number, range: number, vis = visibleTiles(state, pid), citiesOnly = false): number[] {
   if (range <= 0) return [];
   const grid = gridOf(state), out: number[] = [];
   for (const t of grid.within(from, range)) {
     if (t === from || !vis.has(t)) continue;
     const u = unitAt(state, t), c = cityAt(state, t);
+    if (citiesOnly && !(c && c.owner !== pid && atWar(state, pid, c.owner))) continue;
     if ((u && u.owner !== pid && atWar(state, pid, u.owner)) || (!u && c && c.owner !== pid && atWar(state, pid, c.owner))) out.push(t);
   }
   return out;
@@ -1915,7 +1926,7 @@ function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault
     }
   }
   finishRolls(state, a, b, ra, rb, flags);
-  ra.value += baneOf(state, a, b) + aidOf(state, a) + valorOf(state, a); rb.value += baneOf(state, b, a) + aidOf(state, b) + valorOf(state, b);
+  ra.value += baneOf(state, a, b) + aidOf(state, a) + valorOf(state, a) + (cityAt(state, b.tile) ? breachOf(state, a) : 0); rb.value += baneOf(state, b, a) + aidOf(state, b) + valorOf(state, b);
   if (mode === 'assault') rb.value += fortifyOf(state, b);
   const tile = b.tile;
   let out: Outcome;
@@ -2083,6 +2094,7 @@ function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit,
     const rb = combatRoll(state, target, 'defense', flags);
     seeFace(pa, target, rb.die, rb.index); seeFace(pb, target, rb.die, rb.index);
     rb.value += fortifyOf(state, target) + aidOf(state, target) + valorOf(state, target);
+    if (shooter && city) ra.value += breachOf(state, shooter);
     const names = `${who} shot at ${state.content.units[target.type].name} (${pb.name})`;
     const data = { ...(shooter ? { a: shooter.id, aType: shooter.type } : { city: fromCity!.id }), b: target.id, ra: ra.value, rb: rb.value, bType: target.type, aOwner: pid, bOwner: target.owner, mode: 'shot' };
     if (ra.value <= rb.value) { event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}. A miss.`, [pid, target.owner], tile, { ...data, out: 'miss' }); return; }
@@ -2102,6 +2114,7 @@ function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit,
   if (!city) return;
   const pd = state.players[city.owner];
   const ra = shooter ? roll(state, shooter.attack, elementPenalty(state, shooter)) : roll(state, fromCity!.defense);
+  if (shooter) ra.value += breachOf(state, shooter);
   const rd = roll(state, city.defense);
   if (shooter) { seeFace(pd, shooter, 'attack', ra.index); if (!pd.seenUnitTypes.includes(shooter.type)) pd.seenUnitTypes.push(shooter.type); }
   const text = `${who} shot at ${city.name}: ${ra.value} vs ${rd.value}.`;
@@ -2155,6 +2168,7 @@ function cityAssault(state: GameState, u: Unit, city: City, prev: number): boole
   if (isMonster(state, u)) { monsterRaid(state, u, city, prev); return false; }
   const pa = state.players[u.owner], pd = state.players[city.owner];
   const ra = roll(state, u.attack, elementPenalty(state, u));
+  ra.value += breachOf(state, u);
   const rd = roll(state, city.defense);
   seeFace(pd, u, 'attack', ra.index);
   if (!pd.seenUnitTypes.includes(u.type)) pd.seenUnitTypes.push(u.type);
@@ -3279,7 +3293,7 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
       if (from < 0) continue;
       const range = s.unit ? unitRange(state, s.unit) : cityRange(state, s.city!);
       const v = vis.get(s.pid) ?? vis.set(s.pid, visibleTiles(state, s.pid)).get(s.pid)!;
-      if (!shotTargets(state, s.pid, from, range, v).includes(s.tile)) continue;
+      if (!shotTargets(state, s.pid, from, range, v, !!s.unit && cityOnly(state, s.unit)).includes(s.tile)) continue;
       if (s.unit) s.unit.moved = true;
       rangedShot(state, s.pid, s.tile, s.unit, s.city);
     }
@@ -3754,6 +3768,8 @@ function resolveMovement(state: GameState, paths: Map<number, number[]>) {
           const fc = cityAt(state, t);
           if ((holder && holder.owner !== u.owner) || (fc && fc.owner !== u.owner)) { intents.delete(id); remaining.delete(id); changed = true; continue; }
         }
+        // Siege engines: never step onto a foe's unit in the field
+        if (holder && holder.owner !== u.owner && !cityAt(state, t) && cityOnly(state, u)) { intents.delete(id); remaining.delete(id); changed = true; continue; }
         // ...and a fighter that steps onto a friendly support unit standing alone takes it along
         if (holder && !holderLeaving && supportOn(state) && canEscort(state, holder, u)) { holder.carriedBy = u.id; continue; }
         if (holder && holder.owner === u.owner && !holderLeaving) { intents.delete(id); remaining.delete(id); changed = true; continue; }
@@ -3819,6 +3835,8 @@ function resolveMovement(state: GameState, paths: Map<number, number[]>) {
           if (!atWar(state, m.owner, holder.owner)) { bounce(state, m, prevTile.get(m.id)); continue; }
           if (supportOn(state) && isSupport(state, holder) && !isSupport(state, m)) { const h = holder; h.tile = prevTile.get(h.id) ?? h.startTile; captureSupport(state, h, m.owner); holder = m; continue; }
           if (supportOn(state) && isSupport(state, m)) { bounce(state, m, prevTile.get(m.id)); continue; }
+          // a siege engine meeting a foe in the field (both stepping onto an empty tile) falls back: it never attacks there
+          if (!city && cityOnly(state, m)) { bounce(state, m, prevTile.get(m.id)); continue; }
           const mode = holder === holders[0] && holderStayed ? 'assault' : 'clash';
           const res = unitCombat(state, m, holder, mode, prevTile.get(m.id) ?? m.startTile, prevTile.get(holder.id) ?? holder.startTile);
           void res;

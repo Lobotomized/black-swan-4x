@@ -6,7 +6,7 @@ import { actionPointsOn, affordableOrders, spendsAp,
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
   defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
-  policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp } from '../core/engine';
+  policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, siegeOn } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { SpellCast, CivicDef, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
 import { TERRAINS } from '../core/types';
@@ -86,7 +86,7 @@ function aimShots(state: GameState, pid: number, o: Orders) {
     const r = unitRange(state, u);
     if (!r || u.carriedBy !== undefined) continue;
     // a city worn to its last (health) or to its weakest walls gains nothing more from shots: leave it to an assault
-    const ts = shotTargets(state, pid, u.tile, r, vis).filter(t => { const c = !unitAt(state, t) && cityAt(state, t); return !c || (healthOn(state) ? cityHp(state, c) > 1 : c.defense.length > 3); });
+    const ts = shotTargets(state, pid, u.tile, r, vis, cityOnly(state, u)).filter(t => { const c = !unitAt(state, t) && cityAt(state, t); return !c || (healthOn(state) ? cityHp(state, c) > 1 : c.defense.length > 3); });
     if (!ts.length) continue;
     const i = o.units.findIndex(x => x.unit === u.id);
     if (i >= 0 && o.units[i].found) continue;
@@ -152,7 +152,7 @@ function planOrders(state: GameState, pid: number): Orders {
     const rivalHolds = holder !== undefined && holder !== pid;
     const want = rivalHolds ? Math.min(3, Math.floor(military.length / 2)) : 1;
     const comp0 = landmasses(state);
-    const near = military.filter(u => u.carriedBy === undefined && (u.domain === 'amphibious' || comp0[u.tile] === comp0[ct])).sort((a, b) => grid.distance(a.tile, ct) - grid.distance(b.tile, ct) || a.id - b.id);
+    const near = military.filter(u => u.carriedBy === undefined && !cityOnly(state, u) && (u.domain === 'amphibious' || comp0[u.tile] === comp0[ct])).sort((a, b) => grid.distance(a.tile, ct) - grid.distance(b.tile, ct) || a.id - b.id);
     for (const u of near.slice(0, Math.max(1, want))) centreGuards.add(u.id);
   }
 
@@ -271,6 +271,24 @@ function planOrders(state: GameState, pid: number): Orders {
       // stay home, behind the walls
       const home = nearestOwnCity(state, pid, u.tile);
       if (home && grid.distance(home.tile, u.tile) > 1) uo.path = pathTo(state, u, home.tile, pid, true);
+      orders.units.push(uo);
+      continue;
+    }
+    // Siege engines: march on the nearest foe's city, stopping short of any foe in the field; with none known, keep with the army
+    if (cityOnly(state, u)) {
+      const goal = enemyCities.filter(c => u.domain === 'amphibious' || comp[c.tile] === comp[u.tile]).sort((a, b) => grid.distance(u.tile, a.tile) - grid.distance(u.tile, b.tile) || a.id - b.id)[0];
+      const buddy = military.filter(m => m.id !== u.id && !cityOnly(state, m) && m.carriedBy === undefined).sort((a, b) => grid.distance(u.tile, a.tile) - grid.distance(u.tile, b.tile) || a.id - b.id)[0];
+      const to = goal?.tile ?? (buddy && grid.distance(buddy.tile, u.tile) > 1 ? buddy.tile : undefined);
+      if (to !== undefined) {
+        const safe: number[] = [];
+        for (const t of pathTo(state, u, to, pid).slice(0, moveAllowance(state, u))) {
+          const e = unitAt(state, t), c = cityAt(state, t);
+          if (c && c.owner !== pid) { safe.push(t); break; }
+          if ((e && e.owner !== pid) || (e && e.owner === pid && t === to) || !terrainOk(state, u.domain, t)) break;
+          safe.push(t);
+        }
+        if (safe.length) uo.path = safe;
+      }
       orders.units.push(uo);
       continue;
     }
@@ -495,13 +513,19 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   const drainOk = (u: UnitTypeDef) => u.ponderPower >= 0 || o.losing || power + u.ponderPower >= cities * 2;
   const buildable = (id: string) => buildBlocker(state, p, c, id) === null;
   const allUnitOpts = Object.values(content.units).filter(u => u.id !== content.settler && canBuildUnit(state, p, u.id) && res(u.resources) && feeds(u.id) && drainOk(u) && buildable(`unit:${u.id}`));
-  const unitOpts = allUnitOpts.filter(u => !u.support);
+  const unitOpts = allUnitOpts.filter(u => !u.support && !cityOnly(state, { type: u.id }));
   const landOpts = unitOpts.filter(u => u.domain !== 'water' && !u.support && !(u.ponderPower > 0 && dieMean(u.attack) < 4));
   // Support units: one for every three fighters, once there are three
   if (supportOn(state) && !o.threatened && o.militaryCount >= 3) {
     const sup = allUnitOpts.filter(u => u.support).sort((a, b) => b.tier - a.tier || a.id.localeCompare(b.id))[0];
     const have = unitsOf(state, p.id).filter(u => isSupport(state, u)).length + citiesOf(state, p.id).filter(x => x.build?.startsWith('unit:') && content.units[x.build.slice(5)]?.support).length;
     if (sup && have < Math.max(1, Math.floor(o.militaryCount / 3))) return `unit:${sup.id}`;
+  }
+  // Siege engines: one for every three fighters, once there are three and a foe's city is known
+  if (siegeOn(state) && !o.threatened && o.militaryCount >= 3 && Object.values(state.cities).some(x => x.owner !== p.id && p.explored[x.tile])) {
+    const sg = allUnitOpts.filter(u => cityOnly(state, { type: u.id })).sort((a, b) => b.tier - a.tier || a.id.localeCompare(b.id))[0];
+    const have = unitsOf(state, p.id).filter(u => cityOnly(state, u)).length + citiesOf(state, p.id).filter(x => x.build?.startsWith('unit:') && cityOnly(state, { type: x.build.slice(5) })).length;
+    if (sg && have < Math.max(1, Math.floor(o.militaryCount / 3))) return `unit:${sg.id}`;
   }
   const shipOpts = unitOpts.filter(u => u.domain === 'water');
   const sageOpts = unitOpts.filter(u => u.ponderPower > 0 && dieMean(u.attack) < 4);

@@ -1,6 +1,6 @@
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import {
-  unitRange, cityRange, shotTargets, rangedOn,
+  unitRange, cityRange, shotTargets, rangedOn, cityOnly,
   spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
@@ -382,7 +382,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       const cap = carryCapacity(state, u);
       if (cap) vu.carrySpace = cap - vu.cargo.length;
       const r = unitRange(state, u);
-      if (r && p.alive) { vu.range = r; vu.targets = u.carriedBy === undefined ? shotTargets(state, pid, u.tile, r, vis) : []; }
+      if (r && p.alive) { vu.range = r; vu.targets = u.carriedBy === undefined ? shotTargets(state, pid, u.tile, r, vis, cityOnly(state, u)) : []; }
       if (supportOn(state)) { if (isSupport(state, u)) vu.support = true; const es = escortsOf(state, u)[0]; if (es) vu.escort = es.id; }
       for (const f of [...u.attack, ...u.defense]) if (f.effect && canSee(f.effect)) effectIds.add(f.effect);
     }

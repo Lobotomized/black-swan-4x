@@ -1075,6 +1075,21 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     characters = { traits, names, houses };
   }
 
+  // ---------------- Siege engines: in each tier with two fighters or more, the hardest-hitting land fighter can attack only cities, and hits them hard. From their own seed, after everything else
+  if (mechanics.siegeEngines) {
+    const sg = Rng.derive(seed, 'siegeEngines');
+    const has = (u: UnitTypeDef) => u.effects.some(e => effects[e]?.action.kind === 'breach');
+    const fighters = Object.values(units).filter(u => !u.monster && !u.support && !u.canFound && u.domain === 'land' && u.ponderPower <= 0 && !u.effects.some(e => ['carry', 'ranged'].includes(effects[e]?.action.kind ?? '')));
+    const tiers = [...new Set(fighters.map(u => u.tier))].sort((a, b) => a - b);
+    // every tier with two fighters or more (one always stays a field fighter)
+    for (const t of tiers.filter(x => fighters.filter(u => u.tier === x).length >= 2)) {
+      const pick = fighters.filter(u => u.tier === t && !has(u)).sort((a, b) => dieMean(b.attack) - dieMean(a.attack) || a.id.localeCompare(b.id))[0];
+      if (!pick || fighters.some(u => u.tier === t && has(u))) continue;
+      const e = makeEffect(sg, 'unit', t, baseCtx(), `sg${pick.id}`, 99, 'breach', 'land');
+      if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; pick.effects.push(e.id); }
+    }
+  }
+
   return {
     tree, mechanics, resources, units, buildings, effects, knowledge, techs, terrainResources, settler: 'settler',
     cityDefense: [{ value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }, { value: 5 }, { value: 6 }],
