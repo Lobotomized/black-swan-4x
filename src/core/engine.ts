@@ -1755,6 +1755,21 @@ function cityAssault(state: GameState, u: Unit, city: City, prev: number): boole
     return false;
   }
   u.tile = city.tile;
+  if (razeOn(state)) {
+    // Taken cities are destroyed: the city burns; a fallen capital (with Conquest) still ends its realm
+    const fallen = city.capital && conquestOn(state);
+    fire(state, 'cityCaptured', { player: u.owner, unit: u, city, foe: pd.id, depth: 0 });
+    razeCity(state, city);
+    if (fallen) {
+      endRealm(state, pd.id, u.owner);
+      event(state, 'siege', `${text} The capital was razed. ${pd.name} is no more, and its cities lie in ruins.`, [], city.tile, { city: city.id, win: true, capital: true, razed: true });
+    } else {
+      let moved = '';
+      if (city.capital) { const next = citiesOf(state, pd.id).sort((a, b) => a.id - b.id)[0]; if (next) { next.capital = true; moved = ` ${pd.name}'s capital moves to ${next.name}.`; } }
+      event(state, 'siege', `${text} ${city.name} was razed to the ground.${moved}`, city.capital ? [] : [u.owner, pd.id], city.tile, { city: city.id, win: true, razed: true });
+    }
+    return true;
+  }
   if (city.capital && !conquestOn(state)) {
     // without Conquest, a fallen capital is just a city: the realm's capital moves to its oldest remaining city
     city.capital = false;
@@ -1779,6 +1794,20 @@ function captureCity(state: GameState, city: City, to: number) {
   city.build = null;
   city.progress = 0;
   city.stalled = undefined;
+}
+
+/** Taken cities: is a fallen city destroyed rather than taken? */
+export const razeOn = (state: GameState) => !!state.settings.mechanics?.razeCities;
+function razeCity(state: GameState, city: City) {
+  delete state.cities[city.id];
+}
+/** A realm whose capital was razed (Conquest): it ends, and its other cities are razed too. */
+function endRealm(state: GameState, loser: number, by: number) {
+  const p = state.players[loser];
+  p.alive = false;
+  p.eliminatedTurn = state.turn;
+  for (const u of unitsOf(state, loser)) if (state.units[u.id]) killUnit(state, u);
+  for (const c of citiesOf(state, loser)) { razeCity(state, c); event(state, 'razed', `${c.name} was abandoned and razed.`, [], c.tile, { city: c.id, by }); }
 }
 
 function destroyCapital(state: GameState, city: City, by: number) {
@@ -1962,7 +1991,7 @@ function eliminate(state: GameState, pid: number, by?: number) {
   p.alive = false;
   p.eliminatedTurn = state.turn;
   for (const u of unitsOf(state, pid)) if (state.units[u.id]) killUnit(state, u);
-  for (const c of citiesOf(state, pid)) { if (by !== undefined) captureCity(state, c, by); else delete state.cities[c.id]; }
+  for (const c of citiesOf(state, pid)) { if (by !== undefined && !razeOn(state)) captureCity(state, c, by); else delete state.cities[c.id]; }
   event(state, 'eliminated', `${p.name} is no more.`, []);
 }
 

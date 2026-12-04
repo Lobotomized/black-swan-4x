@@ -363,6 +363,8 @@ export interface Mechanics {
   spells: boolean;
   /** Buildings outside cities: cities raise works on the tiles of their land (mines, farms, forts, towers...) */
   works: boolean;
+  /** Taken cities: a city that falls is destroyed (on) instead of changing hands (off, the standard game) */
+  razeCities: boolean;
   /** Neighbourhood: buildings and works gain from the tiles next to them (a kind of land, other works, a city) */
   neighbourhood: boolean;
   /** Victory: Hold the centre. Hold the marked centre tile for a number of rounds */
@@ -377,7 +379,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
-  works: false, neighbourhood: false,
+  works: false, neighbourhood: false, razeCities: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
