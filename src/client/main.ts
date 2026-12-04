@@ -77,6 +77,8 @@ let pendingCasts: SpellCast[] = [];
 let aiming: string | null = null;
 /** Buildings outside cities: a work waiting for its tile */
 let placing: { city: number; work: string; sites: number[] } | null = null;
+/** Quick order: the next tap on the map sends every unit there */
+let marching = false;
 /** Social policies: the policy (or branch) to adopt when the turn ends */
 let pendingPolicy: string | null = null;
 /** Social policies: the turn on which you chose to keep your culture for later (Next stops asking until the next turn) */
@@ -110,7 +112,7 @@ requestAnimationFrame(frame);
 function startSession(s: Session) {
   session?.close?.();
   session = s;
-  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; pendingPolicy = null;
+  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null;
   view = null;
   closeScreen();
   s.subscribe(onSessionEvent);
@@ -134,7 +136,7 @@ function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     submitted = false;
-    paths.clear(); found.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; pendingPolicy = null;
+    paths.clear(); found.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null;
     diploAnswers.clear(); draftOffers = [];
     // keep marching toward stored destinations
     for (const [uid, goal] of [...goals]) {
@@ -255,6 +257,9 @@ function drawTop() {
   $<HTMLButtonElement>('btn-magic-tree').hidden = !here.includes('magic');
   $('btn-book').textContent = here.length > 1 ? '∴ Knowledge' : 'Knowledge';
   for (const [id, l] of [['btn-book', 'knowledge'], ['btn-culture-tree', 'culture'], ['btn-magic-tree', 'magic']] as const) $(id).classList.toggle('on-tree', openScreen === 'tree' && uiLane === l && here.length > 1);
+  const mv = $<HTMLButtonElement>('btn-march');
+  mv.hidden = view.units.filter(u => u.mine && u.type !== 'settler').length < 2;
+  mv.classList.toggle('on-tree', marching);
   const ow = $<HTMLButtonElement>('btn-world');
   ow.hidden = (view.grid.planes ?? 1) < 2;
   ow.textContent = renderer.viewPlane() ? 'Known world' : 'Otherworld';
@@ -274,6 +279,13 @@ function openTree(l: UILane) {
   setLane(l); openScreen = 'tree'; drawTop(); renderScreen();
 }
 $('btn-book').onclick = () => openTree('knowledge');
+$('btn-march').onclick = () => {
+  if (!view || submitted) return;
+  marching = !marching;
+  if (marching) { selection = null; renderPanel(); toast('Tap a tile on the map: all your units head there, turn after turn (settlers stay). Esc to cancel.', 0); }
+  else hideToast();
+  drawTop();
+};
 $('btn-culture-tree').onclick = () => openTree('culture');
 $('btn-magic-tree').onclick = () => openTree('magic');
 $('btn-tech').onclick = () => toggleScreen('tech');
@@ -514,14 +526,34 @@ canvas.addEventListener('wheel', e => {
 window.addEventListener('keydown', e => {
   if ((e.target as HTMLElement).tagName === 'INPUT') return;
   if (e.key === 'Enter' && !openScreen) endTurn();
+  if (e.key === 'Escape' && marching) { marching = false; hideToast(); drawTop(); return; }
   if (e.key === 'Escape') { if (placing) { const c = placing.city; placing = null; hideToast(); selection = { kind: 'city', id: c }; renderPanel(); } else if (aiming) { aiming = null; hideToast(); renderPanel(); } else if (openScreen) closeScreen(); else { selection = null; renderPanel(); } }
 });
+
+/** Quick order: every unit of yours (but settlers, and units told to found a city) heads for this tile, and keeps going on the turns after. */
+function marchAll(tile: number) {
+  const v = view!;
+  marching = false;
+  let sent = 0, stuck = 0, noPoints = 0;
+  const ap = v.ap;
+  for (const u of v.units.filter(x => x.mine && x.carriedBy === undefined && x.type !== 'settler' && !found.has(x.id) && x.tile !== tile).sort((a, b) => a.id - b.id)) {
+    const p = planPath(u, tile);
+    if (!p.length) { stuck++; continue; }
+    if (ap && !acting().includes(u.id) && acting().length >= ap.total) { noPoints++; goals.set(u.id, tile); continue; }
+    paths.set(u.id, p);
+    if (canStand(u, tile)) goals.set(u.id, tile); else goals.delete(u.id);
+    sent++;
+  }
+  toast(`${sent} ${sent === 1 ? 'unit heads' : 'units head'} there${noPoints ? `; ${noPoints} more set off as action points allow` : ''}${stuck ? `; ${stuck} can't find a way` : ''}.`, 4000);
+  drawTop(); renderPanel();
+}
 
 function onTap(tile: number) {
   if (!view) return;
   const v = view;
   if (aiming) { aimAt(tile); return; }
   if (placing) { placeAt(tile); return; }
+  if (marching) { marchAll(tile); return; }
   const unit = v.units.find(u => u.tile === tile && u.carriedBy === undefined);
   const city = v.cities.find(c => c.tile === tile);
   if (selection?.kind === 'unit') {
@@ -694,6 +726,7 @@ function cityPanel(c: ViewCity): string {
     const mark = o.kind === 'building' ? (v.buildings[o.id.slice(9)]?.wonder ? '★ ' : '⌂ ') : o.kind === 'work' ? `${WORK_MARK[v.works?.types[o.id.slice(5)]?.kind ?? ''] ?? '⚒'} ` : '';
     h += `<div class="${cls}"><button class="pick" data-build="${esc(o.id)}" ${o.blocked ? 'disabled' : ''}><span class="nm">${mark}${esc(o.label)}${o.kind === 'work' ? ` <span class="muted">(outside${here ? ', placed' : ', pick a tile'})</span>` : ''}</span>` +
       `<span class="cost">${o.cost}⚒ ${resChips(v, o.resources)}${o.kind === 'unit' && v.food ? foodChip(v, o.food) : ''}</span>${o.blocked ? `<span class="why">${esc(o.blocked)}</span>` : ''}</button>` +
+      (allable(o) ? `<button class="all" data-build-all="${esc(o.id)}" title="Build this in every city that can" aria-label="Build this in every city that can">All</button>` : '') +
       `<button class="info" data-card="${esc(o.id)}" aria-label="What is this?" title="What is this?">ⓘ</button></div>`;
   }
   h += `<div class="opt ${!build && cityBuild.has(c.id) ? 'sel' : ''}"><button class="pick" data-build=""><span class="muted">Nothing</span></button></div></div>`;
@@ -714,6 +747,23 @@ function popSection(c: ViewCity): string {
   h += `<div class="focus" role="group" aria-label="City focus">${CITY_FOCI.map(x => `<button class="opt ${x === f ? 'sel' : ''}" data-focus="${x}">${FOCUS_LABEL[x]}</button>`).join('')}</div>`;
   if (f !== pop.focus) h += `<p class="muted">The citizens switch to ${FOCUS_LABEL[f]} when the turn ends.</p>`;
   return h;
+}
+
+/** Quick order: can this be given to every city at once? (not works, which need a tile, nor wonders, which only one city may raise) */
+function allable(o: { id: string; kind: string; blocked?: string }): boolean {
+  if (o.kind === 'work' || o.blocked) return false;
+  if (o.kind === 'building' && view?.buildings[o.id.slice(9)]?.wonder) return false;
+  return (view?.cities.filter(c => c.mine).length ?? 0) > 1;
+}
+/** Quick order: every city of yours that is able to builds this. */
+function buildEverywhere(id: string) {
+  const v = view!;
+  const mine = v.cities.filter(c => c.mine);
+  const able = mine.filter(c => c.buildOptions?.some(o => o.id === id && !o.blocked));
+  for (const c of able) cityBuild.set(c.id, id);
+  const name = mine.flatMap(c => c.buildOptions ?? []).find(o => o.id === id)?.label ?? id;
+  toast(`${able.length} ${able.length === 1 ? 'city builds' : 'cities build'} ${name}${able.length < mine.length ? `; ${mine.length - able.length} can't` : ''}.`, 3500);
+  drawTop(); renderPanel();
 }
 
 function giveWord(v: PlayerView, gives: string): string {
@@ -1056,6 +1106,7 @@ function wirePanel() {
       }
       cityBuild.set(id, bid); drawTop(); renderPanel();
     }; });
+    panel.querySelectorAll<HTMLButtonElement>('[data-build-all]').forEach(b => { b.onclick = () => buildEverywhere(b.dataset.buildAll!); });
     panel.querySelectorAll<HTMLButtonElement>('[data-focus]').forEach(b => { b.onclick = () => {
       const f = b.dataset.focus as CityFocus;
       if (view!.cities.find(x => x.id === id)?.pop?.focus === f) cityFocus.delete(id); else cityFocus.set(id, f);

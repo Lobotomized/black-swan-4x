@@ -292,3 +292,5 @@ details.online[open] summary { margin-bottom: 10px; }
 .ink-btn.on-tree { background: var(--ink); color: var(--paper-light); }
 #btn-culture-tree { color: #3f6b3a; } #btn-magic-tree { color: #5b2f86; }
 #btn-culture-tree.on-tree { background: #3f6b3a; color: #fbf4e2; } #btn-magic-tree.on-tree { background: #5b2f86; color: #fbf4e2; }
+.opt .all { flex: none; width: 40px; border: none; border-left: 1px dashed var(--sepia); background: none; cursor: pointer; font: inherit; font-size: 12px; letter-spacing: .5px; color: var(--sepia); }
+.opt .all:hover { background: #fff3d6; color: var(--ink); }
