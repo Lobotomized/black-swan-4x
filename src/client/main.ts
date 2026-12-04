@@ -663,9 +663,10 @@ function sciencePanel(): string {
   const goal = currentTopic();
   const changed = researchChoice !== null && researchChoice !== r.target;
   let h = `<h2>⚗ Research</h2><div class="meta">${r.power} research per turn · pick any discovery in the tree as your goal</div>`;
-  if (!goal) h += `<p class="warn">Choose a goal. Open the knowledge tree and pick any discovery, however far; research works toward it step by step.</p>`;
+  if (!goal) h += `<p class="warn">Choose a goal. Open the tree and tap any discovery, however far: the whole way there is chosen, and research learns it step by step.</p>`;
   else {
     h += `<h3>Goal</h3><p><b>${esc(goalLabel(goal))}</b>${changed ? ' <span class="muted">(from next turn)</span>' : ''}</p>`;
+    if (changed && goalPath(goal).length > 1) h += `<p class="muted small">The way there: ${goalPath(goal).map(id => esc(goalLabel(id))).join(' → ')}</p>`;
     if (!changed && r.step) {
       const pct = Math.min(100, Math.round(100 * r.progress / Math.max(1, r.cost)));
       h += `<p>Now: <b>${esc(r.stepLabel ?? '')}</b> ${r.progress}/${r.cost}${r.step !== r.target && !r.path.includes(r.step) ? ' <span class="muted">(a higher tier opens after more discoveries; this one fills the wait)</span>' : ''}</p><div class="win-bar"><span style="width:${pct}%;background:#24406b"></span></div>`;
@@ -978,18 +979,24 @@ function renderScreen() {
   screen.hidden = false;
   if (openScreen === 'diplo') { if (v.diplomacy) renderDiploScreen(); else closeScreen(); return; }
   const title = openScreen === 'tree' ? 'Knowledge' : 'Tech';
-  const sub = openScreen === 'tree' ? (v.atlas && treeTab === 'atlas' ? `Every discovery in this match: you know ${v.knowledge.length} of ${v.atlas.length}. ${v.research ? 'Pick any as your goal.' : 'Bold ones are within reach of your pondering.'}` : `${v.knowledge.length} discoveries, ${v.upgrades.length} upgrades. Only what you know is drawn.`) : 'Your units and the upgrades you have made for them';
+  const sub = openScreen === 'tree' ? (v.atlas && treeTab === 'atlas' ? `Every discovery in this match: you know ${v.knowledge.length} of ${v.atlas.length}. ${v.research ? 'Tap any to make it your goal: the whole way there lights up, and research learns it step by step.' : 'Bold ones are within reach of your pondering.'}` : `${v.knowledge.length} discoveries, ${v.upgrades.length} upgrades. Only what you know is drawn.`) : 'Your units and the upgrades you have made for them';
   screen.innerHTML = `<div class="screen-head"><h1>${title}</h1><span class="muted">${sub}</span><button class="ink-btn small" id="s-close">Close</button></div><div class="screen-body"><div class="screen-main" id="s-main"></div><aside class="screen-card" id="s-card" hidden></aside></div>`;
   $('s-close').onclick = closeScreen;
   const main = $('s-main');
   if (openScreen === 'tree' && v.atlas && treeTab === 'atlas') {
     const goal = v.research ? currentTopic() : '';
-    const path = v.research && goal === v.research.target ? v.research.path : [];
+    const path = v.research ? goalPath(goal) : [];
     main.innerHTML = `${treeTabs()}<div class="tree-box" id="tree-box">${atlasSVG(v, goal, path)}</div>`;
     wireTreeTabs();
     const box = $('tree-box');
     const pz = enablePanZoom(box, box.querySelector('svg')!);
-    box.querySelectorAll<SVGGElement>('[data-atlas]').forEach(n => n.addEventListener('click', () => { if (!pz.wasDrag()) showAtlasCard(n.dataset.atlas!); }));
+    box.querySelectorAll<SVGGElement>('[data-atlas]').forEach(n => n.addEventListener('click', () => {
+      if (pz.wasDrag()) return;
+      const id = n.dataset.atlas!, node = v.atlas!.find(x => x.id === id);
+      // Science: a click on a discovery you can reach makes it your goal; the whole way there lights up
+      if (v.research && node && !node.known && node.path && !submitted && currentTopic() !== id) { setGoal(id); return; }
+      showAtlasCard(id);
+    }));
   } else if (openScreen === 'tree') {
     if (v.atlas) { main.innerHTML = treeTabs(); wireTreeTabs(); }
     if (!v.knowledge.length && !v.upgrades.length) { main.innerHTML = `<p class="muted pad">Nothing yet. Choose something to ponder from the ∴ chip at the top.</p>`; return; }
@@ -1060,6 +1067,20 @@ function renderDiploScreen() {
   if (off) off.onclick = () => { offerTo = Number(off.dataset.to); closeScreen(); selection = { kind: 'diplo' }; renderPanel(); };
 }
 
+/** Science: the steps to a goal, in order: the server's plan for the goal in play, the atlas's plan for a new one. */
+function goalPath(goal: string): string[] {
+  const v = view;
+  if (!v?.research || !goal) return [];
+  if (goal === v.research.target && researchChoice === null) return v.research.path;
+  return v.atlas?.find(n => n.id === goal)?.path ?? (goal === v.research.target ? v.research.path : [goal]);
+}
+/** Science: make this the research goal, redraw the tree with its path, and show its card. */
+function setGoal(id: string) {
+  researchChoice = id;
+  drawTop();
+  if (selection?.kind === 'ponder') renderPanel();
+  if (openScreen === 'tree') { renderScreen(); if (view?.atlas?.some(n => n.id === id)) showAtlasCard(id); }
+}
 /** Visible tree: the whole tree, or the story of what you found. */
 let treeTab: 'atlas' | 'history' = 'atlas';
 const treeTabs = () => `<div class="chips tight tree-tabs"><button class="chip-opt ${treeTab === 'atlas' ? 'on' : ''}" data-tree-tab="atlas">The whole tree</button><button class="chip-opt ${treeTab === 'history' ? 'on' : ''}" data-tree-tab="history">What you found</button></div>`;
@@ -1076,13 +1097,25 @@ function showAtlasCard(id: string) {
   h += `<p class="muted">Comes from: ${from || 'anywhere'}.</p>`;
   if (n.needs?.length) h += `<p class="muted">Learned only after: ${n.needs.map(x => `<a href="#" data-atlas-go="${esc(x.id)}">${esc(x.name)}</a>${x.known ? ' ✓' : ''}`).join(', ')}.</p>`;
   if (v.research && !n.known) {
-    h += `<p>${n.cost} research.</p><button class="ink-btn small primary" id="ac-goal">${currentTopic() === n.id ? 'This is your goal' : 'Make this my goal'}</button>`;
+    const isGoal = currentTopic() === n.id;
+    if (n.path) {
+      const steps = n.path, total = steps.reduce((s, id) => s + (v.atlas!.find(x => x.id === id)?.cost ?? 0), 0);
+      const pace = v.research.power > 0 ? ` · about ${Math.max(1, Math.ceil(total / v.research.power))} turns at ${v.research.power} a turn` : '';
+      h += `<h3>The way there</h3><ol class="small path-steps">${steps.map(id => { const s = v.atlas!.find(x => x.id === id); return `<li><a href="#" data-atlas-go="${esc(id)}">${esc(s?.name ?? id)}</a> <span class="muted">${s?.cost ?? ''} research</span></li>`; }).join('')}</ol>`;
+      h += `<p class="muted small">${steps.length} ${steps.length === 1 ? 'step' : 'steps'}, ${total} research${pace}. They are learned one after the other.</p>`;
+      const top = Math.max(...steps.map(id => v.atlas!.find(x => x.id === id)?.tier ?? 1));
+      const need = (top - 1) * 3, have = v.knowledge.length;
+      if (need > have + steps.length - 1) h += `<p class="muted small">Tier ${top} opens once you know ${need} discoveries (you know ${have}): until then research also takes the cheapest open discoveries, and the full route shows in the research panel from next turn.</p>`;
+      h += isGoal ? `<p><b>★ This is your goal.</b> <button class="ink-btn small" id="ac-clear" ${submitted ? 'disabled' : ''}>Clear the goal</button></p>` : `<button class="ink-btn small primary" id="ac-goal" ${submitted ? 'disabled' : ''}>Make this my goal</button>`;
+    } else h += `<p class="muted">${n.cost} research. Out of reach for now: the way to it is shut (a resource or discovery it needs can't be researched yet).</p>`;
   } else if (!n.known && !v.research) h += `<p class="muted">${n.open ? 'You could find it now by pondering one of the things it comes from.' : 'Not within reach yet: it needs more of what you know first.'}</p>`;
   c.innerHTML = h;
   $('sc-close').onclick = () => { c.hidden = true; };
   c.querySelectorAll<HTMLAnchorElement>('[data-atlas-go]').forEach(a => { a.onclick = e => { e.preventDefault(); showAtlasCard(a.dataset.atlasGo!); }; });
   const g = document.getElementById('ac-goal');
-  if (g) g.onclick = () => { researchChoice = n.id; drawTop(); renderScreen(); showAtlasCard(n.id); if (selection?.kind === 'ponder') renderPanel(); };
+  if (g) g.onclick = () => setGoal(n.id);
+  const cl = document.getElementById('ac-clear');
+  if (cl) cl.onclick = () => { setGoal(''); };
 }
 
 function showScreenCard(key: string) {

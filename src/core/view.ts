@@ -1,6 +1,6 @@
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import {
-  spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
+  spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
@@ -90,6 +90,8 @@ export interface AtlasNode {
   open: boolean;
   /** research it costs (Science) */
   cost: number;
+  /** Science: the steps research takes to reach it, in order (itself last); null when it can't be reached */
+  path?: string[] | null;
   /** Learn in order: what must be known first */
   needs?: { id: string; name: string; known: boolean }[];
 }
@@ -578,6 +580,7 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
   const c = state.content;
   const by = (key: 'unit' | 'building' | 'spell', id: string) => Object.values(c.knowledge).find(k => k.unlocks[key] === id)?.id;
   const faces = (d: { value: number }[]) => d.map(f => f.value).join('·');
+  const paths = scienceOn(state) ? researchPaths(state, p) : undefined;
   return Object.values(c.knowledge).map(k => {
     const u = k.unlocks.unit ? c.units[k.unlocks.unit] : undefined, b = k.unlocks.building ? c.buildings[k.unlocks.building] : undefined;
     const need = (r: Record<string, number>) => Object.entries(r).map(([id, n]) => `${n} ${c.resources[id]?.name ?? id}`).join(', ');
@@ -593,7 +596,8 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
     const open = scienceOn(state) ? researchable(state, p, k.id)
       : !p.known.includes(k.id) && tierAllowed(p, k.tier) && requirementsKnown(state, p, k) && k.sources.some(t => canPonder(state, p, t));
     const needs = strictOrderOn(state) ? knowledgeNeeds(state, k.id).map(n => ({ id: n, name: c.knowledge[n].name, known: p.known.includes(n) })) : undefined;
-    return { id: k.id, name: k.name, kind: k.kind, tier: k.tier, text: k.text, detail, sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id), ...(needs?.length ? { needs } : {}) };
+    const path = paths && !p.known.includes(k.id) ? paths.get(k.id) ?? null : undefined;
+    return { id: k.id, name: k.name, kind: k.kind, tier: k.tier, text: k.text, detail, sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id), ...(needs?.length ? { needs } : {}), ...(path !== undefined ? { path } : {}) };
   });
 }
 function researchView(state: GameState, p: PlayerState): NonNullable<PlayerView['research']> {
@@ -603,7 +607,7 @@ function researchView(state: GameState, p: PlayerState): NonNullable<PlayerView[
   return {
     target: r.target, targetLabel: label(r.target), step, stepLabel: label(step), progress: r.progress, cost: step ? researchCost(state, p, step) : 0,
     power: ponderPowerOf(state, p),
-    path: (researchPath(state, p, r.target) ?? []).filter(id => id === step || !p.known.includes(id)),
+    path: researchRoute(state, p, r.target),
     refinements: refinements(state, p).map(id => { const t = techFor(state.content, id.split(':').slice(1, -1).join(':'), Number(id.split(':').pop()))!; return { id, name: t.name, text: t.text, cost: researchCost(state, p, id) }; }),
   };
 }

@@ -1397,9 +1397,7 @@ export function refinements(state: GameState, p: PlayerState): string[] {
  * The steps to a goal: every discovery still missing on the cheapest way there, prerequisites first, the goal last.
  * null if there is no way (or the goal is already known).
  */
-export function researchPath(state: GameState, p: PlayerState, target: string): string[] | null {
-  if (!target) return null;
-  if (target.startsWith('tech:')) return researchable(state, p, target) ? [target] : null;
+function researchPlanner(state: GameState, p: PlayerState, keepFailures: boolean) {
   const c = state.content;
   const memo = new Map<string, string[] | null>();
   const plan = (id: string, stack: Set<string>): string[] | null => {
@@ -1424,13 +1422,37 @@ export function researchPath(state: GameState, p: PlayerState, target: string): 
     }
     stack.delete(id);
     const out = ok && best ? [...new Set([...parts.flat(), ...best, id])] : null;
-    memo.set(id, out);
+    if (out || keepFailures) memo.set(id, out);
     return out;
   };
   const cost = (ids: string[]) => ids.reduce((s, id) => s + TIER_COST[c.knowledge[id].tier], 0);
-  return plan(target, new Set());
+  return (id: string) => plan(id, new Set());
+}
+export function researchPath(state: GameState, p: PlayerState, target: string): string[] | null {
+  if (!target) return null;
+  if (target.startsWith('tech:')) return researchable(state, p, target) ? [target] : null;
+  return researchPlanner(state, p, true)(target);
+}
+/** Science: the way to every discovery not yet known, planned together (a shared plan of what is reachable). */
+export function researchPaths(state: GameState, p: PlayerState): Map<string, string[] | null> {
+  const plan = researchPlanner(state, p, false);
+  const out = new Map<string, string[] | null>();
+  for (const id of Object.keys(state.content.knowledge)) if (!p.known.includes(id)) out.set(id, plan(id));
+  return out;
 }
 /** What the research works on now: the first open step toward the goal, or (while a tier is still closed) the cheapest open discovery. */
+/** Science: every step research will take to reach the goal, in order, as things stand (with what fills the wait for a closed tier). */
+export function researchRoute(state: GameState, p: PlayerState, goal: string): string[] {
+  if (!goal || goal.startsWith('tech:')) return researchPath(state, p, goal) ?? [];
+  const sim = { ...p, known: [...p.known], research: { target: goal, progress: 0 } } as PlayerState;
+  const out: string[] = [];
+  for (let i = 0; i < 80 && !sim.known.includes(goal); i++) {
+    const s = researchStep(state, sim);
+    if (!s || s.startsWith('tech:') || sim.known.includes(s)) break;
+    out.push(s); sim.known.push(s);
+  }
+  return out;
+}
 export function researchStep(state: GameState, p: PlayerState): string | undefined {
   const goal = p.research?.target;
   if (!goal) return undefined;
