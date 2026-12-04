@@ -26,11 +26,11 @@ function noiseField(rng: Rng, grid: Grid, octaves: number[]): number[] {
   return out;
 }
 
-export function generateMap(seed: number, players: number, forceShape?: GridShape): MapResult {
+export function generateMap(seed: number, players: number, forceShape?: GridShape, size = 1): MapResult {
   const rng = Rng.derive(seed, 'map');
   const shape: GridShape = forceShape ?? rng.pick(['square', 'hex', 'tri', 'pent', 'hept', 'oct'] as const);
   // ~30% of tiles are water now; scale up so there is about as much land as before
-  const target = Math.round(players <= 2 ? (55 + players * 34) * 1.15 : (70 + players * 24) * 1.05);
+  const target = Math.round((players <= 2 ? (55 + players * 34) * 1.15 : (70 + players * 24) * 1.05) * size);
   let width: number, height: number;
   if (shape === 'tri') { height = Math.round(Math.sqrt(target * 1.15 / 2.2)); width = Math.round((target * 1.15) / height); }
   else if (shape === 'oct') { const t = target * 1.4; height = Math.round(Math.sqrt(t / 1.4)); width = Math.round(t / height); } // diagonal steps shorten trips

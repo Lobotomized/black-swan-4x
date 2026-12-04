@@ -2,7 +2,7 @@
 import { Grid } from '../core/grid';
 import type { GridShape } from '../core/grid';
 import type { SpellCast, DealTerms, DiploOrder, Orders, SettingChoice, Topic } from '../core/types';
-import { CITY_FOCI, type CityFocus, BREADTH_RANGE, SEASON_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
+import { CITY_FOCI, type CityFocus, BREADTH_RANGE, SEASON_RANGE, MAP_SIZE_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
 import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE, workCard, WORK_MARK } from './cards';
@@ -1287,7 +1287,17 @@ let shape: GridShape | 'random' = 'random';
  */
 interface Preset { label: string; value: SettingChoice; tip: string }
 interface SettingDef { key: string; title: string; help: string; presets: Preset[]; full: [number, number]; step: number; dflt: SettingChoice; fmt: (n: number) => string; range: (lo: number, hi: number) => string }
-const SETTINGS: Record<'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+const SETTINGS: Record<'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+  mapSize: {
+    key: 'mapSize', title: 'Map size', help: 'How many tiles the world has, for the number of realms. Larger maps mean more room to settle and longer marches.',
+    presets: [
+      { label: 'Small', value: 0.6, tip: '×0.6' },
+      { label: 'Normal', value: 1, tip: '×1' },
+      { label: 'Large', value: 1.6, tip: '×1.6' },
+      { label: 'Huge', value: 2.5, tip: '×2.5' },
+    ],
+    full: MAP_SIZE_RANGE, step: 0.1, dflt: 1, fmt: n => `×${n}`, range: (a, b) => `×${a}-${b}`,
+  },
   seasons: {
     key: 'seasons', title: 'Season length', help: 'How many turns each season lasts.',
     presets: [
@@ -1530,6 +1540,7 @@ function showMenu() {
       <div class="setting"><div class="setting-head"><span class="setting-title">Grid</span><span class="setting-help">The shape of every tile.</span></div><div class="chips">${shapes}</div></div>
       <div class="setting"><div class="setting-head"><span class="setting-title">Seed</span><span class="setting-help">Leave empty for a random world. The same seed and settings make the same world.</span></div>
         <input class="ink" id="m-seed" placeholder="random" inputmode="numeric" value="${esc(seedVal)}" /></div>
+      ${settingRow('mapSize')}
       ${toggleRow('fog')}
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
@@ -1590,7 +1601,7 @@ function showMenu() {
   document.getElementById('m-add')?.addEventListener('click', () => { seats.push({ name: PLAYER_NAMES[seats.length], isAI: true }); showMenu(); });
   document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
-  const choices = () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile } });
+  const choices = () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mapSize: setup.mapSize, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile } });
   $('m-start').onclick = () => {
     if (!seats.some(s => !s.isAI)) seats[0].isAI = false;
     startSession(new LocalSession({ seed: seedOf(), players: seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: shape === 'random' ? undefined : shape, ...choices() }));

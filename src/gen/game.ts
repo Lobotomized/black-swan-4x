@@ -3,7 +3,7 @@ import type { GridShape } from '../core/grid';
 import { defaultTopic, foundCity, gridOf, pickCentre, spawnMonster, unitAt, victoryConditions, visibleTiles } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { Content, Domain, GameSettings, GameState, PlayerState, SettingChoice, Terrain, TreeShape } from '../core/types';
-import { BREADTH_RANGE, clampTree, DEFAULT_MECHANICS, DEFAULT_TREE, DEPTH_RANGE, FOOD_RANGE, MECHANIC_IDS, TICK_RANGE, DEFAULT_VICTORY, DOMINION_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SURPLUS_RANGE, STOCK_RANGE, WIN_IDS, type VictorySettings, DEFAULT_MONSTERS, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type MonsterSettings, resolveChoice, SEASON_RANGE, DEFAULT_SEASON_LENGTH, type Mechanics, type ToggleChoice } from '../core/types';
+import { BREADTH_RANGE, clampTree, DEFAULT_MECHANICS, DEFAULT_TREE, DEPTH_RANGE, FOOD_RANGE, MECHANIC_IDS, TICK_RANGE, DEFAULT_VICTORY, DOMINION_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SURPLUS_RANGE, STOCK_RANGE, WIN_IDS, type VictorySettings, DEFAULT_MONSTERS, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type MonsterSettings, resolveChoice, SEASON_RANGE, MAP_SIZE_RANGE, DEFAULT_SEASON_LENGTH, type Mechanics, type ToggleChoice } from '../core/types';
 import { STATE_VERSION } from '../core/types';
 import { Grid } from '../core/grid';
 import { generateContent, validateContent } from './content';
@@ -19,6 +19,7 @@ export interface NewGameOptions { seed: number; players: PlayerSetup[]; shape?: 
   /** the numbers of the victory conditions: each exact, a range, or 'random' */ victory?: Partial<Record<keyof VictorySettings, SettingChoice>>;
   /** roaming monsters: how many and how strong */ monsters?: Partial<Record<keyof MonsterSettings, SettingChoice>>;
   /** Seasons: turns each season lasts (2-15) */ seasons?: SettingChoice;
+  /** Map size: a multiplier on the number of tiles (0.5-3, 1 standard) */ mapSize?: SettingChoice;
   /** optional mechanics: on, off, or 'random' each (missing = on) */ mechanics?: Partial<Record<keyof Mechanics, ToggleChoice>>;
 }
 
@@ -42,7 +43,7 @@ export function clampFood(f?: number): number {
 }
 
 /** Roll the start-screen choices into exact numbers. Seeded, so every player of a match gets the same world. */
-export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food' | 'mechanics' | 'tick' | 'victory' | 'monsters' | 'seasons'>): { tree: TreeShape; food: number; mechanics: Mechanics; tick: number; victory: VictorySettings; monsters: MonsterSettings; seasonLength: number } {
+export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food' | 'mechanics' | 'tick' | 'victory' | 'monsters' | 'seasons' | 'mapSize'>): { tree: TreeShape; food: number; mechanics: Mechanics; tick: number; victory: VictorySettings; monsters: MonsterSettings; seasonLength: number; mapSize: number } {
   const rng = Rng.derive(opts.seed >>> 0, 'setup');
   const next = () => rng.next();
   const out = {
@@ -56,6 +57,7 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
     victory: { ...DEFAULT_VICTORY },
     monsters: { ...DEFAULT_MONSTERS },
     seasonLength: DEFAULT_SEASON_LENGTH,
+    mapSize: 1,
   };
   // toggles roll after the numbers, so adding one never changes what the earlier settings roll
   const raw: Partial<Record<keyof Mechanics, number>> = {};
@@ -90,6 +92,8 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
   };
   // seasons: how long each lasts, rolled after the monsters
   out.seasonLength = roll(opts.seasons, SEASON_RANGE, DEFAULT_SEASON_LENGTH, 1);
+  // map size, rolled after the seasons
+  out.mapSize = Math.round(Math.min(MAP_SIZE_RANGE[1], Math.max(MAP_SIZE_RANGE[0], resolveChoice(opts.mapSize, MAP_SIZE_RANGE, 1, 0.1, next))) * 10) / 10;
   if (!out.mechanics.food) out.mechanics.winFood = false; // a Food surplus needs Food
   // a match must be winnable: with every condition off, Conquest comes back on
   if (!WIN_IDS.some(id => out.mechanics[id])) out.mechanics.winConquest = true;
@@ -158,6 +162,12 @@ function placeRuins(state: GameState) {
   state.ruins.sort((a, b) => a - b);
 }
 
+function mapWords(state: GameState): string {
+  const n = state.terrain.length, k = state.settings.mapSize ?? 1;
+  const word = k < 0.8 ? 'a small map' : k <= 1.2 ? 'a standard map' : k <= 1.9 ? 'a large map' : 'a huge map';
+  return `${word} of ${n} tiles${k !== 1 ? ` (×${k})` : ''}`;
+}
+
 function diplomacyWords(m: Mechanics, tick = 10): string {
   const parts = [m.peace && 'peace treaties', m.trade && 'resource trade', m.lore && 'knowledge trade'].filter(Boolean) as string[];
   const diplo = parts.length ? `diplomacy: ${parts.join(', ')}` : 'no diplomacy';
@@ -170,7 +180,7 @@ export function createGame(opts: NewGameOptions): GameState {
   let content = generateContent(seed, setup.tree, setup.mechanics);
   // regenerate with a derived seed if the structure is broken (rare)
   for (let i = 1; validateContent(content).length && i < 10; i++) content = generateContent((seed + i * 7919) >>> 0, setup.tree, setup.mechanics);
-  const map = generateMap(seed, opts.players.length, opts.shape);
+  const map = generateMap(seed, opts.players.length, opts.shape, setup.mapSize);
   const players: PlayerState[] = opts.players.map((p, i) => ({
     id: i, name: p.name ?? PLAYER_NAMES[i], color: PLAYER_COLORS[i], alive: true, isAI: p.isAI,
     known: [], resources: {}, ponder: {}, ponderTopic: '', ponderMods: [], found: {}, upgrades: [], studied: [],
@@ -182,7 +192,7 @@ export function createGame(opts: NewGameOptions): GameState {
   const foodDeposits = setup.mechanics.food ? placeFoodDeposits(seed, new Grid(map.spec), map.terrain, deposits, map.starts, food) : new Array<number>(map.terrain.length).fill(0);
   const state: GameState = {
     version: STATE_VERSION, deposits, foodDeposits, seed, turn: 1, rng: Rng.derive(seed, 'play').state, grid: map.spec, terrain: map.terrain, content, players,
-    units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS, foodAbundance: food, mechanics: { ...setup.mechanics }, ...(setup.mechanics.realtime ? { tickSeconds: setup.tick } : {}), ...(setup.mechanics.seasons ? { seasonLength: setup.seasonLength } : {}), victory: setup.victory },
+    units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS, foodAbundance: food, mechanics: { ...setup.mechanics }, ...(setup.mechanics.realtime ? { tickSeconds: setup.tick } : {}), ...(setup.mechanics.seasons ? { seasonLength: setup.seasonLength } : {}), ...(setup.mapSize !== 1 ? { mapSize: setup.mapSize } : {}), victory: setup.victory },
   };
   gridOf(state);
   map.starts.forEach((tile, i) => foundCity(state, i, tile, true));
@@ -192,7 +202,7 @@ export function createGame(opts: NewGameOptions): GameState {
   if (setup.mechanics.ruins) placeRuins(state);
   const breadthWord = setup.tree.breadth < 0.8 ? 'narrow' : setup.tree.breadth <= 1.2 ? 'standard' : setup.tree.breadth <= 1.7 ? 'wide' : 'vast';
   const foodWord = food < 0.75 ? 'scarce' : food <= 1.2 ? 'standard' : food <= 1.7 ? 'plentiful' : 'lavish';
-  state.events.push({ kind: 'world', turn: 1, players: [], text: `This world: knowledge ${setup.tree.depth} tiers deep, ${breadthWord} (×${setup.tree.breadth}) in breadth; ${setup.mechanics.food ? `Food ${foodWord} (×${food})` : 'no Food (the old supply limit: 4 units per city, plus 2)'}; ${setup.mechanics.fog ? 'fog of war' : 'no fog of war (the whole map is open)'}; ${diplomacyWords(setup.mechanics, setup.tick)}${roaming ? `; ${roaming}` : ''}${setup.mechanics.spells ? '; a spellbook (Global Effects): spells are discoveries, cast for resources' : ''}${setup.mechanics.seasons ? `; seasons turn every ${setup.seasonLength} turns (only seasonal abilities care)` : ''}${state.ruins ? `; ${state.ruins.length} ruins to search (a reward, or a trap)` : ''}${setup.mechanics.population ? '; population: cities grow from Food, and each citizen works a tile or a building' : ''}${setup.mechanics.production ? '; production: every city has an amplifier (100% to start) that multiplies what it builds' : ''}${setup.mechanics.wonders ? `; wonders: ${Object.values(content.buildings).filter(b => b.wonder).length} great works, each raised by one realm only` : ''}${setup.mechanics.policies ? '; social policies: culture buys policies in themed branches' : ''}${setup.mechanics.cultureTree ? `; a Culture tree, pondered${setup.mechanics.science && setup.mechanics.openTree ? ' (researched)' : ''} with culture: abilities, buildings${setup.mechanics.policies ? ', new policies' : ''}` : ''}${setup.mechanics.magicTree ? `; a Magic tree, pondered${setup.mechanics.science && setup.mechanics.openTree ? ' (researched)' : ''} with magic${setup.mechanics.spells ? ': the spells are in it' : ''}` : ''}${setup.mechanics.strictOrder ? '; discoveries are learned in order (nothing before what it names)' : ''}${setup.mechanics.razeCities ? '; taken cities are destroyed, not conquered' : ''}${setup.mechanics.works ? '; cities raise works (mines, farms, forts, towers) on their land' : ''}${setup.mechanics.neighbourhood ? `; neighbourhoods: ${setup.mechanics.works ? 'buildings and works gain' : 'buildings gain'} from the tiles next to them` : ''}${setup.mechanics.openTree ? `; the knowledge tree is open to all${setup.mechanics.science ? ', and discovery is by Science (pick a goal, research works toward it)' : ''}` : ''}. To win: ${victoryConditions(state).map(c => c.text).join(' Or: ')}` });
+  state.events.push({ kind: 'world', turn: 1, players: [], text: `This world: ${mapWords(state)}; knowledge ${setup.tree.depth} tiers deep, ${breadthWord} (×${setup.tree.breadth}) in breadth; ${setup.mechanics.food ? `Food ${foodWord} (×${food})` : 'no Food (the old supply limit: 4 units per city, plus 2)'}; ${setup.mechanics.fog ? 'fog of war' : 'no fog of war (the whole map is open)'}; ${diplomacyWords(setup.mechanics, setup.tick)}${roaming ? `; ${roaming}` : ''}${setup.mechanics.spells ? '; a spellbook (Global Effects): spells are discoveries, cast for resources' : ''}${setup.mechanics.seasons ? `; seasons turn every ${setup.seasonLength} turns (only seasonal abilities care)` : ''}${state.ruins ? `; ${state.ruins.length} ruins to search (a reward, or a trap)` : ''}${setup.mechanics.population ? '; population: cities grow from Food, and each citizen works a tile or a building' : ''}${setup.mechanics.production ? '; production: every city has an amplifier (100% to start) that multiplies what it builds' : ''}${setup.mechanics.wonders ? `; wonders: ${Object.values(content.buildings).filter(b => b.wonder).length} great works, each raised by one realm only` : ''}${setup.mechanics.policies ? '; social policies: culture buys policies in themed branches' : ''}${setup.mechanics.cultureTree ? `; a Culture tree, pondered${setup.mechanics.science && setup.mechanics.openTree ? ' (researched)' : ''} with culture: abilities, buildings${setup.mechanics.policies ? ', new policies' : ''}` : ''}${setup.mechanics.magicTree ? `; a Magic tree, pondered${setup.mechanics.science && setup.mechanics.openTree ? ' (researched)' : ''} with magic${setup.mechanics.spells ? ': the spells are in it' : ''}` : ''}${setup.mechanics.strictOrder ? '; discoveries are learned in order (nothing before what it names)' : ''}${setup.mechanics.razeCities ? '; taken cities are destroyed, not conquered' : ''}${setup.mechanics.works ? '; cities raise works (mines, farms, forts, towers) on their land' : ''}${setup.mechanics.neighbourhood ? `; neighbourhoods: ${setup.mechanics.works ? 'buildings and works gain' : 'buildings gain'} from the tiles next to them` : ''}${setup.mechanics.openTree ? `; the knowledge tree is open to all${setup.mechanics.science ? ', and discovery is by Science (pick a goal, research works toward it)' : ''}` : ''}. To win: ${victoryConditions(state).map(c => c.text).join(' Or: ')}` });
   // AI realms start pondering at once; a person is asked to choose
   for (const p of state.players) if (!p.wild) p.ponderTopic = p.isAI ? defaultTopic(state, p) : '';
   for (const p of players) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;

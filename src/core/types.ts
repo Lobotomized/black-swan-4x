@@ -53,6 +53,8 @@ export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
 export type Season = (typeof SEASONS)[number];
 /** Seasons: turns each season lasts. */
 export const SEASON_RANGE: [number, number] = [2, 15];
+/** Map size: a multiplier on the number of tiles (1 = the standard map) */
+export const MAP_SIZE_RANGE: [number, number] = [0.5, 3];
 export const DEFAULT_SEASON_LENGTH = 5;
 
 export type Action =
@@ -722,6 +724,8 @@ export interface GameSettings {
   tickSeconds?: number;
   /** the numbers of the victory conditions in play */
   victory?: VictorySettings;
+  /** Map size: the multiplier on the number of tiles the match was made with (absent = 1) */
+  mapSize?: number;
   /** Seasons: turns each season lasts (only when seasons are in play) */
   seasonLength?: number;
   /** roaming monsters, when any are in play */

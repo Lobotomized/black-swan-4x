@@ -10,6 +10,7 @@ At least one way to win is always in play: if every victory condition is off or 
 
 | Setting | Presets | Random / Exact range |
 | --- | --- | --- |
+| Map size (tiles, for the number of realms) | Small ×0.6, Normal ×1 (default, the standard map), Large ×1.6, Huge ×2.5 | ×0.5-3. Rolled in resolveSetup after the season length; the world event names it ("a large map of 270 tiles (×1.6)") |
 | Knowledge tree depth (tiers) | Shallow 2-3, Standard 3-5, Deep 5-7 | 2-8 |
 | Knowledge tree breadth (units, buildings, discoveries per tier) | Narrow ×0.5-0.8, Standard ×0.8-1.2, Wide ×1.2-1.7, Vast ×1.7-2.5 | ×0.5-3 |
 | Food (the whole mechanic) | On, Off, Random | Off plays like the original game: no Food, supply limit of 4 units per city + 2 |
