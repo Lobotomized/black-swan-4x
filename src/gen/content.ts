@@ -760,6 +760,16 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
     laneTree('magic');
   }
 
+  // ---------------- Action points: a building or two that add orders each turn. From their own seed, after everything else
+  if (mechanics.actionPoints) {
+    const ar = Rng.derive(seed, 'actionpoints');
+    const pool = Object.values(buildings).filter(b => !b.wonder && b.tier <= 3);
+    for (const b of ar.shuffle(pool).slice(0, 2)) {
+      const e = makeEffect(ar, 'building', b.tier, baseCtx(), `ap${b.id}`, 99, 'command');
+      if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); }
+    }
+  }
+
   // ---------------- Ruins: a unit or two that know how to search them. From their own seed, after everything else
   if (mechanics.ruins) {
     const rr = Rng.derive(seed, 'ruins');

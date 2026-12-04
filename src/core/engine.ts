@@ -5,7 +5,7 @@ import { Grid } from './grid';
 import { Rng } from './rng';
 import type {
   Action, Adjacency, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
-  DieKind, KnowledgeDef, PlayerState, SpellCast, SpellMods, Terrain, Topic, Trigger, Unit, UnitTypeDef, WorkDef,
+  DieKind, KnowledgeDef, PlayerState, SpellCast, SpellMods, Terrain, Topic, Trigger, Unit, UnitOrder, UnitTypeDef, WorkDef,
 } from './types';
 import { CITY_FOCI, type CityFocus, SEASONS, DEFAULT_SEASON_LENGTH, type Season, type Lane, CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP } from './types';
 
@@ -2389,6 +2389,36 @@ function moveMonsters(state: GameState) {
   }
   resolveMovement(state, paths);
 }
+// ---------------------------------------------------------------- Action points (optional)
+// A shared pool of orders each turn: every unit that moves or founds a city spends one. Units left without
+// orders hold (and still fight where they stand). The pool does not carry over.
+export const actionPointsOn = (state: GameState) => !!state.settings.mechanics?.actionPoints;
+export const AP_BASE = 3;
+export interface ApPart { label: string; amount: number }
+/** How many orders a realm may give this turn, and where they come from. */
+export function actionPoints(state: GameState, p: PlayerState): { total: number; parts: ApPart[] } {
+  const parts: ApPart[] = [{ label: 'Your realm', amount: AP_BASE }];
+  const cities = citiesOf(state, p.id);
+  if (cities.length) parts.push({ label: `${cities.length} ${cities.length === 1 ? 'city' : 'cities'}`, amount: cities.length });
+  for (const c of cities) for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b].effects, 'command')) if (e.action.kind === 'command') parts.push({ label: state.content.buildings[b].name, amount: e.action.amount });
+  for (const e of FOOD_PASSIVE(state, p.globalEffects, 'command')) if (e.action.kind === 'command') parts.push({ label: e.name, amount: e.action.amount });
+  return { total: Math.max(1, parts.reduce((s, x) => s + x.amount, 0)), parts };
+}
+/** Does this order spend an action point? (a move or founding a city) */
+export const spendsAp = (uo: UnitOrder) => !!uo.found || !!uo.path?.length;
+/** The unit orders a realm can pay for: the first ones, in the order given. */
+export function affordableOrders(state: GameState, pid: number, units: UnitOrder[]): Set<number> {
+  const out = new Set<number>();
+  const cap = actionPointsOn(state) ? actionPoints(state, state.players[pid]).total : Infinity;
+  for (const uo of units) {
+    const u = state.units[uo.unit];
+    if (!u || u.owner !== pid || !spendsAp(uo) || out.has(u.id)) continue;
+    if (out.size >= cap) break;
+    out.add(u.id);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- Ruins (optional)
 // One-time sites. The first unit to enter one searches it: most give a reward, some spring a trap.
 // What a ruin holds is rolled from its own seed when it is entered, so it never shifts any other roll.
@@ -2679,9 +2709,15 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
       }
       if (populationOn(state) && co.focus && CITY_FOCI.includes(co.focus)) c.focus = co.focus;
     }
+    const paid = actionPointsOn(state) ? affordableOrders(state, pid, o.units ?? []) : null;
+    if (paid) {
+      const unpaid = (o.units ?? []).filter(uo => spendsAp(uo) && state.units[uo.unit]?.owner === pid && !paid.has(uo.unit)).length;
+      if (unpaid) event(state, 'orders', `${unpaid} ${unpaid === 1 ? 'order' : 'orders'} went unheeded: ${p.name} had only ${paid.size} action points.`, [pid]);
+    }
     for (const uo of [...(o.units ?? [])].sort((a, b) => a.unit - b.unit)) {
       const u = state.units[uo.unit];
       if (!u || u.owner !== pid) continue;
+      if (paid && !paid.has(u.id)) continue;
       if (uo.found && state.content.units[u.type].canFound && u.carriedBy === undefined) founders.push(u);
       else if (uo.path && uo.path.length) {
         const vp = validPath(state, u, uo.path);

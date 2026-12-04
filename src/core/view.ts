@@ -2,7 +2,7 @@
 import {
   spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
-  cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
+  cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
   seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, lanesOf, withLane, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
@@ -202,6 +202,8 @@ export interface PlayerView {
   diplomacy: null | ViewDiplomacy;
   /** Seasons (null when off): the season now, and how long until it turns */
   season: null | { name: string; turnsLeft: number; length: number };
+  /** Action points: orders this turn, and where they come from */
+  ap?: { total: number; parts: { label: string; amount: number }[] };
   /** Wonders (null when off): every wonder you know of, and where it stands if raised (public) */
   wonders: null | { id: string; name: string; city?: string; owner?: number }[];
   /** Three trees: the Culture and Magic trees in play (empty when off), each with the Knowledge tree's parts */
@@ -517,6 +519,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     works: worksOn(state) ? { tiles: workTiles, types: works } : null,
     policies: policiesOn(state) ? policiesView(state, p) : null,
     lanes: lanesOf(state).slice(1).map(l => laneView(state, p, l as 'culture' | 'magic')),
+    ...(actionPointsOn(state) ? { ap: actionPoints(state, p) } : {}),
     season: seasonsOn(state) ? { name: currentSeason(state), turnsLeft: seasonTurnsLeft(state), length: seasonLength(state) } : null,
     wonders: wondersOn(state) ? Object.values(c.buildings).filter(b => b.wonder).flatMap(b => {
       const at = wonderCity(state, b.id);

@@ -31,6 +31,19 @@ const found = new Set<number>();
 const cityBuild = new Map<number, string | null>();
 /** Population: a new focus picked for a city this turn */
 const cityFocus = new Map<number, CityFocus>();
+/** Action points: the units given an order this turn, in the order they were given (the engine pays for them in this order) */
+function acting(): number[] {
+  return [...new Set([...found, ...[...paths].filter(([, p]) => p.length).map(([id]) => id)])];
+}
+/** Action points: may this unit take an order (it already has one, or there is a point left)? Says why not. */
+function canOrder(uid: number): boolean {
+  const ap = view?.ap;
+  if (!ap) return true;
+  const a = acting();
+  if (a.includes(uid) || a.length < ap.total) return true;
+  toast(`No action points left: all ${ap.total} are spent this turn. Hold another unit to free one.`, 3500);
+  return false;
+}
 let ponderChoice: Topic | null = null;
 /** Science: the goal picked this turn (sent with the orders) */
 let researchChoice: string | null = null;
@@ -127,7 +140,9 @@ function applyView(v: PlayerView) {
       const u = v.units.find(x => x.id === uid && x.mine);
       if (!u || u.tile === goal) { goals.delete(uid); continue; }
       const p = planPath(u, goal);
-      if (p.length) paths.set(uid, p); else goals.delete(uid);
+      if (!p.length) { goals.delete(uid); continue; }
+      if (v.ap && acting().length >= v.ap.total) continue; // no point left this turn: it marches on next turn
+      paths.set(uid, p);
     }
     if (!renderer.selectedUnit && !renderer.selectedCity) {
       const cap = v.cities.find(c => c.mine && c.capital);
@@ -169,7 +184,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆',
 };
 let rulesKey = '';
 function drawRules() {
@@ -208,6 +223,7 @@ function drawTop() {
       : view.supply ? `<span class="chip" title="Units / supply limit">Units <b>${view.supply.used}/${view.supply.cap}</b></span>` : '') +
     (view.policies ? `<button class="chip culture ${canAdoptPolicy() ? 'ready' : ''}" id="chip-culture" title="${esc(`Culture: ${view.policies.culture} stored, +${view.policies.perTurn} a turn. The next policy costs ${view.policies.cost}.`)}">✿ Culture <b>${view.policies.culture}/${view.policies.cost}</b>${view.policies.perTurn ? `<small>+${view.policies.perTurn}</small>` : ''}</button>`
  : '') +
+    (view.ap ? `<span class="chip ap ${acting().length >= view.ap.total ? 'full' : ''}" title="${esc(`Action points: ${view.ap.total} orders this turn (${view.ap.parts.map(x => `${x.label} ${x.amount}`).join(', ')}). Every unit you move, or that founds a city, spends one. Units without orders hold. Unspent points are lost.`)}">◆ Orders <b>${acting().length}/${view.ap.total}</b></span>` : '') +
     (view.season ? `<span class="chip season" title="${esc(`Seasons turn every ${view.season.length} turns. Only abilities that name a season care which one it is.`)}">${SEASON_MARK[view.season.name] ?? ''} ${view.season.name[0].toUpperCase() + view.season.name.slice(1)} <small>${view.season.turnsLeft} left</small></span>` : '') +
     (res || '<span class="chip"><i>no resources known yet</i></span>');
   $('resources').querySelectorAll<HTMLButtonElement>('[data-res]').forEach(b => { b.onclick = () => openCard(`res:${b.dataset.res}`); });
@@ -308,7 +324,8 @@ function buildOrders(): Orders {
   if (pendingCasts.length) orders.casts = [...pendingCasts];
   if (pendingPolicy) orders.policy = pendingPolicy;
   if (v.diplomacy) orders.diplomacy = [...[...diploAnswers].map(([deal, kind]) => ({ kind, deal })), ...draftOffers];
-  for (const u of v.units) {
+  const first = acting();
+  for (const u of [...v.units].sort((a, b) => (first.includes(a.id) ? first.indexOf(a.id) : 1e9) - (first.includes(b.id) ? first.indexOf(b.id) : 1e9))) {
     if (!u.mine) continue;
     const o: Orders['units'][number] = { unit: u.id };
     if (found.has(u.id)) o.found = true;
@@ -493,6 +510,7 @@ function onTap(tile: number) {
     const boarding = sel && unit?.mine && specialStep(sel, tile) === 'board';
     if (sel && sel.mine && tile !== sel.tile && (!(unit && unit.mine) || boarding) && !submitted) {
       // order a move
+      if (!canOrder(sel.id)) return;
       found.delete(sel.id);
       const p = planPath(sel, tile);
       if (p.length) { paths.set(sel.id, p); if (canStand(sel, tile)) goals.set(sel.id, tile); else goals.delete(sel.id); }
@@ -516,6 +534,7 @@ function openCard(key: string) {
 }
 
 function renderPanel() {
+  if (view?.ap) drawTop(); // the orders chip counts the moves given so far
   renderer.selectedUnit = selection?.kind === 'unit' ? selection.id : null;
   renderer.selectedCity = selection?.kind === 'city' ? selection.id : null;
   renderer.reachable = new Set();
@@ -983,7 +1002,7 @@ function wirePanel() {
   const hold = document.getElementById('u-hold');
   if (hold && selection?.kind === 'unit') { const id = selection.id; hold.onclick = () => { paths.delete(id); goals.delete(id); renderPanel(); }; }
   const fb = document.getElementById('u-found');
-  if (fb && selection?.kind === 'unit') { const id = selection.id; fb.onclick = () => { found.add(id); paths.delete(id); goals.delete(id); renderPanel(); }; }
+  if (fb && selection?.kind === 'unit') { const id = selection.id; fb.onclick = () => { if (!canOrder(id)) return; found.add(id); paths.delete(id); goals.delete(id); renderPanel(); }; }
   const back = document.getElementById('pback');
   if (back && selection?.kind === 'card') { const b = selection.back; back.onclick = () => { selection = b; renderPanel(); }; }
   if (selection?.kind === 'city') {
@@ -1447,6 +1466,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   openTree: { title: 'Visible tree', help: 'Every discovery in the match, and what leads to each, is shown on the tree from the start.', off: 'Off: the tree shows only what you have found; the rest is unknown.' },
   science: { title: 'Discovery', help: 'Only with the visible tree. Pondering: pick a topic and find something linked to it. Science: pick any discovery on the tree as a goal, however far; research works toward it step by step.', off: 'Pondering: choose a topic; what it yields is hidden until found.', on: 'Science: choose any goal on the tree; research pays for each step on the way.', labels: ['Science', 'Pondering'] },
   seasons: { title: 'Seasons', help: 'Spring, summer, autumn and winter turn in a cycle. Seasons change nothing by themselves: only abilities that name a season ("in winter: ...") care, and new verbs can hasten the seasons or make a unit ignore them.', off: 'Off: no seasons.' },
+  actionPoints: { title: 'Action points', help: 'A shared pool of orders each turn for all your units: 3, plus 1 per city, plus what buildings and abilities add ("+1 action point each turn"). Every unit you move, or that founds a city, spends one; the rest hold. You cannot move everything every turn, so pick what matters.', off: 'Off: every unit can move every turn.' },
   ruins: { title: 'Ruins', help: 'Old ruins (Ω) lie scattered on the land. The first unit to enter one searches it, once: usually it finds something (resources, lore for pondering, a relic that raises an attack face, old maps, survivors who join you), but about one time in three it springs a trap (a collapse, a curse, a beast, or the unit is lost). Some units, and some abilities, spring no traps and find more.', off: 'Off: no ruins.' },
   population: { title: 'Population', help: 'Cities grow in size from Food. Each citizen works one tile of the city\'s land (plains and water give Food, hills and forests production, deposits a little more) or a building as a specialist (+2 ponder power). Citizens eat 2 Food each; a surplus grows the city, a shortage shrinks it. Pick a focus for each city. Production comes from the worked tiles.', off: 'Off: a city has no size; its production comes from how much land it holds.' },
   production: { title: 'Production', help: 'Every city has a production amplifier: 100% to start. What it builds each turn is its production times the amplifier. Some buildings raise it for their city, and some abilities for every city you have ("+20% production").', off: 'Off: a city builds exactly its production each turn.' },
@@ -1547,7 +1567,7 @@ function showMenu() {
     <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('ruins')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
-    <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}</div>${toggleRow('razeCities')}</section>
+    <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}</div>${toggleRow('razeCities')}</section>
     <section class="menu-sec"><h2>Diplomacy</h2>
       <div class="setting"><div class="setting-head"><span class="setting-title">Quick pick</span><span class="setting-help">Each part below is its own On / Off / Random.</span></div>
         <div class="chips"><button class="chip-opt" data-diplo="true">All on</button><button class="chip-opt" data-diplo="false">All off</button><button class="chip-opt" data-diplo="random">Random subset</button></div></div>

@@ -1,6 +1,6 @@
 // A generic AI. It never reads hand-authored strategy: it judges generated content by its parts
 // (dice, movement, effect costs) and only uses information its player could know.
-import {
+import { actionPointsOn, affordableOrders, spendsAp,
   buildBlocker, wonderCity, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
@@ -52,7 +52,30 @@ function landmasses(state: GameState): Int32Array {
   return comp;
 }
 
+/** Action points: the realm's orders, the most pressing first, so the pool goes where it matters. */
 export function decideOrders(state: GameState, pid: number): Orders {
+  const o = planOrders(state, pid);
+  if (!actionPointsOn(state)) return o;
+  const grid = gridOf(state);
+  const rank = (uo: UnitOrder): number => {
+    if (uo.found) return 0;
+    const u = state.units[uo.unit];
+    if (!uo.path?.length || !u) return 9;
+    const end = uo.path[uo.path.length - 1];
+    const foe = unitAt(state, end), city = cityAt(state, end);
+    if ((foe && foe.owner !== pid) || (city && city.owner !== pid)) return 1; // a fight
+    if (citiesOf(state, pid).some(c => grid.distance(c.tile, end) <= 1)) return 2; // to the walls
+    if (u.type === state.content.settler) return 3;
+    if (state.ruins?.includes(end)) return 4;
+    return 5 + Math.min(3, uo.path.length / 4);
+  };
+  o.units = o.units.map((uo, i) => ({ uo, r: rank(uo), i })).sort((a, b) => a.r - b.r || a.i - b.i).map(x => x.uo);
+  const paid = affordableOrders(state, pid, o.units);
+  o.units = o.units.map(uo => (spendsAp(uo) && !paid.has(uo.unit) ? { unit: uo.unit } : uo));
+  return o;
+}
+
+function planOrders(state: GameState, pid: number): Orders {
   const p = state.players[pid];
   const orders: Orders = { player: pid, units: [], cities: [] };
   if (!p.alive) return orders;

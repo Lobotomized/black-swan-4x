@@ -270,3 +270,4 @@ details.online[open] summary { margin-bottom: 10px; }
 .lane-tabs { margin-bottom: 8px; } .lane-tabs .chip-opt.unset { border-color: #7a3b16; color: #7a3b16; }
 .focus { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 6px 0; }
 .focus .opt { justify-content: center; padding: 6px 2px; font-size: 0.85em; }
+.chip.ap.full { background: #e9d3b0; border-color: #8b2a1f; }
