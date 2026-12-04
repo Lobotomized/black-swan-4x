@@ -78,3 +78,6 @@ export const WORK_NOUNS: Record<string, string[]> = {
   sight: ['Watchtower', 'Lookout', 'Signal Fire', 'Beacon Hill'],
   ward: ['Totem', 'Warding Stones', 'Ward Circle', 'Bone Fence'],
 };
+/** Social policies: branch and policy names. */
+export const BRANCH_NOUNS = ['Way', 'Creed', 'Covenant', 'Charter', 'Doctrine', 'Canon', 'Accord', 'Oath'];
+export const POLICY_NOUNS = ['Edict', 'Custom', 'Rite', 'Vow', 'Decree', 'Precept', 'Writ', 'Usage', 'Mandate', 'Tithe', 'Muster', 'Assembly', 'Festival', 'Office'];

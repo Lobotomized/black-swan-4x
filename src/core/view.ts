@@ -4,7 +4,7 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  policiesOn, policyProblem, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
@@ -182,6 +182,17 @@ export interface PlayerView {
   winReason?: string;
   /** null when no part of diplomacy is in play */
   diplomacy: null | ViewDiplomacy;
+  /** Social policies (null when off): your culture, what the next adoption costs, and every branch */
+  policies: null | {
+    culture: number; perTurn: number; parts: { label: string; amount: number }[]; cost: number; adopted: number;
+    branches: {
+      id: string; name: string; open: boolean; crowned: boolean; problem: string; minKnown: number; excludes?: string;
+      opener: string; crown: string;
+      policies: { id: string; name: string; text: string; adopted: boolean; problem: string; requires?: string }[];
+    }[];
+    /** what each rival has adopted (public, like Civ's) */
+    rivals: { id: number; adopted: number; branches: string[] }[];
+  };
   /** Buildings outside cities (null when off): works on tiles you can see (and all of yours), and every kind you know of */
   works: null | { tiles: { tile: number; id: string; owner: number }[]; types: Record<string, ViewWork> };
   /** null when the Food mechanic is off */
@@ -467,9 +478,26 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     }) : null,
     research: scienceOn(state) ? researchView(state, p) : null,
     works: worksOn(state) ? { tiles: workTiles, types: works } : null,
+    policies: policiesOn(state) ? policiesView(state, p) : null,
     centreTile: state.centreTile,
     winReason: state.winReason,
     supply: fed ? undefined : { used: myUnits.length, cap: supplyCap(state, pid) },
+  };
+}
+
+function policiesView(state: GameState, p: PlayerState): NonNullable<PlayerView['policies']> {
+  const pc = state.content.policies!, mine = p.policies ?? [];
+  const txt = (id: string) => state.content.effects[id]?.text ?? '';
+  const cb = cultureBreakdown(state, p);
+  return {
+    culture: p.culture ?? 0, perTurn: cb.total, parts: cb.parts, cost: policyCost(state, p), adopted: adoptedCount(p),
+    branches: Object.values(pc.branches).map(b => ({
+      id: b.id, name: b.name, open: mine.includes(`branch:${b.id}`), crowned: mine.includes(`crown:${b.id}`),
+      problem: mine.includes(`branch:${b.id}`) ? '' : policyProblem(state, p, `branch:${b.id}`, true), minKnown: b.minKnown, excludes: b.excludes,
+      opener: txt(b.opener), crown: txt(b.crown),
+      policies: b.policies.map(id => ({ id, name: pc.policies[id].name, text: txt(pc.policies[id].effect), adopted: mine.includes(id), problem: mine.includes(id) ? '' : policyProblem(state, p, id, true), requires: pc.policies[id].requires })),
+    })),
+    rivals: state.players.filter(x => x.id !== p.id && x.alive && !x.wild).map(x => ({ id: x.id, adopted: adoptedCount(x), branches: (x.policies ?? []).filter(y => y.startsWith('branch:')).map(y => pc.branches[y.slice(7)].name) })),
   };
 }
 

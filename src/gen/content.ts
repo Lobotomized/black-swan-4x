@@ -1,12 +1,12 @@
 // Generates all per-match content: resources, units, buildings, effects, knowledge graph, techs.
 import { Rng } from '../core/rng';
 import type {
-  Action, Adjacency, BuildingDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, SpellDef, SpellTarget, TechDef, Terrain, UnitTypeDef, WorkDef,
+  Action, Adjacency, BranchDef, BuildingDef, PolicyDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, SpellDef, SpellTarget, TechDef, Terrain, UnitTypeDef, WorkDef,
 } from '../core/types';
 import { clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type TreeShape } from '../core/types';
 import { knowledgeNeedsIn } from '../core/engine';
 import { actionText, describeEffect, makeAction, makeEffect, mechanicAllows, validateEffect, type GenCtx, type Namer } from './effects';
-import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, resourceName, uniqueName } from './names';
+import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, BRANCH_NOUNS, POLICY_NOUNS, resourceName, uniqueName } from './names';
 
 export const UNIT_BUDGET = (tier: number) => 7.5 + tier * 2.6;
 
@@ -572,11 +572,65 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
     }
   }
 
+  // ---------------- Social policies: themed branches of policies, from the effect grammar. From their own seed
+  let policies: Content['policies'];
+  if (mechanics.policies) {
+    const pr = Rng.derive(seed, 'policies');
+    const pctx = baseCtx();
+    let pN = 0;
+    const pEffect = (host: Parameters<typeof makeEffect>[1], tier: number, budget: number, verbs: Action['kind'][], name: string) => {
+      // a verb of the branch's theme if one fits, otherwise anything the grammar allows for the realm
+      for (const v of pr.shuffle([...verbs])) {
+        const e = makeEffect(pr, host, tier, pctx, `pe${pN}`, budget, v as never);
+        if (e) { pN++; e.name = name; e.text = describeEffect(e, namer); effects[e.id] = e; return e; }
+      }
+      const e = makeEffect(pr, host, tier, pctx, `pe${pN++}`, budget);
+      if (e) { e.name = name; e.text = describeEffect(e, namer); effects[e.id] = e; }
+      return e;
+    };
+    const THEMES: Action['kind'][][] = [
+      ['culture', 'zeal', 'ponderPower', 'acclaim'],
+      ['improveFace', 'shield', 'movement', 'captureInstead', 'stealFace', 'bane'],
+      ['produce', 'harvest', 'barter', 'tariff', 'tribute'],
+      ['ponderPower', 'echo', 'ponderBoost', 'mentor', 'scholars', 'eureka'],
+      ['cityDefense', 'cityRadius', 'sight', 'prolong', 'acclaim', 'heal'],
+    ];
+    const nB = Math.max(3, Math.min(6, Math.round(4 * breadth)));
+    const order = [0, ...pr.shuffle([1, 2, 3, 4])];
+    const branches: Record<string, BranchDef> = {}, pols: Record<string, PolicyDef> = {};
+    for (let i = 0; i < nB; i++) {
+      const theme = THEMES[order[i % order.length]];
+      const id = `pb${i}`;
+      const name = uniqueName(pr, usedNames, () => `The ${pr.pick(ADJ)} ${pr.pick(BRANCH_NOUNS)}`);
+      const opener = pEffect('global', 1, 2.5, theme, name);
+      const ids: string[] = [];
+      for (let j = 0; j < 4; j++) {
+        const pid = `p${i}_${j}`;
+        const pname = uniqueName(pr, usedNames, () => `${pr.pick(ADJ)} ${pr.pick(POLICY_NOUNS)}`);
+        const e = pEffect('global', 1 + Math.floor(j / 2), 2 + j * 0.8, theme, pname);
+        if (!e) continue;
+        pols[pid] = { id: pid, name: pname, branch: id, effect: e.id, ...(j >= 2 && ids.length && pr.chance(0.6) ? { requires: pr.pick(ids) } : {}) };
+        ids.push(pid);
+      }
+      const crown = pEffect('global', Math.min(depth, 3), 6, theme, `${name}: the crown`);
+      if (!opener || !crown || !ids.length) continue;
+      branches[id] = { id, name, text: '', opener: opener.id, crown: crown.id, policies: ids, minKnown: i < 2 ? 0 : 3 * i };
+    }
+    // two of the later branches may shut each other out
+    const later = Object.keys(branches).filter(b => branches[b].minKnown > 0);
+    if (later.length >= 2 && pr.chance(0.7)) { const [a, b] = pr.shuffle(later).slice(0, 2); branches[a].excludes = b; branches[b].excludes = a; }
+    // one building makes culture, so cities can grow it
+    const firsts = Object.values(buildings).filter(b => b.tier <= 2 && !b.coastal);
+    if (firsts.length) { const b = pr.pick(firsts); const e = makeEffect(pr, 'building', b.tier, pctx, `pe${pN++}`, 99, 'culture'); if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); } }
+    policies = { branches, policies: pols };
+  }
+
   return {
     tree, mechanics, resources, units, buildings, effects, knowledge, techs, terrainResources, settler: 'settler',
     cityDefense: [{ value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }, { value: 5 }, { value: 6 }],
     ...(spells ? { spells } : {}),
     ...(works ? { works } : {}),
+    ...(policies ? { policies } : {}),
   };
 }
 

@@ -7,7 +7,7 @@ import type {
   Action, Adjacency, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
   DieKind, KnowledgeDef, PlayerState, SpellCast, SpellMods, Terrain, Topic, Trigger, Unit, UnitTypeDef, WorkDef,
 } from './types';
-import { CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP } from './types';
+import { CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP } from './types';
 
 // ---------------------------------------------------------------- helpers
 
@@ -485,6 +485,7 @@ function checkCondition(state: GameState, ctx: Ctx, cond: Condition): boolean {
     }
     case 'nearCentre': return state.centreTile !== undefined && winOn(state, 'winCentre') && tile !== undefined && gridOf(state).distance(tile, state.centreTile) <= 1;
     case 'nearWork': return tile !== undefined && worksOn(state) && [tile, ...grid.neighbors(tile)].some(n => !!workAt(state, n) && landCity(state, n)?.owner === p.id);
+    case 'policiesAtLeast': return policiesOn(state) && adoptedCount(p) >= cond.amount;
     case 'nearMonster': return tile !== undefined && state.wild !== undefined && Object.values(state.units).some(u => u.owner === state.wild && grid.distance(u.tile, tile) <= 2);
     case 'atPeace': return diploOn(state, 'peace') && Object.values(p.truces).some(t => t > state.turn);
     case 'unseen': return fogOn(state) && tile !== undefined && unseenByFoes(state, tile, p.id, ctx.unit);
@@ -850,6 +851,7 @@ function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
       event(state, 'stealLore', `${p.name} learned ${state.content.knowledge[kid].name} from ${state.players[f].name}.`, [p.id, f]);
       break;
     }
+    case 'zeal': if (policiesOn(state)) p.culture = (p.culture ?? 0) + a.amount; break;
     case 'acclaim': if (winOn(state, 'winScore')) p.acclaim = (p.acclaim ?? 0) + a.amount; break;
     case 'eureka': eureka(state, p, a.tier); break;
     case 'scry': addWatch(state, ctx.player, ctxTile(state, ctx), foeOf(ctx), a.turns); break;
@@ -1844,6 +1846,69 @@ function captureCity(state: GameState, city: City, to: number) {
   city.stalled = undefined;
 }
 
+// ---------------------------------------------------------------- Social policies
+// Culture builds up each turn (every city, plus buildings and effects that make it); it is spent on policies.
+// A branch opens with one adoption; its policies follow; adopting them all grants the branch's crown.
+
+export const policiesOn = (state: GameState) => !!state.settings.mechanics?.policies && !!state.content.policies;
+/** Policies adopted (branch openings count; crowns do not). */
+export const adoptedCount = (p: PlayerState) => (p.policies ?? []).filter(x => !x.startsWith('crown:')).length;
+export interface CulturePart { label: string; amount: number }
+/** Culture per turn, and where it comes from. */
+export function cultureBreakdown(state: GameState, p: PlayerState): { total: number; parts: CulturePart[] } {
+  const parts: CulturePart[] = [];
+  const cities = citiesOf(state, p.id);
+  if (cities.length) parts.push({ label: `${cities.length} ${cities.length === 1 ? 'city' : 'cities'}`, amount: cities.length * CULTURE_PER_CITY });
+  const group = new Map<string, number>();
+  const addG = (label: string, n: number) => { if (n) group.set(label, (group.get(label) ?? 0) + n); };
+  for (const c of cities) for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b].effects, 'culture')) if (e.action.kind === 'culture') addG(state.content.buildings[b].name, e.action.amount);
+  for (const e of FOOD_PASSIVE(state, p.globalEffects, 'culture')) if (e.action.kind === 'culture') addG(e.name, e.action.amount);
+  for (const [label, amount] of group) parts.push({ label, amount });
+  return { total: Math.max(0, parts.reduce((s, x) => s + x.amount, 0)), parts };
+}
+/** Culture the next adoption costs: it rises with every policy, and a little with every city. */
+export function policyCost(state: GameState, p: PlayerState): number {
+  const n = adoptedCount(p), cities = Math.max(1, citiesOf(state, p.id).length);
+  return Math.round((8 + 6 * n + n * n) * (1 + 0.12 * (cities - 1)));
+}
+/** Why this realm can't adopt this ('branch:<id>' or a policy id) now; '' if it can. */
+export function policyProblem(state: GameState, p: PlayerState, id: string, ignoreCulture = false): string {
+  const pc = state.content.policies;
+  if (!policiesOn(state) || !pc) return 'policies are off';
+  const mine = p.policies ?? [];
+  if (mine.includes(id)) return 'already adopted';
+  if (id.startsWith('branch:')) {
+    const b = pc.branches[id.slice(7)];
+    if (!b) return 'unknown';
+    if (p.known.length < b.minKnown) return `opens after ${b.minKnown} discoveries`;
+    if (b.excludes && mine.includes(`branch:${b.excludes}`)) return `shut out by ${pc.branches[b.excludes].name}`;
+  } else {
+    const pol = pc.policies[id];
+    if (!pol) return 'unknown';
+    if (!mine.includes(`branch:${pol.branch}`)) return `open ${pc.branches[pol.branch].name} first`;
+    if (pol.requires && !mine.includes(pol.requires)) return `needs ${pc.policies[pol.requires].name} first`;
+  }
+  if (!ignoreCulture && (p.culture ?? 0) < policyCost(state, p)) return `needs ${policyCost(state, p)} culture`;
+  return '';
+}
+function adoptPolicy(state: GameState, p: PlayerState, id: string) {
+  const pc = state.content.policies!;
+  if (policyProblem(state, p, id)) return;
+  p.culture = (p.culture ?? 0) - policyCost(state, p);
+  (p.policies ??= []).push(id);
+  const isBranch = id.startsWith('branch:');
+  const b = isBranch ? pc.branches[id.slice(7)] : pc.branches[pc.policies[id].branch];
+  const eff = isBranch ? b.opener : pc.policies[id].effect;
+  if (!p.globalEffects.includes(eff)) p.globalEffects.push(eff);
+  event(state, 'policy', isBranch ? `${p.name} embraced ${b.name}.` : `${p.name} adopted ${pc.policies[id].name}.`, [], undefined, { policy: id });
+  // every policy of the branch adopted: its crown
+  if (!p.policies.includes(`crown:${b.id}`) && b.policies.every(x => p.policies!.includes(x)) && p.policies.includes(`branch:${b.id}`)) {
+    p.policies.push(`crown:${b.id}`);
+    if (!p.globalEffects.includes(b.crown)) p.globalEffects.push(b.crown);
+    event(state, 'policy', `${p.name} completed ${b.name} and wears its crown.`, [], undefined, { crown: b.id });
+  }
+}
+
 /** Taken cities: is a fallen city destroyed rather than taken? */
 export const razeOn = (state: GameState) => !!state.settings.mechanics?.razeCities;
 function razeCity(state: GameState, city: City) {
@@ -2309,6 +2374,9 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
     }
   }
 
+  // ---- phase 1a: social policies, in player order
+  if (policiesOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.policy && state.players[pid].alive) adoptPolicy(state, state.players[pid], o.policy);
+
   // ---- phase 1b: spells (Global Effects), in player order
   if (spellsOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.casts?.length && state.players[pid].alive) castSpells(state, pid, o.casts);
 
@@ -2335,6 +2403,7 @@ function endRound(state: GameState) {
   if (worksOn(state)) razeWorks(state, terr);
   for (const p of state.players) if (p.alive) {
     for (const [r, n] of Object.entries(resourceIncome(state, p.id, terr))) p.resources[r] = (p.resources[r] ?? 0) + n;
+    if (policiesOn(state)) p.culture = (p.culture ?? 0) + cultureBreakdown(state, p).total;
   }
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) {
     const p = state.players[c.owner];

@@ -35,6 +35,8 @@ export type Condition =
   | { kind: 'nearMonster' }
   /** Buildings outside cities: this happens on or next to one of the owner's works */
   | { kind: 'nearWork' }
+  /** Social policies: the owner has adopted at least this many policies */
+  | { kind: 'policiesAtLeast'; amount: number }
   | { kind: 'moved' }
   | { kind: 'stayed' }
   | { kind: 'onWater' }
@@ -124,6 +126,9 @@ export type Action =
   // ---- Buildings outside cities (works)
   | { kind: 'fortify'; amount: number } // passive (work): your units on it or next to it roll this much higher when defending
   | { kind: 'industry'; amount: number } // passive (work): the city whose land it stands on gets this much more production
+  // ---- Social policies
+  | { kind: 'culture'; amount: number } // passive: this much more culture each turn (a building, or the whole realm)
+  | { kind: 'zeal'; amount: number } // the owner gains this much culture at once
   // ---- Victory
   | { kind: 'acclaim'; amount: number } // score victory: your score rises by this much for good
   // ---- units and cities
@@ -221,6 +226,25 @@ export interface BuildingDef {
  */
 export type NeighbourKind = Terrain | 'work' | 'city';
 export interface Adjacency { near: NeighbourKind; per: number; gives: string }
+
+/**
+ * Social policies: a branch is opened with one adoption (its opening effect); its policies are adopted one by
+ * one (some need another first); adopting them all grants the branch's crown. A branch may open only after
+ * enough discoveries, and may shut out a rival branch for good.
+ */
+export interface BranchDef {
+  id: string; name: string; text: string;
+  /** effect ids */
+  opener: string; crown: string;
+  policies: string[];
+  /** discoveries a realm must know before opening it */
+  minKnown: number;
+  /** the branch this one shuts out (and that shuts out this one) */
+  excludes?: string;
+}
+export interface PolicyDef { id: string; name: string; branch: string; effect: string; requires?: string }
+/** Social policies: culture per turn from every city, before buildings and effects. */
+export const CULTURE_PER_CITY = 1;
 
 /**
  * Buildings outside cities: a work raised by a city on a tile of its land. It does one thing, from the
@@ -363,6 +387,8 @@ export interface Mechanics {
   spells: boolean;
   /** Buildings outside cities: cities raise works on the tiles of their land (mines, farms, forts, towers...) */
   works: boolean;
+  /** Social policies: realms earn culture and spend it on policies in themed branches; finishing a branch grants its crown */
+  policies: boolean;
   /** Learn in order: nothing can be learned (found, researched, traded, stolen) before everything its effect names is known */
   strictOrder: boolean;
   /** Taken cities: a city that falls is destroyed (on) instead of changing hands (off, the standard game) */
@@ -381,7 +407,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
-  works: false, neighbourhood: false, razeCities: false, strictOrder: false,
+  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -436,6 +462,8 @@ export interface Content {
   spells?: Record<string, SpellDef>;
   /** Buildings outside cities: every work in the match */
   works?: Record<string, WorkDef>;
+  /** Social policies: branches and the policies in them */
+  policies?: { branches: Record<string, BranchDef>; policies: Record<string, PolicyDef> };
   /** terrain → resources that terrain can yield */
   terrainResources: Record<Terrain, string[]>;
   settler: string; // unit id of the base settler
@@ -498,6 +526,9 @@ export interface PlayerState {
   acclaim?: number;
   /** Science: the discovery (or refinement) the realm works toward, and the research gathered for the current step */
   research?: { target: string; progress: number };
+  /** Social policies: culture stored, and what was adopted ('branch:<id>' opens a branch; policy ids; 'crown:<id>' for finished branches) */
+  culture?: number;
+  policies?: string[];
   /** Global Effects: refinements per spell, and the turn each spell is ready again */
   spellMods?: Record<string, SpellMods>;
   spellReady?: Record<string, number>;
@@ -654,4 +685,4 @@ export interface GameSettings {
 // ---------------- orders ----------------
 export interface UnitOrder { unit: number; path?: number[]; found?: boolean }
 export interface CityOrder { city: number; build?: string | null }
-export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[] }
+export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string }

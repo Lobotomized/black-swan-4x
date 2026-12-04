@@ -16,7 +16,7 @@ const UNIT_COMBAT: Combo[] = [
   { trigger: 'combatStart', target: 'enemy', actions: ['removeLowestFace', 'reroll', 'blind'] },
   { trigger: 'combatStart', target: 'owner', actions: ['truce', 'envoy'] },
   { trigger: 'combatWin', target: 'self', actions: ['improveFace', 'movement', 'stealFace', 'razeTerrain', 'heal'] },
-  { trigger: 'combatWin', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'ponderPower', 'stealThought', 'forget', 'tribute', 'spoil', 'predict', 'scry', 'stealLore', 'barter', 'eureka', 'blight'] },
+  { trigger: 'combatWin', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'ponderPower', 'stealThought', 'forget', 'tribute', 'spoil', 'predict', 'scry', 'stealLore', 'barter', 'eureka', 'blight', 'zeal'] },
   { trigger: 'combatWin', target: 'adjacentFriendly', actions: ['shield'] },
   { trigger: 'combatLose', target: 'self', actions: ['teleport', 'split', 'sacrifice'] },
   { trigger: 'combatLose', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'reveal', 'inspire', 'spoil', 'envoy'] },
@@ -41,24 +41,24 @@ export const COMBOS: Record<Host, Combo[]> = {
   ],
   building: [
     { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce', 'summon', 'heal'] },
-    { trigger: 'passive', target: 'thisCity', actions: ['harvest', 'sight', 'tariff', 'ward'] },
+    { trigger: 'passive', target: 'thisCity', actions: ['harvest', 'sight', 'tariff', 'ward', 'culture'] },
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['shield', 'movement'] },
     { trigger: 'buildingBuilt', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'coastalDefense', 'flood', 'drain', 'fog'] },
     { trigger: 'buildingBuilt', target: 'allCities', actions: ['cityDefense'] },
-    { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry', 'prolong', 'barter', 'acclaim', 'eureka', 'channel'] },
+    { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry', 'prolong', 'barter', 'acclaim', 'eureka', 'channel', 'zeal'] },
   ],
   global: [
-    { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight', 'tariff', 'scholars', 'bane', 'mentor', 'attune'] },
+    { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight', 'tariff', 'scholars', 'bane', 'mentor', 'attune', 'culture'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'shield'] },
     { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce'] },
     ...UNIT_COMBAT,
-    { trigger: 'ponderComplete', target: 'owner', actions: ['produce', 'harvest', 'scry', 'prolong', 'barter', 'acclaim', 'channel'] },
+    { trigger: 'ponderComplete', target: 'owner', actions: ['produce', 'harvest', 'scry', 'prolong', 'barter', 'acclaim', 'channel', 'zeal'] },
     { trigger: 'ponderComplete', target: 'allCities', actions: ['ponderBoost', 'cityDefense'] },
     { trigger: 'ponderComplete', target: 'unitsOfType', actions: ['improveFace', 'shield', 'growDie', 'shrinkDie', 'heal'] },
     { trigger: 'cityFounded', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'ponderBoost', 'flood', 'drain'] },
     { trigger: 'cityFounded', target: 'owner', actions: ['produce', 'harvest', 'ponderPower', 'prolong', 'eureka'] },
     { trigger: 'cityCaptured', target: 'thisCity', actions: ['cityDefense'] },
-    { trigger: 'cityCaptured', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'tribute', 'spoil', 'forget', 'stealThought', 'stealLore', 'acclaim'] },
+    { trigger: 'cityCaptured', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'tribute', 'spoil', 'forget', 'stealThought', 'stealLore', 'acclaim', 'zeal'] },
     { trigger: 'buildingBuilt', target: 'thisCity', actions: ['ponderBoost', 'produce', 'cityDefense'] },
   ],
 };
@@ -68,7 +68,7 @@ const ONE_SHOT: Trigger[] = ['buildingBuilt', 'cityFounded', 'cityCaptured'];
 const STACKING: ActionKind[] = ['addFace', 'improveFace', 'cityRadius', 'cityDefense', 'coastalDefense', 'stealFace', 'growDie', 'shrinkDie'];
 const WATER_ONLY: ActionKind[] = ['carry', 'waterMovement'];
 /** passives the generator may roll at random (water ones and drawbacks are handed out on purpose) */
-const RANDOM_PASSIVE: ActionKind[] = ['explode', 'convert', 'ambush', 'echo', 'harvest', 'forage', 'siege', 'sight', 'veil', 'tariff', 'scholars', 'toughness', 'pierce', 'regenerate', 'bane', 'mentor', 'attune'];
+const RANDOM_PASSIVE: ActionKind[] = ['explode', 'convert', 'ambush', 'echo', 'harvest', 'forage', 'siege', 'sight', 'veil', 'tariff', 'scholars', 'toughness', 'pierce', 'regenerate', 'bane', 'mentor', 'attune', 'culture'];
 const NEEDS_FOE: ActionKind[] = ['blight', 'stealThought', 'forget', 'tribute', 'spoil', 'stealFace', 'envoy', 'stealLore'];
 const COMBAT_TRIGGERS: Trigger[] = ['combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
 
@@ -148,6 +148,8 @@ export function actionValue(a: Action): number {
     case 'tame': return 2.5;
     case 'ward': return 1.2 * a.radius;
     case 'fortify': return 1.2 * a.amount;
+    case 'culture': return 1.4 * a.amount;
+    case 'zeal': return 0.35 * a.amount;
     case 'industry': return 1.3 * a.amount;
     case 'split': return 3;
     case 'summon': return 0.8 * a.turns;
@@ -233,6 +235,8 @@ export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number
     case 'tame': return { kind };
     case 'ward': return { kind, radius: rng.range(1, 2) };
     case 'fortify': return { kind, amount: rng.range(1, 1 + Math.ceil(tier / 2)) };
+    case 'culture': return { kind, amount: rng.range(1, 1 + Math.floor(tier / 2)) };
+    case 'zeal': return { kind, amount: rng.range(2, 3 + tier * 2) };
     case 'industry': return { kind, amount: rng.range(1, 1 + Math.ceil(tier / 2)) };
     case 'summon': return { kind, turns: rng.range(2, 3) };
     case 'convert': return { kind, chance: rng.pick([0.25, 0.35, 0.5]) };
@@ -271,6 +275,7 @@ function makeConditions(rng: Rng, trigger: Trigger, ctx: GenCtx, host: Host, dom
   if (ctx.mechanics?.winCentre && unitT && host !== 'building') opts.push(() => ({ kind: 'nearCentre' }));
   if ((ctx.mechanics?.monstersLand || ctx.mechanics?.monstersWater || ctx.mechanics?.monstersAmphibious) && trigger !== 'ponderComplete') opts.push(() => ({ kind: 'nearMonster' }));
   if (ctx.mechanics?.works && unitT && host !== 'building') opts.push(() => ({ kind: 'nearWork' }));
+  if (ctx.mechanics?.policies) opts.push(() => ({ kind: 'policiesAtLeast', amount: rng.range(2, 6) }));
   if (ctx.mechanics?.food !== false) opts.push(() => rng.chance(0.6) ? { kind: 'foodSpare', amount: rng.range(1, 4) } : { kind: 'hungry' });
   if (!opts.length) return [];
   const c = rng.pick(opts)();
@@ -384,7 +389,7 @@ export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   winConquest: [], winDominion: [], winScore: ['acclaim'], winCentre: [], winFood: [], winStock: [],
   monstersLand: ['bane', 'tame', 'ward'], monstersWater: ['bane', 'tame', 'ward'], monstersAmphibious: ['bane', 'tame', 'ward'],
   openTree: [], science: ['eureka', 'mentor'], spells: ['smite', 'blight', 'attune', 'channel', 'empower'],
-  works: ['fortify', 'industry'], neighbourhood: [], razeCities: [], strictOrder: [],
+  works: ['fortify', 'industry'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['culture', 'zeal'],
 };
 /** Grammar conditions that belong to an optional mechanic. */
 export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> = {
@@ -399,7 +404,7 @@ export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> =
   winConquest: [], winDominion: [], winScore: [], winCentre: ['nearCentre'], winFood: [], winStock: [],
   monstersLand: ['nearMonster'], monstersWater: ['nearMonster'], monstersAmphibious: ['nearMonster'],
   openTree: [], science: [], spells: [],
-  works: ['nearWork'], neighbourhood: [], razeCities: [], strictOrder: [],
+  works: ['nearWork'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['policiesAtLeast'],
 };
 export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean {
   if (!m) return true;
@@ -491,6 +496,7 @@ function condText(c: Condition, n: Namer): string {
     case 'nearCentre': return 'at or next to the centre';
     case 'nearMonster': return 'with a monster within two tiles';
     case 'nearWork': return 'on or next to one of your works';
+    case 'policiesAtLeast': return `if you have adopted ${c.amount}+ policies`;
     case 'moved': return 'if it moved';
     case 'stayed': return 'if it held its ground';
     case 'onWater': return 'on water';
@@ -573,6 +579,8 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'attune': return `your spells cost ${a.amount} less of each resource`;
     case 'channel': return 'every spell of yours is ready to cast again';
     case 'empower': return ({ power: 'the spell grows stronger', cheaper: 'the spell costs less', radius: 'the spell reaches farther', quicker: 'the spell is ready sooner' } as const)[a.what];
+    case 'culture': return `+${a.amount} culture each turn`;
+    case 'zeal': return `${tgt === 'you' ? 'you gain' : tgt + ' gains'} ${a.amount} culture`;
     case 'fortify': return `your units on it or next to it roll ${a.amount} higher when defending`;
     case 'industry': return `the city whose land it stands on gets +${a.amount} production`;
     case 'ward': return `monsters will not come within ${a.radius} ${a.radius === 1 ? 'tile' : 'tiles'} of this city's land`;

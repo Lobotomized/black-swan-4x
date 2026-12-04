@@ -37,6 +37,8 @@ let pendingCasts: SpellCast[] = [];
 let aiming: string | null = null;
 /** Buildings outside cities: a work waiting for its tile */
 let placing: { city: number; work: string; sites: number[] } | null = null;
+/** Social policies: the policy (or branch) to adopt when the turn ends */
+let pendingPolicy: string | null = null;
 let submitted = false;
 // diplomacy this turn: answers to offers, and new offers drafted
 const diploAnswers = new Map<number, 'accept' | 'decline'>();
@@ -45,7 +47,7 @@ let offerTo: number | null = null;
 
 type Selection =
   | { kind: 'unit'; id: number } | { kind: 'city'; id: number } | { kind: 'tile'; tile: number }
-  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'spells' } | { kind: 'card'; key: string; back: Selection }
+  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'card'; key: string; back: Selection }
   | null;
 let selection: Selection = null;
 let openScreen: 'tree' | 'tech' | 'diplo' | null = null;
@@ -66,7 +68,7 @@ requestAnimationFrame(frame);
 function startSession(s: Session) {
   session?.close?.();
   session = s;
-  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; pendingCasts = []; aiming = null; placing = null;
+  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; pendingCasts = []; aiming = null; placing = null; pendingPolicy = null;
   view = null;
   closeScreen();
   s.subscribe(onSessionEvent);
@@ -90,7 +92,7 @@ function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     submitted = false;
-    paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; pendingCasts = []; aiming = null; placing = null;
+    paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; pendingCasts = []; aiming = null; placing = null; pendingPolicy = null;
     diploAnswers.clear(); draftOffers = [];
     // keep marching toward stored destinations
     for (const [uid, goal] of [...goals]) {
@@ -158,11 +160,19 @@ function drawTop() {
   const sb = $<HTMLButtonElement>('btn-spells');
   sb.hidden = !view.spells;
   sb.textContent = pendingCasts.length ? `Spells (${pendingCasts.length})` : 'Spells';
+  const pb = $<HTMLButtonElement>('btn-policies');
+  pb.hidden = !view.policies;
+  const canAdopt = !!view.policies && view.policies.culture >= view.policies.cost && !pendingPolicy && view.policies.branches.some(b => (!b.open && !b.problem) || b.policies.some(x => !x.adopted && !x.problem));
+  pb.textContent = pendingPolicy ? 'Policies (1)' : 'Policies';
+  pb.title = view.policies ? `Social policies: ${view.policies.culture} culture (+${view.policies.perTurn} a turn); the next costs ${view.policies.cost}` : '';
+  pb.classList.toggle('must-ponder', canAdopt && !submitted);
   const dip = $<HTMLButtonElement>('btn-diplo');
   dip.hidden = !view.diplomacy;
   const waiting = view.diplomacy?.incoming.filter(d => !diploAnswers.has(d.id)).length ?? 0;
   dip.textContent = waiting ? `Diplomacy (${waiting})` : 'Diplomacy';
   dip.classList.toggle('must-ponder', waiting > 0 && !submitted);
+  // the panel starts below the top bar, however many rows it wraps to
+  document.documentElement.style.setProperty('--top', `${Math.max(76, topbar.getBoundingClientRect().bottom + 8)}px`);
 }
 
 $('btn-end').onclick = () => endTurn();
@@ -170,6 +180,7 @@ $('btn-book').onclick = () => toggleScreen('tree');
 $('btn-tech').onclick = () => toggleScreen('tech');
 $('btn-diplo').onclick = () => toggleScreen('diplo');
 $('btn-spells').onclick = () => { aiming = null; selection = selection?.kind === 'spells' ? null : { kind: 'spells' }; renderPanel(); };
+$('btn-policies').onclick = () => { selection = selection?.kind === 'policies' ? null : { kind: 'policies' }; renderPanel(); };
 $('btn-victory').onclick = () => { selection = selection?.kind === 'victory' ? null : { kind: 'victory' }; renderPanel(); };
 $('btn-log').onclick = () => { selection = selection?.kind === 'log' ? null : { kind: 'log' }; renderPanel(); };
 
@@ -209,6 +220,7 @@ function buildOrders(): Orders {
   if (ponderChoice) orders.ponder = ponderChoice;
   if (researchChoice !== null) orders.research = researchChoice;
   if (pendingCasts.length) orders.casts = [...pendingCasts];
+  if (pendingPolicy) orders.policy = pendingPolicy;
   if (v.diplomacy) orders.diplomacy = [...[...diploAnswers].map(([deal, kind]) => ({ kind, deal })), ...draftOffers];
   for (const u of v.units) {
     if (!u.mine) continue;
@@ -438,6 +450,7 @@ function renderPanel() {
   else if (selection.kind === 'ponder') html += ponderPanel();
   else if (selection.kind === 'diplo') html += diploPanel();
   else if (selection.kind === 'spells') html += spellPanel();
+  else if (selection.kind === 'policies') html += policyPanel();
   else if (selection.kind === 'victory') { html += victoryPanel(); victorySeen = true; drawTop(); }
   else if (selection.kind === 'card') html += cardPanel(selection.key, selection.back);
   panel.innerHTML = html;
@@ -710,6 +723,35 @@ function aimAt(tile: number) {
   selection = { kind: 'spells' }; drawTop(); renderPanel();
 }
 
+/** Social policies: culture, the next adoption, and every branch. */
+function policyPanel(): string {
+  const v = view!, pv = v.policies!;
+  const short = pv.culture < pv.cost;
+  let h = `<h2>Social policies</h2><div class="meta">${pv.culture} culture, +${pv.perTurn} each turn · the next policy costs ${pv.cost} · ${pv.adopted} adopted</div>`;
+  h += `<p class="muted small">Culture: ${pv.parts.map(x => `${esc(x.label)} +${x.amount}`).join(', ') || 'none yet'}. Each policy raises the price of the next; more cities raise it a little too.</p>`;
+  if (pendingPolicy) {
+    const name = pendingPolicy.startsWith('branch:') ? pv.branches.find(b => `branch:${b.id}` === pendingPolicy)?.name : pv.branches.flatMap(b => b.policies).find(x => x.id === pendingPolicy)?.name;
+    h += `<p><b>Adopting ${esc(name ?? '')}</b> when you end the turn.</p>`;
+  } else if (short) h += `<p class="muted">${pv.cost - pv.culture} more culture until you can adopt a policy${pv.perTurn ? ` (about ${Math.ceil((pv.cost - pv.culture) / pv.perTurn)} turns)` : ''}.</p>`;
+  const btn = (id: string, problem: string) => {
+    const sel = pendingPolicy === id;
+    if (problem) return `<span class="muted small">${esc(problem)}</span>`;
+    if (short && !sel) return `<span class="muted small">needs ${pv.cost} culture</span>`;
+    return `<button class="ink-btn small ${sel ? '' : 'primary'}" data-adopt="${esc(id)}" ${submitted ? 'disabled' : ''}>${sel ? 'Cancel' : 'Adopt'}</button>`;
+  };
+  for (const b of pv.branches) {
+    const ex = b.excludes ? pv.branches.find(x => x.id === b.excludes)?.name : undefined;
+    h += `<div class="deal branch"><p><b>${esc(b.name)}</b> <span class="muted">${b.crowned ? '· complete' : b.open ? '· embraced' : b.minKnown ? `· opens after ${b.minKnown} discoveries` : ''}${ex ? ` · shuts out ${esc(ex)}` : ''}</span></p>`;
+    h += `<p class="small">Embracing it: ${esc(b.opener)}</p>`;
+    if (!b.open) h += `<p>${btn(`branch:${b.id}`, b.problem)}</p>`;
+    h += `<ul class="abilities">${b.policies.map(x => `<li>${x.adopted ? '✓ ' : ''}<b>${esc(x.name)}</b>: ${esc(x.text)}${x.requires && !x.adopted ? ` <span class="muted small">(after ${esc(b.policies.find(y => y.id === x.requires)?.name ?? '')})</span>` : ''}${b.open && !x.adopted ? ` ${btn(x.id, x.problem)}` : ''}</li>`).join('')}</ul>`;
+    h += `<p class="small ${b.crowned ? '' : 'muted'}">Crown (all ${b.policies.length} adopted): ${esc(b.crown)}</p></div>`;
+  }
+  if (pv.rivals.length) h += `<h3>Rivals</h3>${pv.rivals.map(r => `<p class="small"><b style="color:${v.players[r.id].color}">${esc(v.players[r.id].name)}</b>: ${r.adopted} adopted${r.branches.length ? ` (${r.branches.map(esc).join(', ')})` : ''}</p>`).join('')}`;
+  h += `<details class="how"><summary>How policies work</summary><p>Every city makes culture each turn, and some buildings and discoveries make more. Spend it to embrace a branch (its opening effect) or adopt a policy in a branch you have embraced; some policies need another first. Adopt every policy of a branch to win its crown. Later branches open only after enough discoveries, and some branches shut each other out. Adoption happens when you end the turn.</p></details>`;
+  return h;
+}
+
 let victorySeen = false;
 /** Every way to win in play, with each realm's progress. All of it is public. */
 function victoryPanel(): string {
@@ -814,6 +856,7 @@ function wireCards(root: HTMLElement) {
 
 function wirePanel() {
   if (selection?.kind === 'spells') wireSpells();
+  if (selection?.kind === 'policies') panel.querySelectorAll<HTMLButtonElement>('[data-adopt]').forEach(b => { b.onclick = () => { pendingPolicy = pendingPolicy === b.dataset.adopt ? null : b.dataset.adopt!; drawTop(); renderPanel(); }; });
   const vc = document.getElementById('v-centre');
   if (vc && view?.centreTile !== undefined) { const t = view.centreTile; vc.onclick = () => renderer.centerOn(t); }
   const hold = document.getElementById('u-hold');
@@ -1215,6 +1258,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   monstersAmphibious: { title: 'Shore monsters', help: 'Amphibious beasts that lair on the coast and hunt on land and water alike.', off: 'Off: no amphibious beasts.' },
   openTree: { title: 'Visible tree', help: 'Every discovery in the match, and what leads to each, is shown on the tree from the start.', off: 'Off: the tree shows only what you have found; the rest is unknown.' },
   science: { title: 'Discovery', help: 'Only with the visible tree. Pondering: pick a topic and find something linked to it. Science: pick any discovery on the tree as a goal, however far; research works toward it step by step.', off: 'Pondering: choose a topic; what it yields is hidden until found.', on: 'Science: choose any goal on the tree; research pays for each step on the way.', labels: ['Science', 'Pondering'] },
+  policies: { title: 'Social policies', help: 'Cities make culture each turn; spend it on policies in themed branches (in the style of Civilization V). Embrace a branch, adopt its policies one by one, and finish it for its crown. Later branches open with more discoveries; some shut each other out. Every policy comes from the effect grammar.', off: 'Off: no culture and no policies.' },
   spells: { title: 'Global Effects', help: 'A spellbook: spells are discoveries in the knowledge tree, refined like any tech. Cast one by spending resources, on a tile you can see or on your whole realm: bolts, curses, blessings, summons, fog, blight, bounty.', off: 'Off: no spells.' },
   strictOrder: { title: 'Learn in order', help: 'Nothing can be learned before everything it names: a unit whose ability yields a resource needs that resource first, a spell needs the resources it costs, a discovery that acts on a unit needs that unit. Applies to pondering, research, trades and theft alike.', off: 'Off: a discovery can come before what it names (it simply waits to work).', on: 'On: each discovery waits until everything it names is known.' },
   razeCities: { title: 'Taken cities', help: 'What happens to a city when it falls: it changes hands, or it is destroyed. A fallen capital still ends its realm under Conquest; destroyed, its other cities are destroyed with it.', off: 'Conquer: a taken city joins the attacker.', on: 'Destroy: a taken city is razed to the ground, and its land is free again.', labels: ['Destroy', 'Conquer'] },
@@ -1304,7 +1348,7 @@ function showMenu() {
       ${toggleRow('fog')}
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
-    <section class="menu-sec"><h2>Cities</h2>${toggleRow('works')}${toggleRow('neighbourhood')}</section>
+    <section class="menu-sec"><h2>Cities</h2>${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('policies')}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}</div>${toggleRow('razeCities')}</section>
     <section class="menu-sec"><h2>Diplomacy</h2>

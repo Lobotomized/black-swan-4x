@@ -6,7 +6,7 @@ import {
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
   defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
-  worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem,
+  policiesOn, policyProblem, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem,
 } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { SpellCast, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
@@ -109,6 +109,7 @@ export function decideOrders(state: GameState, pid: number): Orders {
   else orders.ponder = choosePonder(state, p, rng);
 
   // ---------------- spells (Global Effects): one cast a turn, where it helps
+  if (policiesOn(state)) { const pol = choosePolicy(state, p); if (pol) orders.policy = pol; }
   if (spellsOn(state)) { const c = chooseCast(state, p, enemiesVisible, myCities, vis); if (c) orders.casts = [c]; }
 
   // ---------------- diplomacy (only parts that are in play)
@@ -449,6 +450,31 @@ function bestWork(state: GameState, p: PlayerState, c: City, tight: boolean, res
       // works next to the city or to other works help neighbourhoods that look for them
       sc *= 18 / (w.cost + 10);
       if (!best || sc > best.score) best = { build: `work:${w.id}:${t}`, score: sc };
+    }
+  }
+  return best;
+}
+
+/** Social policies: adopt the best affordable policy, finishing open branches before opening new ones. */
+function choosePolicy(state: GameState, p: PlayerState): string | undefined {
+  const pc = state.content.policies!;
+  const mine = p.policies ?? [];
+  const val = (eff: string) => state.content.effects[eff]?.cost ?? 1;
+  let best: string | undefined, bs = -Infinity;
+  for (const b of Object.values(pc.branches).sort((a, c) => a.id.localeCompare(c.id))) {
+    if (!mine.includes(`branch:${b.id}`)) {
+      if (policyProblem(state, p, `branch:${b.id}`)) continue;
+      // a new branch: its opening, and what lies inside it
+      const sc = val(b.opener) + b.policies.reduce((s, x) => s + val(pc.policies[x].effect), 0) / b.policies.length * 0.5 - mine.filter(x => x.startsWith('branch:')).length * 0.8;
+      if (sc > bs) { bs = sc; best = `branch:${b.id}`; }
+      continue;
+    }
+    const left = b.policies.filter(x => !mine.includes(x)).length;
+    for (const id of b.policies) {
+      if (policyProblem(state, p, id)) continue;
+      // the last policies of a branch bring its crown
+      const sc = val(pc.policies[id].effect) + (left === 1 ? val(b.crown) : 1 / left);
+      if (sc > bs) { bs = sc; best = id; }
     }
   }
   return best;
