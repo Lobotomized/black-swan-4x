@@ -59,7 +59,7 @@ function problems(s: GameState): string[] {
     for (const g of p.globalEffects) if (!s.content.effects[g]) e.push(`${p.name} holds unknown effect ${g}`);
   }
   const held = new Map<string, number>();
-  for (const c of Object.values(s.cities)) for (const b of c.buildings) if (s.content.buildings[b]?.wonder) held.set(b, (held.get(b) ?? 0) + 1);
+  for (const c of Object.values(s.cities)) for (const b of c.buildings) if (s.content.buildings[b]?.wonder && !s.content.buildings[b]?.natural) held.set(b, (held.get(b) ?? 0) + 1);
   for (const [b, n] of held) if (n > 1) e.push(`wonder ${b} stands ${n} times`);
   return e;
 }
