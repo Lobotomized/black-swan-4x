@@ -760,6 +760,16 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
     laneTree('magic');
   }
 
+  // ---------------- Ruins: a unit or two that know how to search them. From their own seed, after everything else
+  if (mechanics.ruins) {
+    const rr = Rng.derive(seed, 'ruins');
+    const pool = Object.values(units).filter(u => !u.monster && !u.canFound && u.domain !== 'water' && u.tier <= 2);
+    for (const u of rr.shuffle(pool).slice(0, 1)) {
+      const e = makeEffect(rr, 'unit', u.tier, baseCtx(), `rv${u.id}`, 99, 'delve');
+      if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; u.effects.push(e.id); }
+    }
+  }
+
   return {
     tree, mechanics, resources, units, buildings, effects, knowledge, techs, terrainResources, settler: 'settler',
     cityDefense: [{ value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }, { value: 5 }, { value: 6 }],

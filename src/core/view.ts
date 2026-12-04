@@ -194,6 +194,8 @@ export interface PlayerView {
   };
   /** the tile to hold (Hold the centre), if in play */
   centreTile?: number;
+  /** Ruins: unexplored ruins on tiles you have seen */
+  ruins?: number[];
   /** how the match was won */
   winReason?: string;
   /** null when no part of diplomacy is in play */
@@ -522,6 +524,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       return [{ id: b.id, name: b.name, ...(at ? { city: at.name, owner: at.owner } : {}) }];
     }) : null,
     centreTile: state.centreTile,
+    ...(state.ruins ? { ruins: state.ruins.filter(explored) } : {}),
     winReason: state.winReason,
     supply: fed ? undefined : { used: myUnits.length, cap: supplyCap(state, pid) },
   };

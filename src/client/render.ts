@@ -351,6 +351,14 @@ export class MapRenderer {
       ctx.fillText('✦', c.x, c.y); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     }
 
+    // ruins: a broken arch on tiles not yet searched
+    if (v.ruins?.length) {
+      ctx.save();
+      ctx.font = `bold ${unitScale * 0.62}px Georgia, serif`; ctx.fillStyle = '#5a3a1c'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const t of v.ruins) { const c = g.center(t); ctx.fillText('Ω', c.x, c.y); }
+      ctx.restore();
+    }
+
     // works outside cities: a small mark in the lower part of the tile, in the owner's colour
     if (v.works) {
       const r = 0.36 * unitScale;

@@ -169,7 +169,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω',
 };
 let rulesKey = '';
 function drawRules() {
@@ -1437,6 +1437,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   openTree: { title: 'Visible tree', help: 'Every discovery in the match, and what leads to each, is shown on the tree from the start.', off: 'Off: the tree shows only what you have found; the rest is unknown.' },
   science: { title: 'Discovery', help: 'Only with the visible tree. Pondering: pick a topic and find something linked to it. Science: pick any discovery on the tree as a goal, however far; research works toward it step by step.', off: 'Pondering: choose a topic; what it yields is hidden until found.', on: 'Science: choose any goal on the tree; research pays for each step on the way.', labels: ['Science', 'Pondering'] },
   seasons: { title: 'Seasons', help: 'Spring, summer, autumn and winter turn in a cycle. Seasons change nothing by themselves: only abilities that name a season ("in winter: ...") care, and new verbs can hasten the seasons or make a unit ignore them.', off: 'Off: no seasons.' },
+  ruins: { title: 'Ruins', help: 'Old ruins (Ω) lie scattered on the land. The first unit to enter one searches it, once: usually it finds something (resources, lore for pondering, a relic that raises an attack face, old maps, survivors who join you), but about one time in three it springs a trap (a collapse, a curse, a beast, or the unit is lost). Some units, and some abilities, spring no traps and find more.', off: 'Off: no ruins.' },
   population: { title: 'Population', help: 'Cities grow in size from Food. Each citizen works one tile of the city\'s land (plains and water give Food, hills and forests production, deposits a little more) or a building as a specialist (+2 ponder power). Citizens eat 2 Food each; a surplus grows the city, a shortage shrinks it. Pick a focus for each city. Production comes from the worked tiles.', off: 'Off: a city has no size; its production comes from how much land it holds.' },
   production: { title: 'Production', help: 'Every city has a production amplifier: 100% to start. What it builds each turn is its production times the amplifier. Some buildings raise it for their city, and some abilities for every city you have ("+20% production").', off: 'Off: a city builds exactly its production each turn.' },
   wonders: { title: 'Wonders', help: 'Great buildings, each a discovery, that only one city in the world can raise. They take no building slot and give a lot; if a rival finishes one first, your work on it is lost.', off: 'Off: no wonders.' },
@@ -1533,7 +1534,7 @@ function showMenu() {
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
     <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}</section>
-    <section class="menu-sec"><h2>World</h2>${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
+    <section class="menu-sec"><h2>World</h2>${toggleRow('ruins')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}</div>${toggleRow('razeCities')}</section>
     <section class="menu-sec"><h2>Diplomacy</h2>

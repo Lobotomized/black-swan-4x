@@ -2389,6 +2389,77 @@ function moveMonsters(state: GameState) {
   }
   resolveMovement(state, paths);
 }
+// ---------------------------------------------------------------- Ruins (optional)
+// One-time sites. The first unit to enter one searches it: most give a reward, some spring a trap.
+// What a ruin holds is rolled from its own seed when it is entered, so it never shifts any other roll.
+export const ruinsOn = (state: GameState) => !!state.settings.mechanics?.ruins;
+/** Does this unit spring no traps (its own trait, or a realm-wide one)? */
+export function delves(state: GameState, u: Unit): boolean {
+  return passives(state, u.type, 'delve').length > 0 || FOOD_PASSIVE(state, state.players[u.owner]?.globalEffects ?? [], 'delve').length > 0;
+}
+export const RUIN_TRAP_CHANCE = 0.3;
+function exploreRuin(state: GameState, u: Unit, tile: number) {
+  const at = state.ruins?.indexOf(tile) ?? -1;
+  if (at < 0) return;
+  state.ruins!.splice(at, 1);
+  const p = state.players[u.owner];
+  const rng = Rng.derive(state.seed, `ruin${tile}`);
+  const who = `${p.name}'s ${state.content.units[u.type].name}`;
+  const safe = delves(state, u);
+  const more = safe ? 2 : 1;
+  const grid = gridOf(state);
+  let text = '';
+  if (!safe && rng.chance(RUIN_TRAP_CHANCE)) {
+    const traps = ['collapse', 'collapse', 'curse', 'curse', 'lost', ...(monstersOn(state) ? ['beast', 'beast'] : [])];
+    const t = rng.pick(traps);
+    if (t === 'collapse') {
+      const i = u.defense.reduce((b, f, j) => (f.value > u.defense[b].value ? j : b), 0);
+      if (u.defense[i].value > 1) u.defense[i].value--;
+      text = `${who} set off a collapse in the ruins: its best defense face drops by 1.`;
+    } else if (t === 'curse') {
+      p.ponderMods.push({ amount: -2, until: state.turn + 5, source: 'A curse from the ruins' });
+      text = `${who} woke a curse in the ruins: ${p.name} has 2 less ponder power for 5 turns.`;
+    } else if (t === 'beast') {
+      const m = spawnMonster(state, { tile, domain: 'land' }, rng);
+      text = m ? `${who} woke a beast in the ruins: a ${state.content.units[m.type].name} stands beside it.` : `${who} found the ruins empty.`;
+    } else {
+      killUnit(state, u);
+      text = `${who} was lost in the ruins.`;
+    }
+    event(state, 'ruin', text, [p.id], tile, { trap: true });
+    return;
+  }
+  const res = knownResources(state, p);
+  const recruit = Object.values(state.content.units).filter(d => !d.monster && !d.canFound && d.domain !== 'water' && canBuildUnit(state, p, d.id)).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id))[0];
+  const spot = grid.neighbors(tile).find(t => terrainOk(state, 'land', t) && !unitAt(state, t) && !cityAt(state, t));
+  const gifts = ['lore', 'lore', 'relic', 'maps', ...(res.length ? ['cache', 'cache'] : []), ...(recruit && spot !== undefined ? ['recruits'] : []), ...(cultureOn(state) ? ['culture'] : [])];
+  const g = rng.pick(gifts);
+  if (g === 'cache') {
+    const r = rng.pick(res), n = rng.range(4, 8) * more;
+    p.resources[r] = (p.resources[r] ?? 0) + n;
+    text = `${who} found a cache in the ruins: ${n} ${state.content.resources[r].name}.`;
+  } else if (g === 'lore') {
+    const n = 2 * more;
+    p.ponderMods.push({ amount: n, until: state.turn + 5, source: 'Lore from the ruins' });
+    text = `${who} found old writings in the ruins: ${p.name} has ${n} more ponder power for 5 turns.`;
+  } else if (g === 'relic') {
+    const i = u.attack.reduce((b, f, j) => (f.value < u.attack[b].value ? j : b), 0);
+    u.attack[i].value += more;
+    text = `${who} found a relic in the ruins: its lowest attack face rises by ${more}.`;
+  } else if (g === 'maps') {
+    revealAround(state, p, tile, 4 + more);
+    text = `${who} found old maps in the ruins: the land around is charted.`;
+  } else if (g === 'recruits') {
+    spawnUnit(state, u.owner, recruit!.id, spot!);
+    text = `${who} found survivors in the ruins: a ${recruit!.name} joins ${p.name}.`;
+  } else {
+    const n = 8 * more;
+    p.culture = (p.culture ?? 0) + n;
+    text = `${who} found old art in the ruins: +${n} culture.`;
+  }
+  event(state, 'ruin', text, [p.id], tile, { trap: false });
+}
+
 /** Monster kinds that may roam: the domain's beasts at the match's strength (that tier, or one below). */
 function monsterTypes(state: GameState, domain: Domain): UnitTypeDef[] {
   const k = state.settings.monsters?.strength ?? 2;
@@ -3173,6 +3244,10 @@ function resolveMovement(state: GameState, paths: Map<number, number[]>) {
     for (const [id, t] of intents) {
       const u = state.units[id];
       if (u && u.tile === t) fire(state, 'enterTile', { player: u.owner, unit: u, depth: 0 });
+    }
+    if (state.ruins?.length) for (const [id, t] of [...intents].sort((a, b) => a[0] - b[0])) {
+      const u = state.units[id];
+      if (u && u.tile === t && u.carriedBy === undefined && !isMonster(state, u) && state.ruins.includes(t)) exploreRuin(state, u, t);
     }
   }
 }

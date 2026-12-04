@@ -598,6 +598,11 @@ function chooseMilitaryTarget(state: GameState, p: PlayerState, u: Unit, enemies
     }
   }
   const attackPhase = militaryCount >= 3 || state.turn > 22 || leaders.size > 0;
+  // 1b. Ruins: search one close by
+  if (state.ruins?.length && u.domain !== 'water') {
+    const r = state.ruins.filter(t => p.explored[t] && !taken.has(t) && reachable(t) && !unitAt(state, t) && grid.distance(u.tile, t) <= 4).sort((a, b) => grid.distance(u.tile, a) - grid.distance(u.tile, b) || a - b)[0];
+    if (r !== undefined) return r;
+  }
   // 2. attack known enemy cities (capitals first)
   const cities = enemyCities.filter(c => reachable(c.tile));
   if (attackPhase && cities.length) {

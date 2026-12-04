@@ -135,6 +135,7 @@ export type Action =
   | { kind: 'fortify'; amount: number } // passive (work): your units on it or next to it roll this much higher when defending
   | { kind: 'industry'; amount: number } // passive (work): the city whose land it stands on gets this much more production
   // ---- Seasons (they only ever touch abilities)
+  | { kind: 'delve' } // passive: ruins spring no traps on this unit (or your units), and give it more
   | { kind: 'grow'; amount: number } // passive (building): this city gets this much more Food for growth each turn
   | { kind: 'mana'; amount: number } // passive: this much more magic each turn (a building, or the whole realm)
   | { kind: 'amplify'; amount: number } // passive: this city's (or every city's) production is amplified by this many percent
@@ -416,6 +417,8 @@ export interface Mechanics {
   cultureTree: boolean;
   /** Population: cities grow in size from Food; each citizen works a tile (food, production) or a building (a specialist: ponder power) */
   population: boolean;
+  /** Ruins: one-time sites on the map; a unit that enters one finds a reward, or springs a trap */
+  ruins: boolean;
   /** Magic tree: a third knowledge tree, pondered or researched with magic; spells come from it */
   magicTree: boolean;
   /** Production: every city has a production amplifier (100% to start) that multiplies what it builds each turn; raised by the amplify verb */
@@ -440,7 +443,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
-  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false,
+  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -678,6 +681,8 @@ export interface GameState {
   deals?: Deal[];
   /** what became of past offers (newest last, capped) */
   dealLog?: DealRecord[];
+  /** Ruins: the tiles of ruins not yet explored */
+  ruins?: number[];
   /** Hold the centre: the marked tile */
   centreTile?: number;
   /** how the match was won */
