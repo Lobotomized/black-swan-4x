@@ -260,10 +260,10 @@ function drawTop() {
   drawIdle();
   const mv = $<HTMLButtonElement>('btn-march');
   // always in the bar during a match, so it can be found; greyed out until there is a unit to send
-  const movers = view.units.filter(u => u.mine && u.carriedBy === undefined && u.type !== 'settler').length;
+  const movers = view.units.filter(u => u.mine && u.carriedBy === undefined).length;
   mv.hidden = !view.players[view.me]?.alive;
   mv.disabled = movers === 0 || submitted;
-  mv.title = movers ? `Send all your units (${movers}, settlers stay) toward one place` : 'No units to send yet: train one in a city first';
+  mv.title = movers ? `Send all your units (${movers}, settlers too) toward one place` : 'No units to send yet: train one in a city first';
   mv.classList.toggle('on-tree', marching);
   const ow = $<HTMLButtonElement>('btn-world');
   ow.hidden = (view.grid.planes ?? 1) < 2;
@@ -287,7 +287,7 @@ $('btn-book').onclick = () => openTree('knowledge');
 $('btn-march').onclick = () => {
   if (!view || submitted) return;
   marching = !marching;
-  if (marching) { selection = null; renderPanel(); toast('Tap a tile on the map: all your units head there, turn after turn (settlers stay). Esc to cancel.', 0); }
+  if (marching) { selection = null; renderPanel(); toast('Tap a tile on the map: all your units, settlers too, head there turn after turn (a settler told to found a city stays). Esc to cancel.', 0); }
   else hideToast();
   drawTop();
 };
@@ -621,13 +621,13 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (placing) { const c = placing.city; placing = null; hideToast(); selection = { kind: 'city', id: c }; renderPanel(); } else if (aiming) { aiming = null; hideToast(); renderPanel(); } else if (openScreen) closeScreen(); else { selection = null; renderPanel(); } }
 });
 
-/** Quick order: every unit of yours (but settlers, and units told to found a city) heads for this tile, and keeps going on the turns after. */
+/** Quick order: every unit of yours (settlers too, but not a unit told to found a city) heads for this tile, and keeps going on the turns after. */
 function marchAll(tile: number) {
   const v = view!;
   marching = false;
   let sent = 0, stuck = 0, noPoints = 0;
   const ap = v.ap;
-  for (const u of v.units.filter(x => x.mine && x.carriedBy === undefined && x.type !== 'settler' && !found.has(x.id) && x.tile !== tile).sort((a, b) => a.id - b.id)) {
+  for (const u of v.units.filter(x => x.mine && x.carriedBy === undefined && !found.has(x.id) && x.tile !== tile).sort((a, b) => a.id - b.id)) {
     const p = planPath(u, tile);
     if (!p.length) { stuck++; continue; }
     if (ap && !acting().includes(u.id) && acting().length >= ap.total) { noPoints++; goals.set(u.id, tile); continue; }

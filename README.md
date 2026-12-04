@@ -170,7 +170,7 @@ npm run sim -- 10 4 tri      # 4 players on triangle grids
 - **Tech** lists all your unit types and the upgrades each one got, and which tech gave it. Upgraded faces are highlighted on the dice.
 - **Knowledge** is a tree of everything you know, by what led to it. Abilities that name something you had not discovered stay hidden until you discover it, then appear under their unit or building. Drag to pan, wheel or pinch to zoom.
 - Ships: tap a ship next to land to strike the shore or bombard a city. Move a land unit onto a ship with room to board it, then move the ship and step off on a coast.
-- **Quick orders:** every build option in a city panel has an **All** button. Every other city that can build it switches to it (works and wonders are left out). **⇶ Move all** in the top bar, then a tap on the map, sends every unit except settlers toward that tile, turn after turn, as far as action points allow. Esc cancels.
+- **Quick orders:** every build option in a city panel has an **All** button. Every other city that can build it switches to it (works and wonders are left out). **⇶ Move all** in the top bar, then a tap on the map, sends every unit, settlers too, toward that tile (a settler told to found a city stays), turn after turn, as far as action points allow. Esc cancels.
 - **Chronicle** shows what happened last turn. **Enter** ends the turn.
 
 ## Code layout
