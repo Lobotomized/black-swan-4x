@@ -658,6 +658,16 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
     }
   }
 
+  // ---------------- Production: a building or two that amplify their city's production. From their own seed
+  if (mechanics.production) {
+    const ar = Rng.derive(seed, 'production');
+    const pool = Object.values(buildings).filter(b => !b.wonder && b.tier <= 3);
+    for (const b of ar.shuffle(pool).slice(0, 2)) {
+      const e = makeEffect(ar, 'building', b.tier, baseCtx(), `am${b.id}`, 99, 'amplify');
+      if (e && e.target === 'thisCity') { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); }
+    }
+  }
+
   // ---------------- Seasons: a unit or two that ignore the season. From their own seed
   if (mechanics.seasons) {
     const sr = Rng.derive(seed, 'seasons');

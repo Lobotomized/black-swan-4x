@@ -2,7 +2,7 @@
 import {
   spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
-  cityProduction, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
+  cityProduction, cityOutput, cityAmplifier, productionOn, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
   seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
@@ -50,6 +50,8 @@ export interface ViewCity {
   /** health battles only */
   hp?: number; maxHp?: number;
   build?: string | null; progress?: number; buildCost?: number; production?: number; stalled?: boolean;
+  /** Production option: the amplifier (percent), the production before it, and where the amplifier comes from */
+  amp?: { total: number; base: number; parts: { label: string; amount: number }[] };
   /** foresight: what a foe's city is building */
   foreseen?: string;
   buildOptions?: BuildOption[];
@@ -386,7 +388,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       const tiles = cityTiles(state, city, terr);
       vc.coastal = isCoastal(state, city, terr);
       vc.build = city.build; vc.progress = city.progress; vc.stalled = !!city.stalled && city.stalled === city.build;
-      vc.production = cityProduction(state, city, tiles);
+      vc.production = cityOutput(state, city, tiles);
+      if (productionOn(state)) vc.amp = { ...cityAmplifier(state, city), base: cityProduction(state, city, tiles) };
       if (city.build) vc.buildCost = buildCost(state, city, city.build);
       const opts: BuildOption[] = [];
       for (const u of Object.values(c.units)) if (canBuildUnit(state, p, u.id)) {

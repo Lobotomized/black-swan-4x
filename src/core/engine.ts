@@ -117,6 +117,26 @@ export function cityProduction(state: GameState, c: City, tiles: number[]): numb
   return prod;
 }
 
+// ---------------------------------------------------------------- Production (amplifier)
+// Every city has a production amplifier: 100% to start, raised by the amplify verb (its buildings, and the
+// realm's global effects). What the city builds each turn is its production times the amplifier.
+export const productionOn = (state: GameState) => !!state.settings.mechanics?.production;
+export interface AmpPart { label: string; amount: number }
+/** A city's production amplifier in percent (100 when the option is off), and where it comes from. */
+export function cityAmplifier(state: GameState, c: City): { total: number; parts: AmpPart[] } {
+  if (!productionOn(state)) return { total: 100, parts: [] };
+  const parts: AmpPart[] = [];
+  for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b].effects, 'amplify')) if (e.action.kind === 'amplify') parts.push({ label: state.content.buildings[b].name, amount: e.action.amount });
+  const p = state.players[c.owner];
+  if (p) for (const e of FOOD_PASSIVE(state, p.globalEffects, 'amplify')) if (e.action.kind === 'amplify') parts.push({ label: e.name, amount: e.action.amount });
+  return { total: Math.max(0, 100 + parts.reduce((s, x) => s + x.amount, 0)), parts };
+}
+/** What a city adds to its build each turn: its production, amplified (just its production when the option is off). */
+export function cityOutput(state: GameState, c: City, tiles: number[]): number {
+  const prod = cityProduction(state, c, tiles);
+  return productionOn(state) ? Math.round(prod * cityAmplifier(state, c).total / 100) : prod;
+}
+
 // ---------------------------------------------------------------- Buildings outside cities, and Neighbourhood
 // Works: a city raises them on the tiles of its land; each does one thing from the grammar while it stands.
 // Neighbourhood: city buildings and works gain from matching tiles next to them (a kind of land, works, a city).
@@ -2442,7 +2462,7 @@ function endRound(state: GameState) {
     const tiles = cityTiles(state, c, terr);
     if (!c.build) continue;
     if (!isBuildable(state, p, c, c.build)) { c.build = null; c.progress = 0; c.stalled = undefined; continue; }
-    c.progress += cityProduction(state, c, tiles);
+    c.progress += cityOutput(state, c, tiles);
     const [kind, id] = c.build.split(':');
     const cost = buildCost(state, c, c.build);
     const res = buildResources(state, c.build);

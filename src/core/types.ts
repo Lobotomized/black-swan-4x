@@ -135,6 +135,7 @@ export type Action =
   | { kind: 'fortify'; amount: number } // passive (work): your units on it or next to it roll this much higher when defending
   | { kind: 'industry'; amount: number } // passive (work): the city whose land it stands on gets this much more production
   // ---- Seasons (they only ever touch abilities)
+  | { kind: 'amplify'; amount: number } // passive: this city's (or every city's) production is amplified by this many percent
   | { kind: 'hasten'; amount: number } // the season turns this many seasons ahead, for everyone
   | { kind: 'perennial' } // passive: its seasonal abilities work in every season
   // ---- Social policies
@@ -404,6 +405,8 @@ export interface Mechanics {
   seasons: boolean;
   /** Wonders: great buildings, each of which only one city in the world can raise */
   wonders: boolean;
+  /** Production: every city has a production amplifier (100% to start) that multiplies what it builds each turn; raised by the amplify verb */
+  production: boolean;
   /** Social policies: realms earn culture and spend it on policies in themed branches; finishing a branch grants its crown */
   policies: boolean;
   /** Learn in order: nothing can be learned (found, researched, traded, stolen) before everything its effect names is known */
@@ -424,7 +427,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
-  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false,
+  works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
