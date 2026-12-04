@@ -33,6 +33,8 @@ export type Condition =
   | { kind: 'nearCentre' }
   /** Roaming monsters: a monster is within two tiles */
   | { kind: 'nearMonster' }
+  /** Buildings outside cities: this happens on or next to one of the owner's works */
+  | { kind: 'nearWork' }
   | { kind: 'moved' }
   | { kind: 'stayed' }
   | { kind: 'onWater' }
@@ -119,6 +121,9 @@ export type Action =
   | { kind: 'bane'; amount: number } // passive: this much more on every roll against a monster
   | { kind: 'tame' } // passive: a monster it beats joins you instead of dying
   | { kind: 'ward'; radius: number } // passive (building): monsters will not come within this many tiles of the city
+  // ---- Buildings outside cities (works)
+  | { kind: 'fortify'; amount: number } // passive (work): your units on it or next to it roll this much higher when defending
+  | { kind: 'industry'; amount: number } // passive (work): the city whose land it stands on gets this much more production
   // ---- Victory
   | { kind: 'acclaim'; amount: number } // score victory: your score rises by this much for good
   // ---- units and cities
@@ -205,16 +210,45 @@ export interface BuildingDef {
   waterProduction?: number;
   /** harbors: water units cost this fraction less here */
   navalDiscount?: number;
+  /** Neighbourhood: what it gains from the tiles around its city */
+  adjacency?: Adjacency;
 }
 
-export type KnowledgeKind = 'unit' | 'building' | 'resource' | 'bonus' | 'spell';
+/**
+ * Neighbourhood: a bonus from what lies next door. Each matching tile around the host (the city's tile for
+ * a city building, its own tile for a work) counts; every `per` of them give 1 of `gives`.
+ * near: a kind of terrain, one of your works, or a city. gives: 'production', 'ponder', 'food', or a resource id.
+ */
+export type NeighbourKind = Terrain | 'work' | 'city';
+export interface Adjacency { near: NeighbourKind; per: number; gives: string }
+
+/**
+ * Buildings outside cities: a work raised by a city on a tile of its land. It does one thing, from the
+ * effect grammar (produce, harvest, ponderPower, industry, fortify, sight, ward), while it stands.
+ * A foe at war that stands on it razes it.
+ */
+export interface WorkDef {
+  id: string;
+  name: string;
+  tier: number;
+  cost: number;
+  resources: Record<string, number>;
+  /** the kinds of land (or water) it may stand on */
+  terrains: Terrain[];
+  action: Action;
+  text: string;
+  glyph: number;
+  adjacency?: Adjacency;
+}
+
+export type KnowledgeKind = 'unit' | 'building' | 'resource' | 'bonus' | 'spell' | 'work';
 
 export interface KnowledgeDef {
   id: string;
   name: string;
   tier: number;
   kind: KnowledgeKind;
-  unlocks: { unit?: string; building?: string; resource?: string; effects?: string[]; spell?: string };
+  unlocks: { unit?: string; building?: string; resource?: string; effects?: string[]; spell?: string; work?: string };
   related: string[]; // other knowledge ids
   sources: string[]; // topic keys that can lead here
   text: string;
@@ -327,6 +361,10 @@ export interface Mechanics {
   science: boolean;
   /** Global Effects: spells learned like discoveries; cast from the spellbook for resources, on a tile or on the whole realm */
   spells: boolean;
+  /** Buildings outside cities: cities raise works on the tiles of their land (mines, farms, forts, towers...) */
+  works: boolean;
+  /** Neighbourhood: buildings and works gain from the tiles next to them (a kind of land, other works, a city) */
+  neighbourhood: boolean;
   /** Victory: Hold the centre. Hold the marked centre tile for a number of rounds */
   winCentre: boolean;
   /** Victory: Food surplus. Keep this much spare Food for a number of rounds (needs Food) */
@@ -339,6 +377,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   winConquest: true, winDominion: false, winScore: false, winCentre: false, winFood: false, winStock: false,
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
+  works: false, neighbourhood: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -391,6 +430,8 @@ export interface Content {
   techs: Record<string, TechDef[]>; // by topic key
   /** Global Effects: every spell in the match */
   spells?: Record<string, SpellDef>;
+  /** Buildings outside cities: every work in the match */
+  works?: Record<string, WorkDef>;
   /** terrain → resources that terrain can yield */
   terrainResources: Record<Terrain, string[]>;
   settler: string; // unit id of the base settler
@@ -510,7 +551,7 @@ export interface City {
   capital: boolean;
   radius: number;
   buildings: string[];
-  build: string | null; // 'unit:<id>' | 'building:<id>'
+  build: string | null; // 'unit:<id>' | 'building:<id>' | 'work:<id>:<tile>'
   progress: number;
   /** Health battles: current health (missing = full) */
   hp?: number;
@@ -569,6 +610,8 @@ export interface GameState {
   /** Roaming monsters: the Wilds' player id, and the lairs monsters come from */
   wild?: number;
   lairs?: { tile: number; domain: Domain }[];
+  /** Buildings outside cities: tile → the work standing there (its owner is whoever's city holds the land) */
+  works?: Record<number, string>;
   /** turn-by-turn mode: whose turn it is */
   active?: number;
   /** turn-by-turn mode: how many single-player turns have been played (events are tagged with it) */

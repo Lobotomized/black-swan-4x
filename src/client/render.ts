@@ -4,6 +4,7 @@ import type { PlayerView, ViewUnit } from '../core/view';
 import {
   INK, PAPER_LIGHT, SEPIA, TERRAIN_FILL, drawFood, drawResource, drawSigil, drawTerrainGlyph, makePaper, roughLine, roughPolygon, seeded, sigilSpec,
 } from './ink';
+import { WORK_MARK } from './cards';
 
 export interface Camera { x: number; y: number; scale: number } // screen = (world - cam) * scale
 
@@ -30,6 +31,8 @@ export class MapRenderer {
   selectedCity: number | null = null;
   plannedPaths = new Map<number, number[]>();
   reachable = new Set<number>();
+  /** Buildings outside cities: the free tiles a work waiting for its place may go */
+  sites = new Set<number>();
   hoverTile: number | null = null;
   private dpr = 1;
 
@@ -327,6 +330,12 @@ export class MapRenderer {
       ctx.fillStyle = 'rgba(140, 43, 30, 0.10)';
       for (const t of this.reachable) { ctx.beginPath(); polyPath(ctx, g.polygon(t)); ctx.fill(); }
     }
+    if (this.sites.size) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(176, 132, 40, 0.30)'; ctx.strokeStyle = '#8a6420'; ctx.lineWidth = 2.4 * px; ctx.setLineDash([5 * px, 3 * px]);
+      for (const t of this.sites) { ctx.beginPath(); polyPath(ctx, g.polygon(t)); ctx.fill(); ctx.stroke(); }
+      ctx.restore();
+    }
     if (this.hoverTile !== null) {
       ctx.beginPath(); polyPath(ctx, g.polygon(this.hoverTile));
       ctx.strokeStyle = INK; ctx.lineWidth = 2 * px; ctx.globalAlpha = 0.5; ctx.stroke(); ctx.globalAlpha = 1;
@@ -340,6 +349,22 @@ export class MapRenderer {
       ctx.strokeStyle = '#8a6420'; ctx.lineWidth = 2.4 * px; ctx.setLineDash([4 * px, 3 * px]); ctx.stroke(); ctx.setLineDash([]);
       ctx.font = `${38 * px}px Georgia, serif`; ctx.fillStyle = "#8a6420"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('✦', c.x, c.y); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+    }
+
+    // works outside cities: a small mark in the lower part of the tile, in the owner's colour
+    if (v.works) {
+      const r = 0.36 * unitScale;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const w of v.works.tiles) {
+        const c = g.center(w.tile);
+        const x = c.x + unitScale * 0.32, y = c.y + unitScale * 0.3;
+        const col = w.owner >= 0 ? v.players[w.owner].color : '#6b4a2b';
+        ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, Math.PI * 2);
+        ctx.fillStyle = '#faf3e0'; ctx.fill(); ctx.lineWidth = 1.6 * px; ctx.strokeStyle = col; ctx.stroke();
+        ctx.font = `${r * 0.75}px Georgia, serif`; ctx.fillStyle = col;
+        ctx.fillText(WORK_MARK[v.works.types[w.id]?.kind ?? ''] ?? '⚒', x, y + r * 0.04);
+      }
+      ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     }
 
     // cities

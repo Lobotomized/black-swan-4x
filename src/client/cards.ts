@@ -138,6 +138,7 @@ export function buildingCard(v: PlayerView, id: string, slots?: { used: number; 
   for (const e of b.effects) if (v.effects[e]) does.push(effectText(v, e));
   h += `<h3>What it does</h3>${does.length ? `<ul class="abilities">${does.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : '<p class="muted">Nothing you can name yet.</p>'}`;
   if (b.cost !== undefined) h += `<h3>Cost</h3><p>${b.cost} production${b.resources && Object.keys(b.resources).length ? ' and:' : '.'}</p>${resStatusLine(v, b.resources)}`;
+  if (b.adjacency) h += `<h3>Neighbourhood</h3><p>${esc(b.adjacency)}.</p>`;
   if (slots) h += `<p class="muted">Takes one of this city's ${slots.max} building slots (${slots.used} used).</p>`;
   return h;
 }
@@ -155,6 +156,21 @@ export function resourceCard(v: PlayerView, rid: string): string {
   return h;
 }
 
+/** Buildings outside cities: a kind of work. */
+export function workCard(v: PlayerView, id: string): string {
+  const w = v.works?.types[id];
+  if (!w) return '<p class="muted">Unknown.</p>';
+  let h = `<h2>${WORK_MARK[w.kind] ?? '⚒'} ${esc(w.name)}</h2><div class="meta">work outside the city · stands on ${esc(w.terrains.join(' or '))}</div>`;
+  h += `<h3>What it does</h3><p>${esc(w.text)}</p>`;
+  if (w.adjacency) h += `<h3>Neighbourhood</h3><p>${esc(w.adjacency)}.</p>`;
+  if (w.cost !== undefined) h += `<h3>Cost</h3><p>${w.cost} production${w.resources && Object.keys(w.resources).length ? ' and:' : '.'}</p>${w.resources && Object.keys(w.resources).length ? resStatusLine(v, w.resources) : ''}`;
+  const mine = (v.works?.tiles ?? []).filter(x => x.id === id && x.owner === v.me).length;
+  h += `<p class="muted">A city raises it on a free tile of its land (pick the tile on the map). It needs no building slot. A foe at war that ends its move on it razes it.${mine ? ` You have ${mine}.` : ''}</p>`;
+  return h;
+}
+/** Map marks for works, by what they do. */
+export const WORK_MARK: Record<string, string> = { produce: '⚒', harvest: '❦', ponderPower: '☉', industry: '⚙', fortify: '⛨', sight: '◉', ward: '✶' };
+
 export const DOES_NOTHING_ALONE = 'Does nothing by itself. It only works together with something you have not discovered yet.';
 
 /** What a discovery does for you right now, one plain line per thing. Empty when it does nothing on its own. */
@@ -167,6 +183,8 @@ export function knowledgeDoes(v: PlayerView, kid: string): { text: string; card?
   const r = k.unlocks.resource ? v.resources[k.unlocks.resource] : undefined;
   if (u) out.push({ text: `Lets you train ${u.name}${u.domain === 'water' ? ' (a ship)' : ''}.`, card: `unit:${u.id}` });
   if (b) out.push({ text: `Lets you build ${b.name}${b.coastal ? ' in coastal cities' : ''}.`, card: `building:${b.id}` });
+  const w = k.unlocks.work ? v.works?.types[k.unlocks.work] : undefined;
+  if (w) out.push({ text: `Lets your cities raise a ${w.name} on ${w.terrains.join(' or ')} in their land.`, card: `work:${w.id}` });
   if (r) out.push({ text: `${r.name} deposits now show on the map. Your cities gather from the ones in their land.`, card: `res:${r.id}` });
   for (const e of k.unlocks.effects ?? []) if (v.effects[e]) out.push({ text: v.effects[e].text });
   // abilities elsewhere whose text this discovery made readable

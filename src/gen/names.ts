@@ -68,3 +68,13 @@ export function uniqueName(rng: Rng, used: Set<string>, make: () => string): str
   used.add(n);
   return n;
 }
+/** Buildings outside cities: names by what the work does. */
+export const WORK_NOUNS: Record<string, string[]> = {
+  produce: ['Mine', 'Quarry', 'Diggings', 'Pit Head', 'Camp', 'Drift'],
+  harvest: ['Farm', 'Pasture', 'Terraces', 'Fishery', 'Paddock', 'Croft'],
+  ponderPower: ['Observatory', 'Shrine', 'Standing Stones', 'Hermitage', 'Oracle'],
+  industry: ['Sawmill', 'Smelter', 'Workshop', 'Foundry', 'Lumber Camp'],
+  fortify: ['Fort', 'Redoubt', 'Stockade', 'Earthwork', 'Blockhouse'],
+  sight: ['Watchtower', 'Lookout', 'Signal Fire', 'Beacon Hill'],
+  ward: ['Totem', 'Warding Stones', 'Ward Circle', 'Bone Fence'],
+};

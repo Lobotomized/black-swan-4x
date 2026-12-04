@@ -1,11 +1,11 @@
 // Generates all per-match content: resources, units, buildings, effects, knowledge graph, techs.
 import { Rng } from '../core/rng';
 import type {
-  Action, BuildingDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, SpellDef, SpellTarget, TechDef, Terrain, UnitTypeDef,
+  Action, Adjacency, BuildingDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, SpellDef, SpellTarget, TechDef, Terrain, UnitTypeDef, WorkDef,
 } from '../core/types';
 import { clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type TreeShape } from '../core/types';
 import { actionText, describeEffect, makeAction, makeEffect, mechanicAllows, validateEffect, type GenCtx, type Namer } from './effects';
-import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, resourceName, uniqueName } from './names';
+import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, resourceName, uniqueName } from './names';
 
 export const UNIT_BUDGET = (tier: number) => 7.5 + tier * 2.6;
 
@@ -505,10 +505,77 @@ export function generateContent(seed: number, treeShape?: Partial<TreeShape>, me
     }
   }
 
+  // ---------------- Buildings outside cities: works raised on a city's land. Generated last, from their own seed
+  let works: Record<string, WorkDef> | undefined;
+  if (mechanics.works) {
+    works = {};
+    const wr = Rng.derive(seed, 'works');
+    const wctx = baseCtx();
+    const kinds = (['industry', 'fortify', 'produce', 'produce', 'ponderPower', 'harvest', 'sight', 'ward'] as const).filter(k => mechanicAllows(mechanics, k));
+    const WHERE: Record<string, Terrain[]> = {
+      harvest: ['plains', 'forest', 'hills', 'water'], ponderPower: ['mountains', 'hills', 'desert'], industry: ['forest', 'hills', 'mountains'],
+      fortify: ['hills', 'mountains', 'forest', 'plains'], sight: ['hills', 'mountains', 'plains'], ward: [...LAND_TERRAINS],
+    };
+    const top = Math.max(1, Math.min(3, depth - 1));
+    const n = Math.max(kinds.length, Math.round((3 + depth) * breadth));
+    for (let i = 0; i < n; i++) {
+      // the first few cover every kind (fortify and industry always appear)
+      const kind = i < kinds.length ? kinds[i] : wr.pick(kinds);
+      const tier = Math.min(top, 1 + Math.floor((i * top) / n));
+      let action = makeAction(wr, kind, wctx, tier);
+      if (!action) continue;
+      let terrains: Terrain[];
+      if (action.kind === 'produce') {
+        const r = wr.pick(resIds);
+        action = { kind: 'produce', resource: r, amount: 1 + Math.floor(tier / 2) };
+        terrains = [...resources[r].terrains];
+      } else terrains = wr.shuffle([...WHERE[kind]]).slice(0, 2);
+      if (action.kind === 'harvest') action.turns = 0;
+      if (action.kind === 'ponderPower') action.turns = 0;
+      if (action.kind === 'sight') action.amount = Math.max(1, action.amount);
+      const id = `w${i}`;
+      const name = uniqueName(wr, usedNames, () => `${wr.pick(ADJ)} ${wr.pick(WORK_NOUNS[kind])}`);
+      const costRes = tier > 1 ? wr.pick(landResIds) : undefined;
+      const body = action.kind === 'ward' ? `monsters will not come within ${action.radius} ${action.radius === 1 ? 'tile' : 'tiles'} of it`
+        : action.kind === 'produce' ? `yields ${action.amount} ${resources[action.resource].name} each turn (once you know it)`
+        : action.kind === 'sight' ? `you see ${1 + action.amount} tiles around it` : actionText(action, 'it', namer);
+      const text = `Raised on ${terrains.join(' or ')} in a city's land: ${body}.`;
+      works[id] = { id, name, tier, cost: 8 + tier * 5, resources: costRes ? { [costRes]: tier * 2 } : {}, terrains, action, text, glyph: wr.int(1e9) };
+      // the discovery that teaches it: the land it stands on, and what it is made of or yields
+      const rel = new Set<string>();
+      if (costRes) rel.add(resK[costRes].id);
+      if (action.kind === 'produce') rel.add(resK[action.resource].id);
+      const lower = Object.keys(knowledge).filter(k => knowledge[k].tier < Math.max(2, tier) && knowledge[k].kind !== 'spell');
+      if (lower.length) rel.add(wr.pick(lower));
+      const sources = [...terrains.map(t => `terrain:${t}`), ...[...rel].map(r => `knowledge:${r}`)];
+      const k = addK({ name, tier, kind: 'work', unlocks: { work: id }, related: [...rel], sources, text });
+      for (const r of rel) knowledge[r].related.push(k.id);
+    }
+  }
+
+  // ---------------- Neighbourhood: what buildings and works gain from the tiles next to them. From its own seed
+  if (mechanics.neighbourhood) {
+    const nr = Rng.derive(seed, 'neighbourhood');
+    const per = (near: Adjacency['near']) => (near === 'plains' || near === 'water' ? 2 : 1);
+    const nearOpts = (extra: Adjacency['near'][]): Adjacency['near'][] => [...LAND_TERRAINS, 'water', ...(mechanics.works ? extra : [])];
+    for (const b of Object.values(buildings)) {
+      const near = b.coastal || b.waterProduction ? 'water' : nr.pick(nearOpts(['work']));
+      const gives = Object.keys(b.produces).find(r => r !== 'food') ?? (b.ponderPower > 0 ? 'ponder' : b.produces.food && food ? 'food' : 'production');
+      b.adjacency = { near, per: per(near), gives };
+    }
+    for (const w of Object.values(works ?? {})) {
+      const a = w.action;
+      const near = nr.pick(nearOpts(['work', 'work', 'city']));
+      const gives = a.kind === 'produce' ? a.resource : a.kind === 'harvest' ? 'food' : a.kind === 'ponderPower' ? 'ponder' : 'production';
+      w.adjacency = { near, per: per(near), gives };
+    }
+  }
+
   return {
     tree, mechanics, resources, units, buildings, effects, knowledge, techs, terrainResources, settler: 'settler',
     cityDefense: [{ value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }, { value: 5 }, { value: 6 }],
     ...(spells ? { spells } : {}),
+    ...(works ? { works } : {}),
   };
 }
 
@@ -530,7 +597,7 @@ export function validateContent(c: Content): string[] {
     changed = false;
     for (const k of Object.values(c.knowledge)) {
       if (reach.has(k.id) || !k.sources.some(topicReachable)) continue;
-      const req = k.unlocks.unit ? c.units[k.unlocks.unit].resources : k.unlocks.building ? c.buildings[k.unlocks.building].resources : {};
+      const req = k.unlocks.unit ? c.units[k.unlocks.unit].resources : k.unlocks.building ? c.buildings[k.unlocks.building].resources : k.unlocks.work ? c.works![k.unlocks.work].resources : {};
       if (!Object.keys(req).every(r => [...reach].some(x => c.knowledge[x].unlocks.resource === r))) continue;
       reach.add(k.id); changed = true;
     }

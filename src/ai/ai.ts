@@ -6,6 +6,7 @@ import {
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
   defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
+  worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem,
 } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { SpellCast, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
@@ -399,14 +400,58 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   if ((o.threatened || o.militaryCount < desiredMilitary) && (strongUnit || bestUnit)) return `unit:${(state.turn > 20 ? strongUnit : bestUnit).id}`;
   const mySages = unitsOf(state, p.id).filter(u => isSage(state, u)).length;
   if (sageOpts.length && mySages < cities && state.turn > 8) return `unit:${[...sageOpts].sort((a, b) => b.ponderPower - a.ponderPower || a.id.localeCompare(b.id))[0].id}`;
+  // a work outside the city (Buildings outside cities), if one is worth more than any building
+  const work = worksOn(state) ? bestWork(state, p, c, tight, res) : undefined;
   if (bOpts.length) {
     const score = (b: typeof bOpts[number]) => b.ponderPower * 1.5 + Object.entries(b.produces).reduce((s, [r, n]) => s + (r === 'food' ? 0 : n), 0) + buildingFood(state, b.id) * (tight ? 3 : 1.5) + b.effects.reduce((s, e) => s + (content.effects[e]?.cost ?? 0), 0) * 1.5
-      + (b.waterProduction ? 1.5 : 0) + (b.navalDiscount ? 0.5 : 0);
-    return `building:${bOpts.sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id))[0].id}`;
+      + (b.waterProduction ? 1.5 : 0) + (b.navalDiscount ? 0.5 : 0) + adjacencyGain(state, b.adjacency, c.tile) * giveWeight(b.adjacency?.gives, tight);
+    const best = bOpts.sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id))[0];
+    if (work && work.score >= score(best)) return work.build;
+    return `building:${best.id}`;
   }
+  if (work) return work.build;
   if (strongUnit) return `unit:${strongUnit.id}`;
   if (citiesOf(state, p.id).length < o.targetCities && state.turn < 50 && feeds(content.settler)) return `unit:${content.settler}`;
   return null;
+}
+
+/** How much the AI values one point of what a neighbourhood or work gives. */
+function giveWeight(gives: string | undefined, tight: boolean): number {
+  if (!gives) return 0;
+  return gives === 'food' ? (tight ? 3 : 1.5) : gives === 'ponder' ? 1.5 : gives === 'production' ? 1.2 : 1;
+}
+/** The best work this city could raise, and where: what it does there plus its neighbourhood bonus. */
+function bestWork(state: GameState, p: PlayerState, c: City, tight: boolean, res: (r: Record<string, number>) => boolean): { build: string; score: number } | undefined {
+  const works = state.content.works ?? {};
+  const terr = territory(state);
+  const grid = gridOf(state);
+  const tiles = cityTiles(state, c, terr);
+  const known = new Set(knownResources(state, p));
+  const foeNear = (t: number) => grid.within(t, 2).some(n => { const u = unitAt(state, n); return !!u && u.owner !== p.id && atWar(state, p.id, u.owner); });
+  const borderline = (t: number) => grid.neighbors(t).some(n => { const o = landCity(state, n, terr); return !!o && o.owner !== p.id; });
+  let best: { build: string; score: number } | undefined;
+  for (const w of Object.values(works).sort((a, b) => a.id.localeCompare(b.id))) {
+    if (!canBuildWork(state, p, w.id) || !res(w.resources)) continue;
+    const a = w.action;
+    const base = a.kind === 'produce' ? a.amount * (known.has(a.resource) ? 1.2 : 0.3)
+      : a.kind === 'harvest' ? a.amount * (tight ? 3 : 1.5)
+      : a.kind === 'ponderPower' ? a.amount * 1.5
+      : a.kind === 'industry' ? a.amount * 1.3
+      : a.kind === 'fortify' ? a.amount * 0.5
+      : a.kind === 'sight' ? 0.6
+      : a.kind === 'ward' ? 0.6 : 0.5;
+    for (const t of tiles) {
+      if (workSiteProblem(state, c, w, t, terr)) continue;
+      if (foeNear(t)) continue;
+      let sc = base + adjacencyGain(state, w.adjacency, t) * giveWeight(w.adjacency?.gives, tight);
+      if (a.kind === 'fortify' && borderline(t)) sc += a.amount;
+      if (a.kind === 'sight' && borderline(t)) sc += 0.8;
+      // works next to the city or to other works help neighbourhoods that look for them
+      sc *= 18 / (w.cost + 10);
+      if (!best || sc > best.score) best = { build: `work:${w.id}:${t}`, score: sc };
+    }
+  }
+  return best;
 }
 
 /** Food a building adds to the limit (granaries and passive harvests). */

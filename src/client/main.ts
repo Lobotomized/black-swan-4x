@@ -5,7 +5,7 @@ import type { SpellCast, DealTerms, DiploOrder, Orders, SettingChoice, Topic } f
 import { BREADTH_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
-import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE } from './cards';
+import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE, workCard, WORK_MARK } from './cards';
 import { resourceSVG } from './ink';
 import { MapRenderer } from './render';
 import { LocalSession, RemoteSession, type Session, type SessionEvent } from './session';
@@ -35,6 +35,8 @@ let researchChoice: string | null = null;
 /** Global Effects: spells to cast when the turn ends, and the spell waiting for a target */
 let pendingCasts: SpellCast[] = [];
 let aiming: string | null = null;
+/** Buildings outside cities: a work waiting for its tile */
+let placing: { city: number; work: string; sites: number[] } | null = null;
 let submitted = false;
 // diplomacy this turn: answers to offers, and new offers drafted
 const diploAnswers = new Map<number, 'accept' | 'decline'>();
@@ -64,7 +66,7 @@ requestAnimationFrame(frame);
 function startSession(s: Session) {
   session?.close?.();
   session = s;
-  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; pendingCasts = []; aiming = null;
+  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; pendingCasts = []; aiming = null; placing = null;
   view = null;
   closeScreen();
   s.subscribe(onSessionEvent);
@@ -88,7 +90,7 @@ function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     submitted = false;
-    paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; pendingCasts = []; aiming = null;
+    paths.clear(); found.clear(); cityBuild.clear(); ponderChoice = null; researchChoice = null; pendingCasts = []; aiming = null; placing = null;
     diploAnswers.clear(); draftOffers = [];
     // keep marching toward stored destinations
     for (const [uid, goal] of [...goals]) {
@@ -377,13 +379,14 @@ canvas.addEventListener('wheel', e => {
 window.addEventListener('keydown', e => {
   if ((e.target as HTMLElement).tagName === 'INPUT') return;
   if (e.key === 'Enter' && !openScreen) endTurn();
-  if (e.key === 'Escape') { if (aiming) { aiming = null; hideToast(); renderPanel(); } else if (openScreen) closeScreen(); else { selection = null; renderPanel(); } }
+  if (e.key === 'Escape') { if (placing) { const c = placing.city; placing = null; hideToast(); selection = { kind: 'city', id: c }; renderPanel(); } else if (aiming) { aiming = null; hideToast(); renderPanel(); } else if (openScreen) closeScreen(); else { selection = null; renderPanel(); } }
 });
 
 function onTap(tile: number) {
   if (!view) return;
   const v = view;
   if (aiming) { aimAt(tile); return; }
+  if (placing) { placeAt(tile); return; }
   const unit = v.units.find(u => u.tile === tile && u.carriedBy === undefined);
   const city = v.cities.find(c => c.tile === tile);
   if (selection?.kind === 'unit') {
@@ -417,6 +420,7 @@ function renderPanel() {
   renderer.selectedUnit = selection?.kind === 'unit' ? selection.id : null;
   renderer.selectedCity = selection?.kind === 'city' ? selection.id : null;
   renderer.reachable = new Set();
+  renderer.sites = new Set(placing?.sites ?? []);
   if (!view || !selection) { panel.hidden = true; return; }
   panel.hidden = false;
   let html = '<button class="close" id="pclose" aria-label="Close">×</button>';
@@ -461,6 +465,7 @@ function cardHTML(key: string): string {
     const city = selection?.kind === 'card' && selection.back?.kind === 'city' ? v.cities.find(c => c.id === (selection as { back: { id: number } }).back.id) : undefined;
     return buildingCard(v, id, city ? { used: city.buildings.length, max: 4 } : undefined);
   }
+  if (kind === 'work') return workCard(v, id);
   if (kind === 'res' && id === 'food') return foodCard(v);
   if (kind === 'res') return resourceCard(v, id);
   if (kind === 'know') return knowledgeCard(v, id, cardHTML);
@@ -530,6 +535,7 @@ function cityPanel(c: ViewCity): string {
     return h;
   }
   const build = cityBuild.has(c.id) ? cityBuild.get(c.id) : c.build;
+  if (c.extras?.length) h += `<h3>${v.works ? 'Works and neighbourhood' : 'Neighbourhood'}</h3><ul class="abilities">${c.extras.map(x => `<li>${esc(x.label)}: +${x.amount} ${esc(giveWord(v, x.gives))}</li>`).join('')}</ul>`;
   h += `<h3>Production · ${c.production}/turn</h3>`;
   if (!c.build && !cityBuild.has(c.id)) h += `<p class="warn">This city is producing nothing. Pick something to produce.</p>`;
   if (c.build && c.buildCost) {
@@ -538,13 +544,27 @@ function cityPanel(c: ViewCity): string {
   }
   h += `<div class="opts">`;
   for (const o of c.buildOptions ?? []) {
-    const cls = `opt ${o.id === build ? 'sel' : ''} ${o.blocked ? 'blocked' : ''}`;
-    h += `<div class="${cls}"><button class="pick" data-build="${esc(o.id)}" ${o.blocked ? 'disabled' : ''}><span class="nm">${o.kind === 'building' ? '⌂ ' : ''}${esc(o.label)}</span>` +
+    const here = o.kind === 'work' && !!build && build.startsWith(o.id + ':');
+    const cls = `opt ${o.id === build || here ? 'sel' : ''} ${o.blocked ? 'blocked' : ''}`;
+    const mark = o.kind === 'building' ? '⌂ ' : o.kind === 'work' ? `${WORK_MARK[v.works?.types[o.id.slice(5)]?.kind ?? ''] ?? '⚒'} ` : '';
+    h += `<div class="${cls}"><button class="pick" data-build="${esc(o.id)}" ${o.blocked ? 'disabled' : ''}><span class="nm">${mark}${esc(o.label)}${o.kind === 'work' ? ` <span class="muted">(outside${here ? ', placed' : ', pick a tile'})</span>` : ''}</span>` +
       `<span class="cost">${o.cost}⚒ ${resChips(v, o.resources)}${o.kind === 'unit' && v.food ? foodChip(v, o.food) : ''}</span>${o.blocked ? `<span class="why">${esc(o.blocked)}</span>` : ''}</button>` +
       `<button class="info" data-card="${esc(o.id)}" aria-label="What is this?" title="What is this?">ⓘ</button></div>`;
   }
   h += `<div class="opt ${!build && cityBuild.has(c.id) ? 'sel' : ''}"><button class="pick" data-build=""><span class="muted">Nothing</span></button></div></div>`;
   return h;
+}
+
+function giveWord(v: PlayerView, gives: string): string {
+  return gives === 'production' ? 'production' : gives === 'ponder' ? 'ponder power' : gives === 'food' ? 'Food' : v.resources[gives]?.name ?? 'of a resource';
+}
+/** A tap while a work waits for its tile. */
+function placeAt(tile: number) {
+  const pl = placing!;
+  if (!pl.sites.includes(tile)) { toast('Pick one of the highlighted tiles of this city\'s land.', 2500); return; }
+  cityBuild.set(pl.city, `work:${pl.work}:${tile}`);
+  placing = null; hideToast();
+  selection = { kind: 'city', id: pl.city }; drawTop(); renderPanel();
 }
 
 function buildFood(build: string): number {
@@ -561,7 +581,7 @@ function foodShort(v: PlayerView, build: string): boolean {
 function buildReq(build: string): Record<string, number> {
   const v = view!;
   const [kind, id] = build.split(':');
-  return (kind === 'unit' ? v.unitTypes[id]?.resources : v.buildings[id]?.resources) ?? {};
+  return (kind === 'unit' ? v.unitTypes[id]?.resources : kind === 'work' ? v.works?.types[id]?.resources : v.buildings[id]?.resources) ?? {};
 }
 
 function tilePanel(tile: number): string {
@@ -571,6 +591,11 @@ function tilePanel(tile: number): string {
   const cid = v.owner[tile];
   const city = v.cities.find(c => c.id === cid);
   let h = `<h2>${t[0].toUpperCase() + t.slice(1)}</h2><div class="meta">${city ? `land of ${esc(city.name)}${city.mine ? ' (yours)' : ''}` : 'unclaimed'}${v.visible[tile] ? '' : ' · remembered'}</div>`;
+  const work = v.works?.tiles.find(x => x.tile === tile);
+  if (work) {
+    const w = v.works!.types[work.id];
+    h += `<p>${WORK_MARK[w?.kind ?? ''] ?? '⚒'} <b>${esc(w?.name ?? 'A work')}</b>${work.owner >= 0 ? ` of ${esc(v.players[work.owner].name)}` : ' (no city holds this land: it does nothing)'}. <a href="#" data-card="work:${esc(work.id)}">What it does</a></p>`;
+  }
   const d = v.deposits[tile];
   if (d && v.resources[d]) {
     const r = v.resources[d];
@@ -799,7 +824,17 @@ function wirePanel() {
   if (back && selection?.kind === 'card') { const b = selection.back; back.onclick = () => { selection = b; renderPanel(); }; }
   if (selection?.kind === 'city') {
     const id = selection.id;
-    panel.querySelectorAll<HTMLButtonElement>('[data-build]').forEach(b => { b.onclick = () => { cityBuild.set(id, b.dataset.build || null); drawTop(); renderPanel(); }; });
+    panel.querySelectorAll<HTMLButtonElement>('[data-build]').forEach(b => { b.onclick = () => {
+      const bid = b.dataset.build || null;
+      const opt = view!.cities.find(x => x.id === id)?.buildOptions?.find(o => o.id === bid);
+      if (opt?.kind === 'work' && opt.sites?.length) {
+        // the panel steps aside so the map can be tapped; the city's free tiles light up
+        placing = { city: id, work: opt.id.slice(5), sites: opt.sites };
+        toast(`Tap a highlighted tile for the ${opt.label}. Esc to cancel.`, 8000); selection = null; renderPanel();
+        return;
+      }
+      cityBuild.set(id, bid); drawTop(); renderPanel();
+    }; });
   }
   if (selection?.kind === 'diplo') wireDiplo();
   if (selection?.kind === 'ponder') {
@@ -1180,6 +1215,8 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   openTree: { title: 'Visible tree', help: 'Every discovery in the match, and what leads to each, is shown on the tree from the start.', off: 'Off: the tree shows only what you have found; the rest is unknown.' },
   science: { title: 'Discovery', help: 'Only with the visible tree. Pondering: pick a topic and find something linked to it. Science: pick any discovery on the tree as a goal, however far; research works toward it step by step.', off: 'Pondering: choose a topic; what it yields is hidden until found.', on: 'Science: choose any goal on the tree; research pays for each step on the way.', labels: ['Science', 'Pondering'] },
   spells: { title: 'Global Effects', help: 'A spellbook: spells are discoveries in the knowledge tree, refined like any tech. Cast one by spending resources, on a tile you can see or on your whole realm: bolts, curses, blessings, summons, fog, blight, bounty.', off: 'Off: no spells.' },
+  works: { title: 'Buildings outside cities', help: 'Cities raise works on tiles of their land: mines and farms that yield, workshops that add production, forts that help defenders, watchtowers, shrines. Each is a discovery. A foe at war standing on one razes it.', off: 'Off: everything is built inside the city.' },
+  neighbourhood: { title: 'Neighbourhoods', help: 'Every building (and work) gains from what lies next to it: a kind of land, other works, or a city. A city building looks at the tiles around its city; a work at the tiles around itself. Where you found and build starts to matter.', off: 'Off: no bonuses from neighbouring tiles.' },
   fog: { title: 'Fog of war', help: 'You see only what your units and cities see. Abilities can reveal, hide, blind, scry and veil.', off: 'Off: the whole map, every city and every unit is in plain sight from the first turn.' },
 };
 const TOGGLE_KEY = 'blackswan.mechanics';
@@ -1264,6 +1301,7 @@ function showMenu() {
       ${toggleRow('fog')}
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2>${settingRow('depth')}${settingRow('breadth')}${toggleRow('openTree')}${toggleRow('spells')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
+    <section class="menu-sec"><h2>Cities</h2>${toggleRow('works')}${toggleRow('neighbourhood')}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}</div></section>
     <section class="menu-sec"><h2>Diplomacy</h2>

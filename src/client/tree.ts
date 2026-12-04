@@ -6,7 +6,7 @@ import { resourceSVG } from './ink';
 
 export interface TreeNode {
   id: string; label: string; sub?: string;
-  kind: 'root' | 'group' | 'resource' | 'unit' | 'building' | 'bonus' | 'tech' | 'ability' | 'spell';
+  kind: 'root' | 'group' | 'resource' | 'unit' | 'building' | 'bonus' | 'tech' | 'ability' | 'spell' | 'work';
   parent?: string; turn: number;
   /** what to open when tapped: 'unit:u1' | 'building:b2' | 'res:r1' | 'know:k3' | 'tech:4' | 'effect:e9' */
   card?: string;
@@ -63,8 +63,8 @@ export function buildTree(v: PlayerView): TreeNode[] {
   return [...nodes.values()];
 }
 
-const KIND_MARK: Record<TreeNode['kind'], string> = { root: '✶', group: '◌', resource: '◆', unit: '⚔', building: '⌂', bonus: '✧', tech: '▲', ability: '∴', spell: '✺' };
-const KIND_COLOR: Record<TreeNode['kind'], string> = { root: '#2a1d12', group: '#6b4a2b', resource: '#7a3b16', unit: '#8c2b1e', building: '#3e5a2a', bonus: '#6b3d74', tech: '#24406b', ability: '#6b3d74', spell: '#7a2e5c' };
+const KIND_MARK: Record<TreeNode['kind'], string> = { root: '✶', group: '◌', resource: '◆', unit: '⚔', building: '⌂', bonus: '✧', tech: '▲', ability: '∴', spell: '✺', work: '⚒' };
+const KIND_COLOR: Record<TreeNode['kind'], string> = { root: '#2a1d12', group: '#6b4a2b', resource: '#7a3b16', unit: '#8c2b1e', building: '#3e5a2a', bonus: '#6b3d74', tech: '#24406b', ability: '#6b3d74', spell: '#7a2e5c', work: '#5a4a1e' };
 
 /** Layered left-to-right layout. Returns positioned nodes and canvas size. */
 export function layoutTree(nodes: TreeNode[]) {

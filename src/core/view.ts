@@ -4,10 +4,11 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
+  worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
-import type { Action, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog } from './types';
+import type { Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog } from './types';
 import { PEACE_TURNS, TERRAINS } from './types';
 import { actionText } from '../gen/effects';
 
@@ -36,7 +37,9 @@ export interface ViewUnit {
   canFoundHere?: boolean; carrySpace?: number;
 }
 export interface BuildOption {
-  id: string; label: string; cost: number; resources: Record<string, number>; kind: 'unit' | 'building';
+  id: string; label: string; cost: number; resources: Record<string, number>; kind: 'unit' | 'building' | 'work';
+  /** works: the tiles of this city's land it may stand on */
+  sites?: number[];
   /** Food a unit eats (0 for buildings) */
   food: number;
   affordable: boolean; blocked?: string;
@@ -50,10 +53,19 @@ export interface ViewCity {
   /** foresight: what a foe's city is building */
   foreseen?: string;
   buildOptions?: BuildOption[];
+  /** what works and neighbourhoods add to this city (yours only; empty when both are off) */
+  extras?: { label: string; gives: string; amount: number }[];
+}
+/** Buildings outside cities: a kind of work. */
+export interface ViewWork {
+  id: string; name: string; tier: number; kind: string; text: string; terrains: Terrain[];
+  cost?: number; resources?: Record<string, number>; known: boolean;
+  /** Neighbourhood: what it gains from the tiles next to it, in words */
+  adjacency?: string;
 }
 export interface ViewKnowledge {
   id: string; name: string; kind: string; text: string; tier: number;
-  unlocks: { unit?: string; building?: string; resource?: string; effects?: string[] };
+  unlocks: { unit?: string; building?: string; resource?: string; effects?: string[]; work?: string };
   from: Topic; fromLabel: string; turn: number;
 }
 export interface ViewSpell {
@@ -80,6 +92,8 @@ export interface AtlasNode {
 export interface ViewBuilding {
   id: string; name: string; ponderPower: number; produces: Record<string, number>; effects: string[]; glyph: number;
   cost?: number; resources?: Record<string, number>; coastal?: boolean; waterProduction?: number; navalDiscount?: number; known: boolean;
+  /** Neighbourhood: what it gains from the tiles around its city, in words */
+  adjacency?: string;
 }
 export interface ViewResource {
   id: string; name: string; terrains: Terrain[]; amount: number; glyph: number;
@@ -166,6 +180,8 @@ export interface PlayerView {
   winReason?: string;
   /** null when no part of diplomacy is in play */
   diplomacy: null | ViewDiplomacy;
+  /** Buildings outside cities (null when off): works on tiles you can see (and all of yours), and every kind you know of */
+  works: null | { tiles: { tile: number; id: string; owner: number }[]; types: Record<string, ViewWork> };
   /** null when the Food mechanic is off */
   food: null | { used: number; cap: number; parts: { label: string; amount: number }[]; eaters: { label: string; amount: number }[] };
 }
@@ -291,6 +307,27 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     });
   }
 
+  const works: Record<string, ViewWork> = {};
+  const addW = (id: string) => {
+    if (works[id] || !c.works?.[id]) return;
+    const w = c.works[id];
+    const known = everything || canBuildWork(state, p, id);
+    works[id] = {
+      id, name: w.name, tier: w.tier, kind: w.action.kind, text: w.text, terrains: w.terrains, known,
+      ...(known ? { cost: w.cost, resources: w.resources } : {}),
+      ...(neighbourhoodOn(state) && w.adjacency ? { adjacency: adjacencyText(state, p, w.adjacency, 'it') } : {}),
+    };
+  };
+  const workTiles: { tile: number; id: string; owner: number }[] = [];
+  if (worksOn(state)) {
+    for (const k of Object.keys(state.works ?? {})) {
+      const t = Number(k), w = workAt(state, t), owner = landCity(state, t, terr)?.owner ?? -1;
+      if (!w || !(everything || vis.has(t) || owner === pid)) continue;
+      addW(w.id);
+      workTiles.push({ tile: t, id: w.id, owner });
+    }
+    for (const k of p.known) { const w = c.knowledge[k].unlocks.work; if (w) addW(w); }
+  }
   const buildings: PlayerView['buildings'] = {};
   const addB = (id: string) => {
     if (buildings[id]) return;
@@ -301,6 +338,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       id, name: b.name, ponderPower: b.ponderPower, produces: Object.fromEntries(Object.entries(b.produces).filter(([r]) => r === 'food' || everything || knownResources(state, p).includes(r))),
       effects, glyph: b.glyph, cost: known ? b.cost : undefined, resources: known ? b.resources : undefined,
       coastal: b.coastal, waterProduction: b.waterProduction, navalDiscount: b.navalDiscount, known,
+      ...(neighbourhoodOn(state) && b.adjacency ? { adjacency: adjacencyText(state, p, b.adjacency, 'its city') } : {}),
     };
     for (const e of effects) effectIds.add(e);
   };
@@ -322,7 +360,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     const foresight = (p.foresightUntil ?? 0) >= state.turn;
     if (!mine && foresight && city.build) {
       const [k, id] = city.build.split(':');
-      vc.foreseen = k === 'unit' ? c.units[id].name : c.buildings[id].name;
+      vc.foreseen = k === 'unit' ? c.units[id].name : k === 'work' ? c.works![id].name : c.buildings[id].name;
     }
     if (mine) {
       const tiles = cityTiles(state, city, terr);
@@ -344,6 +382,12 @@ export function viewFor(state: GameState, pid: number): PlayerView {
         const blocked = buildBlocker(state, p, city, id) ?? undefined;
         opts.push({ id, label: b.name, cost: b.cost, resources: b.resources, kind: 'building', food: 0, affordable: resOk(b.resources), blocked });
       }
+      if (worksOn(state)) for (const w of Object.values(c.works!)) if (canBuildWork(state, p, w.id)) {
+        addW(w.id);
+        const sites = tiles.filter(t => !workSiteProblem(state, city, w, t, terr));
+        opts.push({ id: `work:${w.id}`, label: w.name, cost: w.cost, resources: w.resources, kind: 'work', food: 0, affordable: resOk(w.resources), sites, blocked: sites.length ? undefined : `no free ${w.terrains.join(' or ')} in this city's land` });
+      }
+      if (worksOn(state) || neighbourhoodOn(state)) vc.extras = cityExtras(state, city, tiles).map(x => ({ label: x.label, gives: x.gives, amount: x.amount }));
       vc.buildOptions = opts;
     }
     if (healthOn(state)) { vc.hp = cityHp(state, city); vc.maxHp = cityMaxHp(state, city); }
@@ -420,10 +464,20 @@ export function viewFor(state: GameState, pid: number): PlayerView {
         refined: p.spellMods?.[id] ?? { power: 0, cheaper: 0, radius: 0, quicker: 0 } };
     }) : null,
     research: scienceOn(state) ? researchView(state, p) : null,
+    works: worksOn(state) ? { tiles: workTiles, types: works } : null,
     centreTile: state.centreTile,
     winReason: state.winReason,
     supply: fed ? undefined : { used: myUnits.length, cap: supplyCap(state, pid) },
   };
+}
+
+/** Neighbourhood: an adjacency in words ("+1 production for every 2 hills tiles next to its city"). */
+export function adjacencyText(state: GameState, p: PlayerState, adj: Adjacency, host: string): string {
+  const c = state.content;
+  const gives = adj.gives === 'production' ? 'production' : adj.gives === 'ponder' ? 'ponder power' : adj.gives === 'food' ? 'Food'
+    : knownResources(state, p).includes(adj.gives) || !p.alive ? c.resources[adj.gives]?.name ?? adj.gives : 'of a resource you do not know yet';
+  const thing = adj.near === 'work' ? 'work' : adj.near === 'city' ? 'city' : adj.near === 'water' ? 'water tile' : `${adj.near} tile`;
+  return `+1 ${gives} for every ${adj.per > 1 ? `${adj.per} ${thing}s` : thing} next to ${host}`;
 }
 
 export function topicsFor(state: GameState, pid: number): { topic: Topic; label: string }[] {
@@ -458,6 +512,7 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
     const need = (r: Record<string, number>) => Object.entries(r).map(([id, n]) => `${n} ${c.resources[id]?.name ?? id}`).join(', ');
     const detail = u ? `${u.name}: Attack ${faces(u.attack)}, Defense ${faces(u.defense)}, Movement ${u.movement}${u.domain !== 'land' ? `, ${u.domain === 'water' ? 'a ship' : 'goes on land and water'}` : ''}. Costs ${u.cost} production${Object.keys(u.resources).length ? ` and ${need(u.resources)}` : ''}.`
       : b ? `${b.name}: costs ${b.cost} production${Object.keys(b.resources).length ? ` and ${need(b.resources)}` : ''}${b.ponderPower ? `; ponder power ${b.ponderPower > 0 ? '+' : ''}${b.ponderPower}` : ''}.`
+      : k.unlocks.work && c.works?.[k.unlocks.work] ? `${c.works[k.unlocks.work].name}: costs ${c.works[k.unlocks.work].cost} production${Object.keys(c.works[k.unlocks.work].resources).length ? ` and ${need(c.works[k.unlocks.work].resources)}` : ''}.`
       : k.unlocks.resource ? `Found in ${c.resources[k.unlocks.resource].terrains.join(' and ')} land.` : '';
     const sources = k.sources.map(t => {
       const [kind, id] = t.split(':');

@@ -147,6 +147,8 @@ export function actionValue(a: Action): number {
     case 'mentor': return 0.8 * a.amount;
     case 'tame': return 2.5;
     case 'ward': return 1.2 * a.radius;
+    case 'fortify': return 1.2 * a.amount;
+    case 'industry': return 1.3 * a.amount;
     case 'split': return 3;
     case 'summon': return 0.8 * a.turns;
     case 'convert': return a.chance * 6;
@@ -230,6 +232,8 @@ export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number
     case 'mentor': return { kind, amount: rng.range(2, 4) };
     case 'tame': return { kind };
     case 'ward': return { kind, radius: rng.range(1, 2) };
+    case 'fortify': return { kind, amount: rng.range(1, 1 + Math.ceil(tier / 2)) };
+    case 'industry': return { kind, amount: rng.range(1, 1 + Math.ceil(tier / 2)) };
     case 'summon': return { kind, turns: rng.range(2, 3) };
     case 'convert': return { kind, chance: rng.pick([0.25, 0.35, 0.5]) };
     case 'upkeep': return { kind, amount: rng.range(1, Math.min(2, Math.max(1, tier - 1))) };
@@ -266,6 +270,7 @@ function makeConditions(rng: Rng, trigger: Trigger, ctx: GenCtx, host: Host, dom
   if (ctx.mechanics?.health && ctx.mechanics?.sequential && (unitT || host === 'building') && trigger !== 'ponderComplete') opts.push(() => ({ kind: 'wounded' }));
   if (ctx.mechanics?.winCentre && unitT && host !== 'building') opts.push(() => ({ kind: 'nearCentre' }));
   if ((ctx.mechanics?.monstersLand || ctx.mechanics?.monstersWater || ctx.mechanics?.monstersAmphibious) && trigger !== 'ponderComplete') opts.push(() => ({ kind: 'nearMonster' }));
+  if (ctx.mechanics?.works && unitT && host !== 'building') opts.push(() => ({ kind: 'nearWork' }));
   if (ctx.mechanics?.food !== false) opts.push(() => rng.chance(0.6) ? { kind: 'foodSpare', amount: rng.range(1, 4) } : { kind: 'hungry' });
   if (!opts.length) return [];
   const c = rng.pick(opts)();
@@ -379,6 +384,7 @@ export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   winConquest: [], winDominion: [], winScore: ['acclaim'], winCentre: [], winFood: [], winStock: [],
   monstersLand: ['bane', 'tame', 'ward'], monstersWater: ['bane', 'tame', 'ward'], monstersAmphibious: ['bane', 'tame', 'ward'],
   openTree: [], science: ['eureka', 'mentor'], spells: ['smite', 'blight', 'attune', 'channel', 'empower'],
+  works: ['fortify', 'industry'], neighbourhood: [],
 };
 /** Grammar conditions that belong to an optional mechanic. */
 export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> = {
@@ -393,6 +399,7 @@ export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> =
   winConquest: [], winDominion: [], winScore: [], winCentre: ['nearCentre'], winFood: [], winStock: [],
   monstersLand: ['nearMonster'], monstersWater: ['nearMonster'], monstersAmphibious: ['nearMonster'],
   openTree: [], science: [], spells: [],
+  works: ['nearWork'], neighbourhood: [],
 };
 export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean {
   if (!m) return true;
@@ -483,6 +490,7 @@ function condText(c: Condition, n: Namer): string {
     case 'wounded': return 'while wounded';
     case 'nearCentre': return 'at or next to the centre';
     case 'nearMonster': return 'with a monster within two tiles';
+    case 'nearWork': return 'on or next to one of your works';
     case 'moved': return 'if it moved';
     case 'stayed': return 'if it held its ground';
     case 'onWater': return 'on water';
@@ -565,6 +573,8 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'attune': return `your spells cost ${a.amount} less of each resource`;
     case 'channel': return 'every spell of yours is ready to cast again';
     case 'empower': return ({ power: 'the spell grows stronger', cheaper: 'the spell costs less', radius: 'the spell reaches farther', quicker: 'the spell is ready sooner' } as const)[a.what];
+    case 'fortify': return `your units on it or next to it roll ${a.amount} higher when defending`;
+    case 'industry': return `the city whose land it stands on gets +${a.amount} production`;
     case 'ward': return `monsters will not come within ${a.radius} ${a.radius === 1 ? 'tile' : 'tiles'} of this city's land`;
     case 'prolong': return `every peace you hold lasts ${a.turns} turns longer`;
     case 'envoy': return `an envoy offers the foe peace for ${a.turns} turns`;

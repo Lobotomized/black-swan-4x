@@ -4,8 +4,8 @@
 import { Grid } from './grid';
 import { Rng } from './rng';
 import type {
-  Action, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
-  DieKind, KnowledgeDef, PlayerState, SpellCast, SpellMods, Terrain, Topic, Trigger, Unit, UnitTypeDef,
+  Action, Adjacency, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
+  DieKind, KnowledgeDef, PlayerState, SpellCast, SpellMods, Terrain, Topic, Trigger, Unit, UnitTypeDef, WorkDef,
 } from './types';
 import { CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP } from './types';
 
@@ -113,7 +113,106 @@ export function cityProduction(state: GameState, c: City, tiles: number[]): numb
   const water = tiles.length - land;
   let prod = state.settings.cityBaseProduction + Math.floor(land / 3) + Math.floor(water / 4);
   for (const b of c.buildings) { const w = state.content.buildings[b].waterProduction; if (w) prod += Math.floor(water / w); }
+  if (worksOn(state) || neighbourhoodOn(state)) prod += extraOf(cityExtras(state, c, tiles), 'production');
   return prod;
+}
+
+// ---------------------------------------------------------------- Buildings outside cities, and Neighbourhood
+// Works: a city raises them on the tiles of its land; each does one thing from the grammar while it stands.
+// Neighbourhood: city buildings and works gain from matching tiles next to them (a kind of land, works, a city).
+
+export const worksOn = (state: GameState) => !!state.settings.mechanics?.works && !!state.content.works;
+export const neighbourhoodOn = (state: GameState) => !!state.settings.mechanics?.neighbourhood;
+/** The work standing on a tile, if any. */
+export function workAt(state: GameState, tile: number): WorkDef | undefined {
+  const id = state.works?.[tile];
+  return id ? state.content.works?.[id] : undefined;
+}
+/** The city whose land holds this tile (and so owns any work there). */
+export function landCity(state: GameState, tile: number, terr = territory(state)): City | undefined {
+  const id = terr[tile];
+  return id >= 0 ? state.cities[id] : undefined;
+}
+export function canBuildWork(state: GameState, p: PlayerState, wId: string) {
+  return p.known.some(k => state.content.knowledge[k].unlocks.work === wId);
+}
+/** How many tiles next to `tile` match what an adjacency looks for. */
+export function neighbourCount(state: GameState, adj: Adjacency, tile: number): number {
+  return gridOf(state).neighbors(tile).filter(n => adj.near === 'work' ? !!workAt(state, n) : adj.near === 'city' ? !!cityAt(state, n) : state.terrain[n] === adj.near).length;
+}
+/** What an adjacency gives on this tile (0 when Neighbourhood is off). */
+export function adjacencyGain(state: GameState, adj: Adjacency | undefined, tile: number): number {
+  if (!adj || !neighbourhoodOn(state)) return 0;
+  if (adj.gives === 'food' && !foodOn(state)) return 0;
+  return Math.floor(neighbourCount(state, adj, tile) / Math.max(1, adj.per));
+}
+export interface CityExtra { label: string; gives: string; amount: number; tile: number }
+/** What a city's works and neighbourhood bonuses add: 'production', 'ponder', 'food', or a resource id. */
+export function cityExtras(state: GameState, c: City, tiles: number[]): CityExtra[] {
+  const out: CityExtra[] = [];
+  if (worksOn(state)) for (const t of tiles) {
+    const w = workAt(state, t);
+    if (!w) continue;
+    const a = w.action;
+    if (a.kind === 'produce') out.push({ label: w.name, gives: a.resource, amount: a.amount, tile: t });
+    else if (a.kind === 'harvest' && foodOn(state)) out.push({ label: w.name, gives: 'food', amount: a.amount, tile: t });
+    else if (a.kind === 'ponderPower') out.push({ label: w.name, gives: 'ponder', amount: a.amount, tile: t });
+    else if (a.kind === 'industry') out.push({ label: w.name, gives: 'production', amount: a.amount, tile: t });
+    const n = adjacencyGain(state, w.adjacency, t);
+    if (n) out.push({ label: `${w.name} (neighbourhood)`, gives: w.adjacency!.gives, amount: n, tile: t });
+  }
+  if (neighbourhoodOn(state)) for (const b of c.buildings) {
+    const def = state.content.buildings[b];
+    const n = adjacencyGain(state, def.adjacency, c.tile);
+    if (n) out.push({ label: `${def.name} (neighbourhood)`, gives: def.adjacency!.gives, amount: n, tile: c.tile });
+  }
+  return out;
+}
+export const extraOf = (xs: CityExtra[], gives: string) => xs.reduce((s, x) => s + (x.gives === gives ? x.amount : 0), 0);
+/** Why this work can't stand on this tile for this city (null = it can). */
+export function workSiteProblem(state: GameState, c: City, w: WorkDef, tile: number, terr = territory(state)): string | null {
+  if (!Number.isInteger(tile) || tile < 0 || tile >= state.terrain.length) return 'needs a tile';
+  if (terr[tile] !== c.id) return 'not this city\'s land';
+  if (cityAt(state, tile)) return 'a city stands there';
+  if (state.works?.[tile]) return 'a work already stands there';
+  if (!w.terrains.includes(state.terrain[tile])) return `only on ${w.terrains.join(' or ')}`;
+  const u = unitAt(state, tile);
+  if (u && u.owner !== c.owner && atWar(state, u.owner, c.owner)) return 'a foe stands there';
+  return null;
+}
+/** Passive fortify: how much higher this unit rolls when defending, from its realm's works on or next to its tile. */
+function fortifyOf(state: GameState, u: Unit): number {
+  if (!worksOn(state) || !state.works) return 0;
+  let n = 0;
+  for (const t of [u.tile, ...gridOf(state).neighbors(u.tile)]) {
+    const w = workAt(state, t);
+    if (w?.action.kind === 'fortify' && landCity(state, t)?.owner === u.owner) n += w.action.amount;
+  }
+  return n;
+}
+/** Works of one kind of action, with their tiles and owners. */
+function worksWith(state: GameState, kind: Action['kind']): { tile: number; w: WorkDef; owner: number | undefined }[] {
+  if (!worksOn(state) || !state.works) return [];
+  const terr = territory(state);
+  const out: { tile: number; w: WorkDef; owner: number | undefined }[] = [];
+  for (const k of Object.keys(state.works)) {
+    const t = Number(k), w = workAt(state, t);
+    if (w?.action.kind === kind) out.push({ tile: t, w, owner: landCity(state, t, terr)?.owner });
+  }
+  return out;
+}
+/** Foes at war standing on a work raze it; a work whose land changed under it falls. */
+function razeWorks(state: GameState, terr: Int32Array) {
+  if (!state.works) return;
+  for (const k of Object.keys(state.works).map(Number).sort((a, b) => a - b)) {
+    const w = workAt(state, k);
+    if (!w || !w.terrains.includes(state.terrain[k]) || cityAt(state, k)) { delete state.works[k]; continue; }
+    const c = landCity(state, k, terr), u = unitAt(state, k);
+    if (c && u && u.owner !== c.owner && atWar(state, u.owner, c.owner)) {
+      delete state.works[k];
+      event(state, 'razed', `${state.players[u.owner].wild ? 'A monster' : state.players[u.owner].name} razed the ${w.name} near ${c.name}.`, state.players[u.owner].wild ? [c.owner] : [c.owner, u.owner], k);
+    }
+  }
 }
 
 export function unitCost(state: GameState, c: City | undefined, typeId: string): number {
@@ -127,11 +226,11 @@ export function unitCost(state: GameState, c: City | undefined, typeId: string):
 }
 export function buildCost(state: GameState, c: City | undefined, build: string): number {
   const [kind, id] = build.split(':');
-  return kind === 'unit' ? unitCost(state, c, id) : state.content.buildings[id].cost;
+  return kind === 'unit' ? unitCost(state, c, id) : kind === 'work' ? state.content.works![id].cost : state.content.buildings[id].cost;
 }
 export function buildResources(state: GameState, build: string): Record<string, number> {
   const [kind, id] = build.split(':');
-  return kind === 'unit' ? state.content.units[id].resources : state.content.buildings[id].resources;
+  return kind === 'unit' ? state.content.units[id].resources : kind === 'work' ? state.content.works![id].resources : state.content.buildings[id].resources;
 }
 
 /** Resources each city's territory yields per turn, for a player's known resources. */
@@ -142,6 +241,7 @@ export function resourceIncome(state: GameState, pid: number, terr = territory(s
   for (const c of citiesOf(state, pid)) {
     for (const t of cityTiles(state, c, terr)) { const d = state.deposits[t]; if (d && known.has(d)) out[d] = (out[d] ?? 0) + DEPOSIT_YIELD; }
     for (const b of c.buildings) for (const [r, n] of Object.entries(state.content.buildings[b].produces)) if (known.has(r)) out[r] = (out[r] ?? 0) + n;
+    if (worksOn(state) || neighbourhoodOn(state)) for (const x of cityExtras(state, c, cityTiles(state, c, terr))) if (known.has(x.gives)) out[x.gives] = (out[x.gives] ?? 0) + x.amount;
   }
   return out;
 }
@@ -167,7 +267,7 @@ export function cityFoodDeposits(state: GameState, c: City, terr = territory(sta
 }
 
 /** Food a city gives its realm: base, its Food deposits, buildings; sieges take some away. */
-export function cityFood(state: GameState, c: City, terr = territory(state)): { base: number; land: number; buildings: number; siege: number; total: number } {
+export function cityFood(state: GameState, c: City, terr = territory(state)): { base: number; land: number; buildings: number; nearby: number; siege: number; total: number } {
   const st = state.settings;
   const land = cityFoodDeposits(state, c, terr).length * st.foodPerDeposit;
   let buildings = 0;
@@ -182,8 +282,10 @@ export function cityFood(state: GameState, c: City, terr = territory(state)): { 
     if (!u || !atWar(state, u.owner, c.owner)) continue;
     for (const a of passives(state, u.type, 'siege')) if (a.kind === 'siege') siege += a.amount;
   }
-  const gross = st.foodPerCity + land + buildings;
-  return { base: st.foodPerCity, land, buildings, siege: Math.min(siege, gross), total: Math.max(0, gross - siege) };
+  // works and neighbourhood bonuses
+  const nearby = worksOn(state) || neighbourhoodOn(state) ? extraOf(cityExtras(state, c, cityTiles(state, c, terr)), 'food') : 0;
+  const gross = st.foodPerCity + land + buildings + nearby;
+  return { base: st.foodPerCity, land, buildings, nearby, siege: Math.min(siege, gross), total: Math.max(0, gross - siege) };
 }
 
 /** Everything that adds to (or takes from) a realm's Food limit. */
@@ -192,11 +294,12 @@ export function foodBreakdown(state: GameState, pid: number, terr = territory(st
   const c = state.content;
   const parts: FoodPart[] = [];
   const cities = citiesOf(state, pid);
-  let base = 0, land = 0, bld = 0, siege = 0;
-  for (const city of cities) { const f = cityFood(state, city, terr); base += f.base; land += f.land; bld += f.buildings; siege += f.siege; }
+  let base = 0, land = 0, bld = 0, near = 0, siege = 0;
+  for (const city of cities) { const f = cityFood(state, city, terr); base += f.base; land += f.land; bld += f.buildings; near += f.nearby; siege += f.siege; }
   if (cities.length) parts.push({ label: `${cities.length} ${cities.length === 1 ? 'city' : 'cities'}`, amount: base });
   if (land) parts.push({ label: 'Food deposits worked', amount: land });
   if (bld) parts.push({ label: 'Buildings', amount: bld });
+  if (near) parts.push({ label: worksOn(state) ? 'Works and neighbourhoods' : 'Neighbourhoods', amount: near });
   if (siege) parts.push({ label: 'Cities under siege', amount: -siege });
   const group = new Map<string, number>();
   const addG = (label: string, n: number) => { if (n) group.set(label, (group.get(label) ?? 0) + n); };
@@ -261,6 +364,8 @@ export function visibleTiles(state: GameState, playerId: number): Set<number> {
   for (const u of unitsOf(state, playerId)) for (const t of grid.within(u.tile, isBlind(state, u) ? 0 : state.settings.vision + unitSight(state, u))) vis.add(t);
   for (const c of citiesOf(state, playerId)) for (const t of grid.within(c.tile, c.radius + state.settings.cityVision + citySight(state, c))) vis.add(t);
   for (const w of state.watches ?? []) if (w.owner === playerId) for (const t of grid.within(w.tile, w.radius)) vis.add(t);
+  // watchtowers and the like (works with sight)
+  for (const x of worksWith(state, 'sight')) if (x.owner === playerId && x.w.action.kind === 'sight') for (const t of grid.within(x.tile, 1 + x.w.action.amount)) vis.add(t);
   // fog laid by others hides tiles, except where you stand
   for (const f of state.fog ?? []) {
     if (f.owner === playerId) continue;
@@ -379,6 +484,7 @@ function checkCondition(state: GameState, ctx: Ctx, cond: Condition): boolean {
       return !!c && cityHp(state, c) < cityMaxHp(state, c);
     }
     case 'nearCentre': return state.centreTile !== undefined && winOn(state, 'winCentre') && tile !== undefined && gridOf(state).distance(tile, state.centreTile) <= 1;
+    case 'nearWork': return tile !== undefined && worksOn(state) && [tile, ...grid.neighbors(tile)].some(n => !!workAt(state, n) && landCity(state, n)?.owner === p.id);
     case 'nearMonster': return tile !== undefined && state.wild !== undefined && Object.values(state.units).some(u => u.owner === state.wild && grid.distance(u.tile, tile) <= 2);
     case 'atPeace': return diploOn(state, 'peace') && Object.values(p.truces).some(t => t > state.turn);
     case 'unseen': return fogOn(state) && tile !== undefined && unseenByFoes(state, tile, p.id, ctx.unit);
@@ -878,6 +984,10 @@ export function ponderBreakdown(state: GameState, p: PlayerState): { total: numb
   const group = new Map<string, number>();
   const addG = (label: string, n: number) => { if (n) group.set(label, (group.get(label) ?? 0) + n); };
   for (const city of cities) for (const b of city.buildings) addG(c.buildings[b].name, c.buildings[b].ponderPower);
+  if (worksOn(state) || neighbourhoodOn(state)) {
+    const terr = territory(state);
+    for (const city of cities) for (const x of cityExtras(state, city, cityTiles(state, city, terr))) if (x.gives === 'ponder') addG(x.label, x.amount);
+  }
   const byType = new Map<string, number>();
   for (const u of unitsOf(state, p.id)) if (c.units[u.type].ponderPower) byType.set(u.type, (byType.get(u.type) ?? 0) + 1);
   for (const [t, n] of [...byType].sort()) addG(`${n}× ${c.units[t].name}`, n * c.units[t].ponderPower);
@@ -1450,6 +1560,7 @@ function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault
   }
   finishRolls(state, a, b, ra, rb, flags);
   ra.value += baneOf(state, a, b); rb.value += baneOf(state, b, a);
+  if (mode === 'assault') rb.value += fortifyOf(state, b);
   const tile = b.tile;
   let out: Outcome;
   const slips = (u: Unit) => flags.escaped.has(u.id) || flags.pushed.has(u.id) || flags.phase.has(u.id) || flags.flee.has(u.id);
@@ -1561,6 +1672,7 @@ function strike(state: GameState, a: Unit, b: Unit) {
   const names = `${state.content.units[a.type].name} (${pa.name}) struck ${state.content.units[b.type].name} (${pb.name})`;
   const data = { a: a.id, b: b.id, ra: ra.value, rb: rb.value, aType: a.type, bType: b.type, aOwner: a.owner, bOwner: b.owner, mode: 'strike' };
   finishRolls(state, a, b, ra, rb, flags);
+  rb.value += fortifyOf(state, b);
   if (flags.escaped.size || flags.pushed.size || flags.phase.size || flags.flee.size) {
     for (const u of [a, b]) if (flags.flee.has(u.id) && state.units[u.id]) teleportHome(state, u);
     event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}, the target slipped away.`, [a.owner, b.owner], b.tile, { ...data, out: 'escape' });
@@ -1729,6 +1841,7 @@ export function foundCity(state: GameState, owner: number, tile: number, capital
   };
   if (capital) city.defense.push({ value: 6 });
   state.cities[id] = city;
+  if (state.works?.[tile] !== undefined) delete state.works[tile];
   revealAround(state, state.players[owner], tile, city.radius + state.settings.cityVision);
   return city;
 }
@@ -1891,6 +2004,7 @@ function wardedTiles(state: GameState): Set<number> {
     const e = state.content.effects[id];
     if (e?.trigger === 'passive' && e.action.kind === 'ward') for (const t of grid.within(c.tile, c.radius + e.action.radius)) out.add(t);
   }
+  for (const x of worksWith(state, 'ward')) if (x.owner !== undefined && x.w.action.kind === 'ward') for (const t of grid.within(x.tile, x.w.action.radius)) out.add(t);
   return out;
 }
 /**
@@ -2141,6 +2255,7 @@ function endRound(state: GameState) {
 
   // ---- phase 4: production and resources
   const terr = territory(state);
+  if (worksOn(state)) razeWorks(state, terr);
   for (const p of state.players) if (p.alive) {
     for (const [r, n] of Object.entries(resourceIncome(state, p.id, terr))) p.resources[r] = (p.resources[r] ?? 0) + n;
   }
@@ -2159,7 +2274,7 @@ function endRound(state: GameState) {
       c.progress = cost;
       if (c.stalled !== c.build) {
         c.stalled = c.build;
-        const what = kind === 'unit' ? state.content.units[id].name : state.content.buildings[id].name;
+        const what = kind === 'unit' ? state.content.units[id].name : kind === 'work' ? state.content.works![id].name : state.content.buildings[id].name;
         const need = missing.map(([r, n]) => `${n} ${state.content.resources[r].name} (have ${p.resources[r] ?? 0})`).join(', ');
         event(state, 'stalled', `Production of ${what} in ${c.name} stalled: needs ${need}.`, [c.owner], c.tile, { city: c.id, resources: missing.map(m => m[0]) });
       }
@@ -2184,6 +2299,12 @@ function endRound(state: GameState) {
       spawnUnit(state, c.owner, id, t);
       c.progress = 0; c.stalled = undefined;
       if (id === state.content.settler) c.build = null;
+    } else if (kind === 'work') {
+      const tile = Number(c.build.split(':')[2]);
+      for (const [r, n] of Object.entries(res)) p.resources[r] -= n;
+      (state.works ??= {})[tile] = id;
+      c.build = null; c.progress = 0; c.stalled = undefined;
+      event(state, 'building', `${c.name} raised a ${state.content.works![id].name} nearby.`, [c.owner], tile);
     } else {
       if (c.buildings.length >= state.settings.buildingSlots || c.buildings.includes(id)) { c.build = null; c.progress = 0; continue; }
       for (const [r, n] of Object.entries(res)) p.resources[r] -= n;
@@ -2328,6 +2449,11 @@ export function buildBlocker(state: GameState, p: PlayerState, c: City, build: s
     if (c.buildings.length >= state.settings.buildingSlots) return 'no free building slot';
     if (b.coastal && !isCoastal(state, c)) return 'needs a coastal city';
     return null;
+  }
+  if (kind === 'work') {
+    const w = state.content.works?.[id];
+    if (!w || !worksOn(state) || !canBuildWork(state, p, id)) return 'unknown';
+    return workSiteProblem(state, c, w, Number(build.split(':')[2]));
   }
   return 'unknown';
 }
