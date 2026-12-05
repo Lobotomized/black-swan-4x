@@ -501,7 +501,7 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   const res = (r: Record<string, number>) => Object.entries(r).every(([k, n]) => (p.resources[k] ?? 0) >= n || (o.income[k] ?? 0) * 5 + (p.resources[k] ?? 0) >= n);
   // Food decides what we can raise: a unit we can't feed would only stall the city
   const feeds = (id: string) => typeFood(state, id) <= o.spare;
-  if (o.wantSettler && feeds(content.settler)) return `unit:${content.settler}`;
+  if (o.wantSettler && feeds(content.settler) && buildBlocker(state, p, c, `unit:${content.settler}`) === null) return `unit:${content.settler}`;
   // out of Food: grow the limit (a granary) before anything else that eats
   if (o.spare <= 1 && !o.threatened) {
     const gr = Object.values(content.buildings).filter(b => canBuildBuilding(state, p, b.id) && buildBlocker(state, p, c, `building:${b.id}`) === null && buildingFood(state, b.id) > 0 && res(b.resources));
@@ -566,7 +566,7 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   }
   if (work) return work.build;
   if (strongUnit) return `unit:${strongUnit.id}`;
-  if (citiesOf(state, p.id).length < o.targetCities && state.turn < 50 && feeds(content.settler)) return `unit:${content.settler}`;
+  if (citiesOf(state, p.id).length < o.targetCities && state.turn < 50 && feeds(content.settler) && buildBlocker(state, p, c, `unit:${content.settler}`) === null) return `unit:${content.settler}`;
   return null;
 }
 

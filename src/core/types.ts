@@ -538,6 +538,12 @@ export interface Mechanics {
   winFood: boolean;
   /** Victory: Resource stockpile. Hold this many resources in total */
   winStock: boolean;
+  /** City cap: a realm with this many cities can no longer build settlers */
+  cityCap: boolean;
+  /** Growing settler price: each city you have makes a settler cost more */
+  settlerCost: boolean;
+  /** Starting units: every realm begins with a few units beside its capital (the same kinds for all, rolled from the tree's early fighters) */
+  startUnits: boolean;
 }
 export const DEFAULT_MECHANICS: Mechanics = {
   food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false,
@@ -545,6 +551,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
+  cityCap: false, settlerCost: false, startUnits: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -559,6 +566,12 @@ export const HOLD_RANGE: [number, number] = [3, 30]; // rounds to hold dominion 
 export const SCORE_TURNS_RANGE: [number, number] = [40, 300];
 export const SURPLUS_RANGE: [number, number] = [5, 40];
 export const STOCK_RANGE: [number, number] = [100, 2000];
+/** Expansion: the city cap, the settler price growth (% of the base price per city past the first), and how many starting units. */
+export const CITY_CAP_RANGE: [number, number] = [1, 15];
+export const SETTLER_GROWTH_RANGE: [number, number] = [10, 100];
+export const START_UNITS_RANGE: [number, number] = [1, 5];
+export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number }
+export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2 };
 export interface VictorySettings { dominionPct: number; holdTurns: number; scoreTurns: number; foodSurplus: number; stockpile: number }
 export const DEFAULT_VICTORY: VictorySettings = { dominionPct: 50, holdTurns: 10, scoreTurns: 150, foodSurplus: 20, stockpile: 500 };
 /** Real time: seconds between turns. */
@@ -861,6 +874,12 @@ export interface GameSettings {
   mapSize?: number;
   /** Seasons: turns each season lasts (only when seasons are in play) */
   seasonLength?: number;
+  /** City cap: how many cities a realm may have before it can build no more settlers (only with the City cap) */
+  cityCap?: number;
+  /** Growing settler price: % of the base price added per city past the first (only with that option) */
+  settlerGrowth?: number;
+  /** Starting units: how many each realm began with (only with that option) */
+  startUnits?: number;
   /** roaming monsters, when any are in play */
   monsters?: MonsterSettings;
   /** late-game pressure: from this turn on, every `erosionEvery` turns each city's walls lose their highest face */

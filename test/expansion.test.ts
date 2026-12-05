@@ -1,0 +1,92 @@
+// Expansion options: a city cap on settlers, a settler price that grows with your cities, and starting units.
+import { describe, expect, it } from 'vitest';
+import { createGame, resolveSetup } from '../src/gen/game';
+import { buildBlocker, citiesOf, foundCity, gridOf, resolveTurn, unitCost, unitsOf } from '../src/core/engine';
+import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
+import type { GameState } from '../src/core/types';
+
+const two = [{ isAI: false }, { isAI: false }];
+/** found an extra city for player 0 on free land away from the others */
+function addCity(s: GameState) {
+  const g = gridOf(s);
+  for (let t = 0; t < g.size; t++) {
+    if (s.terrain[t] === 'water' || Object.values(s.cities).some(c => g.distance(c.tile, t) < 4)) continue;
+    return foundCity(s, 0, t, false);
+  }
+  throw new Error('no room');
+}
+
+describe('expansion options', () => {
+  it('off (the default) leaves no trace', () => {
+    const s = createGame({ seed: 7, players: two });
+    expect(s.settings.cityCap).toBeUndefined();
+    expect(s.settings.settlerGrowth).toBeUndefined();
+    expect(s.settings.startUnits).toBeUndefined();
+    expect(Object.keys(s.units).filter(id => !s.players[s.units[+id].owner].wild)).toHaveLength(0);
+    expect(s.events[0].text).not.toMatch(/cap of|settlers cost|starts with/);
+    const c = citiesOf(s, 0)[0];
+    addCity(s); addCity(s);
+    expect(unitCost(s, c, s.content.settler)).toBe(s.content.units[s.content.settler].cost);
+    expect(buildBlocker(s, s.players[0], c, `unit:${s.content.settler}`)).toBeNull();
+  });
+
+  it('the city cap stops settlers once a realm holds that many cities', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { cityCap: true }, expansion: { cityCap: 3 } });
+    expect(s.settings.cityCap).toBe(3);
+    expect(s.events[0].text).toContain('at most 3 cities');
+    const c = citiesOf(s, 0)[0], settler = `unit:${s.content.settler}`;
+    addCity(s);
+    expect(buildBlocker(s, s.players[0], c, settler)).toBeNull();
+    addCity(s);
+    expect(buildBlocker(s, s.players[0], c, settler)).toMatch(/cap of 3/);
+    // other units are still fine, and the other realm is not affected
+    expect(buildBlocker(s, s.players[1], citiesOf(s, 1)[0], settler)).toBeNull();
+  });
+
+  it('a settler costs more for each city past the first', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { settlerCost: true }, expansion: { settlerGrowth: 50 } });
+    const base = s.content.units[s.content.settler].cost, c = citiesOf(s, 0)[0];
+    expect(unitCost(s, c, s.content.settler)).toBe(base);
+    addCity(s);
+    expect(unitCost(s, c, s.content.settler)).toBe(Math.round(base * 1.5));
+    addCity(s);
+    expect(unitCost(s, c, s.content.settler)).toBe(base * 2);
+    expect(s.events[0].text).toContain('settlers cost 50% more');
+  });
+
+  it('every realm starts with the same units beside its capital, never a settler', () => {
+    const s = createGame({ seed: 7, players: [{ isAI: false }, { isAI: true }, { isAI: true }], mechanics: { startUnits: true }, expansion: { startUnits: 3 } });
+    const kinds = s.players.filter(p => !p.wild).map(p => unitsOf(s, p.id).map(u => u.type).sort().join());
+    expect(unitsOf(s, 0)).toHaveLength(3);
+    expect(new Set(kinds).size).toBe(1);
+    expect(kinds[0]).not.toContain(s.content.settler);
+    const g = gridOf(s);
+    for (const p of [0, 1, 2]) for (const u of unitsOf(s, p)) expect(g.distance(u.tile, citiesOf(s, p)[0].tile)).toBeLessThanOrEqual(2);
+    expect(s.events[0].text).toContain('every realm starts with');
+    // the same seed gives the same units
+    const again = createGame({ seed: 7, players: [{ isAI: false }, { isAI: true }, { isAI: true }], mechanics: { startUnits: true }, expansion: { startUnits: 3 } });
+    expect(unitsOf(again, 0).map(u => [u.type, u.tile])).toEqual(unitsOf(s, 0).map(u => [u.type, u.tile]));
+  });
+
+  it('Random rolls the numbers within their ranges, and leaves the earlier rolls alone', () => {
+    for (let seed = 1; seed < 30; seed++) {
+      const r = resolveSetup({ seed, expansion: { cityCap: 'random', settlerGrowth: 'random', startUnits: 'random' } });
+      expect(r.expansion.cityCap).toBeGreaterThanOrEqual(CITY_CAP_RANGE[0]); expect(r.expansion.cityCap).toBeLessThanOrEqual(CITY_CAP_RANGE[1]);
+      expect(r.expansion.settlerGrowth).toBeGreaterThanOrEqual(SETTLER_GROWTH_RANGE[0]); expect(r.expansion.settlerGrowth).toBeLessThanOrEqual(SETTLER_GROWTH_RANGE[1]);
+      expect(r.expansion.startUnits).toBeGreaterThanOrEqual(START_UNITS_RANGE[0]); expect(r.expansion.startUnits).toBeLessThanOrEqual(START_UNITS_RANGE[1]);
+      const plain = resolveSetup({ seed, mapSize: 'random', food: 'random' });
+      const both = resolveSetup({ seed, mapSize: 'random', food: 'random', expansion: { cityCap: 'random' } });
+      expect([both.mapSize, both.food]).toEqual([plain.mapSize, plain.food]);
+    }
+  });
+
+  it('a settler in production is dropped once the cap is reached', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { cityCap: true }, expansion: { cityCap: 2 } });
+    const c = citiesOf(s, 0)[0];
+    c.build = `unit:${s.content.settler}`;
+    addCity(s);
+    resolveTurn(s, [{ player: 0, units: [], cities: [], ponder: '' }, { player: 1, units: [], cities: [], ponder: '' }]);
+    expect(c.build).toBeNull();
+    expect(unitsOf(s, 0).filter(u => u.type === s.content.settler)).toHaveLength(0);
+  });
+});

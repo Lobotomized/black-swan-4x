@@ -482,9 +482,20 @@ function razeWorks(state: GameState, terr: Int32Array) {
   }
 }
 
+/** City cap: how many cities a realm may hold before it can build no more settlers (undefined: no cap). */
+export function cityCap(state: GameState): number | undefined {
+  return state.settings.mechanics?.cityCap ? state.settings.cityCap ?? 5 : undefined;
+}
+/** Growing settler price: % of the base price added for each city past the first (0: off). */
+export function settlerGrowth(state: GameState): number {
+  return state.settings.mechanics?.settlerCost ? state.settings.settlerGrowth ?? 30 : 0;
+}
 export function unitCost(state: GameState, c: City | undefined, typeId: string): number {
   const def = state.content.units[typeId];
   let cost = def.cost;
+  // a settler costs more for every city its realm already has
+  const grow = settlerGrowth(state);
+  if (c && grow && typeId === state.content.settler) cost = Math.round(cost * (1 + grow / 100 * Math.max(0, citiesOf(state, c.owner).length - 1)));
   if (c && def.domain === 'water') {
     const disc = Math.max(0, ...c.buildings.map(b => state.content.buildings[b].navalDiscount ?? 0));
     cost = Math.round(cost * (1 - disc));
@@ -2698,6 +2709,32 @@ export function spawnUnit(state: GameState, owner: number, typeId: string, tile:
   return u;
 }
 
+/**
+ * Starting units: every realm begins with n units beside its capital, the same kinds for all. The kinds are the
+ * earliest land fighters of the tree (no settlers, support units, ships or monsters), dealt round from a shuffle
+ * on their own seed. Returns the kinds, with counts, for the world event.
+ */
+export function placeStartUnits(state: GameState, n: number): string[] {
+  const c = state.content;
+  const fighters = Object.values(c.units).filter(u => !u.monster && !u.canFound && !u.support && u.domain !== 'water' && u.id !== c.settler)
+    .sort((a, b) => a.tier - b.tier || a.id.localeCompare(b.id));
+  if (!fighters.length) return [];
+  const low = fighters[0].tier, pool = Rng.derive(state.seed, 'startunits').shuffle(fighters.filter(u => u.tier === low).map(u => u.id));
+  const kinds = Array.from({ length: n }, (_, i) => pool[i % pool.length]);
+  for (const p of state.players) {
+    if (p.wild) continue;
+    const cap = Object.values(state.cities).find(x => x.owner === p.id && x.capital);
+    if (!cap) continue;
+    for (const k of kinds) {
+      const def = c.units[k], t = spawnTile(state, cap, def, p.id);
+      if (t !== undefined) spawnUnit(state, p.id, k, t);
+    }
+  }
+  const counts = new Map<string, number>();
+  for (const k of kinds) counts.set(k, (counts.get(k) ?? 0) + 1);
+  return [...counts].map(([k, m]) => `${m > 1 ? `${m} ` : 'a '}${c.units[k].name}`);
+}
+
 /** Where a newly built unit appears: the city tile for land units, nearby water for ships. */
 function spawnTile(state: GameState, c: City, def: UnitTypeDef, owner: number): number | undefined {
   const probe = { id: -1, owner, domain: def.domain };
@@ -3549,6 +3586,8 @@ export function buildBlocker(state: GameState, p: PlayerState, c: City, build: s
     const def = state.content.units[id];
     if (!def || !canBuildUnit(state, p, id)) return 'unknown';
     if (def.domain === 'water' && !isCoastal(state, c)) return 'needs a coastal city';
+    const cap = id === state.content.settler ? cityCap(state) : undefined;
+    if (cap !== undefined && citiesOf(state, p.id).length >= cap) return `your realm has reached its cap of ${cap} ${cap === 1 ? 'city' : 'cities'}`;
     return null;
   }
   if (kind === 'building') {

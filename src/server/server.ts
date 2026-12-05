@@ -13,7 +13,7 @@ import { decideOrders } from '../ai/ai';
 import { activePlayer, awaiting, cleanDiplomacy, playTurn, realtimeOn, resolveTurn, sequentialOn } from '../core/engine';
 import type { GridShape } from '../core/grid';
 import type { GameState, Mechanics, Orders, SettingChoice, ToggleChoice, VictorySettings, MonsterSettings } from '../core/types';
-import { DEFAULT_VICTORY, isChoice, isToggle, MECHANIC_IDS, STATE_VERSION } from '../core/types';
+import { DEFAULT_VICTORY, DEFAULT_EXPANSION, type ExpansionSettings, isChoice, isToggle, MECHANIC_IDS, STATE_VERSION } from '../core/types';
 const choiceOf = (c: unknown): SettingChoice | undefined => (isChoice(c) ? c : undefined);
 import { viewFor } from '../core/view';
 import { createGame, PLAYER_NAMES } from '../gen/game';
@@ -41,6 +41,7 @@ interface Room {
   tick?: SettingChoice;
   victory?: Partial<Record<keyof VictorySettings, SettingChoice>>;
   monsters?: Partial<Record<keyof MonsterSettings, SettingChoice>>;
+  expansion?: Partial<Record<keyof ExpansionSettings, SettingChoice>>;
   seasons?: SettingChoice;
   mapSize?: SettingChoice;
   draftCards?: SettingChoice;
@@ -143,7 +144,7 @@ function cleanOrders(seat: number, o: Orders): Orders {
 function maybeStart(room: Room) {
   if (room.state) return;
   if (room.seats.some(s => !s.isAI && !s.token)) { broadcastLobby(room); return; }
-  room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, food: room.food, tick: room.tick, victory: room.victory, monsters: room.monsters, seasons: room.seasons, mapSize: room.mapSize, draftCards: room.draftCards, prebuilt: room.prebuilt, mechanics: room.mechanics, custom: room.custom, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
+  room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, food: room.food, tick: room.tick, victory: room.victory, monsters: room.monsters, expansion: room.expansion, seasons: room.seasons, mapSize: room.mapSize, draftCards: room.draftCards, prebuilt: room.prebuilt, mechanics: room.mechanics, custom: room.custom, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
   // turn by turn: AIs ahead of the first human take their turns now
   if (sequentialOn(room.state) && room.state.players[activePlayer(room.state)].isAI) playTurn(room.state, [], decideOrders);
   saveRoom(room);
@@ -190,6 +191,7 @@ function onMessage(ws: WebSocket, raw: string) {
       prebuilt: [...TREE_CHOICES(), 'random'].includes(String(msg.prebuilt)) ? String(msg.prebuilt) : undefined,
       custom: customOf(msg.custom),
       monsters: Object.fromEntries((['density', 'strength'] as const).map(k => [k, choiceOf((msg.monsters as Record<string, unknown> | undefined)?.[k])]).filter(([, v]) => v !== undefined)),
+      expansion: Object.fromEntries((Object.keys(DEFAULT_EXPANSION) as (keyof ExpansionSettings)[]).map(k => [k, choiceOf((msg.expansion as Record<string, unknown> | undefined)?.[k])]).filter(([, v]) => v !== undefined)),
       victory: Object.fromEntries((Object.keys(DEFAULT_VICTORY) as (keyof VictorySettings)[]).map(k => [k, choiceOf((msg.victory as Record<string, unknown> | undefined)?.[k])]).filter(([, v]) => v !== undefined)),
       mechanics: Object.fromEntries(MECHANIC_IDS.filter(id => isToggle((msg.mechanics as Record<string, unknown> | undefined)?.[id])).map(id => [id, (msg.mechanics as Record<string, ToggleChoice>)[id]])),
       seats: players.map((p, i) => ({ name: String(p.name || PLAYER_NAMES[i]).slice(0, 16), isAI: !!p.isAI, token: null })),
