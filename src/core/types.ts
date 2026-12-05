@@ -855,6 +855,8 @@ export interface GameSettings {
   dealt?: string[];
   /** the pre-built tree the match was made with (absent = a generated tree) */
   prebuilt?: string;
+  /** the custom content set the match was made with, by name (absent = generated or pre-built content) */
+  custom?: string;
   /** Map size: the multiplier on the number of tiles the match was made with (absent = 1) */
   mapSize?: number;
   /** Seasons: turns each season lasts (only when seasons are in play) */

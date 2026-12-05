@@ -11,6 +11,8 @@ import { wireFaceTips, buildingCard, effectText, esc, foodCard, foodChip, foodSV
 import { resourceSVG } from './ink';
 import { MapRenderer } from './render';
 import { LocalSession, RemoteSession, type Session, type SessionEvent } from './session';
+import { openEditor, loadSets } from './editor';
+import { checkCustomSet, type CustomSet } from '../gen/custom';
 import { atlasSVG, focusAtlas, buildTree, enablePanZoom, treeSVG } from './tree';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -2192,7 +2194,7 @@ function turnOrderRow(): string {
 function toggleRow(id: keyof Mechanics): string {
   const d = TOGGLES[id], c = toggles[id];
   const opt = (v: ToggleChoice, label: string) => `<button class="chip-opt ${c === v ? 'on' : ''}" data-toggle="${id}" data-v="${v}">${label}</button>`;
-  return `<div class="setting">
+  return `<div class="setting ${customChoice ? 'disabled-setting' : ''}">
     <div class="setting-head"><span class="setting-title">${d.title}</span><span class="setting-help">${esc(d.help)}</span></div>
     <div class="chips">${opt(true, d.labels?.[0] ?? 'On')}${opt(false, d.labels?.[1] ?? 'Off')}${opt('random', 'Random')}</div>
     <div class="setting-now">${esc(c === true ? d.on ?? 'On.' : c === false ? d.off : d.labels ? `${d.labels[0]} or ${d.labels[1].toLowerCase()}, decided when the match starts.` : 'On or off, decided when the match starts.')}</div>
@@ -2225,6 +2227,32 @@ function prebuiltRow(): string {
   return `<div class="setting"><div class="setting-head"><span class="setting-title">Tree</span><span class="setting-help">A generated tree, or a pre-built one: the same tree in every match that picks it, chosen for balance. A pre-built tree sets its own depth and breadth.</span></div>
     <div class="chips">${opts.map(([id, name, blurb]) => `<button class="chip-opt ${prebuilt === id ? 'on' : ''}" data-prebuilt="${esc(id)}" title="${esc(blurb)}">${esc(name)}</button>`).join('')}</div>
     <div class="setting-now">${esc(now[1])}: ${esc(now[2])}${bp ? ` ${bp.depth} tiers, breadth ×${bp.breadth}.` : ''}</div></div>`;
+}
+// Custom content (the editor): '' = none (the standard game), a set's name, or 'random' (any saved set, from the seed)
+const CUSTOM_KEY = 'blackswan.custom';
+let customChoice: string = localStorage.getItem(CUSTOM_KEY) ?? '';
+function setCustom(v: string) { customChoice = v; localStorage.setItem(CUSTOM_KEY, v); }
+function customRow(): string {
+  const sets = loadSets();
+  if (customChoice && customChoice !== 'random' && !sets.some(s => s.name === customChoice)) setCustom('');
+  if (customChoice === 'random' && !sets.length) setCustom('');
+  const chosen = sets.find(s => s.name === customChoice);
+  const now = !customChoice ? 'None: content is generated (or pre-built) as usual.' : customChoice === 'random' ? `Random: one of your ${sets.length} sets, picked from the seed when the match starts.` : `${chosen!.name}: its knowledge tree, units, abilities, spells, buildings and techs, and its rules (the toggles below are set by it).`;
+  const c = chosen ? checkCustomSet(chosen) : null;
+  return `<div class="setting"><div class="setting-head"><span class="setting-title">Custom set</span><span class="setting-help">Hand-made content from the editor, to test the engine under rules of your own. A set replaces the generated tree and every rule toggle; the map, Food abundance, monster numbers and victory numbers still come from this menu.</span></div>
+    <div class="chips"><button class="chip-opt ${!customChoice ? 'on' : ''}" data-custom="">None</button>${sets.map(s => `<button class="chip-opt ${customChoice === s.name ? 'on' : ''}" data-custom="${esc(s.name)}">${esc(s.name)}</button>`).join('')}${sets.length ? `<button class="chip-opt ${customChoice === 'random' ? 'on' : ''}" data-custom="random">Random</button>` : ''}<button class="chip-opt" id="m-editor">Open the editor…</button></div>
+    <div class="setting-now">${esc(now)}${c?.broken.length ? ` <b class="bad">${c.broken.length} broken references: fix them in the editor before starting.</b>` : ''}</div></div>`;
+}
+/** The set a new match uses (Random picks one from the seed), or undefined. */
+function customFor(seed: number): CustomSet | undefined {
+  if (!customChoice) return undefined;
+  const sets = loadSets();
+  if (customChoice === 'random') return sets.length ? sets[(Math.imul(seed >>> 0, 2654435761) >>> 0) % sets.length] : undefined;
+  return sets.find(s => s.name === customChoice);
+}
+function showEditor(pick?: string) {
+  closeScreen();
+  openEditor({ root: overlay, back: showMenu, labels: TOGGLES, choose: setCustom, menuChoices: () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, mechanics: { ...toggles } }) }, pick);
 }
 function presetRow(): string {
   const on = activePreset();
@@ -2277,9 +2305,10 @@ function showMenu() {
     <header class="menu-head"><h1>BLACK SWAN</h1><div class="tag">a chart of what cannot be known</div></header>
     ${saved && saved.winner === null ? `<div class="center"><button class="ink-btn primary" id="m-continue">Continue saved match (turn ${saved.turn})</button></div>` : ''}
     <section class="menu-sec"><h2>Modes</h2>${presetRow()}</section>
+    <section class="menu-sec"><h2>Custom content</h2>${customRow()}</section>
     <section class="menu-sec"><h2>Players</h2>${seatHtml}
       ${seats.length < 6 ? '<button class="ink-btn small" id="m-add">+ Add player</button>' : ''}</section>
-    <section class="menu-sec"><h2>Draft</h2>${toggleRow('draft')}${toggles.draft !== false ? settingRow('draftCards') : ''}</section>
+    <section class="menu-sec"><h2>Draft</h2>${toggleRow('draft')}${toggles.draft !== false && !customChoice ? settingRow('draftCards') : ''}</section>
     <section class="menu-sec"><h2>Map</h2>
       <div class="setting"><div class="setting-head"><span class="setting-title">Grid</span><span class="setting-help">The shape of every tile.</span></div><div class="chips">${shapes}</div></div>
       <div class="setting"><div class="setting-head"><span class="setting-title">Seed</span><span class="setting-help">Leave empty for a random world. The same seed and settings make the same world.</span></div>
@@ -2288,7 +2317,7 @@ function showMenu() {
       ${toggleRow('twoWorlds')}
       ${toggleRow('fog')}
     </section>
-    <section class="menu-sec"><h2>Knowledge tree</h2>${prebuiltRow()}<div class="${blueprintOf(prebuilt) ? 'disabled-setting' : ''}">${settingRow('depth')}${settingRow('breadth')}</div>${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
+    <section class="menu-sec"><h2>Knowledge tree</h2><div class="${customChoice ? 'disabled-setting' : ''}">${prebuiltRow()}</div><div class="${blueprintOf(prebuilt) || customChoice ? 'disabled-setting' : ''}">${settingRow('depth')}${settingRow('breadth')}</div>${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
     <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civics')}${toggleRow('characters')}${toggleRow('gold')}<div class="${toggles.population === false ? 'disabled-setting' : ''}">${toggleRow('housing')}</div>${toggleRow('amenities')}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('ruins')}${toggleRow('naturalWonders')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
@@ -2325,6 +2354,8 @@ function showMenu() {
   overlay.querySelectorAll<HTMLInputElement>('[data-seat-name]').forEach(inp => { inp.oninput = () => { seats[Number(inp.dataset.seatName)].name = inp.value; }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-kind]').forEach(b => { b.onclick = () => { seats[Number(b.dataset.seatKind)].isAI = b.dataset.ai === '1'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-del]').forEach(b => { b.onclick = () => { seats.splice(Number(b.dataset.seatDel), 1); showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-custom]').forEach(b => { b.onclick = () => { setCustom(b.dataset.custom!); showMenu(); }; });
+  $('m-editor').onclick = () => showEditor(customChoice && customChoice !== 'random' ? customChoice : undefined);
   overlay.querySelectorAll<HTMLButtonElement>('[data-prebuilt]').forEach(b => { b.onclick = () => { setPrebuilt(b.dataset.prebuilt!); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(b => { b.onclick = () => { shape = b.dataset.shape as GridShape | 'random'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach(b => { b.onclick = () => { const k = b.dataset.set as SettingKey; setup[k] = SETTINGS[k].presets[Number(b.dataset.preset)].value; saveSetup(); showMenu(); }; });
@@ -2349,12 +2380,20 @@ function showMenu() {
   document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
   const choices = () => ({ prebuilt, tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mapSize: setup.mapSize, draftCards: setup.draftCards, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile } });
+  /** the chosen custom set, unless it has broken references (then the match is not started) */
+  const customOk = (seed: number): { custom?: CustomSet } | null => {
+    const custom = customFor(seed);
+    if (custom && checkCustomSet(custom).broken.length) { toast(`The custom set ${custom.name} has broken references: fix them in the editor first.`, 4000); return null; }
+    return custom ? { custom } : {};
+  };
   $('m-start').onclick = () => {
     if (!seats.some(s => !s.isAI)) seats[0].isAI = false;
-    startSession(new LocalSession({ seed: seedOf(), players: seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: shape === 'random' ? undefined : shape, ...choices() }));
+    const seed = seedOf(), cu = customOk(seed);
+    if (!cu) return;
+    startSession(new LocalSession({ seed, players: seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: shape === 'random' ? undefined : shape, ...choices(), ...cu }));
   };
   const server = () => { const u = $<HTMLInputElement>('m-server').value.trim(); localStorage.setItem('blackswan.server', u); return u; };
-  $('m-host').onclick = () => startSession(new RemoteSession(server(), { t: 'create', seed: seedOf(), shape: shape === 'random' ? undefined : shape, ...choices(), players: seats.map(s => ({ name: s.name, isAI: s.isAI })) }));
+  $('m-host').onclick = () => { const seed = seedOf(), cu = customOk(seed); if (!cu) return; startSession(new RemoteSession(server(), { t: 'create', seed, shape: shape === 'random' ? undefined : shape, ...choices(), ...cu, players: seats.map(s => ({ name: s.name, isAI: s.isAI })) })); };
   $('m-join').onclick = () => startSession(new RemoteSession(server(), { t: 'join', code: $<HTMLInputElement>('m-code').value.trim().toUpperCase(), name: $<HTMLInputElement>('m-name').value.trim() || 'Guest' }));
 }
 
