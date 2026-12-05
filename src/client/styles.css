@@ -364,3 +364,7 @@ details.online[open] summary { margin-bottom: 10px; }
 /* Pondering from the tree: the topic being pondered, and the button on a card */
 .tree .tnode.pondered rect { stroke: #b08428; stroke-width: 3; stroke-dasharray: none; }
 .ponder-here { margin: 6px 0 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* Dice faces with something to say: a tooltip on hover or tap */
+.face[data-tip] { cursor: help; }
+.face.ability:hover, .face[data-tip]:focus-visible { box-shadow: 0 0 0 2px #8c2b1e55; outline: none; }
+.face-tip { z-index: 60; }

@@ -12,8 +12,10 @@ export function diceRow(v: PlayerView, faces: (ViewFace | null)[], base?: ViewFa
   return `<div class="dice">${faces.map((f, i) => {
     const temp = f?.until !== undefined;
     const changed = !temp && !!base && !!f && (i >= base.length || base[i].value !== f.value);
-    const tip = [f?.effect ? effectText(v, f.effect) : '', temp ? `Cursed face: gone at the start of turn ${f!.until}` : '', changed ? `Upgraded${why ? ' by ' + why : ''}${i < (base?.length ?? 0) ? ` (was ${base![i].value})` : ' (new face)'}` : ''].filter(Boolean).join(' · ');
-    return `<span class="face ${changed ? 'up' : ''} ${temp ? 'temp' : ''}" title="${esc(tip)}">${faceSVG(f, f?.effect ? v.effects[f.effect]?.kind : undefined)}</span>`;
+    const eff = f?.effect ? v.effects[f.effect] : undefined;
+    const tip = [eff ? `${eff.name ? `${eff.name}: ` : ''}${eff.text}` : '', temp ? `Cursed face: gone at the start of turn ${f!.until}` : '', changed ? `Upgraded${why ? ' by ' + why : ''}${i < (base?.length ?? 0) ? ` (was ${base![i].value})` : ' (new face)'}` : ''].filter(Boolean).join(' · ');
+    // a face with something to say shows it on hover (and on a tap, on a phone): see wireFaceTips
+    return `<span class="face ${changed ? 'up' : ''} ${temp ? 'temp' : ''} ${eff ? 'ability' : ''}" ${tip ? `data-tip="${esc(`${f ? `Face ${f.value}` : 'A face'}${eff ? ' with an ability' : ''}. ${tip}`)}" tabindex="0" aria-label="${esc(tip)}"` : ''}>${faceSVG(f, f?.effect ? v.effects[f.effect]?.kind : undefined)}</span>`;
   }).join('')}</div>`;
 }
 
@@ -214,4 +216,37 @@ export function knowledgeCard(v: PlayerView, kid: string, inner?: (key: string) 
   const main = k.unlocks.unit ? `unit:${k.unlocks.unit}` : k.unlocks.building ? `building:${k.unlocks.building}` : k.unlocks.work ? `work:${k.unlocks.work}` : k.unlocks.resource ? `res:${k.unlocks.resource}` : '';
   if (main && inner) h += `<div class="inner-card">${inner(main)}</div>`;
   return h;
+}
+
+/**
+ * Tooltips for dice faces: hovering (or tapping, or focusing) a face with an ability, a curse or an upgrade
+ * explains it in a small box beside the face. One listener for the whole page, so every die shown anywhere has it.
+ */
+export function wireFaceTips() {
+  const tip = document.createElement('div');
+  tip.className = 'map-tip face-tip';
+  tip.hidden = true;
+  tip.setAttribute('role', 'tooltip');
+  document.body.appendChild(tip);
+  let shown: HTMLElement | null = null;
+  const show = (el: HTMLElement) => {
+    shown = el;
+    tip.textContent = el.dataset.tip ?? '';
+    tip.hidden = false;
+    const r = el.getBoundingClientRect(), w = Math.min(260, window.innerWidth - 16);
+    tip.style.maxWidth = `${w}px`;
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    const left = Math.max(8, Math.min(window.innerWidth - tw - 8, r.left + r.width / 2 - tw / 2));
+    const top = r.top - th - 8 >= 8 ? r.top - th - 8 : r.bottom + 8;
+    tip.style.left = `${left}px`; tip.style.top = `${top}px`;
+  };
+  const hide = () => { shown = null; tip.hidden = true; };
+  const faceOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>('.face[data-tip]') : null);
+  document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const f = faceOf(e.target); if (f) show(f); else if (shown) hide(); });
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; const f = faceOf(e.target); if (f && f !== shown) show(f); else hide(); }, true);
+  document.addEventListener('focusin', e => { const f = faceOf(e.target); if (f) show(f); });
+  document.addEventListener('focusout', () => hide());
+  document.addEventListener('scroll', hide, true);
+  // the panel redraws: a tip whose face is gone goes too
+  new MutationObserver(() => { if (shown && !shown.isConnected) hide(); }).observe(document.body, { childList: true, subtree: true });
 }

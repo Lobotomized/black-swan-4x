@@ -7,7 +7,7 @@ import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PRESETS, presetMechanics, presetTree, type Preset as ModePreset } from '../core/presets';
 import { TREE_BLUEPRINTS, TREE_CHOICES, blueprintOf } from '../core/trees';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
-import { buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE, workCard, WORK_MARK } from './cards';
+import { wireFaceTips, buildingCard, effectText, esc, foodCard, foodChip, foodSVG, resChips, resourceCard, unitCard, diceRow, knowledgeCard, knowledgeDoes, DOES_NOTHING_ALONE, workCard, WORK_MARK } from './cards';
 import { resourceSVG } from './ink';
 import { MapRenderer } from './render';
 import { LocalSession, RemoteSession, type Session, type SessionEvent } from './session';
@@ -616,6 +616,7 @@ canvas.addEventListener('pointermove', e => {
 canvas.addEventListener('pointerleave', e => { renderer.hoverTile = null; showDepositTip(null, 0, 0); if (e.pointerType === 'mouse') showRoute(); });
 
 /** Hovering a tile with a known resource deposit names the resource and says who works it. */
+wireFaceTips();
 const depositTip = document.createElement('div');
 depositTip.className = 'map-tip';
 depositTip.hidden = true;
