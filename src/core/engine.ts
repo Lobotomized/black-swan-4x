@@ -1411,7 +1411,7 @@ export function knowledgeNeedsIn(c: Content, kid: string, strict: boolean, nbhd:
 
 function ownsTechSubject(state: GameState, p: PlayerState, s: { unit?: string; building?: string; resource?: string; spell?: string }) {
   const c = state.content;
-  if (s.unit) return s.unit === c.settler || p.known.some(k => c.knowledge[k].unlocks.unit === s.unit);
+  if (s.unit) return s.unit === c.settler || isBasicUnit(state, s.unit) || p.known.some(k => c.knowledge[k].unlocks.unit === s.unit);
   if (s.building) return p.known.some(k => c.knowledge[k].unlocks.building === s.building);
   if (s.spell) return p.known.some(k => c.knowledge[k].unlocks.spell === s.spell);
   if (s.resource === 'food') return true; // Food: everyone has it
@@ -1437,9 +1437,13 @@ function addPonder(state: GameState, p: PlayerState, topic: Topic, amount: numbe
 
 export function knows(state: GameState, p: PlayerState, kid: string) { return p.known.includes(kid); }
 
+/** Basic units: kinds anyone can build from the start, without the discovery that unlocks them. */
+export function isBasicUnit(state: GameState, unitId: string): boolean {
+  return !!state.settings.mechanics?.basicUnits && !!state.settings.basicUnits?.includes(unitId);
+}
 export function canBuildUnit(state: GameState, p: PlayerState, unitId: string) {
   const c = state.content;
-  return unitId === c.settler || p.known.some(k => c.knowledge[k].unlocks.unit === unitId);
+  return unitId === c.settler || isBasicUnit(state, unitId) || p.known.some(k => c.knowledge[k].unlocks.unit === unitId);
 }
 export function canBuildBuilding(state: GameState, p: PlayerState, bId: string) {
   return p.known.some(k => state.content.knowledge[k].unlocks.building === bId);
@@ -1712,7 +1716,7 @@ function researchPlanner(state: GameState, p: PlayerState, keepFailures: boolean
     if (ok) for (const t of k.sources) {
       const [kind, sid] = t.split(':');
       const via = kind === 'terrain' || t === 'everything' ? [] : kind === 'knowledge' ? plan(sid, stack)
-        : kind === 'unit' ? (sid === c.settler ? [] : (u => u ? plan(u, stack) : null)(unlockerOf(state, 'unit', sid)))
+        : kind === 'unit' ? (sid === c.settler || isBasicUnit(state, sid) ? [] : (u => u ? plan(u, stack) : null)(unlockerOf(state, 'unit', sid)))
         : kind === 'building' ? (b => b ? plan(b, stack) : null)(unlockerOf(state, 'building', sid))
         : kind === 'spell' ? (b => b ? plan(b, stack) : null)(unlockerOf(state, 'spell', sid)) : null;
       if (via && (!best || cost(via) < cost(best))) best = via;
@@ -2709,6 +2713,15 @@ export function spawnUnit(state: GameState, owner: number, typeId: string, tile:
   return u;
 }
 
+/** The lowest-tier land fighters of the tree (no settlers, support units, ships or monsters), shuffled on a seed of their own. */
+export function earlyFighters(state: GameState, label: string): string[] {
+  const c = state.content;
+  const fighters = Object.values(c.units).filter(u => !u.monster && !u.canFound && !u.support && u.domain !== 'water' && u.id !== c.settler)
+    .sort((a, b) => a.tier - b.tier || a.id.localeCompare(b.id));
+  if (!fighters.length) return [];
+  const low = fighters[0].tier;
+  return Rng.derive(state.seed, label).shuffle(fighters.filter(u => u.tier === low).map(u => u.id));
+}
 /**
  * Starting units: every realm begins with n units beside its capital, the same kinds for all. The kinds are the
  * earliest land fighters of the tree (no settlers, support units, ships or monsters), dealt round from a shuffle
@@ -2716,10 +2729,8 @@ export function spawnUnit(state: GameState, owner: number, typeId: string, tile:
  */
 export function placeStartUnits(state: GameState, n: number): string[] {
   const c = state.content;
-  const fighters = Object.values(c.units).filter(u => !u.monster && !u.canFound && !u.support && u.domain !== 'water' && u.id !== c.settler)
-    .sort((a, b) => a.tier - b.tier || a.id.localeCompare(b.id));
-  if (!fighters.length) return [];
-  const low = fighters[0].tier, pool = Rng.derive(state.seed, 'startunits').shuffle(fighters.filter(u => u.tier === low).map(u => u.id));
+  const pool = earlyFighters(state, 'startunits');
+  if (!pool.length) return [];
   const kinds = Array.from({ length: n }, (_, i) => pool[i % pool.length]);
   for (const p of state.players) {
     if (p.wild) continue;

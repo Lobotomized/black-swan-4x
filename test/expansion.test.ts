@@ -1,7 +1,8 @@
 // Expansion options: a city cap on settlers, a settler price that grows with your cities, and starting units.
 import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
-import { buildBlocker, citiesOf, foundCity, gridOf, resolveTurn, unitCost, unitsOf } from '../src/core/engine';
+import { decideOrders } from '../src/ai/ai';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, resolveTurn, unitCost, unitsOf } from '../src/core/engine';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
 import type { GameState } from '../src/core/types';
 
@@ -88,5 +89,35 @@ describe('expansion options', () => {
     resolveTurn(s, [{ player: 0, units: [], cities: [], ponder: '' }, { player: 1, units: [], cities: [], ponder: '' }]);
     expect(c.build).toBeNull();
     expect(unitsOf(s, 0).filter(u => u.type === s.content.settler)).toHaveLength(0);
+  });
+});
+
+describe('basic units', () => {
+  it('off: only the settler is buildable without a discovery', () => {
+    const s = createGame({ seed: 7, players: two });
+    expect(s.settings.basicUnits).toBeUndefined();
+    const fighters = Object.values(s.content.units).filter(u => !u.canFound && !u.monster);
+    expect(fighters.some(u => canBuildUnit(s, s.players[0], u.id))).toBe(false);
+  });
+  it('on: the chosen kinds are buildable by every realm from turn 1', () => {
+    const s = createGame({ seed: 7, players: [{ isAI: false }, { isAI: true }, { isAI: true }], mechanics: { basicUnits: true }, expansion: { basicUnits: 2 } });
+    const ids = s.settings.basicUnits!;
+    expect(ids.length).toBeGreaterThanOrEqual(1);
+    expect(ids.length).toBeLessThanOrEqual(2);
+    const low = Math.min(...Object.values(s.content.units).filter(u => !u.monster && !u.canFound && !u.support && u.domain !== 'water').map(u => u.tier));
+    for (const id of ids) {
+      const u = s.content.units[id];
+      expect(u.canFound || u.monster || u.support || u.domain === 'water').toBeFalsy();
+      expect(u.tier).toBe(low);
+      for (const p of [0, 1, 2]) {
+        expect(s.players[p].known).toHaveLength(0);
+        expect(canBuildUnit(s, s.players[p], id)).toBe(true);
+        expect(buildBlocker(s, s.players[p], citiesOf(s, p)[0], `unit:${id}`)).toBeNull();
+      }
+    }
+    expect(s.events[0].text).toContain('without a discovery');
+    // the AI builds them
+    for (let i = 0; i < 25 && s.winner === null; i++) resolveTurn(s, [0, 1, 2].filter(p => s.players[p].alive).map(p => decideOrders(s, p)));
+    expect(Object.values(s.units).some(u => u.owner !== 0 && ids.includes(u.type))).toBe(true);
   });
 });

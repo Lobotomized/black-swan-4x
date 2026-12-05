@@ -185,7 +185,7 @@ function tabBody(): string {
 // ---------------------------------------------------------------- Set & rules
 const MECH_GROUPS: [string, (keyof Mechanics)[]][] = [
   ['Turns and battles', ['sequential', 'realtime', 'health', 'ranged', 'actionPoints', 'support', 'siegeEngines', 'razeCities']],
-  ['Expansion', ['startUnits', 'cityCap', 'settlerCost']],
+  ['Expansion', ['startUnits', 'basicUnits', 'cityCap', 'settlerCost']],
   ['Map and world', ['fog', 'twoWorlds', 'ruins', 'naturalWonders', 'seasons', 'monstersLand', 'monstersWater', 'monstersAmphibious']],
   ['Knowledge', ['strictOrder', 'openTree', 'science', 'spells', 'cultureTree', 'magicTree']],
   ['Cities', ['food', 'population', 'production', 'works', 'neighbourhood', 'wonders', 'policies', 'governments', 'civics', 'characters', 'gold', 'housing', 'amenities']],
