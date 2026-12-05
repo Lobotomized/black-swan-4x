@@ -242,7 +242,9 @@ export function wireFaceTips() {
   };
   const hide = () => { shown = null; tip.hidden = true; };
   const faceOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>('.face[data-tip]') : null);
-  document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const f = faceOf(e.target); if (f) show(f); else if (shown) hide(); });
+  // a mouse also gets the tip of a tree node (a tap on a node opens its card instead)
+  const tipOf = (t: EventTarget | null) => faceOf(t) ?? (t instanceof Element ? t.closest<HTMLElement>('.tnode[data-tip]') : null);
+  document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const f = tipOf(e.target); if (f) { if (f !== shown) show(f); } else if (shown) hide(); });
   document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; const f = faceOf(e.target); if (f && f !== shown) show(f); else hide(); }, true);
   document.addEventListener('focusin', e => { const f = faceOf(e.target); if (f) show(f); });
   document.addEventListener('focusout', () => hide());

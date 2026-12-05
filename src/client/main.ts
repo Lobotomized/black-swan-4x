@@ -1805,8 +1805,13 @@ function showAtlasCard(id: string) {
   } else if (!n.known && !v.research) {
     h += `<p class="muted">${n.open ? 'You could find it now by pondering one of the things it comes from.' : 'Not within reach yet: it needs more of what you know first.'}</p>`;
     // the things it comes from that you can ponder now: pick one here
-    const from = n.open ? [...new Set(n.sources.map(s => s.topic))].filter(t => v.ponder.topics.some(x => x.topic === t)) : [];
-    if (from.length) h += `<p class="ponder-here">${from.map(t => currentTopic() === t ? `<span class="chip-opt on">∴ ${esc(v.ponder.topics.find(x => x.topic === t)!.label)} (pondering)</span>` : `<button class="ink-btn small" data-ponder-topic="${esc(t)}" ${submitted ? 'disabled' : ''}>∴ Ponder ${esc(v.ponder.topics.find(x => x.topic === t)!.label)}</button>`).join(' ')}</p>`;
+    // with the chance each one gives of finding it on the next pondering, best first
+    const pct = (x: number) => x >= 0.995 ? '100%' : x < 0.01 ? '<1%' : `${Math.round(x * 100)}%`;
+    const from = n.odds?.length ? n.odds.map(o => ({ t: o.topic, label: o.label, ch: o.chance as number | undefined }))
+      : (n.open ? [...new Set(n.sources.map(s => s.topic))].filter(t => v.ponder.topics.some(x => x.topic === t)).map(t => ({ t, label: v.ponder.topics.find(x => x.topic === t)!.label, ch: undefined as number | undefined })) : []);
+    if (n.odds?.length) h += `<h3>Chance when pondering</h3>`;
+    if (from.length) h += `<p class="ponder-here">${from.map(({ t, label, ch }) => { const odd = ch !== undefined ? ` <b class="odds">${pct(ch)}</b>` : ''; return currentTopic() === t ? `<span class="chip-opt on">∴ ${esc(label)}${odd} (pondering)</span>` : `<button class="ink-btn small" data-ponder-topic="${esc(t)}" ${submitted ? 'disabled' : ''}>∴ Ponder ${esc(label)}${odd}</button>`; }).join(' ')}</p>`;
+    if (n.odds?.length) h += `<p class="muted small">The chance this is what a pondering of that topic turns up next.</p>`;
   }
   c.innerHTML = h;
   atlasFocus = id; setAtlasFocus(id);

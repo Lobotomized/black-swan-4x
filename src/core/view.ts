@@ -5,7 +5,7 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
@@ -107,6 +107,8 @@ export interface AtlasNode {
   id: string; name: string; kind: string; tier: number; text: string; detail: string;
   /** a unit: its two dice, drawn as dice (the abilities on their faces are listed in faceEffects) */
   dice?: { attack: ViewFace[]; defense: ViewFace[]; faceEffects: Record<string, ViewEffect> };
+  /** pondering: each topic you can ponder now that may find it next, and the chance (0 to 1) */
+  odds?: { topic: string; label: string; chance: number }[];
   /** what the thing it unlocks does: its abilities, ability faces, what it makes, what it costs to keep */
   does: string[];
   /** where it can come from: land, or another discovery (via: the discovery behind a unit or building source) */
@@ -773,6 +775,9 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
   const c = state.content;
   const by = (key: 'unit' | 'building' | 'spell', id: string) => Object.values(c.knowledge).find(k => k.unlocks[key] === id)?.id;
   const paths = scienceOn(state) ? researchPaths(state, p) : undefined;
+  // pondering: for each topic you can ponder now, the chance of each thing it may find next
+  const odds = new Map<string, { topic: string; label: string; chance: number }[]>();
+  if (!scienceOn(state)) for (const t of topicsFor(state, p.id)) for (const [id, ch] of ponderOdds(state, p, t.topic)) (odds.get(id) ?? odds.set(id, []).get(id)!).push({ topic: t.topic, label: t.label, chance: ch });
   return Object.values(c.knowledge).filter(k => inLane(k)).map(k => {
     const u = k.unlocks.unit ? c.units[k.unlocks.unit] : undefined, b = k.unlocks.building ? c.buildings[k.unlocks.building] : undefined;
     const need = (r: Record<string, number>) => Object.entries(r).map(([id, n]) => `${n} ${c.resources[id]?.name ?? id}`).join(', ');
@@ -794,7 +799,7 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
       defense: u.defense.map(f => ({ value: f.value, ...(f.effect ? { effect: f.effect } : {}) })),
       faceEffects: Object.fromEntries([...u.attack, ...u.defense].flatMap(f => f.effect && c.effects[f.effect] ? [[f.effect, { id: f.effect, name: c.effects[f.effect].name, text: c.effects[f.effect].text, kind: c.effects[f.effect].action.kind, gatedBy: [] }]] : [])),
     } : undefined;
-    return { id: k.id, name: k.name, kind: k.kind, tier: k.tier, text: k.text, detail, ...(dice ? { dice } : {}), does: unlockDoes(state, k), sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id), ...(needs?.length ? { needs } : {}), ...(path !== undefined ? { path } : {}) };
+    return { id: k.id, name: k.name, kind: k.kind, tier: k.tier, text: k.text, detail, ...(dice ? { dice } : {}), ...(odds.get(k.id) ? { odds: odds.get(k.id)!.sort((a, b) => b.chance - a.chance || a.label.localeCompare(b.label)) } : {}), does: unlockDoes(state, k), sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id), ...(needs?.length ? { needs } : {}), ...(path !== undefined ? { path } : {}) };
   });
 }
 function researchView(state: GameState, p: PlayerState): NonNullable<PlayerView['research']> {

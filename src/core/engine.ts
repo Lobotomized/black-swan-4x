@@ -1309,7 +1309,8 @@ export function tierAllowed(p: PlayerState, tier: number): boolean {
 }
 
 /** Roll the hidden next result for a topic. Weighted toward knowledge related to what the player knows. */
-function rollPonder(state: GameState, p: PlayerState, topic: Topic): { result: string; threshold: number } {
+/** What pondering a topic can find next, each with its weight (the roll picks one in proportion). */
+function ponderCandidates(state: GameState, p: PlayerState, topic: Topic): { id: string; w: number; tier: number }[] {
   const c = state.content;
   const knownSet = new Set(p.known);
   const cands: { id: string; w: number; tier: number }[] = [];
@@ -1325,6 +1326,15 @@ function rollPonder(state: GameState, p: PlayerState, topic: Topic): { result: s
   const lvl = p.techLevels[topic] ?? 0;
   const tech = techFor(c, topic, lvl);
   if (tech && techLane(state, topic) === LANE && ownsTechSubject(state, p, tech.subject)) cands.push({ id: `tech:${topic}:${lvl}`, w: 2.5, tier: Math.min(4, 1 + lvl) });
+  return cands;
+}
+/** The chance that pondering a topic finds each thing next (discovery id or tech:…), from 0 to 1. */
+export function ponderOdds(state: GameState, p: PlayerState, topic: Topic): Map<string, number> {
+  const cands = ponderCandidates(state, p, topic), total = cands.reduce((s, x) => s + Math.max(0, x.w), 0);
+  return new Map(total > 0 ? cands.map(x => [x.id, Math.max(0, x.w) / total]) : []);
+}
+function rollPonder(state: GameState, p: PlayerState, topic: Topic): { result: string; threshold: number } {
+  const cands = ponderCandidates(state, p, topic);
   const pick = withRng(state, r => r.weighted(cands, x => x.w));
   if (!pick) return { result: 'none', threshold: Math.round(TIER_COST[1] * topicFactor(topic)) };
   return { result: pick.id, threshold: Math.round(TIER_COST[pick.tier] * topicFactor(topic)) };
