@@ -368,3 +368,7 @@ details.online[open] summary { margin-bottom: 10px; }
 .face[data-tip] { cursor: help; }
 .face.ability:hover, .face[data-tip]:focus-visible { box-shadow: 0 0 0 2px #8c2b1e55; outline: none; }
 .face-tip { z-index: 60; }
+/* Tech screen: each unit's dice drawn as dice */
+.tech-dice { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; margin: 4px 0 6px; }
+.tech-dice .td-l { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; opacity: .75; }
+.tech-dice .dice { margin: 0; }

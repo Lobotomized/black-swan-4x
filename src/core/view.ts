@@ -105,6 +105,8 @@ export interface ViewSpell {
 }
 export interface AtlasNode {
   id: string; name: string; kind: string; tier: number; text: string; detail: string;
+  /** a unit: its two dice, drawn as dice (the abilities on their faces are listed in faceEffects) */
+  dice?: { attack: ViewFace[]; defense: ViewFace[]; faceEffects: Record<string, ViewEffect> };
   /** what the thing it unlocks does: its abilities, ability faces, what it makes, what it costs to keep */
   does: string[];
   /** where it can come from: land, or another discovery (via: the discovery behind a unit or building source) */
@@ -770,12 +772,11 @@ function unlockDoes(state: GameState, k: GameState['content']['knowledge'][strin
 function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
   const c = state.content;
   const by = (key: 'unit' | 'building' | 'spell', id: string) => Object.values(c.knowledge).find(k => k.unlocks[key] === id)?.id;
-  const faces = (d: { value: number }[]) => d.map(f => f.value).join('·');
   const paths = scienceOn(state) ? researchPaths(state, p) : undefined;
   return Object.values(c.knowledge).filter(k => inLane(k)).map(k => {
     const u = k.unlocks.unit ? c.units[k.unlocks.unit] : undefined, b = k.unlocks.building ? c.buildings[k.unlocks.building] : undefined;
     const need = (r: Record<string, number>) => Object.entries(r).map(([id, n]) => `${n} ${c.resources[id]?.name ?? id}`).join(', ');
-    const detail = u ? `${u.name}: Attack ${faces(u.attack)}, Defense ${faces(u.defense)}, Movement ${u.movement}${u.domain !== 'land' ? `, ${u.domain === 'water' ? 'a ship' : 'goes on land and water'}` : ''}. Costs ${u.cost} production${Object.keys(u.resources).length ? ` and ${need(u.resources)}` : ''}.`
+    const detail = u ? `${u.name}: Movement ${u.movement}${u.domain !== 'land' ? `, ${u.domain === 'water' ? 'a ship' : 'goes on land and water'}` : ''}. Costs ${u.cost} production${Object.keys(u.resources).length ? ` and ${need(u.resources)}` : ''}.`
       : b ? `${b.name}: costs ${b.cost} production${Object.keys(b.resources).length ? ` and ${need(b.resources)}` : ''}${b.ponderPower ? `; ponder power ${b.ponderPower > 0 ? '+' : ''}${b.ponderPower}` : ''}.`
       : k.unlocks.work && c.works?.[k.unlocks.work] ? `${c.works[k.unlocks.work].name}: costs ${c.works[k.unlocks.work].cost} production${Object.keys(c.works[k.unlocks.work].resources).length ? ` and ${need(c.works[k.unlocks.work].resources)}` : ''}.`
       : k.unlocks.resource ? `Found in ${c.resources[k.unlocks.resource].terrains.join(' and ')} land.` : '';
@@ -788,7 +789,12 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
       : !p.known.includes(k.id) && tierAllowed(p, k.tier) && requirementsKnown(state, p, k) && k.sources.some(t => canPonder(state, p, t));
     const needs = strictOrderOn(state) ? knowledgeNeeds(state, k.id).map(n => ({ id: n, name: c.knowledge[n].name, known: p.known.includes(n) })) : undefined;
     const path = paths && !p.known.includes(k.id) ? paths.get(k.id) ?? null : undefined;
-    return { id: k.id, name: k.name, kind: k.kind, tier: k.tier, text: k.text, detail, does: unlockDoes(state, k), sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id), ...(needs?.length ? { needs } : {}), ...(path !== undefined ? { path } : {}) };
+    const dice = u ? {
+      attack: u.attack.map(f => ({ value: f.value, ...(f.effect ? { effect: f.effect } : {}) })),
+      defense: u.defense.map(f => ({ value: f.value, ...(f.effect ? { effect: f.effect } : {}) })),
+      faceEffects: Object.fromEntries([...u.attack, ...u.defense].flatMap(f => f.effect && c.effects[f.effect] ? [[f.effect, { id: f.effect, name: c.effects[f.effect].name, text: c.effects[f.effect].text, kind: c.effects[f.effect].action.kind, gatedBy: [] }]] : [])),
+    } : undefined;
+    return { id: k.id, name: k.name, kind: k.kind, tier: k.tier, text: k.text, detail, ...(dice ? { dice } : {}), does: unlockDoes(state, k), sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id), ...(needs?.length ? { needs } : {}), ...(path !== undefined ? { path } : {}) };
   });
 }
 function researchView(state: GameState, p: PlayerState): NonNullable<PlayerView['research']> {

@@ -1779,6 +1779,8 @@ function showAtlasCard(id: string) {
   let h = `<button class="close" id="sc-close" aria-label="Close">×</button><h2>${esc(n.name)}</h2><div class="meta">${kindWord[n.kind] ?? 'A discovery'} · tier ${n.tier}${n.known ? ' · known' : n.open ? ' · open now' : ''}</div>`;
   if (!v.research) h += ponderButton(`atlas:${id}`);
   if (n.detail) h += `<p>${esc(n.detail)}</p>`;
+  // a unit's dice, drawn as dice (hover or tap a face with an ability to read it)
+  if (n.dice) { const dv = { ...view!, effects: { ...n.dice.faceEffects, ...view!.effects } }; h += `<h3>Attack die <span class="dsz">${n.dice.attack.length} faces</span></h3>${diceRow(dv, n.dice.attack)}<h3>Defense die <span class="dsz">${n.dice.defense.length} faces</span></h3>${diceRow(dv, n.dice.defense)}`; }
   if (n.text && n.text !== n.detail) h += `<p>${esc(n.text)}</p>`;
   if (n.does?.length) h += `<h3>What it does</h3><ul class="abilities">${n.does.map(d => `<li>${esc(d)}</li>`).join('')}</ul>`;
   h += `<p class="muted">Comes from: ${from || 'anywhere'}.</p>`;
@@ -1870,7 +1872,6 @@ function techHTML(): string {
   const v = view!;
   const mine = Object.values(v.unitTypes).filter(t => t.known).sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
   const groups: [string, typeof mine][] = [['Land', mine.filter(t => t.domain === 'land')], ['Amphibious', mine.filter(t => t.domain === 'amphibious')], ['Ships', mine.filter(t => t.domain === 'water')]];
-  const faces = (d: ({ value: number } | null)[]) => d.map(f => f?.value ?? '?').join('·');
   let h = '';
   for (const [label, list] of groups) {
     if (!list.length) continue;
@@ -1880,9 +1881,9 @@ function techHTML(): string {
       h += `<div class="tech-row ${ups.length ? 'has-up' : ''}"><div class="tr-head"><a href="#" data-card="unit:${esc(t.id)}"><b>${esc(t.name)}</b></a> <span class="muted">tier ${t.tier} · ${t.alive ?? 0} alive</span>${ups.length ? ` <span class="badge">${ups.length} upgrade${ups.length > 1 ? 's' : ''}</span>` : ''}</div>`;
       if (t.base) {
         const changed = ups.length > 0;
-        h += `<table class="tstats"><tr><th></th><th>Attack</th><th>Defense</th><th>Move</th></tr>` +
-          `<tr><td>${changed ? 'base' : 'stats'}</td><td>${faces(t.base.attack)}</td><td>${faces(t.base.defense)}</td><td>${t.base.movement}</td></tr>` +
-          (changed ? `<tr class="now"><td>now</td><td>${faces(t.attack)}</td><td>${faces(t.defense)}</td><td>${t.movement}</td></tr>` : '') + `</table>`;
+        // drawn as dice; faces an upgrade changed are ringed (hover or tap one to see what it was)
+        const why = ups.at(-1)?.name;
+        h += `<div class="tech-dice"><span class="td-l">Attack</span>${diceRow(v, t.attack, changed ? t.base.attack : undefined, why)}<span class="td-l">Defense</span>${diceRow(v, t.defense, changed ? t.base.defense : undefined, why)}<span class="td-l">Move</span><span class="td-m">${t.movement}${changed && t.movement !== t.base.movement ? ` <span class="muted small">(was ${t.base.movement})</span>` : ''}</span></div>`;
       }
       if (ups.length) h += `<ol class="ups">${ups.map(u => `<li><b>${esc(u.name)}</b> <span class="muted">turn ${u.turn}</span>: ${esc(u.changes.join('; '))}</li>`).join('')}</ol>`;
       else h += `<p class="muted small">No upgrades yet. Ponder this unit (or its lore) to refine it.</p>`;
