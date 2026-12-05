@@ -4,7 +4,7 @@ import type {
   Action, Adjacency, BranchDef, BuildingDef, CardDef, CivicDef, CardKind, GovernmentDef, SlotKind, PolicyDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, SpellDef, SpellTarget, TechDef, Terrain, TraitDef, UnitTypeDef, WorkDef,
 } from '../core/types';
 import { AXES, clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type TreeShape } from '../core/types';
-import { knowledgeNeedsIn } from '../core/engine';
+import { knowledgeNeedsIn, simplifyDie } from '../core/engine';
 import { actionText, describeEffect, makeAction, makeEffect, mechanicAllows, validateEffect, type GenCtx, type Namer } from './effects';
 import { applyTheme, type TreeTheme } from './themes';
 import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, BRANCH_NOUNS, POLICY_NOUNS, WONDER_NOUNS, CULTURE_NOUNS, CULTURE_BUILDING_NOUNS, GOVERNMENT_NOUNS, CARD_NOUNS, NATURAL_NOUNS, resourceName, root, uniqueName } from './names';
@@ -1089,6 +1089,9 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
       if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; pick.effects.push(e.id); }
     }
   }
+
+  // every die in its simplest form (2 2 6 6 8 8 rolls as 2 6 8)
+  for (const u of Object.values(units)) { simplifyDie(u.attack); simplifyDie(u.defense); }
 
   return {
     tree, mechanics, resources, units, buildings, effects, knowledge, techs, terrainResources, settler: 'settler',

@@ -2699,7 +2699,7 @@ function spawnTile(state: GameState, c: City, def: UnitTypeDef, owner: number): 
 
 export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
   if (state.winner !== null) return state;
-  if (sequentialOn(state)) return resolveStep(state, allOrders);
+  if (sequentialOn(state)) { resolveStep(state, allOrders); simplifyAllDice(state); return state; }
   state.events = [];
   const byPlayer = new Map<number, Orders>();
   // canonical order (by player id) so the outcome never depends on submission order
@@ -2707,7 +2707,33 @@ export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
   if (state.wild !== undefined) byPlayer.set(state.wild, monsterOrders(state));
   act(state, byPlayer);
   endRound(state);
+  simplifyAllDice(state);
   return state;
+}
+
+/**
+ * The simplest die that rolls the same: when every kind of face appears a multiple of the same number of times,
+ * divide them all down (2 2 6 6 8 8 rolls exactly as 2 6 8; 2 2 6 8 stays). Faces count as the same only when
+ * they match in everything: value, ability and how long they last. Changes the die in place, keeping face order.
+ */
+export function simplifyDie(d: Die): Die {
+  if (d.length < 2) return d;
+  const key = (f: Face) => `${f.value}|${f.effect ?? ''}|${f.until ?? ''}`;
+  const counts = new Map<string, number>();
+  for (const f of d) counts.set(key(f), (counts.get(key(f)) ?? 0) + 1);
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  const g = [...counts.values()].reduce(gcd);
+  if (g <= 1) return d;
+  const left = new Map([...counts].map(([k, n]) => [k, n / g]));
+  const kept = d.filter(f => { const k = key(f), n = left.get(k)!; if (n <= 0) return false; left.set(k, n - 1); return true; });
+  d.splice(0, d.length, ...kept);
+  return d;
+}
+/** Every die in play, simplified: units, cities, and the realms' upgraded unit types. */
+function simplifyAllDice(state: GameState) {
+  for (const u of Object.values(state.units)) { simplifyDie(u.attack); simplifyDie(u.defense); }
+  for (const c of Object.values(state.cities)) simplifyDie(c.defense);
+  for (const p of state.players) for (const m of Object.values(p.unitMods)) { simplifyDie(m.attack); simplifyDie(m.defense); }
 }
 
 // ---------------------------------------------------------------- victory (each condition optional)
