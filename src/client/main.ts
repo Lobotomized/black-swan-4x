@@ -1663,6 +1663,7 @@ function renderScreen() {
       if (L.research && node && !node.known && node.path && !submitted && currentTopic() !== id) { setGoal(id); return; }
       showAtlasCard(id);
     }));
+    markPondered();
   } else if (openScreen === 'tree') {
     const empty = `<p class="muted pad">Nothing in this tree yet. ${uiLane === 'knowledge' ? 'Choose something to ponder from the ∴ chip at the top.' : `Choose what this tree works on from its ${L.mark} chip at the top.`}</p>`;
     if (!laneKnown.length && !laneUps.length) { main.innerHTML = `${L.atlas ? treeTabs() : ''}${empty}`; if (L.atlas) wireTreeTabs(); return; }
@@ -1671,6 +1672,7 @@ function renderScreen() {
     const box = $('tree-box');
     const pz = enablePanZoom(box, box.querySelector('svg')!);
     box.querySelectorAll<SVGGElement>('.tnode.click').forEach(n => n.addEventListener('click', () => { if (!pz.wasDrag()) showScreenCard(n.dataset.card!); }));
+    markPondered();
   } else {
     main.innerHTML = techHTML();
     wireCards(main);
@@ -1774,6 +1776,7 @@ function showAtlasCard(id: string) {
   const kindWord: Record<string, string> = { resource: 'A resource', unit: 'A unit', building: 'A building', bonus: 'An insight', work: 'A work (a building outside the city)', spell: 'A spell' };
   const from = n.sources.map(s => s.via ? `<a href="#" data-atlas-go="${esc(s.via)}">${esc(s.label)}</a>` : esc(s.label)).join(', ');
   let h = `<button class="close" id="sc-close" aria-label="Close">×</button><h2>${esc(n.name)}</h2><div class="meta">${kindWord[n.kind] ?? 'A discovery'} · tier ${n.tier}${n.known ? ' · known' : n.open ? ' · open now' : ''}</div>`;
+  if (!v.research) h += ponderButton(`atlas:${id}`);
   if (n.detail) h += `<p>${esc(n.detail)}</p>`;
   if (n.text && n.text !== n.detail) h += `<p>${esc(n.text)}</p>`;
   if (n.does?.length) h += `<h3>What it does</h3><ul class="abilities">${n.does.map(d => `<li>${esc(d)}</li>`).join('')}</ul>`;
@@ -1794,7 +1797,12 @@ function showAtlasCard(id: string) {
       if (need > have + steps.length - 1) h += `<p class="muted small">Tier ${top} opens once you know ${need} discoveries (you know ${have}): until then research also takes the cheapest open discoveries, and the full route shows in the research panel from next turn.</p>`;
       h += isGoal ? `<p><b>★ This is your goal.</b> <button class="ink-btn small" id="ac-clear" ${submitted ? 'disabled' : ''}>Clear the goal</button></p>` : `<button class="ink-btn small primary" id="ac-goal" ${submitted ? 'disabled' : ''}>Make this my goal</button>`;
     } else h += `<p class="muted">${n.cost} research. Out of reach for now: the way to it is shut (a resource or discovery it needs can't be researched yet).</p>`;
-  } else if (!n.known && !v.research) h += `<p class="muted">${n.open ? 'You could find it now by pondering one of the things it comes from.' : 'Not within reach yet: it needs more of what you know first.'}</p>`;
+  } else if (!n.known && !v.research) {
+    h += `<p class="muted">${n.open ? 'You could find it now by pondering one of the things it comes from.' : 'Not within reach yet: it needs more of what you know first.'}</p>`;
+    // the things it comes from that you can ponder now: pick one here
+    const from = n.open ? [...new Set(n.sources.map(s => s.topic))].filter(t => v.ponder.topics.some(x => x.topic === t)) : [];
+    if (from.length) h += `<p class="ponder-here">${from.map(t => currentTopic() === t ? `<span class="chip-opt on">∴ ${esc(v.ponder.topics.find(x => x.topic === t)!.label)} (pondering)</span>` : `<button class="ink-btn small" data-ponder-topic="${esc(t)}" ${submitted ? 'disabled' : ''}>∴ Ponder ${esc(v.ponder.topics.find(x => x.topic === t)!.label)}</button>`).join(' ')}</p>`;
+  }
   c.innerHTML = h;
   atlasFocus = id; setAtlasFocus(id);
   $('sc-close').onclick = () => { c.hidden = true; atlasFocus = null; setAtlasFocus(null); };
@@ -1803,14 +1811,58 @@ function showAtlasCard(id: string) {
   if (g) g.onclick = () => setGoal(n.id);
   const cl = document.getElementById('ac-clear');
   if (cl) cl.onclick = () => { setGoal(''); };
+  wirePonderButton(c, () => showAtlasCard(id));
 }
 
+/** Pondering from the tree: the topic a tree node stands for (a discovery, the unit or building it brings, a kind of land), if it can be pondered now. */
+function ponderTopicOf(key: string): Topic | null {
+  const L = laneV();
+  if (L.research) return null;
+  const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+  const cands: string[] = [];
+  if (kind === 'know' || kind === 'atlas') {
+    cands.push(`knowledge:${id}`);
+    const k = view!.knowledge.find(x => x.id === id);
+    if (k?.unlocks.unit) cands.push(`unit:${k.unlocks.unit}`);
+    if (k?.unlocks.building) cands.push(`building:${k.unlocks.building}`);
+  } else if (kind === 'topic') cands.push(id);
+  else if (kind === 'unit' || kind === 'building') cands.push(key);
+  return cands.find(t => L.ponder.topics.some(x => x.topic === t)) ?? null;
+}
+/** The "Ponder this" line on a tree card: pick it as the realm's topic, or say that it is the topic already. */
+function ponderButton(key: string): string {
+  const t = ponderTopicOf(key);
+  if (!t) return '';
+  if (currentTopic() === t) return `<p class="ponder-here"><b>∴ Your realm ponders this.</b></p>`;
+  const stored = laneV().ponder.topics.find(x => x.topic === t)?.progress ?? 0;
+  return `<p class="ponder-here"><button class="ink-btn small primary" data-ponder-topic="${esc(t)}" ${submitted ? 'disabled' : ''}>∴ Ponder this</button>${stored ? ` <span class="muted small">${stored} thought stored</span>` : ''}</p>`;
+}
+function wirePonderButton(root: HTMLElement, again: () => void) {
+  root.querySelectorAll<HTMLButtonElement>('[data-ponder-topic]').forEach(b => { b.onclick = () => {
+    ponderChoice = b.dataset.ponderTopic!;
+    drawTop();
+    if (selection?.kind === 'ponder') renderPanel();
+    markPondered();
+    again();
+  }; });
+}
+/** The tree node(s) for the topic being pondered get a mark. */
+function markPondered() {
+  const box = document.getElementById('tree-box');
+  if (!box) return;
+  const t = currentTopic();
+  box.querySelectorAll('.tnode.pondered').forEach(n => n.classList.remove('pondered'));
+  if (!t) return;
+  box.querySelectorAll<SVGGElement>('[data-atlas]').forEach(n => { if (ponderTopicOf(`atlas:${n.dataset.atlas}`) === t) n.classList.add('pondered'); });
+  box.querySelectorAll<SVGGElement>('.tnode[data-card]').forEach(n => { const k = n.dataset.card ?? ''; if (k && ponderTopicOf(k) === t) n.classList.add('pondered'); });
+}
 function showScreenCard(key: string) {
   const c = $('s-card');
   c.hidden = false;
-  c.innerHTML = `<button class="close" id="sc-close" aria-label="Close">×</button>` + cardHTML(key);
+  c.innerHTML = `<button class="close" id="sc-close" aria-label="Close">×</button>` + cardHTML(key) + (openScreen === 'tree' ? ponderButton(key) : '');
   $('sc-close').onclick = () => { c.hidden = true; };
   wireCards(c);
+  wirePonderButton(c, () => showScreenCard(key));
 }
 
 function techHTML(): string {

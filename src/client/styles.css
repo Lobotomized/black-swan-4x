@@ -360,3 +360,7 @@ details.online[open] summary { margin-bottom: 10px; }
 .ft-age { font-size: 11px; fill: var(--sepia); }
 .ft-stats { font-size: 10.5px; fill: var(--ink); letter-spacing: .02em; }
 .ft-traits { font-size: 9.5px; font-style: italic; fill: var(--sepia); }
+
+/* Pondering from the tree: the topic being pondered, and the button on a card */
+.tree .tnode.pondered rect { stroke: #b08428; stroke-width: 3; stroke-dasharray: none; }
+.ponder-here { margin: 6px 0 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
