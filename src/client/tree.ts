@@ -236,13 +236,17 @@ export function atlasSVG(v: PlayerView, goal = '', path: string[] = []): string 
     const isGoal = n.id === goal, inPath = onPath.has(n.id);
     const glyph = n.kind === 'resource' ? undefined : KIND_MARK[n.kind as TreeNode['kind']] ?? '·';
     const land = n.sources.filter(s => s.topic.startsWith('terrain:')).map(s => s.label.toLowerCase());
-    const sub = n.known ? 'known' : `${n.open ? 'open · ' : ''}${v.research ? `${n.cost} research` : land.length ? `from ${land.join(', ')}` : `tier ${n.tier}`}`;
+    // pondering: an open discovery names what you can ponder now to find it (all of it; a few, then "+N"); others name their land
+    const ponderable = !v.research && n.open ? n.sources.filter(s => v.ponder?.topics.some(t => t.topic === s.topic)).map(s => s.topic.startsWith('terrain:') ? s.label.toLowerCase() : s.label) : [];
+    const listed = (xs: string[], room: number) => { const out: string[] = []; for (const x of xs) { if ((out.join(', ') + ', ' + x).length > room && out.length) break; out.push(x); } return out.join(', ') + (xs.length > out.length ? ` +${xs.length - out.length}` : ''); };
+    const sub = n.known ? 'known' : v.research ? `${n.open ? 'open · ' : ''}${n.cost} research` : ponderable.length ? `ponder ${listed(ponderable, 24)}` : `${n.open ? 'open · ' : ''}${land.length ? `from ${land.join(', ')}` : `tier ${n.tier}`}`;
+    const tip = `${n.name}${n.sources.length ? ` · comes from ${n.sources.map(s => s.label).join(', ')}` : ''}${ponderable.length ? ` · ponder one of: ${ponderable.join(', ')}` : ''}`;
     const label = n.name.length > 24 ? n.name.slice(0, 23) + '…' : n.name;
-    out.push(`<g class="tnode click ${n.known ? 'known' : n.open ? 'open' : 'far'}${inPath || isGoal ? ' path' : ''}" data-atlas="${esc(n.id)}">
+    out.push(`<g class="tnode click ${n.known ? 'known' : n.open ? 'open' : 'far'}${inPath || isGoal ? ' path' : ''}" data-atlas="${esc(n.id)}"><title>${esc(tip)}</title>
       <rect x="${p.x}" y="${p.y - BH / 2}" width="${BW}" height="${BH}" rx="5" fill="${n.known ? '#efe2c4' : '#faf3e0'}" stroke="${isGoal || inPath ? '#b08428' : col}" stroke-width="${isGoal ? 3.5 : inPath ? 2.4 : n.open ? 2 : 1}" ${n.known || n.open || isGoal ? '' : 'stroke-dasharray="4 3"'}/>
       ${glyph ? `<text x="${p.x + 18}" y="${p.y + 5}" text-anchor="middle" font-size="14" fill="${col}">${glyph}</text>` : `<g transform="translate(${p.x + 11},${p.y - 7})">${resourceSVG(0, 14)}</g>`}
       <text x="${p.x + 32}" y="${p.y - 2}" font-size="13" fill="#2a1d12" font-family="Georgia,serif">${esc(label)}${isGoal ? ' ★' : ''}</text>
-      <text x="${p.x + 32}" y="${p.y + 13}" font-size="10" fill="#6b4a2b" font-style="italic" font-family="Georgia,serif">${esc(sub.length > 32 ? sub.slice(0, 31) + '…' : sub)}</text>
+      <text x="${p.x + 32}" y="${p.y + 13}" font-size="10" fill="#6b4a2b" font-style="italic" font-family="Georgia,serif">${esc(sub.length > 34 ? sub.slice(0, 33) + '…' : sub)}</text>
     </g>`);
   }
   out.push('</g></svg>');
