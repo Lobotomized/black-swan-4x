@@ -128,6 +128,9 @@ export function treeSVG(v: PlayerView, nodes: TreeNode[]): string {
 /** Focus one discovery on the open tree: its own links (both ways) and the discoveries at their ends stand out,
  * everything else fades. null clears the focus. */
 export function focusAtlas(svg: SVGSVGElement, id: string | null) {
+  // already in focus: nothing to redo (redoing it restarts the fades)
+  if ((svg.dataset.focus ?? '') === (id ?? '')) return;
+  svg.dataset.focus = id ?? '';
   svg.classList.toggle('focus', !!id);
   svg.querySelectorAll('.edge.on, .tnode.on').forEach(e => e.classList.remove('on', 'in', 'out'));
   if (!id) return;

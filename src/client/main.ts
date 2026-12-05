@@ -1649,10 +1649,12 @@ function renderScreen() {
     const box = $('tree-box');
     const pz = enablePanZoom(box, box.querySelector('svg')!);
     atlasFocus = null;
-    // hovering a discovery shows its own links; leaving it goes back to the one whose card is open
+    // hovering a discovery shows its own links; leaving it goes back to the one whose card is open, after a moment,
+    // so that moving from one discovery to the next swaps the focus instead of flashing the whole tree back and forth.
+    // A drag (a button held) pans the tree and leaves the focus alone.
     box.querySelectorAll<SVGGElement>('[data-atlas]').forEach(n => {
-      n.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') setAtlasFocus(n.dataset.atlas!); });
-      n.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') setAtlasFocus(atlasFocus); });
+      n.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse' || e.buttons) return; clearTimeout(atlasHoverOut); setAtlasFocus(n.dataset.atlas!); });
+      n.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse' || e.buttons) return; clearTimeout(atlasHoverOut); atlasHoverOut = window.setTimeout(() => setAtlasFocus(atlasFocus), 180); });
     });
     box.querySelectorAll<SVGGElement>('[data-atlas]').forEach(n => n.addEventListener('click', () => {
       if (pz.wasDrag()) return;
@@ -1760,6 +1762,7 @@ function wireLaneTabs(root: HTMLElement) {
 }
 /** The open tree: the discovery in focus (its card is open), shown with its links. */
 let atlasFocus: string | null = null;
+let atlasHoverOut = 0;
 function setAtlasFocus(id: string | null) {
   const svg = document.querySelector<SVGSVGElement>('#tree-box svg.atlas');
   if (svg) focusAtlas(svg, id);
