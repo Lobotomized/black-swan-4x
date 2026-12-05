@@ -64,7 +64,8 @@ export const DEFAULT_SEASON_LENGTH = 5;
 export type Action =
   | { kind: 'addFace'; die: DieKind; value: number; effect?: string }
   | { kind: 'improveFace'; die: DieKind; amount: number } // raise lowest face
-  | { kind: 'removeLowestFace'; die: DieKind }
+  | { kind: 'removeLowestFace'; die: DieKind } // on your own unit: its weakest face goes (it rolls higher)
+  | { kind: 'removeHighestFace'; die: DieKind } // on a foe: its strongest face goes (it rolls lower)
   | { kind: 'movement'; amount: number; temporary: boolean }
   | { kind: 'produce'; resource: string; amount: number }
   /** Food: raise the owner's Food limit. passive = while the host exists; otherwise for `turns` turns (0 = permanent, techs only) */
@@ -94,7 +95,8 @@ export type Action =
   | { kind: 'explode' } // a top-face roll rolls again and adds
   | { kind: 'mirror'; offset: number } // its roll becomes the foe's roll + offset
   | { kind: 'growDie'; die: DieKind; size: number } // pads the die with copies of its middle face up to size
-  | { kind: 'shrinkDie'; die: DieKind; size: number } // drops lowest faces down to size
+  | { kind: 'shrinkDie'; die: DieKind; size: number } // drops lowest faces down to size (your own units)
+  | { kind: 'crushDie'; die: DieKind; size: number } // drops highest faces down to size (a foe's unit)
   // ---- knowledge
   | { kind: 'stealThought'; amount: number } // takes stored thought from the foe's current topic
   | { kind: 'echo'; amount: number } // passive: when a foe discovers something, your pondering advances

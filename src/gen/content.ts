@@ -466,7 +466,7 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     const sctx = baseCtx();
     const ok = (k: Action['kind']) => mechanicAllows(mechanics, k);
     const VERBS: Record<SpellTarget, Action['kind'][]> = {
-      foeUnit: ['smite', 'smite', 'curseFace', 'removeLowestFace', 'shrinkDie', 'blind'],
+      foeUnit: ['smite', 'smite', 'curseFace', 'removeHighestFace', 'crushDie', 'blind'],
       ownUnit: ['improveFace', 'addFace', 'shield', 'movement', 'heal', 'growDie'],
       army: ['shield', 'improveFace', 'movement', 'heal'],
       tile: ['summon', 'summon', 'fog', 'reveal', 'razeTerrain'],
@@ -499,7 +499,7 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
       if (action.kind === 'harvest') { action.amount = 1 + Math.floor(tier / 2); action.turns = 3 + tier; }
       if (action.kind === 'summon') action.turns = 2 + tier;
       if (action.kind === 'curseFace') action.turns = 2 + tier;
-      if (action.kind === 'removeLowestFace' || action.kind === 'improveFace' || action.kind === 'addFace' || action.kind === 'growDie') action.die = target === 'foeUnit' ? 'defense' : 'attack';
+      if (action.kind === 'removeLowestFace' || action.kind === 'removeHighestFace' || action.kind === 'improveFace' || action.kind === 'addFace' || action.kind === 'growDie') action.die = target === 'foeUnit' ? 'defense' : 'attack';
       const id = `s${sN++}`;
       const res = sr.shuffle(landResIds.filter(r => action.kind !== 'produce' || r !== action.resource)).slice(0, tier >= 3 ? 2 : 1);
       const cost = Object.fromEntries(res.map(r => [r, 2 + tier * 2]));

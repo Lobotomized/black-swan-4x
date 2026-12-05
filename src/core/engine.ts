@@ -795,6 +795,12 @@ function improveFace(die: Die, amount: number) {
   for (let i = 1; i < die.length; i++) if (die[i].value < die[lo].value) lo = i;
   die[lo].value = Math.min(MAX_FACE, die[lo].value + amount);
 }
+function removeHighest(die: Die) {
+  if (die.length <= 2) return;
+  let hi = 0;
+  for (let i = 1; i < die.length; i++) if (die[i].value > die[hi].value) hi = i;
+  die.splice(hi, 1);
+}
 function removeLowest(die: Die) {
   if (die.length <= 2) return;
   let lo = 0;
@@ -807,6 +813,7 @@ function applyToUnit(state: GameState, u: Unit, a: Action, ctx: Ctx) {
     case 'addFace': addFace(a.die === 'attack' ? u.attack : u.defense, { value: Math.min(MAX_FACE, a.value), effect: a.effect }); break;
     case 'improveFace': improveFace(a.die === 'attack' ? u.attack : u.defense, a.amount); break;
     case 'removeLowestFace': removeLowest(a.die === 'attack' ? u.attack : u.defense); break;
+    case 'removeHighestFace': removeHighest(a.die === 'attack' ? u.attack : u.defense); break;
     case 'movement': if (a.temporary) u.tempMove += a.amount; else u.movement = Math.max(1, u.movement + a.amount); break;
     case 'shield': u.shield = Math.min(1, u.shield + 1); break;
     case 'retreat': if (ctx.combat) ctx.combat.escaped.add(u.id); else bounce(state, u); break;
@@ -841,6 +848,7 @@ function applyToUnit(state: GameState, u: Unit, a: Action, ctx: Ctx) {
       break;
     }
     case 'shrinkDie': { const d = dieOfKind(u, a.die); while (d.length > Math.max(2, a.size)) removeLowest(d); break; }
+    case 'crushDie': { const d = dieOfKind(u, a.die); while (d.length > Math.max(2, a.size)) removeHighest(d); break; }
     // map
     case 'teleport':
       if (ctx.trigger === 'combatLose' && ctx.combat) ctx.combat.teleport.add(u.id);

@@ -13,7 +13,7 @@ const UNIT_COMBAT: Combo[] = [
   { trigger: 'enterTile', target: 'self', actions: ['movement', 'shield', 'razeTerrain'] },
   { trigger: 'enterTile', target: 'owner', actions: ['reveal', 'produce'] },
   { trigger: 'combatStart', target: 'self', actions: ['retreat', 'shield', 'captureInstead', 'reroll', 'swapDice', 'mirror', 'swap', 'phase'] },
-  { trigger: 'combatStart', target: 'enemy', actions: ['removeLowestFace', 'reroll', 'blind'] },
+  { trigger: 'combatStart', target: 'enemy', actions: ['removeHighestFace', 'reroll', 'blind'] },
   { trigger: 'combatStart', target: 'owner', actions: ['truce', 'envoy'] },
   { trigger: 'combatWin', target: 'self', actions: ['improveFace', 'movement', 'stealFace', 'razeTerrain', 'heal'] },
   { trigger: 'combatWin', target: 'owner', actions: ['produce', 'harvest', 'ponderBoost', 'ponderPower', 'stealThought', 'forget', 'tribute', 'spoil', 'predict', 'scry', 'stealLore', 'barter', 'eureka', 'blight', 'zeal', 'plunder'] },
@@ -36,7 +36,7 @@ export const COMBOS: Record<Host, Combo[]> = {
   ],
   face: [
     { trigger: 'faceRolled', target: 'self', actions: ['retreat', 'shield', 'captureInstead', 'improveFace', 'explode', 'teleport', 'phase'] },
-    { trigger: 'faceRolled', target: 'enemy', actions: ['push', 'removeLowestFace', 'curseFace', 'reroll', 'blind'] },
+    { trigger: 'faceRolled', target: 'enemy', actions: ['push', 'removeHighestFace', 'curseFace', 'reroll', 'blind'] },
     { trigger: 'faceRolled', target: 'owner', actions: ['ponderBoost', 'produce', 'harvest', 'truce', 'stealThought', 'spoil', 'envoy'] },
   ],
   building: [
@@ -65,6 +65,9 @@ export const COMBOS: Record<Host, Combo[]> = {
 
 const UNIT_TRIGGERS: Trigger[] = ['passive', 'turnStart', 'enterTile', 'combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
 const ONE_SHOT: Trigger[] = ['buildingBuilt', 'cityFounded', 'cityCaptured'];
+/** Verbs that make the unit they touch stronger, and ones that make it weaker: the first never aim at a foe, the second only at one. */
+export const HELPS: ActionKind[] = ['removeLowestFace', 'shrinkDie', 'improveFace', 'addFace', 'growDie', 'shield', 'heal', 'movement', 'explode'];
+export const HURTS: ActionKind[] = ['removeHighestFace', 'crushDie', 'curseFace', 'blind'];
 const STACKING: ActionKind[] = ['addFace', 'improveFace', 'cityRadius', 'cityDefense', 'coastalDefense', 'stealFace', 'growDie', 'shrinkDie'];
 const WATER_ONLY: ActionKind[] = ['carry', 'waterMovement'];
 /** passives the generator may roll at random (water ones and drawbacks are handed out on purpose) */
@@ -81,7 +84,7 @@ export function actionValue(a: Action): number {
   switch (a.kind) {
     case 'addFace': return a.value / 2 + (a.effect ? 1 : 0);
     case 'improveFace': return a.amount * 1.2;
-    case 'removeLowestFace': return 1.5;
+    case 'removeLowestFace': case 'removeHighestFace': return 1.5;
     case 'movement': return a.temporary ? a.amount : a.amount * 3;
     case 'produce': return a.amount;
     case 'harvest': return a.turns > 0 ? a.amount * a.turns * 0.35 : a.amount * 2.5;
@@ -113,7 +116,7 @@ export function actionValue(a: Action): number {
     case 'explode': return 1.4;
     case 'mirror': return a.offset > 0 ? 3 : 1.2;
     case 'growDie': return 1;
-    case 'shrinkDie': return 2;
+    case 'shrinkDie': case 'crushDie': return 2;
     case 'stealThought': return a.amount * 0.5;
     case 'echo': return a.amount * 0.8;
     case 'forget': return 0.4 * a.turns;
@@ -206,7 +209,7 @@ export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number
   switch (kind) {
     case 'addFace': return { kind, die: rng.pick(['attack', 'defense'] as const), value: rng.range(3, 4 + tier) };
     case 'improveFace': return { kind, die: rng.pick(['attack', 'defense'] as const), amount: 1 };
-    case 'removeLowestFace': return { kind, die: rng.pick(['attack', 'defense'] as const) };
+    case 'removeLowestFace': case 'removeHighestFace': return { kind, die: rng.pick(['attack', 'defense'] as const) };
     case 'movement': return { kind, amount: 1, temporary: true };
     case 'produce': return ctx.resources.length ? { kind, resource: rng.pick(ctx.resources), amount: rng.range(1, 1 + Math.ceil(tier / 2)) } : null;
     case 'ponderBoost': return { kind, amount: rng.range(1, 1 + tier) };
@@ -227,7 +230,7 @@ export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number
     case 'curseFace': return { kind, die: rng.pick(['attack', 'defense'] as const), turns: rng.range(2, 4) };
     case 'mirror': return { kind, offset: rng.chance(0.3) ? 1 : 0 };
     case 'growDie': return { kind, die: rng.pick(['attack', 'defense'] as const), size: rng.range(8, 12) };
-    case 'shrinkDie': return { kind, die: rng.pick(['attack', 'defense'] as const), size: rng.range(4, 5) };
+    case 'shrinkDie': case 'crushDie': return { kind, die: rng.pick(['attack', 'defense'] as const), size: rng.range(4, 5) };
     case 'stealThought': return { kind, amount: rng.range(2, 2 + tier * 2) };
     case 'echo': return { kind, amount: rng.range(1, 1 + tier) };
     case 'forget': return { kind, turns: rng.range(2, 4) };
@@ -333,6 +336,9 @@ export function validateEffect(e: Effect, host: Host, domain?: Domain): string[]
   const combo = COMBOS[host].find(c => c.trigger === e.trigger && c.target === e.target);
   if (!combo) errs.push(`trigger ${e.trigger} with target ${e.target} is impossible for ${host}`);
   else if (!combo.actions.includes(e.action.kind)) errs.push(`action ${e.action.kind} makes no sense for ${e.trigger}/${e.target}`);
+  // never a gift to the foe, nor a curse on your own
+  if (e.target === 'enemy' && HELPS.includes(e.action.kind)) errs.push(`${e.action.kind} would help the foe`);
+  if (e.target !== 'enemy' && HURTS.includes(e.action.kind)) errs.push(`${e.action.kind} would hurt your own`);
   const kinds = e.conditions.map(c => c.kind);
   if (kinds.includes('moved') && kinds.includes('stayed')) errs.push('contradictory moved/stayed');
   const terrains = e.conditions.filter(c => c.kind === 'terrain');
@@ -573,6 +579,7 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'addFace': return `${tgt} gains a ${a.value} face on its ${die(a.die)} Die`;
     case 'improveFace': return `${tgt}: lowest ${die(a.die)} face +${a.amount}`;
     case 'removeLowestFace': return `${tgt} loses its lowest ${die(a.die)} face`;
+    case 'removeHighestFace': return `${tgt} loses its highest ${die(a.die)} face`;
     case 'movement': return `${tgt} gets +${a.amount} movement${a.temporary ? ' this turn' : ''}`;
     case 'produce': return `${tgt === 'you' ? 'you gain' : tgt + ' yields'} ${a.amount} ${n.resource(a.resource)}`;
     case 'ponderBoost': return `${tgt === 'you' ? 'your' : tgt + "'s"} current pondering advances by ${a.amount}`;
@@ -600,6 +607,7 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'mirror': return a.offset > 0 ? `${tgt} rolls the foe's number plus ${a.offset}` : `${tgt} rolls exactly the foe's number`;
     case 'growDie': return `${tgt}'s ${die(a.die)} Die grows to ${a.size} faces`;
     case 'shrinkDie': return `${tgt}'s ${die(a.die)} Die sheds its lowest faces down to ${a.size}`;
+    case 'crushDie': return `${tgt}'s ${die(a.die)} Die loses its highest faces down to ${a.size}`;
     case 'stealThought': return `${tgt === 'you' ? 'you take' : tgt + ' takes'} up to ${a.amount} thought from the foe's pondering`;
     case 'echo': return `whenever a foe discovers something, your pondering advances by ${a.amount}`;
     case 'forget': return `the foe forgets one discovery for ${a.turns} turns`;
