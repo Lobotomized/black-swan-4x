@@ -181,7 +181,7 @@ export function applyCivTree(c0: Content): Content {
     const after = CIV_TREE.filter(x => x.pre.includes(t.civ)).map(x => idOf.get(x.civ)!);
     const related = [...t.pre.map(p => idOf.get(p)!), ...after];
     const its = plan[i];
-    const base = { tier, related, sources, col: t.col, row: t.row, cost: Math.max(2, Math.round(civTechCost(t) * CIV_TREE_SCALE)) };
+    const base = { tier, related, sources, model: t.civ, col: t.col, row: t.row, cost: Math.max(2, Math.round(civTechCost(t) * CIV_TREE_SCALE)) };
     if (!its.length) {
       c.knowledge[id] = { id, name: t.name, kind: 'bonus', unlocks: { effects: [] }, text: 'A step on the way: it opens later techs.', ...base };
       return;

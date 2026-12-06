@@ -830,3 +830,23 @@ describe('Civ 5 tech tree', () => {
     expect(Object.values(s.content.knowledge).some(k => k.col !== undefined)).toBe(false);
   });
 });
+
+describe('Civ 5 tech yields', () => {
+  const civ = PRESETS.find(x => x.id === 'civilization')!;
+  it('Civil Service and Fertilizer add Food to farms, Economics Gold to trading posts', () => {
+    for (const on of [true, false]) {
+      const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...civ.mechanics, civTechYields: on }, expansion: civ.settings } as any);
+      const c = citiesOf(s, 0)[0] ?? foundCity(s, 0, unitsOf(s, 0).find(u => u.type === s.content.settler)!.tile);
+      const farm = Object.values(s.content.works!).find(w => w.name === 'Farm')!, post = Object.values(s.content.works!).find(w => w.name === 'Trading Post')!;
+      const tiles = cityTiles(s, c).filter(t => t !== c.tile && s.terrain[t] !== 'water');
+      const [a, b] = tiles;
+      s.works = { [a]: farm.id, [b]: post.id };
+      const f0 = tileYield(s, a, 0).food, g0 = tileGold(s, b, 0);
+      const K = s.content.knowledge, id = (m: string) => Object.values(K).find(k => k.model === m)!.id;
+      s.players[0].known.push(id('Civil Service'), id('Fertilizer'), id('Economics'));
+      expect(tileYield(s, a, 0).food - f0).toBe(on ? 1 : 0);
+      expect(tileGold(s, b, 0) - g0).toBe(on ? 1 : 0);
+      expect(tileYield(s, a).food).toBe(f0);
+    }
+  });
+});

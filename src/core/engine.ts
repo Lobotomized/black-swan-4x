@@ -249,19 +249,46 @@ const TILE_YIELD: Record<string, [number, number]> = { plains: [2, 0], forest: [
 export const CITIZEN_EATS = 2;
 export const SPECIALIST_PONDER = 2;
 /** Food and production one citizen gets from working a tile (a Food deposit adds Food, a resource adds production). */
-export function tileYield(state: GameState, t: number): { food: number; prod: number } {
+export function tileYield(state: GameState, t: number, owner?: number): { food: number; prod: number } {
   const [f, p] = state.land ? LAND_YIELD[state.land[t]] : TILE_YIELD[state.terrain[t]] ?? [0, 0];
-  const w = civWorkAt(state, t);
+  const w = civWorkAt(state, t, owner);
   return { food: f + ((state.foodDeposits?.[t] ?? 0) > 0 ? 1 : 0) + (w?.food ?? 0), prod: p + (state.deposits[t] ? 1 : 0) + (w?.prod ?? 0) };
 }
 /** Kinds of land: gold a citizen gets from working this tile (coast, ocean, oases). */
-export const tileGold = (state: GameState, t: number) => (state.land ? LAND_YIELD[state.land[t]][2] : 0) + (civWorkAt(state, t)?.gold ?? 0);
+export const tileGold = (state: GameState, t: number, owner?: number) => (state.land ? LAND_YIELD[state.land[t]][2] : 0) + (civWorkAt(state, t, owner)?.gold ?? 0);
 /** Civ 5 improvements: what the work on this tile adds to its yield (undefined when there is none, or the option is off). */
 export const civWorksOn = (state: GameState) => !!state.settings.mechanics?.civWorks && worksOn(state);
-function civWorkAt(state: GameState, t: number): { food?: number; prod?: number; gold?: number } | undefined {
+function civWorkAt(state: GameState, t: number, owner?: number): { food?: number; prod?: number; gold?: number } | undefined {
   if (!state.works || !state.settings.mechanics?.civWorks) return undefined;
   const id = state.works[t];
-  return id ? state.content.works?.[id]?.civ : undefined;
+  const base = id ? state.content.works?.[id]?.civ : undefined;
+  if (!base || owner === undefined || !civTechYieldsOn(state)) return base;
+  const p = state.players[owner], name = state.content.works![id].name, out = { ...base };
+  for (const y of CIV_TECH_YIELDS) {
+    if (y.work !== name || !p?.known.includes(civTechId(state, y.tech) ?? '')) continue;
+    if (y.water !== undefined && gridOf(state).neighbors(t).some(n => state.terrain[n] === 'water') !== y.water) continue;
+    out.food = (out.food ?? 0) + (y.food ?? 0); out.prod = (out.prod ?? 0) + (y.prod ?? 0); out.gold = (out.gold ?? 0) + (y.gold ?? 0);
+  }
+  return out;
+}
+/**
+ * Civ 5 tech yields (with the Civ 5 tech tree and Civ 5 improvements): techs that raise an improvement's yield, as in Civ 5.
+ * Civil Service: +1 Food on farms by fresh water (here: next to water); Fertilizer: +1 Food on the other farms;
+ * Economics: +1 Gold on trading posts; Steam Power: +1 production on lumber mills.
+ */
+export const CIV_TECH_YIELDS: { tech: string; work: string; food?: number; prod?: number; gold?: number; water?: boolean }[] = [
+  { tech: 'Civil Service', work: 'Farm', food: 1, water: true },
+  { tech: 'Fertilizer', work: 'Farm', food: 1, water: false },
+  { tech: 'Economics', work: 'Trading Post', gold: 1 },
+  { tech: 'Steam Power', work: 'Lumber Mill', prod: 1 },
+];
+export const civTechYieldsOn = (state: GameState) => !!state.settings.mechanics?.civTechYields && !!state.content.knowledge.cv0?.model;
+const civTechIds = new WeakMap<object, Map<string, string>>();
+/** Civ 5 tech tree: the discovery that stands for a Civ 5 tech (by its Civ 5 name). */
+export function civTechId(state: GameState, model: string): string | undefined {
+  let m = civTechIds.get(state.content);
+  if (!m) civTechIds.set(state.content, m = new Map(Object.values(state.content.knowledge).filter(k => k.model).map(k => [k.model!, k.id])));
+  return m.get(model);
 }
 export const growthNeed = (size: number, state?: GameState) => state && civGrowthOn(state) ? Math.floor(15 + 6 * (size - 1) + Math.pow(size - 1, 1.8)) : 6 + 4 * size;
 /** Steep growth: the Food each new citizen takes rises on a curve (15, 22, 30, 40, 51, ...), and what is left over when a city grows is kept. */
@@ -275,7 +302,7 @@ export function cityCitizens(state: GameState, c: City, tiles: number[]): Citize
   const eats = size * CITIZEN_EATS;
   let food = 2 + grow, prod = 1, specialists = 0, idle = 0;
   const slots = c.buildings.length;
-  const open = tiles.filter(t => t !== c.tile).map(t => ({ t, ...tileYield(state, t) }));
+  const open = tiles.filter(t => t !== c.tile).map(t => ({ t, ...tileYield(state, t, c.owner) }));
   const worked: number[] = [];
   for (let i = 0; i < size; i++) {
     const net = food - eats;
@@ -3120,13 +3147,13 @@ export function goldBreakdown(state: GameState, p: PlayerState): { income: GoldP
     const n = cities.reduce((s, c) => {
       const pct = civB(state, c, 'goldPct');
       if (!pct) return s;
-      const tiles = state.land && populationOn(state) ? cityCitizens(state, c, cityTiles(state, c, terr)).worked.reduce((m, t) => m + tileGold(state, t), 0) : 0;
+      const tiles = state.land && populationOn(state) ? cityCitizens(state, c, cityTiles(state, c, terr)).worked.reduce((m, t) => m + tileGold(state, t, c.owner), 0) : 0;
       const flat = c.buildings.reduce((m, b) => m + FOOD_PASSIVE(state, state.content.buildings[b].effects, 'coin').reduce((x, e) => x + (e.action.kind === 'coin' ? e.action.amount : 0), 0), 0);
       return s + Math.floor((GOLD_PER_CITY + (c.capital ? GOLD_CAPITAL : 0) + tiles + flat) * pct / 100);
     }, 0);
     if (n) income.push({ label: 'markets and banks', amount: n });
   }
-  if (state.land && populationOn(state)) { const terr = territory(state); const n = cities.reduce((s, c) => s + cityCitizens(state, c, cityTiles(state, c, terr)).worked.reduce((m, t) => m + tileGold(state, t), 0), 0); if (n) income.push({ label: 'worked tiles', amount: n }); }
+  if (state.land && populationOn(state)) { const terr = territory(state); const n = cities.reduce((s, c) => s + cityCitizens(state, c, cityTiles(state, c, terr)).worked.reduce((m, t) => m + tileGold(state, t, c.owner), 0), 0); if (n) income.push({ label: 'worked tiles', amount: n }); }
   const trade = tradeRoutesOn(state) ? routeGold(state, p.id) : 0;
   if (trade) income.push({ label: 'trade routes', amount: trade });
   const tithe = religionOn(state) ? faithGift(state, p, 'gold') : 0;
