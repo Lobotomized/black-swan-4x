@@ -4,6 +4,7 @@
 import { Grid } from './grid';
 import { CIV_SCALE } from './types';
 import { Rng } from './rng';
+import { mechanicActive } from './mechanics';
 import type {
   Action, Adjacency, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders, Pact, PactKind,
   DieKind, KnowledgeDef, PlayerState, SpellCast, SpellMods, Terrain, Topic, Trigger, Unit, UnitOrder, UnitTypeDef, WorkDef,
@@ -54,7 +55,9 @@ export const cargoOf = (state: GameState, carrier: Unit) => Object.values(state.
 // A support unit joins a friendly combat unit (it rides with it, like cargo), lends it its abilities (they fire
 // through the unit it escorts) and never attacks. A support unit left alone, or whose escort falls, is
 // captured by an enemy that reaches it.
-export const supportOn = (state: GameState) => !!state.settings.mechanics?.support;
+/** Whether an optional mechanic is in play: switched on, with everything it needs (src/core/mechanics.ts). */
+export const mechanicOn = (state: GameState, id: keyof Mechanics) => mechanicActive(state.settings.mechanics, id);
+export const supportOn = (state: GameState) => mechanicOn(state, 'support');
 export const isSupport = (state: GameState, u: { type: string }) => !!state.content.units[u.type]?.support;
 /** Is this unit riding along as the escort of a combat unit (not as cargo on a ship)? */
 export function isEscort(state: GameState, u: Unit): boolean {
@@ -118,7 +121,7 @@ export function canStrikeWater(state: GameState, u: { type: string }): boolean {
   return passives(state, u.type, 'canAttackWater').length > 0 && !cityOnly(state, u);
 }
 /** Siege engines: units with the breach verb attack only cities (and the units in them), never units in the field. */
-export const siegeOn = (state: GameState) => !!state.settings.mechanics?.siegeEngines;
+export const siegeOn = (state: GameState) => mechanicOn(state, 'siegeEngines');
 export function cityOnly(state: GameState, u: { type: string }): boolean {
   return siegeOn(state) && !state.content.units[u.type]?.monster && passives(state, u.type, 'breach').length > 0;
 }
@@ -128,7 +131,7 @@ export function breachOf(state: GameState, u: { type: string }): number {
   return passives(state, u.type, 'breach').reduce((n, a) => n + (a.kind === 'breach' ? a.amount : 0), 0);
 }
 /** Ranged attacks (turn by turn only): units with the ranged verb, and cities with walls, shoot at foes a few tiles away. */
-export const rangedOn = (state: GameState) => sequentialOn(state) && !!state.settings.mechanics?.ranged;
+export const rangedOn = (state: GameState) => mechanicOn(state, 'ranged');
 /** How far a unit shoots (0: it can't). */
 export function unitRange(state: GameState, u: { type: string }): number {
   if (!rangedOn(state)) return 0;
@@ -208,7 +211,7 @@ export function playerUnitStats(state: GameState, p: PlayerState, typeId: string
  * the water. Stepping between land and water ends the move; an embarked unit cannot attack, nor can a unit attack
  * across the shore, and it defends at a third of its strength.
  */
-export const civEmbarkOn = (state: GameState) => !!state.settings.mechanics?.civEmbark && !!state.content.knowledge.cv0?.model;
+export const civEmbarkOn = (state: GameState) => mechanicOn(state, 'civEmbark') && !!state.content.knowledge.cv0?.model;
 export function embarks(state: GameState, p: PlayerState): boolean {
   if (!civEmbarkOn(state)) return false;
   const id = civTechId(state, 'Optics');
@@ -237,11 +240,11 @@ export function cityProduction(state: GameState, c: City, tiles: number[]): numb
   return prod + marvelOf(state, c) + rulerProduction(state, c) + civB(state, c, 'prod');
 }
 /** Civ 5 buildings: the cities' buildings are a fixed set by era with Civ 5's numbers. */
-export const civBuildingsOn = (state: GameState) => !!state.settings.mechanics?.civBuildings;
+export const civBuildingsOn = (state: GameState) => mechanicOn(state, 'civBuildings');
 type CivBKey = 'prod' | 'prodPct' | 'sci' | 'sciPerPop' | 'sciPct' | 'goldPct' | 'faith' | 'happy' | 'defense' | 'keep';
 /** Civ 5 buildings: one number summed over a city's buildings (0 when the option is off). */
 /** Civ 5 wonders: the world wonders are a fixed set by era with Civ 5's roles. */
-export const civWondersOn = (state: GameState) => !!state.settings.mechanics?.civWonders && wondersOn(state);
+export const civWondersOn = (state: GameState) => mechanicOn(state, 'civWonders');
 const civFactsOn = (state: GameState) => civBuildingsOn(state) || civWondersOn(state);
 export function civB(state: GameState, c: City, key: CivBKey): number {
   if (!civFactsOn(state)) return 0;
@@ -261,7 +264,7 @@ function marvelOf(state: GameState, c: City): number {
 // Cities grow in size from Food. Each citizen works one tile of the city's land (Food and production from
 // its terrain) or a building (a specialist: ponder power). Citizens eat; a surplus grows the city, a
 // shortage shrinks it. What the citizens favour (the city's focus) decides which tiles they pick.
-export const populationOn = (state: GameState) => !!state.settings.mechanics?.population;
+export const populationOn = (state: GameState) => mechanicOn(state, 'population');
 const TILE_YIELD: Record<string, [number, number]> = { plains: [2, 0], forest: [1, 1], hills: [0, 2], mountains: [0, 1], desert: [0, 1], water: [2, 0] };
 export const CITIZEN_EATS = 2;
 export const SPECIALIST_PONDER = 2;
@@ -274,7 +277,7 @@ export function tileYield(state: GameState, t: number, owner?: number): { food: 
 /** Kinds of land: gold a citizen gets from working this tile (coast, ocean, oases). */
 export const tileGold = (state: GameState, t: number, owner?: number) => (state.land ? LAND_YIELD[state.land[t]][2] : 0) + (civWorkAt(state, t, owner)?.gold ?? 0);
 /** Civ 5 improvements: what the work on this tile adds to its yield (undefined when there is none, or the option is off). */
-export const civWorksOn = (state: GameState) => !!state.settings.mechanics?.civWorks && worksOn(state);
+export const civWorksOn = (state: GameState) => mechanicOn(state, 'civWorks') && worksOn(state);
 function civWorkAt(state: GameState, t: number, owner?: number): { food?: number; prod?: number; gold?: number } | undefined {
   if (!state.works || !state.settings.mechanics?.civWorks) return undefined;
   const id = state.works[t];
@@ -299,7 +302,7 @@ export const CIV_TECH_YIELDS: { tech: string; work: string; food?: number; prod?
   { tech: 'Economics', work: 'Trading Post', gold: 1 },
   { tech: 'Steam Power', work: 'Lumber Mill', prod: 1 },
 ];
-export const civTechYieldsOn = (state: GameState) => !!state.settings.mechanics?.civTechYields && !!state.content.knowledge.cv0?.model;
+export const civTechYieldsOn = (state: GameState) => mechanicOn(state, 'civTechYields') && !!state.content.knowledge.cv0?.model;
 const civTechIds = new WeakMap<object, Map<string, string>>();
 /** Civ 5 tech tree: the discovery that stands for a Civ 5 tech (by its Civ 5 name). */
 export function civTechId(state: GameState, model: string): string | undefined {
@@ -309,7 +312,7 @@ export function civTechId(state: GameState, model: string): string | undefined {
 }
 export const growthNeed = (size: number, state?: GameState) => state && civGrowthOn(state) ? Math.floor(15 + 6 * (size - 1) + Math.pow(size - 1, 1.8)) : 6 + 4 * size;
 /** Steep growth: the Food each new citizen takes rises on a curve (15, 22, 30, 40, 51, ...), and what is left over when a city grows is kept. */
-export const civGrowthOn = (state: GameState) => !!state.settings.mechanics?.civGrowth;
+export const civGrowthOn = (state: GameState) => mechanicOn(state, 'civGrowth');
 export interface Citizens { size: number; worked: number[]; specialists: number; idle: number; food: number; prod: number; eats: number; net: number; grow: number; growth: number; need: number; focus: CityFocus }
 /** Where a city's citizens work and what they make (the city centre works itself: 2 Food, 1 production). */
 export function cityCitizens(state: GameState, c: City, tiles: number[]): Citizens {
@@ -377,7 +380,7 @@ function growCities(state: GameState, terr: Int32Array) {
 // Rare landmark tiles no unit may enter. The first realm to bring a unit within 2 tiles of one, or to hold land
 // next to it, finds it and gains its find (once). Every city whose land holds or borders one has its gift: a
 // hidden building with the wonder's effects, kept in step with the city's land each turn.
-export const naturalWondersOn = (state: GameState) => !!state.settings.mechanics?.naturalWonders && !!state.content.naturalWonders;
+export const naturalWondersOn = (state: GameState) => mechanicOn(state, 'naturalWonders') && !!state.content.naturalWonders;
 /** The natural wonders a city's land holds or borders. */
 export function naturalNear(state: GameState, c: City, terr = territory(state)): string[] {
   const grid = gridOf(state), own = new Set(cityTiles(state, c, terr));
@@ -409,8 +412,8 @@ function updateNatural(state: GameState, terr: Int32Array) {
 // and stops at it. Amenities: a city needs one for every two citizens (without Population: one, and one more
 // for every two buildings); it has one of its own (the capital two), one for every three kinds of resource
 // the realm gathers, and what buildings, wonders and abilities add (the delight verb). The balance sets its mood.
-export const housingOn = (state: GameState) => !!state.settings.mechanics?.housing && populationOn(state);
-export const amenitiesOn = (state: GameState) => !!state.settings.mechanics?.amenities;
+export const housingOn = (state: GameState) => mechanicOn(state, 'housing');
+export const amenitiesOn = (state: GameState) => mechanicOn(state, 'amenities');
 export interface CityPart { label: string; amount: number }
 export function cityHousing(state: GameState, c: City, terr = territory(state)): { total: number; parts: CityPart[] } {
   const parts: CityPart[] = [{ label: 'the city', amount: 3 }];
@@ -441,7 +444,7 @@ export function cityAmenities(state: GameState, c: City, terr = territory(state)
 // ---------------------------------------------------------------- Production (amplifier)
 // Every city has a production amplifier: 100% to start, raised by the amplify verb (its buildings, and the
 // realm's global effects). What the city builds each turn is its production times the amplifier.
-export const productionOn = (state: GameState) => !!state.settings.mechanics?.production;
+export const productionOn = (state: GameState) => mechanicOn(state, 'production');
 export interface AmpPart { label: string; amount: number }
 /** A city's production amplifier in percent (100 when the option is off), and where it comes from. */
 export function cityAmplifier(state: GameState, c: City): { total: number; parts: AmpPart[] } {
@@ -456,7 +459,7 @@ export function cityAmplifier(state: GameState, c: City): { total: number; parts
 // One mood for the whole realm: luxuries (every resource flowing in), wonders and the capital make it happy; every city
 // (and, with Population, every two citizens) weighs on it. Unhappy realms build slower (very unhappy ones raise no
 // settlers); a happy realm stores its surplus and, when enough has gathered, has a golden age.
-export const happinessOn = (state: GameState) => !!state.settings.mechanics?.happiness;
+export const happinessOn = (state: GameState) => mechanicOn(state, 'happiness');
 export const HAPPY_BASE = 4, HAPPY_LUXURY = 2, HAPPY_WONDER = 1, UNHAPPY_CITY = 2, GOLDEN_TURNS = 8, GOLDEN_PRODUCTION = 25, VERY_UNHAPPY = -10;
 export const goldenNeed = (ages: number) => 50 + 50 * ages;
 export function happinessOf(state: GameState, pid: number, terr = territory(state)): { total: number; parts: { label: string; amount: number }[] } {
@@ -501,10 +504,10 @@ function updateHappiness(state: GameState, terr: Int32Array) {
 // A city builds a caravan ('route:<city id>') for another city 3-10 tiles away, its own or a realm at peace with it; the
 // route then runs for 30 turns. A route abroad brings its sender gold (production in the sending city without Gold),
 // and the city it reaches half as much production; a route at home brings the city it reaches production.
-export const tradeRoutesOn = (state: GameState) => !!state.settings.mechanics?.tradeRoutes;
+export const tradeRoutesOn = (state: GameState) => mechanicOn(state, 'tradeRoutes');
 export const TRADE_COST = 24, TRADE_TURNS = 30, TRADE_MIN = 3, TRADE_MAX = 10;
 /** Civ 5 pace: Civilization V's own costs (a Settler 106 production, a caravan 75, research about three times dearer). */
-export const civPaceOn = (state: GameState) => !!state.settings.mechanics?.civPace;
+export const civPaceOn = (state: GameState) => mechanicOn(state, 'civPace');
 export const CIV_PACE_RESEARCH = 3.1, CIV_CARAVAN = 75;
 export const tradeCost = (state: GameState) => civPaceOn(state) ? CIV_CARAVAN : TRADE_COST;
 /** Civ 5 pace: what research and pondering cost, times this. */
@@ -570,14 +573,14 @@ function updateRoutes(state: GameState) {
 // ---------------------------------------------------------------- Workers (optional)
 // With Works on, works are no longer built by cities: a Worker (anyone can train one) stands on a tile of its realm's
 // land and raises a work there, putting in 4 production a turn; it stays, and can raise the next.
-export const workersOn = (state: GameState) => !!state.settings.mechanics?.workers && worksOn(state) && Object.values(state.content.units).some(u => u.canWork);
+export const workersOn = (state: GameState) => mechanicOn(state, 'workers') && worksOn(state) && Object.values(state.content.units).some(u => u.canWork);
 export const WORKER_RATE = 4;
 // ---------------------------------------------------------------- Roads and railroads (optional, Civ 5)
 // With the Civ 5 tech tree and Workers: a Worker builds a road (The Wheel) on any land tile but another realm's, and a
 // railroad over it (Railroad). Moving from road to road costs half a step (a third with Machinery), from railroad to
 // railroad a tenth; a city counts as a road (as a railroad once its realm knows Railroad). A city joined to its capital
 // by road earns its realm Gold, as Civ 5's city connections do: 1.1 for every citizen.
-export const civRoadsOn = (state: GameState) => !!state.settings.mechanics?.civRoads && workersOn(state) && !!state.content.knowledge.cv0?.model;
+export const civRoadsOn = (state: GameState) => mechanicOn(state, 'civRoads') && workersOn(state) && !!state.content.knowledge.cv0?.model;
 export const ROAD_COST = 8, RAIL_COST = 16;
 export const ROAD_WORKS = ['road', 'rail'] as const;
 const knowsCiv = (state: GameState, p: PlayerState | undefined, model: string) => { const id = civTechId(state, model); return !!p && !!id && p.known.includes(id); };
@@ -625,7 +628,7 @@ export const connectionGold = (c: City) => Math.round(1.1 * Math.max(1, c.size ?
 // With the Civ 5 tech tree and Workers: improvements on resources (pastures, plantations, camps, quarries, oil wells: see
 // the works), and clearing: a Worker cuts down a forest (with Mining; its wood gives the city 20 production, on Civ 5's
 // scale), clears a jungle (Bronze Working) or drains a marsh (Masonry), on its realm's land.
-export const civWorkerActionsOn = (state: GameState) => !!state.settings.mechanics?.civWorkerActions && workersOn(state) && !!state.content.knowledge.cv0?.model;
+export const civWorkerActionsOn = (state: GameState) => mechanicOn(state, 'civWorkerActions') && workersOn(state) && !!state.content.knowledge.cv0?.model;
 type Clearing = { what: 'forest' | 'jungle' | 'marsh'; tech: string; cost: number };
 const CLEARINGS: Clearing[] = [{ what: 'forest', tech: 'Mining', cost: 12 }, { what: 'jungle', tech: 'Bronze Working', cost: 28 }, { what: 'marsh', tech: 'Masonry', cost: 24 }];
 /** Civ 5 worker actions: what clearing this tile would take (undefined: nothing here to clear). */
@@ -708,7 +711,7 @@ function updateWorkers(state: GameState, terr: Int32Array) {
 // Every turn a realm gathers points toward four kinds of great person, from what it does: thought (scholars), production
 // (architects), gold or resources (merchants), culture and wonders (artists). The first kind to reach the need is born
 // and waits to be used once; each birth raises the need for the next.
-export const greatPeopleOn = (state: GameState) => !!state.settings.mechanics?.greatPeople;
+export const greatPeopleOn = (state: GameState) => mechanicOn(state, 'greatPeople');
 export const GREAT_NAMES: Record<GreatKind, string> = { scholar: 'Great Scholar', architect: 'Great Architect', merchant: 'Great Merchant', artist: 'Great Artist' };
 export const greatNeed = (born: number) => 50 + 50 * born;
 /** Points a realm gathers each turn toward each kind. */
@@ -785,7 +788,7 @@ function useGreat(state: GameState, p: PlayerState, kind: GreatKind, cityId?: nu
 // follower city anywhere. Religions spread on their own: each follower city pulls on cities within 6 tiles (the holy
 // city 3, others 1) until they convert (20); after founding, every 50 faith sends a mission that converts the nearest
 // city that does not follow it.
-export const religionOn = (state: GameState) => !!state.settings.mechanics?.religion;
+export const religionOn = (state: GameState) => mechanicOn(state, 'religion');
 export const PANTHEON_COST = 20, FOUND_COST = 80, MISSION_COST = 50, PULL_RANGE = 6, CONVERT_AT = 20;
 export const maxReligions = (state: GameState) => Math.floor(state.players.filter(p => !p.wild && !p.minor).length / 2) + 1;
 export const religionsFounded = (state: GameState) => state.players.filter(p => p.faith?.founder).length;
@@ -873,7 +876,7 @@ function updateReligion(state: GameState) {
 // fades by 1 a turn and tops out at 120. At 30 a realm is a friend; the realm with the most, at 60 or more, is the ally (twice the gift).
 // Cultured city-states give culture (thought without Culture), maritime production in the capital, mercantile gold
 // (production without Gold), militaristic a fighter every 12 turns (every 6 for the ally).
-export const cityStatesOn = (state: GameState) => !!state.settings.mechanics?.cityStates;
+export const cityStatesOn = (state: GameState) => mechanicOn(state, 'cityStates');
 export const MINOR_PEACE = 1e9, FRIEND_AT = 30, ALLY_AT = 60, MAX_INFLUENCE = 120, GOLD_PER_INFLUENCE = 2;
 export const isMinor = (p: PlayerState | undefined) => !!p?.minor;
 export const minorsOf = (state: GameState) => state.players.filter(p => p.alive && p.minor);
@@ -954,7 +957,7 @@ function updateCityStates(state: GameState) {
 // ---------------------------------------------------------------- Growing borders (optional)
 // Each city gathers culture of its own (1, +1 for every building that makes culture, +2 for every wonder) and, when it
 // has enough (20, then more for every tile it has claimed), takes the best free tile next to its land, out to 3 tiles.
-export const borderGrowthOn = (state: GameState) => !!state.settings.mechanics?.borderGrowth;
+export const borderGrowthOn = (state: GameState) => mechanicOn(state, 'borderGrowth');
 export const BORDER_REACH = 3;
 export const borderNeed = (claimed: number) => Math.floor(20 + Math.pow(10 * claimed, 1.1));
 export function borderCulture(state: GameState, c: City): number {
@@ -1004,8 +1007,8 @@ export function cityOutput(state: GameState, c: City, tiles: number[]): number {
 // Works: a city raises them on the tiles of its land; each does one thing from the grammar while it stands.
 // Neighbourhood: city buildings and works gain from matching tiles next to them (a kind of land, works, a city).
 
-export const worksOn = (state: GameState) => !!state.settings.mechanics?.works && !!state.content.works;
-export const neighbourhoodOn = (state: GameState) => !!state.settings.mechanics?.neighbourhood;
+export const worksOn = (state: GameState) => mechanicOn(state, 'works') && !!state.content.works;
+export const neighbourhoodOn = (state: GameState) => mechanicOn(state, 'neighbourhood');
 /** The work standing on a tile, if any. */
 export function workAt(state: GameState, tile: number): WorkDef | undefined {
   const id = state.works?.[tile];
@@ -1134,7 +1137,7 @@ export function buildResources(state: GameState, build: string): Record<string, 
 }
 
 /** Strategic resources: units hold what they need while they live, and each source supports a few of them. */
-export const strategicOn = (state: GameState) => !!state.settings.mechanics?.strategic;
+export const strategicOn = (state: GameState) => mechanicOn(state, 'strategic');
 /** For each resource: how many the realm's living units hold, and how many its sources support (sources: deposits worked, buildings and works, by their yield). */
 export function strategicSlots(state: GameState, pid: number, terr = territory(state)): Record<string, { used: number; cap: number }> {
   const per = state.settings.strategicPer ?? 2, out: Record<string, { used: number; cap: number }> = {};
@@ -1177,7 +1180,7 @@ export const foodOn = (state: GameState) => state.settings.mechanics?.food !== f
  * growing, and needs 2 citizens to start one. Units past the realm's supply (5, +1 a city, +1 for every 2 citizens) slow
  * every city's production by 10% each (at most 70%). An unhappy realm's cities grow at a quarter of the pace, a very unhappy one's not at all.
  */
-export const civFoodOn = (state: GameState) => !!state.settings.mechanics?.civFood && populationOn(state);
+export const civFoodOn = (state: GameState) => mechanicOn(state, 'civFood');
 export const CIV_SUPPLY_BASE = 5, CIV_SUPPLY_PENALTY = 10, CIV_SUPPLY_MAX_PENALTY = 70;
 export function civSupply(state: GameState, pid: number): { supply: number; units: number; penalty: number } {
   const cities = citiesOf(state, pid);
@@ -1459,7 +1462,7 @@ function addFace(die: Die, face: Face) { if (die.length < MAX_FACES) die.push({ 
 const bestIndex = (die: Die) => die.reduce((b, f, i) => (f.value > die[b].value ? i : b), 0);
 const dieOfKind = (u: Unit, d: DieKind) => (d === 'attack' ? u.attack : u.defense);
 /** One Power die: each unit has one die (its Power) for attack and defense; its two dice are kept the same. */
-export const onePowerOn = (state: GameState) => !!state.settings.mechanics?.onePower;
+export const onePowerOn = (state: GameState) => mechanicOn(state, 'onePower');
 /** the die an action or a roll uses: with one Power die, always the Power die (kept as the attack die) */
 const dieKind = (state: GameState, d: DieKind): DieKind => (onePowerOn(state) ? 'attack' : d);
 /** One Power die: the defense die follows the Power die (in place, so anything holding it sees the change) */
@@ -2044,7 +2047,7 @@ function rollPonder(state: GameState, p: PlayerState, topic: Topic): { result: s
 export function requirementsKnown(state: GameState, p: PlayerState, k: KnowledgeDef): boolean {
   return knowledgeNeeds(state, k.id).every(n => p.known.includes(n));
 }
-export const strictOrderOn = (state: GameState) => !!state.settings.mechanics?.strictOrder;
+export const strictOrderOn = (state: GameState) => mechanicOn(state, 'strictOrder');
 const needsCache = new WeakMap<object, Map<string, string[]>>();
 /**
  * The discoveries that must be known before this one can be learned. Always: the resources a unit or
@@ -2288,7 +2291,7 @@ export function topicLabel(state: GameState, topic: Topic): string {
 
 // ---------------------------------------------------------------- Global Effects: the spellbook (optional)
 
-export const spellsOn = (state: GameState) => !!state.settings.mechanics?.spells && !!state.content.spells;
+export const spellsOn = (state: GameState) => mechanicOn(state, 'spells') && !!state.content.spells;
 /** Spells this realm knows. */
 export function knownSpells(state: GameState, p: PlayerState): string[] {
   return p.known.map(k => state.content.knowledge[k].unlocks.spell).filter((x): x is string => !!x);
@@ -2366,8 +2369,8 @@ function refineSpell(state: GameState, p: PlayerState, spell: string, what: keyo
 
 // ---------------------------------------------------------------- visible tree and Science (optional)
 
-export const openTreeOn = (state: GameState) => !!state.settings.mechanics?.openTree;
-export const scienceOn = (state: GameState) => !!state.settings.mechanics?.science;
+export const openTreeOn = (state: GameState) => mechanicOn(state, 'openTree');
+export const scienceOn = (state: GameState) => mechanicOn(state, 'science');
 
 /** The discovery that unlocks a unit or building. */
 function unlockerOf(state: GameState, key: 'unit' | 'building' | 'resource' | 'spell', id: string): string | undefined {
@@ -2379,7 +2382,7 @@ export const SCIENCE_FACTOR = 1.8;
 /** Civ 5 tech tree (with Science): Civ 5's tech costs by era, as a multiple of the first era's (Ancient 1 … Information 91) */
 export const CIV_ERA_COST = [1, 3.2, 8.8, 17, 29, 43, 62, 91];
 export const CIV_CAPITAL_SCIENCE = 3;
-export const civTechOn = (state: GameState) => scienceOn(state) && !!state.settings.mechanics?.civTech;
+export const civTechOn = (state: GameState) => mechanicOn(state, 'civTech');
 const civPrereqCache = new WeakMap<object, Map<string, string[]>>();
 /**
  * Civ 5 tech tree: a discovery needs every one of its discoveries of an earlier tier (as Civ 5 techs need all their
@@ -2615,7 +2618,7 @@ function pushAway(state: GameState, u: Unit, from?: number) {
 
 // ---------------------------------------------------------------- health battles (optional, turn by turn only)
 
-export const healthOn = (state: GameState) => sequentialOn(state) && !!state.settings.mechanics?.health;
+export const healthOn = (state: GameState) => mechanicOn(state, 'health');
 export function maxHp(state: GameState, u: Unit | { type: string }): number {
   let hp = UNIT_HP;
   for (const a of passives(state, u.type, 'toughness')) if (a.kind === 'toughness') hp += a.amount;
@@ -2626,7 +2629,7 @@ export function maxHp(state: GameState, u: Unit | { type: string }): number {
 // of its die plus whatever its rolled modifiers add, less up to a third for its wounds. With R the stronger side's
 // strength over the weaker's, the stronger deals (24 to 36) × (((R + 3) / 4)^4 + 1) / 2 and the weaker the same
 // base divided by that factor. Both sides take their damage in melee; a shot (or a bombardment) is not answered.
-export const civCombatOn = (state: GameState) => healthOn(state) && !!state.settings.mechanics?.civCombat;
+export const civCombatOn = (state: GameState) => mechanicOn(state, 'civCombat');
 export const CIV_HP_SCALE = 12.5, CIV_CITY_HP = 200;
 const ratioFactor = (r: number) => (Math.pow((r + 3) / 4, 4) + 1) / 2;
 /** Strength battles: the damage each side deals, from the two strengths. */
@@ -2646,9 +2649,9 @@ function civStrength(state: GameState, u: Unit, die: Die, r: Roll): number {
 // Shares of strength: +25% defending on rough ground, +10% attacking for each other friendly unit beside the target,
 // +25% (+50% after two rounds) for a unit dug in. With Strength battles they multiply a side's strength; with dice
 // they multiply its roll. Each is its own option; with all of them off, battles are as before.
-export const terrainDefenseOn = (state: GameState) => !!state.settings.mechanics?.terrainDefense;
-export const flankingOn = (state: GameState) => !!state.settings.mechanics?.flanking;
-export const fortifyingOn = (state: GameState) => !!state.settings.mechanics?.fortifying;
+export const terrainDefenseOn = (state: GameState) => mechanicOn(state, 'terrainDefense');
+export const flankingOn = (state: GameState) => mechanicOn(state, 'flanking');
+export const fortifyingOn = (state: GameState) => mechanicOn(state, 'fortifying');
 /** Terrain defence: hills, forest and jungle (not a city: its walls are its own) */
 export function roughGround(state: GameState, t: number): boolean {
   const k = state.land?.[t];
@@ -2682,7 +2685,7 @@ export function battleMods(state: GameState, u: Unit, role: 'attack' | 'defense'
 /** Fortifying: a unit that moved or attacked does not dig in this round */
 function acted(state: GameState, u: Unit) { if (fortifyingOn(state)) u.acted = true; }
 // ---------------------------------------------------------------- experience and promotions (optional, as in Civ 5)
-export const promotionsOn = (state: GameState) => !!state.settings.mechanics?.promotions;
+export const promotionsOn = (state: GameState) => mechanicOn(state, 'promotions');
 /** Promotions: what each promotion does (shares of strength), as in Civ 5 (own selection) */
 export const PROMOTIONS: Record<string, { name: string; text: string; needs?: string; ranged?: boolean; melee?: boolean; health?: boolean }> = {
   shock1: { name: 'Shock I', text: '+15% fighting in open ground', melee: true },
@@ -2728,7 +2731,7 @@ function gainXp(state: GameState, u: Unit | undefined, n: number, foe?: Unit) {
   u.xp = foe && isMonster(state, foe) ? Math.max(cur, Math.min(30, cur + n)) : cur + n;
 }
 // ---------------------------------------------------------------- Great Generals (optional, as in Civ 5)
-export const generalsOn = (state: GameState) => !!state.settings.mechanics?.generals;
+export const generalsOn = (state: GameState) => mechanicOn(state, 'generals');
 export const GENERAL_RADIUS = 2, GENERAL_BONUS = 0.15;
 /** Great Generals: points a realm needs for its next general (50, then 100 more, then 150 more...) */
 export const generalCost = (born: number) => 50 * (born + 1);
@@ -2785,7 +2788,7 @@ const modText = (who: string, m: BattleMod) => (m.why.length ? ` ${who}: ${m.why
 /** a blow's damage from two rolls: whole, and at least 1 */
 const blow = (n: number) => Math.max(1, Math.round(n));
 /** Civ 5 roster (with Strength battles): the army is the fixed roster; cities and barbarians stand on its scale. */
-export const civUnitsOn = (state: GameState) => civCombatOn(state) && !!state.settings.mechanics?.civUnits;
+export const civUnitsOn = (state: GameState) => mechanicOn(state, 'civUnits');
 /** Civ 5 roster: a unit's class bonus against a foe (a unit type, or a city): 1 + its share. */
 export function civVs(state: GameState, me: string, them: string | 'city'): number {
   if (!civUnitsOn(state)) return 1;
@@ -3350,7 +3353,7 @@ function captureCity(state: GameState, city: City, to: number) {
 // Spring, summer, autumn and winter turn in a cycle. Nothing else reads them: only abilities whose
 // conditions name a season (and the seasonal verbs) care which one it is.
 
-export const seasonsOn = (state: GameState) => !!state.settings.mechanics?.seasons;
+export const seasonsOn = (state: GameState) => mechanicOn(state, 'seasons');
 export const seasonLength = (state: GameState) => state.settings.seasonLength ?? DEFAULT_SEASON_LENGTH;
 function seasonIndex(state: GameState, turn = state.turn): number {
   return (Math.floor((turn - 1) / seasonLength(state)) + (state.seasonShift ?? 0)) % SEASONS.length;
@@ -3366,7 +3369,7 @@ export function seasonTurnsLeft(state: GameState): number {
 // Culture builds up each turn (every city, plus buildings and effects that make it); it is spent on policies.
 // A branch opens with one adoption; its policies follow; adopting them all grants the branch's crown.
 
-export const policiesOn = (state: GameState) => !!state.settings.mechanics?.policies && !!state.content.policies;
+export const policiesOn = (state: GameState) => mechanicOn(state, 'policies') && !!state.content.policies;
 /** Policies adopted (branch openings count; crowns do not). */
 export const adoptedCount = (p: PlayerState) => (p.policies ?? []).filter(x => !x.startsWith('crown:')).length;
 export interface CulturePart { label: string; amount: number }
@@ -3432,7 +3435,7 @@ function adoptPolicy(state: GameState, p: PlayerState, id: string) {
 // Cities make gold each turn (the capital more; buildings and effects with the coin verb add to it). Units and
 // buildings cost upkeep. A realm whose treasury would run dry disbands units until it can pay. Gold buys what a
 // city is building (not a wonder), finished this turn, and tiles next to a city's land.
-export const goldOn = (state: GameState) => !!state.settings.mechanics?.gold;
+export const goldOn = (state: GameState) => mechanicOn(state, 'gold');
 export interface GoldPart { label: string; amount: number }
 /** Gold a unit costs each turn: founders nothing, the rest 1 (2 from tier 3). */
 export function unitUpkeep(state: GameState, typeId: string): number {
@@ -3441,9 +3444,9 @@ export function unitUpkeep(state: GameState, typeId: string): number {
   return d.tier >= 3 ? 2 : 1;
 }
 /** Civ 5 upkeep (with Gold): a few units free, each one past them a little dearer, all of it rising over the turns. */
-export const civUpkeepOn = (state: GameState) => !!state.settings.mechanics?.civUpkeep && goldOn(state);
+export const civUpkeepOn = (state: GameState) => mechanicOn(state, 'civUpkeep');
 /** Civ 5 deficit (with Gold): an empty treasury takes the shortfall from research (or culture); units go only after DEBT_TURNS rounds in debt. */
-export const civDeficitOn = (state: GameState) => !!state.settings.mechanics?.civDeficit && goldOn(state);
+export const civDeficitOn = (state: GameState) => mechanicOn(state, 'civDeficit');
 export const DEBT_TURNS = 5;
 /**
  * Gold all of a realm's units cost each turn. Without Civ 5 upkeep: the sum of each unit's cost.
@@ -3585,7 +3588,7 @@ function payDeficit(state: GameState, p: PlayerState) {
 // Decisions open as a realm makes discoveries or grows (in cities); each offers two lasting options. A pick adds
 // its effect for good and moves the realm along ideology axes; leaning far enough toward a pole brings that
 // pole's effects (POLE_STEPS), which go again if the realm drifts back.
-export const civicsOn = (state: GameState) => !!state.settings.mechanics?.civics && !!state.content.civics;
+export const civicsOn = (state: GameState) => mechanicOn(state, 'civics') && !!state.content.civics;
 export function civicsOf(p: PlayerState): { chosen: Record<string, 0 | 1>; axes: number[] } {
   return (p.civics ??= { chosen: {}, axes: AXES.map(() => 0) });
 }
@@ -3631,7 +3634,7 @@ function decideCivic(state: GameState, p: PlayerState, id: string, choice: 0 | 1
 // A realm takes a government (its bonus, and its slots) and fills the slots with policy cards: a card sits in a
 // slot of its kind or in a wildcard slot. Cards may be swapped every turn, for free; the government may change
 // once every GOVERNMENT_COOLDOWN turns. What sits in power and in the slots is in p.globalEffects while it holds.
-export const governmentsOn = (state: GameState) => !!state.settings.mechanics?.governments && !!state.content.governments;
+export const governmentsOn = (state: GameState) => mechanicOn(state, 'governments') && !!state.content.governments;
 /** Wildcard slots the realm's buildings add (the charter verb). */
 export function charterSlots(state: GameState, p: PlayerState): number {
   let n = 0;
@@ -3700,8 +3703,8 @@ function applyGovernment(state: GameState, p: PlayerState, o?: { id?: string; ca
 // The Culture tree and the Magic tree are knowledge of their own (KnowledgeDef.tree). Each is pondered or
 // researched like the Knowledge tree, with its own power (culture, magic) and its own topic or goal. The rules
 // are the Knowledge tree's: while a tree is worked, the player's pondering fields hold that tree's (withLane).
-export const cultureTreeOn = (state: GameState) => !!state.settings.mechanics?.cultureTree;
-export const magicTreeOn = (state: GameState) => !!state.settings.mechanics?.magicTree;
+export const cultureTreeOn = (state: GameState) => mechanicOn(state, 'cultureTree');
+export const magicTreeOn = (state: GameState) => mechanicOn(state, 'magicTree');
 /** Is culture in play at all (social policies, or the Culture tree)? */
 export const cultureOn = (state: GameState) => policiesOn(state) || cultureTreeOn(state);
 /** The trees in this match, the Knowledge tree first. */
@@ -3756,7 +3759,7 @@ export function lanePower(state: GameState, p: PlayerState, lane: Lane): { total
 }
 
 // ---------------------------------------------------------------- Wonders
-export const wondersOn = (state: GameState) => !!state.settings.mechanics?.wonders;
+export const wondersOn = (state: GameState) => mechanicOn(state, 'wonders');
 /** The city that holds a wonder, if anyone raised it. */
 export function wonderCity(state: GameState, id: string): City | undefined {
   return Object.values(state.cities).find(c => c.buildings.includes(id));
@@ -3769,7 +3772,7 @@ export function slotsUsed(state: GameState, c: City): number {
 }
 
 /** Taken cities: is a fallen city destroyed rather than taken? */
-export const razeOn = (state: GameState) => !!state.settings.mechanics?.razeCities;
+export const razeOn = (state: GameState) => mechanicOn(state, 'razeCities');
 function razeCity(state: GameState, city: City) {
   delete state.cities[city.id];
 }
@@ -3970,7 +3973,7 @@ export const winOn = (state: GameState, id: keyof Mechanics) => !!(state.setting
 const DEFAULT_MECHANICS_FALLBACK: Partial<Mechanics> = { winConquest: true };
 export const conquestOn = (state: GameState) => winOn(state, 'winConquest');
 /** Civ 5 domination (with Conquest): a taken capital is just a city; win by holding every original capital. */
-export const civDominationOn = (state: GameState) => !!state.settings.mechanics?.civDomination;
+export const civDominationOn = (state: GameState) => mechanicOn(state, 'civDomination');
 export const vset = (state: GameState): Required<NonNullable<GameState['settings']['victory']>> => ({ ...DEFAULT_VICTORY, ...state.settings.victory });
 
 /** The land tile nearest the middle of the map, away from every capital. */
@@ -4033,7 +4036,7 @@ const scienceTarget = (state: GameState) => Math.max(1, Math.ceil(baseKnowledge(
 const crownsOf = (p: PlayerState) => (p.policies ?? []).filter(x => x.startsWith('crown:')).length;
 const cultureTarget = (state: GameState) => Math.max(1, Math.min(vset(state).cultureBranches, Object.keys(state.content.policies?.branches ?? {}).length || 1));
 /** World congress: the Diplomacy victory counts only for a realm that knows a discovery of the last third of the tree. */
-export const worldCongressOn = (state: GameState) => !!state.settings.mechanics?.worldCongress;
+export const worldCongressOn = (state: GameState) => mechanicOn(state, 'worldCongress');
 export const congressTier = (state: GameState) => Math.ceil(Math.max(1, ...Object.values(state.content.knowledge).map(k => k.tier)) * 2 / 3);
 export const congressOpen = (state: GameState, p: PlayerState) => !worldCongressOn(state) || p.known.some(k => (state.content.knowledge[k]?.tier ?? 0) >= congressTier(state));
 /** Diplomacy victory: how many other living realms this one is at peace with. */
@@ -4202,7 +4205,7 @@ function moveMonsters(state: GameState) {
 // ---------------------------------------------------------------- Action points (optional)
 // A shared pool of orders each turn: every unit that moves or founds a city spends one. Units left without
 // orders hold (and still fight where they stand). The pool does not carry over.
-export const actionPointsOn = (state: GameState) => !!state.settings.mechanics?.actionPoints;
+export const actionPointsOn = (state: GameState) => mechanicOn(state, 'actionPoints');
 export const AP_BASE = 3;
 export interface ApPart { label: string; amount: number }
 /** How many orders a realm may give this turn, and where they come from. */
@@ -4236,7 +4239,7 @@ export function affordableOrders(state: GameState, pid: number, units: UnitOrder
 // ---------------------------------------------------------------- Ruins (optional)
 // One-time sites. The first unit to enter one searches it: most give a reward, some spring a trap.
 // What a ruin holds is rolled from its own seed when it is entered, so it never shifts any other roll.
-export const ruinsOn = (state: GameState) => !!state.settings.mechanics?.ruins;
+export const ruinsOn = (state: GameState) => mechanicOn(state, 'ruins');
 /** Does this unit spring no traps (its own trait, or a realm-wide one)? */
 export function delves(state: GameState, u: Unit): boolean {
   return passives(state, u.type, 'delve').length > 0 || FOOD_PASSIVE(state, state.players[u.owner]?.globalEffects ?? [], 'delve').length > 0;
@@ -4383,7 +4386,7 @@ function checkVictory(state: GameState) {
 
 // ---------------------------------------------------------------- turn by turn (optional)
 
-export const sequentialOn = (state: GameState) => !!state.settings.mechanics?.sequential;
+export const sequentialOn = (state: GameState) => mechanicOn(state, 'sequential');
 /** Whose orders the game is waiting for: everyone alive at once, or (turn by turn) only the active player. */
 export function awaiting(state: GameState): number[] {
   if (state.winner !== null) return [];
@@ -4464,7 +4467,7 @@ export function playTurn(state: GameState, humanOrders: Orders[], ai: (state: Ga
 
 // ---------------------------------------------------------------- moves at once (optional, turn by turn only)
 
-export const instantMovesOn = (state: GameState) => sequentialOn(state) && !!state.settings.mechanics?.instantMoves;
+export const instantMovesOn = (state: GameState) => mechanicOn(state, 'instantMoves');
 /** Moves at once: the moves a unit has left this turn. */
 export function movesLeftNow(state: GameState, u: Unit): number {
   return Math.max(0, moveAllowance(state, u) - (state.spentNow?.[u.id] ?? 0));
@@ -4533,7 +4536,7 @@ export function moveNow(state: GameState, o: Orders): boolean {
   return true;
 }
 
-export const realtimeOn = (state: GameState) => !sequentialOn(state) && !!state.settings.mechanics?.realtime;
+export const realtimeOn = (state: GameState) => mechanicOn(state, 'realtime');
 /** Real time: fill in what a player left unchosen (production of idle cities, the pondering topic) with the AI's choice. */
 function autoPick(state: GameState, o: Orders, aiOrders: () => Orders) {
   const p = state.players[o.player];
@@ -5063,7 +5066,7 @@ function receive(state: GameState, giver: PlayerState, taker: PlayerState, t: De
  * gains research worth a discovery); with Chivalry, a Defensive Pact (whoever attacks one is at war with both).
  * Each lasts 30 turns, and keeps the peace between the two while it holds.
  */
-export const civPactsOn = (state: GameState) => !!state.settings.mechanics?.civPacts && !!state.content.knowledge.cv0?.model && anyDiplomacy(state);
+export const civPactsOn = (state: GameState) => mechanicOn(state, 'civPacts') && !!state.content.knowledge.cv0?.model;
 export const PACT_KINDS: PactKind[] = ['borders', 'research', 'defense'];
 export const PACT_TECH: Record<PactKind, string> = { borders: 'Writing', research: 'Philosophy', defense: 'Chivalry' };
 export const PACT_NAME: Record<PactKind, string> = { borders: 'Open borders', research: 'A research agreement', defense: 'A defensive pact' };
@@ -5404,7 +5407,7 @@ function resolveMovement(state: GameState, paths: Map<number, number[]>) {
 // children, age and die, and the throne passes down the line (eldest child first, then that child's line, then
 // the next child; then brothers and sisters; failing all, a distant cousin as regent). Children take after their
 // parents, but not exactly: an heir may be better or worse.
-export const charactersOn = (state: GameState) => !!state.settings.mechanics?.characters && !!state.content.characters && !!state.characters;
+export const charactersOn = (state: GameState) => mechanicOn(state, 'characters') && !!state.content.characters && !!state.characters;
 export const characterAge = (state: GameState, c: Character) => (c.died ?? state.turn) - c.born;
 const alive = (c: Character | undefined): c is Character => !!c && c.died === undefined;
 export function rulerOf(state: GameState, p: PlayerState): Character | undefined {

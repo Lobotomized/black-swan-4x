@@ -16,6 +16,7 @@ import { generateContent, validateContent } from './content';
 import { TREE_CHOICES, blueprintOf, type TreeBlueprint } from '../core/trees';
 import { addSecondWorld, generateMap } from './map';
 import { setMechanics, type CustomSet } from './custom';
+import { settleSetup } from '../core/mechanics';
 
 export const PLAYER_COLORS = ['#8c2b1e', '#24406b', '#3d5e2a', '#6b3d74', '#9a6a12', '#2f6e6a'];
 export const PLAYER_NAMES = ['Crimson', 'Indigo', 'Verdant', 'Violet', 'Ochre', 'Teal'];
@@ -87,7 +88,7 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
     out.mechanics.sequential = u < 1 / 3;
     out.mechanics.realtime = u >= 1 / 3 && u < 2 / 3;
   }
-  if (out.mechanics.sequential) out.mechanics.realtime = false;
+  if (out.mechanics.sequential) out.mechanics.realtime = false; // settled again at the end, with everything else
   // rolled last, so it never changes what the earlier settings roll
   out.tick = Math.round(Math.min(TICK_RANGE[1], Math.max(TICK_RANGE[0], resolveChoice(opts.tick, TICK_RANGE, 10, 1, next))));
   // victory numbers, rolled after everything else
@@ -126,10 +127,7 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
   // (kept only when their victory is in play, so a match without them is as before)
   const sciencePct = roll(v.sciencePct, SCIENCE_PCT_RANGE, DEFAULT_VICTORY.sciencePct, 1);
   const cultureBranches = roll(v.cultureBranches, CULTURE_BRANCHES_RANGE, DEFAULT_VICTORY.cultureBranches, 1);
-  if (out.mechanics.winScience) out.victory.sciencePct = sciencePct;
-  if (out.mechanics.winCulture) out.victory.cultureBranches = cultureBranches;
   const diploTurns = roll(v.diploTurns, DIPLO_TURNS_RANGE, DEFAULT_VICTORY.diploTurns, 1);
-  if (out.mechanics.winDiplo) out.victory.diploTurns = diploTurns;
   // city-states: how many (after everything above, so the earlier rolls stay as they were)
   out.expansion.cityStates = roll(opts.expansion?.cityStates, CITY_STATES_RANGE, DEFAULT_EXPANSION.cityStates, 1);
   // Civ 5 upkeep: how many units are free (after the city-states, so the earlier rolls stay as they were)
@@ -140,21 +138,12 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
   const pick = opts.prebuilt === 'random' ? Rng.derive(opts.seed >>> 0, 'prebuilt').pick(TREE_CHOICES()) : opts.prebuilt;
   const bp = blueprintOf(pick);
   if (bp) { (out as { blueprint?: TreeBlueprint }).blueprint = bp; out.tree = clampTree({ depth: bp.depth, breadth: bp.breadth }); }
-  if (!out.mechanics.food) out.mechanics.winFood = false; // a Food surplus needs Food
-  if (!out.mechanics.policies) out.mechanics.winCulture = false; // completing branches needs policies
-  if (!out.mechanics.peace) out.mechanics.winDiplo = false; // a peace with all needs peace treaties
-  // a match must be winnable: with every condition off, Conquest comes back on
-  if (!WIN_IDS.some(id => out.mechanics[id])) out.mechanics.winConquest = true;
-  // Science needs the visible tree
-  if (!out.mechanics.openTree) out.mechanics.science = false;
-  // health battles only exist in turn-by-turn mode
-  if (!out.mechanics.sequential) out.mechanics.health = false;
-  // ranged attacks too
-  if (!out.mechanics.sequential) out.mechanics.ranged = false;
-  // and moves at once
-  if (!out.mechanics.sequential) out.mechanics.instantMoves = false;
-  // housing caps how far cities grow: it needs Population
-  if (!out.mechanics.population) out.mechanics.housing = false;
+  // options that hang on another are off when it is off (src/core/mechanics.ts), and a match must be winnable
+  settleSetup(out.mechanics);
+  // the newer victory numbers are kept only when their victory is in play, so a match without them is as before
+  if (out.mechanics.winScience) out.victory.sciencePct = sciencePct;
+  if (out.mechanics.winCulture) out.victory.cultureBranches = cultureBranches;
+  if (out.mechanics.winDiplo) out.victory.diploTurns = diploTurns;
   return out;
 }
 

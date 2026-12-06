@@ -13,7 +13,7 @@ Ivan's standing rule: anything that changes how a match plays must be choosable 
     - no rules in the engine (guard them with a check like `foodOn(state)` or `fogOn(state)`);
     - no UI (the view sends `null`, and the client hides it).
   - Add a test that generates and plays a match with the mechanic off and finds nothing of it.
-- **Options that depend on another** (Health battles only exist with turn-by-turn play) are greyed out on the menu while their parent is off, and `resolveSetup` forces them off too.
+- **Options that depend on another** (Health battles only exist with turn-by-turn play) are declared once, in `MECHANIC_RULES` in `src/core/mechanics.ts` (`requires`, `requiresAny`, `excludedBy`). From there the menu greys them out and writes "Needs ..." under them, `resolveSetup` switches them off (`settleSetup`), and the engine's `mechanicOn(state, id)` checks them. Do not repeat a dependency anywhere else: the engine's `xOn` checks use `mechanicOn`, and only add checks on the content (such as the Civ 5 tree being in the match). `test/registry.test.ts` checks every dependency leaves no trace when its parent is off.
 - A mechanic with its own grammar verbs should also make sure they actually show up when it is on (for example, a guaranteed discovery or unit trait), and a test should check both that they appear when on and never when off.
 - **Ways to win** are mechanics too (`win*` in `Mechanics`, listed in `WIN_IDS`); their numbers are in `VictorySettings`. At least one is always on (`resolveSetup` falls back to Conquest). A new one needs a check in `checkVictory`, an entry in `victoryConditions` (which feeds the Victory panel and the world event), and some AI behaviour that pursues it.
 - **Numeric options** (depth, breadth, abundance, ...) get:
@@ -30,6 +30,6 @@ Ivan's standing rule: anything that changes how a match plays must be choosable 
 
 ## Checks before pushing
 
-- `npm test` and `npm run typecheck`.
+- `npm test` and `npm run typecheck`. `test/golden.test.ts` plays 35 fixed AI matches and compares fingerprints: a change that is meant to leave play alone must keep them; a change meant to alter play regenerates them (`UPDATE_GOLDEN=1 npx vitest run test/golden.test.ts`) and says why in the commit.
 - For balance-affecting changes, AI-vs-AI simulations at the extremes of each new option (`npm run sim`).
 - When the menu changes, look at it at desktop and phone width.
