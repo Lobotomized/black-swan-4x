@@ -5,6 +5,7 @@ import { Grid } from './grid';
 import { CIV_SCALE } from './types';
 import { Rng } from './rng';
 import { mechanicActive } from './mechanics';
+import { applyMods, defineMechanic, runHooks, battleMods as sumBattleMods, type BattleMod } from './rules';
 import type {
   Action, Adjacency, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders, Pact, PactKind,
   DieKind, KnowledgeDef, PlayerState, SpellCast, SpellMods, Terrain, Topic, Trigger, Unit, UnitOrder, UnitTypeDef, WorkDef,
@@ -993,14 +994,8 @@ function growBorders(state: GameState) {
 
 /** What a city adds to its build each turn: its production, amplified (just its production when the option is off). */
 export function cityOutput(state: GameState, c: City, tiles: number[]): number {
-  let prod = cityProduction(state, c, tiles);
-  if (tradeRoutesOn(state)) prod += routeProduction(state, c);
-  if (religionOn(state)) prod += faithProduction(state, c);
-  if (cityStatesOn(state) && c.capital) prod += minorBonus(state, state.players[c.owner], 'production');
-  if (civFoodOn(state)) prod = Math.round((prod + settlerFood(state, c)) * (100 - civSupply(state, c.owner).penalty) / 100);
-  if (happinessOn(state)) prod = Math.max(0, Math.round(prod * (100 + happinessProduction(state, c.owner)) / 100));
-  if (amenitiesOn(state)) prod = Math.max(0, Math.round(prod * (100 + MOOD_PRODUCTION[cityAmenities(state, c).mood]) / 100));
-  return productionOn(state) ? Math.round(prod * cityAmplifier(state, c).total / 100) : prod;
+  // trade routes, faith, city-states, Civ 5 food, happiness, amenities, the production amplifier: see the hooks at the end
+  return applyMods(state, 'cityOutput', cityProduction(state, c, tiles), c);
 }
 
 // ---------------------------------------------------------------- Buildings outside cities, and Neighbourhood
@@ -1959,7 +1954,6 @@ export function defaultTopic(state: GameState, p: PlayerState): Topic {
 export interface PonderPart { label: string; amount: number }
 /** The player's ponder power and where it comes from. Never below 0. */
 export function ponderBreakdown(state: GameState, p: PlayerState): { total: number; parts: PonderPart[] } {
-  const c = state.content;
   const parts: PonderPart[] = [];
   const cities = citiesOf(state, p.id);
   if (civTechOn(state)) {
@@ -1969,37 +1963,8 @@ export function ponderBreakdown(state: GameState, p: PlayerState): { total: numb
     if (cities.some(x => x.capital)) parts.push({ label: 'capital', amount: CIV_CAPITAL_SCIENCE });
   } else parts.push({ label: `${cities.length} ${cities.length === 1 ? 'city' : 'cities'}`, amount: cities.length * state.settings.cityPonderPower });
   const group = new Map<string, number>();
-  const addG = (label: string, n: number) => { if (n) group.set(label, (group.get(label) ?? 0) + n); };
-  for (const city of cities) for (const b of city.buildings) addG(c.buildings[b].name, c.buildings[b].ponderPower);
-  if (civFactsOn(state)) for (const city of cities) {
-    // Civ 5 buildings: science per citizen, flat, and a percent of the city's own science
-    const size = Math.max(1, city.size ?? 1);
-    const flat = civB(state, city, 'sci') + Math.floor(size * civB(state, city, 'sciPerPop'));
-    const own = (civTechOn(state) ? size + (city.capital ? CIV_CAPITAL_SCIENCE : 0) : state.settings.cityPonderPower) + city.buildings.reduce((s, b) => s + c.buildings[b].ponderPower, 0) + flat;
-    addG('libraries and schools', flat);
-    addG('universities and labs', Math.floor(own * civB(state, city, 'sciPct') / 100));
-  }
-  if (worksOn(state) || neighbourhoodOn(state)) {
-    const terr = territory(state);
-    for (const city of cities) for (const x of cityExtras(state, city, cityTiles(state, city, terr))) if (x.gives === 'ponder') addG(x.label, x.amount);
-  }
-  const byType = new Map<string, number>();
-  for (const u of unitsOf(state, p.id)) if (c.units[u.type].ponderPower) byType.set(u.type, (byType.get(u.type) ?? 0) + 1);
-  for (const [t, n] of [...byType].sort()) addG(`${n}× ${c.units[t].name}`, n * c.units[t].ponderPower);
-  if (populationOn(state)) {
-    const terr = territory(state);
-    const n = cities.reduce((s, city) => s + cityCitizens(state, city, cityTiles(state, city, terr)).specialists, 0);
-    if (n) addG(`${n} ${n === 1 ? 'specialist' : 'specialists'}`, n * SPECIALIST_PONDER);
-  }
-  for (const id of p.globalEffects) {
-    const e = c.effects[id];
-    if (e && e.trigger === 'passive' && e.action.kind === 'ponderPower') addG(e.name, e.action.amount);
-  }
-  for (const m of p.ponderMods) if (m.until === 0 || m.until >= state.turn) addG(m.until ? `${m.source} (until turn ${m.until})` : m.source, m.amount);
-  const ruler = rulerOf(state, p);
-  if (ruler) addG(`${ruler.name}'s Wisdom`, Math.floor(ruler.stats[0] / 3));
-  if (religionOn(state)) addG('faith', faithGift(state, p, 'thought'));
-  if (cityStatesOn(state)) addG('city-states', minorBonus(state, p, 'thought'));
+  // buildings, works, units, specialists, abilities, rulers, faith, city-states...: see the hooks at the end
+  runHooks(state, 'thought', p, cities, (label, n) => { if (n) group.set(label, (group.get(label) ?? 0) + n); });
   for (const [label, amount] of group) parts.push({ label, amount });
   const total = Math.max(0, parts.reduce((s, x) => s + x.amount, 0));
   return { total, parts };
@@ -2663,24 +2628,10 @@ export function canFortify(state: GameState, u: Unit): boolean {
   const d = state.content.units[u.type];
   return fortifyingOn(state) && !!d && u.domain !== 'water' && !d.monster && !d.canFound && !d.canWork && d.civ?.cls !== 'mounted';
 }
-export interface BattleMod { pct: number; why: string[] }
-/** The battle modifiers of one side: `role` is what it does in this fight, `at` the tile of its foe (attacking) */
+export type { BattleMod };
+/** The battle modifiers of one side: `role` is what it does in this fight, `at` the tile of its foe (attacking). Each mechanic lends its own (see the hooks at the end). */
 export function battleMods(state: GameState, u: Unit, role: 'attack' | 'defense', opts: { at?: number; melee?: boolean; shot?: boolean } = {}): BattleMod {
-  let pct = 0;
-  const why: string[] = [];
-  // Promotions: by the ground where the fight is (the defender's tile)
-  const pm = promoMod(state, u, role, role === 'defense' ? u.tile : opts.at ?? u.tile, !!opts.shot);
-  pct += pm.pct; why.push(...pm.why);
-  if (nearGeneral(state, u)) { pct += GENERAL_BONUS; why.push(`Great General +${GENERAL_BONUS * 100}%`); }
-  if (role === 'defense') {
-    if (terrainDefenseOn(state) && u.domain !== 'water' && u.carriedBy === undefined && !cityAt(state, u.tile) && roughGround(state, u.tile)) { pct += 0.25; why.push('rough ground +25%'); }
-    const f = fortifyingOn(state) ? Math.min(2, u.fortified ?? 0) : 0;
-    if (f) { pct += 0.25 * f; why.push(`fortified +${25 * f}%`); }
-  } else if (opts.melee && opts.at !== undefined && flankingOn(state)) {
-    const n = gridOf(state).neighbors(opts.at).filter(t => { const o = unitAt(state, t); return !!o && o.owner === u.owner && o.id !== u.id && !isSupport(state, o) && !state.content.units[o.type]?.canFound && !state.content.units[o.type]?.canWork; }).length;
-    if (n) { pct += 0.1 * n; why.push(`flanking +${10 * n}%`); }
-  }
-  return { pct, why };
+  return sumBattleMods(state, u, { role, ...opts });
 }
 /** Fortifying: a unit that moved or attacked does not dig in this round */
 function acted(state: GameState, u: Unit) { if (fortifyingOn(state)) u.acted = true; }
@@ -3469,32 +3420,8 @@ export function goldBreakdown(state: GameState, p: PlayerState): { income: GoldP
   const cities = citiesOf(state, p.id), income: GoldPart[] = [], upkeep: GoldPart[] = [];
   if (cities.length) income.push({ label: `${cities.length} ${cities.length === 1 ? 'city' : 'cities'}`, amount: cities.length * GOLD_PER_CITY });
   if (cities.some(c => c.capital)) income.push({ label: 'the capital', amount: GOLD_CAPITAL });
-  const group = new Map<string, number>();
-  const addG = (label: string, n: number) => { if (n) group.set(label, (group.get(label) ?? 0) + n); };
-  for (const c of cities) for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b].effects, 'coin')) if (e.action.kind === 'coin') addG(state.content.buildings[b].name, e.action.amount);
-  for (const e of FOOD_PASSIVE(state, p.globalEffects, 'coin')) if (e.action.kind === 'coin') addG(e.name || 'an ability', e.action.amount * (e.target === 'allCities' ? cities.length : 1));
-  for (const [label, amount] of group) income.push({ label, amount });
-  if (civFactsOn(state)) {
-    // Civ 5 buildings: markets and banks add a share of what each city makes
-    const terr = territory(state);
-    const n = cities.reduce((s, c) => {
-      const pct = civB(state, c, 'goldPct');
-      if (!pct) return s;
-      const tiles = state.land && populationOn(state) ? cityCitizens(state, c, cityTiles(state, c, terr)).worked.reduce((m, t) => m + tileGold(state, t, c.owner), 0) : 0;
-      const flat = c.buildings.reduce((m, b) => m + FOOD_PASSIVE(state, state.content.buildings[b].effects, 'coin').reduce((x, e) => x + (e.action.kind === 'coin' ? e.action.amount : 0), 0), 0);
-      return s + Math.floor((GOLD_PER_CITY + (c.capital ? GOLD_CAPITAL : 0) + tiles + flat) * pct / 100);
-    }, 0);
-    if (n) income.push({ label: 'markets and banks', amount: n });
-  }
-  if (state.land && populationOn(state)) { const terr = territory(state); const n = cities.reduce((s, c) => s + cityCitizens(state, c, cityTiles(state, c, terr)).worked.reduce((m, t) => m + tileGold(state, t, c.owner), 0), 0); if (n) income.push({ label: 'worked tiles', amount: n }); }
-  const trade = tradeRoutesOn(state) ? routeGold(state, p.id) : 0;
-  if (trade) income.push({ label: 'trade routes', amount: trade });
-  const tithe = religionOn(state) ? faithGift(state, p, 'gold') : 0;
-  if (tithe) income.push({ label: 'faith', amount: tithe });
-  const linked = connectedCities(state, p.id).reduce((s, c) => s + connectionGold(c), 0);
-  if (linked) income.push({ label: 'cities joined to the capital by road', amount: linked });
-  const minorGold = cityStatesOn(state) ? minorBonus(state, p, 'gold') : 0;
-  if (minorGold) income.push({ label: 'city-states', amount: minorGold });
+  // buildings and abilities, markets, worked tiles, trade, faith, roads, city-states: see the hooks at the end
+  runHooks(state, 'goldIncome', p, cities, (label, n) => { if (n) income.push({ label, amount: n }); });
   const units = unitsUpkeep(state, p.id);
   if (units) upkeep.push({ label: civUpkeepOn(state) ? `units (${state.settings.freeUnits ?? 2} free)` : 'units', amount: units });
   const blds = cities.reduce((n, c) => n + c.buildings.reduce((m, b) => m + buildingUpkeep(state, b), 0), 0);
@@ -4651,24 +4578,8 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
     }
   }
 
-  // ---- phase 1a: social policies, in player order
-  if (policiesOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.policy && state.players[pid].alive) adoptPolicy(state, state.players[pid], o.policy);
-  // ---- City-states: gold given
-  if (cityStatesOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (state.players[pid].alive) {
-    for (const t of o.war ?? []) warOnMinor(state, state.players[pid], t);
-    for (const g of o.gifts ?? []) giveToMinor(state, state.players[pid], g.to, Math.floor(g.gold));
-  }
-  // ---- Religion: pantheons taken, religions founded
-  if (religionOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.religion && state.players[pid].alive && state.players[pid].faith) takeFaith(state, state.players[pid], o.religion);
-  // ---- Great people used this turn
-  if (greatPeopleOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.greats?.length && state.players[pid].alive) for (const x of o.greats) useGreat(state, state.players[pid], x.kind, x.city);
-  // ---- Civics: the decisions settled this turn
-  if (civicsOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.civics?.length && state.players[pid].alive) for (const c of o.civics) decideCivic(state, state.players[pid], c.id, c.choice);
-  // ---- Governments: take one, swap cards; every realm's cards stay within its slots
-  if (governmentsOn(state)) for (const p of state.players) if (p.alive && !p.wild && (p.government || byPlayer.get(p.id)?.government)) applyGovernment(state, p, byPlayer.get(p.id)?.government);
-
-  // ---- phase 1b: spells (Global Effects), in player order
-  if (spellsOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.casts?.length && state.players[pid].alive) castSpells(state, pid, o.casts);
+  // ---- phase 1a: what each realm chose this turn (policies, gifts, faith, great people, civics, governments, spells): see the hooks at the end
+  runHooks(state, 'choices', byPlayer);
 
   // ---- phase 1c: ranged attacks (turn by turn), units then cities, in player order
   if (rangedOn(state)) {
@@ -4712,22 +4623,9 @@ function endRound(state: GameState) {
   captureLoneSupport(state);
   // ---- phase 4: production and resources
   const terr = territory(state);
-  if (worksOn(state)) razeWorks(state, terr);
-  if (naturalWondersOn(state)) updateNatural(state, terr);
-  if (charactersOn(state)) updateCharacters(state);
-  for (const p of state.players) if (p.alive) {
-    for (const [r, n] of Object.entries(resourceIncome(state, p.id, terr))) p.resources[r] = (p.resources[r] ?? 0) + n;
-    if (cultureOn(state)) p.culture = (p.culture ?? 0) + cultureBreakdown(state, p).total;
-    if (goldOn(state) && !p.wild) payGold(state, p);
-  }
-  if (happinessOn(state)) updateHappiness(state, terr);
-  if (tradeRoutesOn(state)) updateRoutes(state);
-  if (workersOn(state)) updateWorkers(state, terr);
-  if (greatPeopleOn(state)) updateGreats(state, terr);
-  if (religionOn(state)) updateReligion(state);
-  if (cityStatesOn(state)) updateCityStates(state);
-  if (borderGrowthOn(state)) growBorders(state);
-  if (populationOn(state)) growCities(state, terr);
+  runHooks(state, 'beforeYields', terr);
+  for (const p of state.players) if (p.alive) runHooks(state, 'realmYields', p, terr);
+  runHooks(state, 'afterYields', terr);
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) {
     const p = state.players[c.owner];
     const tiles = cityTiles(state, c, terr);
@@ -4825,51 +4723,7 @@ function endRound(state: GameState) {
   const seasonBefore = seasonsOn(state) ? currentSeason(state) : undefined;
   state.turn += 1;
   if (seasonBefore && currentSeason(state) !== seasonBefore) event(state, 'season', `${currentSeason(state)[0].toUpperCase() + currentSeason(state).slice(1)} comes.`, [], undefined, { season: currentSeason(state) });
-  for (const p of state.players) {
-    for (const k of Object.keys(p.truces)) if (p.truces[Number(k)] <= state.turn) delete p.truces[Number(k)];
-    p.ponderMods = p.ponderMods.filter(m => m.until === 0 || m.until >= state.turn);
-    if (p.foodMods) p.foodMods = p.foodMods.filter(m => m.until === 0 || m.until >= state.turn);
-  }
-  upkeepPacts(state);
-  startOfTurnUpkeep(state);
-  // Promotions: AI realms take theirs
-  if (promotionsOn(state)) autoPromote(state);
-  // Fortifying: a land unit that held still all round, and attacked no one, digs in further (at most two rounds)
-  if (fortifyingOn(state)) for (const u of Object.values(state.units)) {
-    const f = canFortify(state, u) && u.tile === u.startTile && !u.acted ? Math.min(2, (u.fortified ?? 0) + 1) : 0;
-    if (f) u.fortified = f; else delete u.fortified;
-    delete u.acted;
-  }
-  for (const u of Object.values(state.units)) { u.tempMove = 0; u.startTile = u.tile; u.startCarrier = u.carriedBy; }
-  for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) {
-    // upkeep: strong units eat their own resource; unfed they slow down
-    for (const a of passives(state, u.type, 'upkeep')) {
-      if (a.kind !== 'upkeep') continue;
-      const p = state.players[u.owner];
-      const res = Object.keys(state.content.units[u.type].resources)[0];
-      if (!res) continue;
-      if ((p.resources[res] ?? 0) >= a.amount) p.resources[res] -= a.amount;
-      else { u.tempMove -= 1; u.shield = 0; event(state, 'upkeep', `${state.content.units[u.type].name} went without ${state.content.resources[res].name}: slowed and unwarded this turn.`, [u.owner], u.tile); }
-    }
-  }
-  if (foodOn(state)) {
-    depleteFood(state, territory(state));
-    starve(state);
-  }
-  breedMonsters(state);
-  for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) if (state.units[u.id] && !(supportOn(state) && isEscort(state, u))) fire(state, 'turnStart', { player: u.owner, unit: u, depth: 0 });
-  for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) fire(state, 'turnStart', { player: c.owner, city: c, depth: 0 });
-  for (const p of state.players) if (p.alive) fire(state, 'turnStart', { player: p.id, depth: 0 });
-  for (const p of state.players) {
-    if (!p.alive) continue;
-    const vis = visibleTiles(state, p.id);
-    for (const t of vis) p.explored[t] = true;
-    if (anyDiplomacy(state)) meetRealms(state, p, vis);
-    // seeing enemy units makes their type known (as something you can ponder)
-    for (const u of Object.values(state.units)) if (u.carriedBy === undefined && vis.has(u.tile) && !p.seenUnitTypes.includes(u.type)) p.seenUnitTypes.push(u.type);
-  }
-  for (const u of Object.values(state.units)) u.moved = false;
-  if (healthOn(state)) healAll(state);
+  runHooks(state, 'newTurn');
 }
 
 /** Worked Food deposits lose a turn of harvest; spent ones vanish from the map. */
@@ -5584,3 +5438,247 @@ function rulerProduction(state: GameState, c: City): number {
   const p = state.players[c.owner];
   return Math.floor(rulerStat(state, p, 2) / 3) + (state.settings.mechanics?.food ? 0 : Math.floor(rulerStat(state, p, 3) / 4));
 }
+
+// ================================================================ the mechanics' hooks into the turn
+// Each mechanic says at which fixed points of the turn its rules run (src/core/rules.ts), with an order number
+// that places it among the others there. The core game's own steps are hooks too, so a mechanic can go between them.
+const always = () => true;
+/** the realms' orders, in player order */
+const inOrder = (byPlayer: Map<number, Orders>) => [...byPlayer].sort((a, b) => a[0] - b[0]);
+
+// ---- the core game
+defineMechanic({
+  id: 'core', on: always,
+  hooks: {
+    realmYields: { order: 100, run: (state, p, terr) => { for (const [r, n] of Object.entries(resourceIncome(state, p.id, terr))) p.resources[r] = (p.resources[r] ?? 0) + n; } },
+    thought: [
+      // buildings
+      { order: 100, run: (state, p, cities, add) => { for (const city of cities) for (const b of city.buildings) add(state.content.buildings[b].name, state.content.buildings[b].ponderPower); } },
+      // units that think
+      { order: 400, run: (state, p, cities, add) => {
+        const c = state.content, byType = new Map<string, number>();
+        for (const u of unitsOf(state, p.id)) if (c.units[u.type].ponderPower) byType.set(u.type, (byType.get(u.type) ?? 0) + 1);
+        for (const [t, n] of [...byType].sort()) add(`${n}× ${c.units[t].name}`, n * c.units[t].ponderPower);
+      } },
+      // abilities, and passing modifiers
+      { order: 600, run: (state, p, cities, add) => {
+        for (const id of p.globalEffects) {
+          const e = state.content.effects[id];
+          if (e && e.trigger === 'passive' && e.action.kind === 'ponderPower') add(e.name, e.action.amount);
+        }
+        for (const m of p.ponderMods) if (m.until === 0 || m.until >= state.turn) add(m.until ? `${m.source} (until turn ${m.until})` : m.source, m.amount);
+      } },
+    ],
+    // buildings and abilities that make gold
+    goldIncome: { order: 100, run: (state, p, cities, push) => {
+      const group = new Map<string, number>();
+      const addG = (label: string, n: number) => { if (n) group.set(label, (group.get(label) ?? 0) + n); };
+      for (const c of cities) for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b].effects, 'coin')) if (e.action.kind === 'coin') addG(state.content.buildings[b].name, e.action.amount);
+      for (const e of FOOD_PASSIVE(state, p.globalEffects, 'coin')) if (e.action.kind === 'coin') addG(e.name || 'an ability', e.action.amount * (e.target === 'allCities' ? cities.length : 1));
+      for (const [label, amount] of group) push(label, amount);
+    } },
+    newTurn: [
+      { order: 100, run: state => {
+        // truces and passing modifiers run out
+        for (const p of state.players) {
+          for (const k of Object.keys(p.truces)) if (p.truces[Number(k)] <= state.turn) delete p.truces[Number(k)];
+          p.ponderMods = p.ponderMods.filter(m => m.until === 0 || m.until >= state.turn);
+          if (p.foodMods) p.foodMods = p.foodMods.filter(m => m.until === 0 || m.until >= state.turn);
+        }
+      } },
+      // agreements run out (Civ 5 agreements; nothing to do without them)
+      { order: 200, run: upkeepPacts },
+      { order: 300, run: startOfTurnUpkeep },
+      { order: 600, run: state => {
+        for (const u of Object.values(state.units)) { u.tempMove = 0; u.startTile = u.tile; u.startCarrier = u.carriedBy; }
+        for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) {
+          // upkeep: strong units eat their own resource; unfed they slow down
+          for (const a of passives(state, u.type, 'upkeep')) {
+            if (a.kind !== 'upkeep') continue;
+            const p = state.players[u.owner];
+            const res = Object.keys(state.content.units[u.type].resources)[0];
+            if (!res) continue;
+            if ((p.resources[res] ?? 0) >= a.amount) p.resources[res] -= a.amount;
+            else { u.tempMove -= 1; u.shield = 0; event(state, 'upkeep', `${state.content.units[u.type].name} went without ${state.content.resources[res].name}: slowed and unwarded this turn.`, [u.owner], u.tile); }
+          }
+        }
+      } },
+      // monsters breed at their lairs (nothing to do without them)
+      { order: 800, run: breedMonsters },
+      { order: 900, run: state => {
+        for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) if (state.units[u.id] && !(supportOn(state) && isEscort(state, u))) fire(state, 'turnStart', { player: u.owner, unit: u, depth: 0 });
+        for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) fire(state, 'turnStart', { player: c.owner, city: c, depth: 0 });
+        for (const p of state.players) if (p.alive) fire(state, 'turnStart', { player: p.id, depth: 0 });
+      } },
+      { order: 1000, run: state => {
+        for (const p of state.players) {
+          if (!p.alive) continue;
+          const vis = visibleTiles(state, p.id);
+          for (const t of vis) p.explored[t] = true;
+          if (anyDiplomacy(state)) meetRealms(state, p, vis);
+          // seeing enemy units makes their type known (as something you can ponder)
+          for (const u of Object.values(state.units)) if (u.carriedBy === undefined && vis.has(u.tile) && !p.seenUnitTypes.includes(u.type)) p.seenUnitTypes.push(u.type);
+        }
+      } },
+      { order: 1100, run: state => { for (const u of Object.values(state.units)) u.moved = false; } },
+    ],
+  },
+});
+
+// ---- realm choices made with the turn's orders
+defineMechanic({ id: 'policies', on: policiesOn, hooks: { choices: { order: 100, run: (state, byPlayer) => { for (const [pid, o] of inOrder(byPlayer)) if (o.policy && state.players[pid].alive) adoptPolicy(state, state.players[pid], o.policy); } } } });
+defineMechanic({
+  id: 'cityStates', on: cityStatesOn,
+  hooks: {
+    // gold given, wars declared
+    choices: { order: 200, run: (state, byPlayer) => {
+      for (const [pid, o] of inOrder(byPlayer)) if (state.players[pid].alive) {
+        for (const t of o.war ?? []) warOnMinor(state, state.players[pid], t);
+        for (const g of o.gifts ?? []) giveToMinor(state, state.players[pid], g.to, Math.floor(g.gold));
+      }
+    } },
+    afterYields: { order: 600, run: updateCityStates },
+    thought: { order: 900, run: (state, p, cities, add) => add('city-states', minorBonus(state, p, 'thought')) },
+    goldIncome: { order: 700, run: (state, p, cities, add) => add('city-states', minorBonus(state, p, 'gold')) },
+  },
+  // the ally's capital builds faster
+  mods: { cityOutput: { order: 300, apply: (state, prod, c) => (c.capital ? prod + minorBonus(state, state.players[c.owner], 'production') : prod) } },
+});
+defineMechanic({
+  id: 'religion', on: religionOn,
+  hooks: {
+    // pantheons taken, religions founded
+    choices: { order: 300, run: (state, byPlayer) => { for (const [pid, o] of inOrder(byPlayer)) if (o.religion && state.players[pid].alive && state.players[pid].faith) takeFaith(state, state.players[pid], o.religion); } },
+    afterYields: { order: 500, run: updateReligion },
+    thought: { order: 800, run: (state, p, cities, add) => add('faith', faithGift(state, p, 'thought')) },
+    goldIncome: { order: 500, run: (state, p, cities, add) => add('faith', faithGift(state, p, 'gold')) },
+  },
+  mods: { cityOutput: { order: 200, apply: (state, prod, c) => prod + faithProduction(state, c) } },
+});
+defineMechanic({
+  id: 'greatPeople', on: greatPeopleOn,
+  hooks: {
+    choices: { order: 400, run: (state, byPlayer) => { for (const [pid, o] of inOrder(byPlayer)) if (o.greats?.length && state.players[pid].alive) for (const x of o.greats) useGreat(state, state.players[pid], x.kind, x.city); } },
+    afterYields: { order: 400, run: updateGreats },
+  },
+});
+defineMechanic({ id: 'civics', on: civicsOn, hooks: { choices: { order: 500, run: (state, byPlayer) => { for (const [pid, o] of inOrder(byPlayer)) if (o.civics?.length && state.players[pid].alive) for (const c of o.civics) decideCivic(state, state.players[pid], c.id, c.choice); } } } });
+// take a government, swap cards; every realm's cards stay within its slots
+defineMechanic({ id: 'governments', on: governmentsOn, hooks: { choices: { order: 600, run: (state, byPlayer) => { for (const p of state.players) if (p.alive && !p.wild && (p.government || byPlayer.get(p.id)?.government)) applyGovernment(state, p, byPlayer.get(p.id)?.government); } } } });
+defineMechanic({ id: 'spells', on: spellsOn, hooks: { choices: { order: 700, run: (state, byPlayer) => { for (const [pid, o] of inOrder(byPlayer)) if (o.casts?.length && state.players[pid].alive) castSpells(state, pid, o.casts); } } } });
+
+// ---- the end of the round: what is earned and what grows
+defineMechanic({ id: 'works', on: worksOn, hooks: { beforeYields: { order: 100, run: razeWorks } } });
+defineMechanic({ id: 'naturalWonders', on: naturalWondersOn, hooks: { beforeYields: { order: 200, run: updateNatural } } });
+defineMechanic({
+  id: 'characters', on: charactersOn,
+  hooks: {
+    beforeYields: { order: 300, run: updateCharacters },
+    thought: { order: 700, run: (state, p, cities, add) => { const ruler = rulerOf(state, p); if (ruler) add(`${ruler.name}'s Wisdom`, Math.floor(ruler.stats[0] / 3)); } },
+  },
+});
+defineMechanic({ id: 'culture', on: cultureOn, hooks: { realmYields: { order: 200, run: (state, p) => { p.culture = (p.culture ?? 0) + cultureBreakdown(state, p).total; } } } });
+defineMechanic({ id: 'gold', on: goldOn, hooks: { realmYields: { order: 300, run: (state, p) => { if (!p.wild) payGold(state, p); } } } });
+defineMechanic({
+  id: 'happiness', on: happinessOn,
+  hooks: { afterYields: { order: 100, run: updateHappiness } },
+  mods: { cityOutput: { order: 500, apply: (state, prod, c) => Math.max(0, Math.round(prod * (100 + happinessProduction(state, c.owner)) / 100)) } },
+});
+defineMechanic({
+  id: 'tradeRoutes', on: tradeRoutesOn,
+  hooks: {
+    afterYields: { order: 200, run: updateRoutes },
+    goldIncome: { order: 400, run: (state, p, cities, add) => add('trade routes', routeGold(state, p.id)) },
+  },
+  mods: { cityOutput: { order: 100, apply: (state, prod, c) => prod + routeProduction(state, c) } },
+});
+defineMechanic({ id: 'workers', on: workersOn, hooks: { afterYields: { order: 300, run: updateWorkers } } });
+defineMechanic({ id: 'borderGrowth', on: borderGrowthOn, hooks: { afterYields: { order: 700, run: growBorders } } });
+defineMechanic({
+  id: 'population', on: populationOn,
+  hooks: {
+    afterYields: { order: 800, run: growCities },
+    thought: { order: 500, run: (state, p, cities, add) => {
+      const terr = territory(state);
+      const n = cities.reduce((s, city) => s + cityCitizens(state, city, cityTiles(state, city, terr)).specialists, 0);
+      if (n) add(`${n} ${n === 1 ? 'specialist' : 'specialists'}`, n * SPECIALIST_PONDER);
+    } },
+    // with kinds of land: the gold of the tiles citizens work
+    goldIncome: { order: 300, run: (state, p, cities, add) => {
+      if (!state.land) return;
+      const terr = territory(state);
+      add('worked tiles', cities.reduce((s, c) => s + cityCitizens(state, c, cityTiles(state, c, terr)).worked.reduce((m, t) => m + tileGold(state, t, c.owner), 0), 0));
+    } },
+  },
+});
+// Civ 5 buildings and wonders: their science and gold
+defineMechanic({
+  id: 'civFacts', on: civFactsOn,
+  hooks: {
+    thought: { order: 200, run: (state, p, cities, add) => {
+      const c = state.content;
+      for (const city of cities) {
+        // science per citizen, flat, and a percent of the city's own science
+        const size = Math.max(1, city.size ?? 1);
+        const flat = civB(state, city, 'sci') + Math.floor(size * civB(state, city, 'sciPerPop'));
+        const own = (civTechOn(state) ? size + (city.capital ? CIV_CAPITAL_SCIENCE : 0) : state.settings.cityPonderPower) + city.buildings.reduce((s, b) => s + c.buildings[b].ponderPower, 0) + flat;
+        add('libraries and schools', flat);
+        add('universities and labs', Math.floor(own * civB(state, city, 'sciPct') / 100));
+      }
+    } },
+    // markets and banks add a share of what each city makes
+    goldIncome: { order: 200, run: (state, p, cities, add) => {
+      const terr = territory(state);
+      add('markets and banks', cities.reduce((s, c) => {
+        const pct = civB(state, c, 'goldPct');
+        if (!pct) return s;
+        const tiles = state.land && populationOn(state) ? cityCitizens(state, c, cityTiles(state, c, terr)).worked.reduce((m, t) => m + tileGold(state, t, c.owner), 0) : 0;
+        const flat = c.buildings.reduce((m, b) => m + FOOD_PASSIVE(state, state.content.buildings[b].effects, 'coin').reduce((x, e) => x + (e.action.kind === 'coin' ? e.action.amount : 0), 0), 0);
+        return s + Math.floor((GOLD_PER_CITY + (c.capital ? GOLD_CAPITAL : 0) + tiles + flat) * pct / 100);
+      }, 0));
+    } },
+  },
+});
+// works and neighbourhoods: the thought of what stands on and beside a city's tiles
+defineMechanic({
+  id: 'tileExtras', on: state => worksOn(state) || neighbourhoodOn(state),
+  hooks: { thought: { order: 300, run: (state, p, cities, add) => { const terr = territory(state); for (const city of cities) for (const x of cityExtras(state, city, cityTiles(state, city, terr))) if (x.gives === 'ponder') add(x.label, x.amount); } } },
+});
+defineMechanic({ id: 'civRoads', on: civRoadsOn, hooks: { goldIncome: { order: 600, run: (state, p, cities, add) => add('cities joined to the capital by road', connectedCities(state, p.id).reduce((s, c) => s + connectionGold(c), 0)) } } });
+// Civ 5 food: a Settler takes the city's Food surplus; units past supply slow production
+defineMechanic({ id: 'civFood', on: civFoodOn, mods: { cityOutput: { order: 400, apply: (state, prod, c) => Math.round((prod + settlerFood(state, c)) * (100 - civSupply(state, c.owner).penalty) / 100) } } });
+defineMechanic({ id: 'amenities', on: amenitiesOn, mods: { cityOutput: { order: 600, apply: (state, prod, c) => Math.max(0, Math.round(prod * (100 + MOOD_PRODUCTION[cityAmenities(state, c).mood]) / 100)) } } });
+defineMechanic({ id: 'production', on: productionOn, mods: { cityOutput: { order: 700, apply: (state, prod, c) => Math.round(prod * cityAmplifier(state, c).total / 100) } } });
+
+// ---- the new turn
+defineMechanic({ id: 'promotions', on: promotionsOn, hooks: { newTurn: { order: 400, run: autoPromote } }, battle: { order: 100, mod: (state, u, ctx) => promoMod(state, u, ctx.role, ctx.role === 'defense' ? u.tile : ctx.at ?? u.tile, !!ctx.shot) } });
+defineMechanic({
+  id: 'fortifying', on: fortifyingOn,
+  hooks: {
+    // a land unit that held still all round, and attacked no one, digs in further (at most two rounds)
+    newTurn: { order: 500, run: state => {
+      for (const u of Object.values(state.units)) {
+        const f = canFortify(state, u) && u.tile === u.startTile && !u.acted ? Math.min(2, (u.fortified ?? 0) + 1) : 0;
+        if (f) u.fortified = f; else delete u.fortified;
+        delete u.acted;
+      }
+    } },
+  },
+  battle: { order: 400, mod: (state, u, ctx) => { const f = ctx.role === 'defense' ? Math.min(2, u.fortified ?? 0) : 0; return f ? { pct: 0.25 * f, why: [`fortified +${25 * f}%`] } : undefined; } },
+});
+defineMechanic({ id: 'food', on: foodOn, hooks: { newTurn: { order: 700, run: state => { depleteFood(state, territory(state)); starve(state); } } } });
+defineMechanic({ id: 'health', on: healthOn, hooks: { newTurn: { order: 1200, run: healAll } } });
+
+// ---- battle modifiers (optional, as in Civ 5). With Strength battles they multiply a side's strength; with dice, its roll.
+defineMechanic({ id: 'generals', on: generalsOn, battle: { order: 200, mod: (state, u) => (nearGeneral(state, u) ? { pct: GENERAL_BONUS, why: [`Great General +${GENERAL_BONUS * 100}%`] } : undefined) } });
+// +25% defending on rough ground (not in a city: its walls are its own)
+defineMechanic({ id: 'terrainDefense', on: terrainDefenseOn, battle: { order: 300, mod: (state, u, ctx) => (ctx.role === 'defense' && u.domain !== 'water' && u.carriedBy === undefined && !cityAt(state, u.tile) && roughGround(state, u.tile) ? { pct: 0.25, why: ['rough ground +25%'] } : undefined) } });
+// +10% attacking face to face for each other friendly fighter beside the target
+defineMechanic({
+  id: 'flanking', on: flankingOn,
+  battle: { order: 500, mod: (state, u, ctx) => {
+    if (ctx.role !== 'attack' || !ctx.melee || ctx.at === undefined) return undefined;
+    const n = gridOf(state).neighbors(ctx.at).filter(t => { const o = unitAt(state, t); return !!o && o.owner === u.owner && o.id !== u.id && !isSupport(state, o) && !state.content.units[o.type]?.canFound && !state.content.units[o.type]?.canWork; }).length;
+    return n ? { pct: 0.1 * n, why: [`flanking +${10 * n}%`] } : undefined;
+  } },
+});
