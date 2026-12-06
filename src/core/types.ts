@@ -568,6 +568,8 @@ export interface Mechanics {
   bundles: boolean;
   /** Empire-wide happiness: one realm-wide mood from luxuries and wonders against the weight of cities; unhappy realms slow, happy ones build up to golden ages */
   happiness: boolean;
+  /** Trade routes: a city sends a caravan to another city (its own or a friendly realm's), which yields gold or production every turn for a while */
+  tradeRoutes: boolean;
 }
 export const DEFAULT_MECHANICS: Mechanics = {
   food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false,
@@ -575,7 +577,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -783,6 +785,8 @@ export interface Unit {
   teleported?: boolean;
 }
 
+/** Trade routes: a caravan from one city to another. */
+export interface TradeRoute { from: number; to: number; owner: number; until: number }
 export interface City {
   id: number;
   owner: number;
@@ -791,7 +795,7 @@ export interface City {
   capital: boolean;
   radius: number;
   buildings: string[];
-  build: string | null; // 'unit:<id>' | 'building:<id>' | 'work:<id>:<tile>'
+  build: string | null; // 'unit:<id>' | 'building:<id>' | 'work:<id>:<tile>' | 'route:<city id>'
   progress: number;
   /** Health battles: current health (missing = full) */
   hp?: number;
@@ -852,6 +856,8 @@ export interface GameState {
   dealLog?: DealRecord[];
   /** Ruins: the tiles of ruins not yet explored */
   ruins?: number[];
+  /** Trade routes: caravans running between cities (the realm that sent one, and the turn it ends) */
+  routes?: TradeRoute[];
   /** Characters: everyone in every ruling family (rulers, spouses, children), and the next id */
   characters?: Record<number, Character>;
   nextCharacter?: number;

@@ -208,7 +208,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁', winScience: '⚛', winCulture: '❦', winDiplo: '☮', evenEras: '☰', strategic: '⛓', bundles: '⧉',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄',
 };
 let rulesKey = '';
 function drawRules() {
@@ -922,6 +922,7 @@ function cityPanel(c: ViewCity): string {
   if (c.extras?.length) h += `<h3>${v.works ? 'Works and neighbourhood' : 'Neighbourhood'}</h3><ul class="abilities">${c.extras.map(x => `<li>${esc(x.label)}: +${x.amount} ${esc(giveWord(v, x.gives))}</li>`).join('')}</ul>`;
   if (c.pop) h += popSection(c);
   if (c.housing || c.amenities) h += moodSection(c);
+  if (c.routes?.length) h += `<h3>Trade routes</h3>` + c.routes.map(r => `<p class="small">⇄ ${r.out ? `To ${esc(r.to)}` : `From ${esc(r.from)}`}${r.abroad ? ' (abroad)' : ''}: ${r.amount ? `+${r.amount} ${r.gives}${r.out ? '' : ' here'}` : `+production in ${esc(r.to)}`} a turn, ${r.left} ${r.left === 1 ? 'turn' : 'turns'} left</p>`).join('');
   h += `<h3>Production · ${c.production}/turn</h3>`;
   if (c.amp) h += `<p class="muted">${c.amp.base} production × ${c.amp.total}% amplifier${c.amp.parts.length ? ` (100%${c.amp.parts.map(x => ` ${x.amount < 0 ? '−' : '+'}${Math.abs(x.amount)}% ${esc(x.label)}`).join(',')})` : ''}</p>`;
   if (!c.build && !cityBuild.has(c.id)) h += `<p class="warn">This city is producing nothing. Pick something to produce.</p>`;
@@ -934,11 +935,11 @@ function cityPanel(c: ViewCity): string {
   for (const o of c.buildOptions ?? []) {
     const here = o.kind === 'work' && !!build && build.startsWith(o.id + ':');
     const cls = `opt ${o.id === build || here ? 'sel' : ''} ${o.blocked ? 'blocked' : ''}`;
-    const mark = o.kind === 'building' ? (v.buildings[o.id.slice(9)]?.wonder ? '★ ' : '⌂ ') : o.kind === 'work' ? `${WORK_MARK[v.works?.types[o.id.slice(5)]?.kind ?? ''] ?? '⚒'} ` : '';
+    const mark = o.kind === 'route' ? '⇄ ' : o.kind === 'building' ? (v.buildings[o.id.slice(9)]?.wonder ? '★ ' : '⌂ ') : o.kind === 'work' ? `${WORK_MARK[v.works?.types[o.id.slice(5)]?.kind ?? ''] ?? '⚒'} ` : '';
     h += `<div class="${cls}"><button class="pick" data-build="${esc(o.id)}" ${o.blocked ? 'disabled' : ''}><span class="nm">${mark}${esc(o.label)}${o.kind === 'work' ? ` <span class="muted">(outside${here ? ', placed' : ', pick a tile'})</span>` : ''}</span>` +
-      `<span class="cost">${o.cost}⚒ ${resChips(v, o.resources)}${o.kind === 'unit' && v.food ? foodChip(v, o.food) : ''}</span>${o.blocked ? `<span class="why">${esc(o.blocked)}</span>` : ''}</button>` +
+      `<span class="cost">${o.cost}⚒ ${resChips(v, o.resources)}${o.kind === 'unit' && v.food ? foodChip(v, o.food) : ''}</span>${o.yields ? `<span class="why">${esc(o.yields)}</span>` : ''}${o.blocked ? `<span class="why">${esc(o.blocked)}</span>` : ''}</button>` +
       (allable(o) ? `<button class="all" data-build-all="${esc(o.id)}" title="Build this in every city that can" aria-label="Build this in every city that can">All</button>` : '') +
-      `<button class="info" data-card="${esc(o.id)}" aria-label="What is this?" title="What is this?">ⓘ</button></div>`;
+      (o.kind === 'route' ? '' : `<button class="info" data-card="${esc(o.id)}" aria-label="What is this?" title="What is this?">ⓘ</button>`) + `</div>`;
   }
   h += `<div class="opt ${!build && cityBuild.has(c.id) ? 'sel' : ''}"><button class="pick" data-build=""><span class="muted">Nothing</span></button></div></div>`;
   return h;
@@ -1025,7 +1026,7 @@ function popSection(c: ViewCity): string {
 
 /** Quick order: can this be given to every city at once? (not works, which need a tile, nor wonders, which only one city may raise) */
 function allable(o: { id: string; kind: string; blocked?: string }): boolean {
-  if (o.kind === 'work' || o.blocked) return false;
+  if (o.kind === 'work' || o.kind === 'route' || o.blocked) return false;
   if (o.kind === 'building' && view?.buildings[o.id.slice(9)]?.wonder) return false;
   return (view?.cities.filter(c => c.mine).length ?? 0) > 1;
 }
@@ -1066,7 +1067,7 @@ function foodShort(v: PlayerView, build: string): boolean {
 function buildReq(build: string): Record<string, number> {
   const v = view!;
   const [kind, id] = build.split(':');
-  return (kind === 'unit' ? v.unitTypes[id]?.resources : kind === 'work' ? v.works?.types[id]?.resources : v.buildings[id]?.resources) ?? {};
+  return (kind === 'unit' ? v.unitTypes[id]?.resources : kind === 'work' ? v.works?.types[id]?.resources : kind === 'route' ? {} : v.buildings[id]?.resources) ?? {};
 }
 
 function tilePanel(tile: number): string {
@@ -2309,7 +2310,8 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   cultureTree: { title: 'Culture tree', help: 'A second knowledge tree, worked with culture instead of ponder power (every city makes 1 culture a turn; some buildings and abilities more). It follows the Knowledge tree\'s rules: pondered, or researched with Science, hidden or visible, learned in order. Its discoveries are abilities for your realm, buildings, and (with social policies) new policies.', off: 'Off: one knowledge tree.' },
   magicTree: { title: 'Magic tree', help: 'A third knowledge tree, worked with magic (every city makes 1 magic a turn; some buildings and abilities more). It follows the Knowledge tree\'s rules. With the spellbook on, every spell is in it; its other discoveries are magical abilities and buildings.', off: 'Off: no Magic tree; spells (if on) are in the Knowledge tree.' },
   housing: { title: 'Housing', help: 'Only with Population. Each city houses so many citizens: 3, 2 more by the water, plus what its buildings, works on its land and abilities add. One citizen short of the cap, growth is halved; at the cap it stops. Adds the shelter verb.', off: 'Off: cities grow as far as their Food allows.' },
-  happiness: { title: 'Empire-wide happiness', help: 'One mood for the whole realm. It starts at +4; every kind of resource flowing in adds 2 and every wonder 1; every city takes 2 away (with Population, every two citizens 1 more). Below zero your cities build slower (4% a point, up to half) and grow half as fast; at −10 or worse no settlers can be trained. A happy realm stores its surplus, and when enough has gathered (40, then 20 more each time) a golden age begins: 8 turns of building 25% faster.', off: 'Off: no realm-wide mood and no golden ages.' },
+  happiness: { title: 'Empire-wide happiness', help: 'One mood for the whole realm. It starts at +4; every kind of resource flowing in adds 2 and every wonder 1; every city takes 2 away (with Population, every two citizens 1 more). Below zero your cities build slower (4% a point, up to half) and grow half as fast; at −10 or worse no settlers can be trained. A happy realm stores its surplus, and when enough has gathered (50, then 50 more each time) a golden age begins: 8 turns of building 25% faster.', off: 'Off: no realm-wide mood and no golden ages.' },
+  tradeRoutes: { title: 'Trade routes', help: 'A city can build a caravan (24 production) for another city 3 to 10 tiles away that you have seen: one of yours, or one of a realm you are at peace with. The route runs for 30 turns and brings 1, one more for every three tiles and one more abroad, every turn. A route abroad brings you gold (without Gold, production in the sending city) and the city it reaches half as much production; a route at home brings the city it reaches production. A realm runs one route, and one more for every two cities; each city sends one. War, or a city changing hands, ends a route.', off: 'Off: no caravans and no trade routes.' },
   amenities: { title: 'Amenities', help: 'Cities need amenities as they grow (one for every two citizens; without Population, one plus one for every two buildings). Each city has one (the capital two), one more for every three kinds of resource your realm gathers, and what buildings, wonders and abilities add. A surplus speeds production (+10%, +20% at three or more); a shortfall slows it (−15%, −35% at three or more short) and halves or stops growth. Adds the delight verb.', off: 'Off: no amenities and no moods.' },
   gold: { title: 'Gold and buying', help: 'Cities make gold each turn (3 each, the capital 2 more; markets and some abilities add). Units cost 1 gold a turn (2 from tier 3; settlers nothing) and buildings past the first tier cost 1. If the treasury runs dry, units are disbanded. Spend gold to buy what a city is building (done this turn; wonders cannot be bought) or a tile next to its land. Adds the coin and plunder verbs.', off: 'Off: no gold, no upkeep and no buying.' },
   settlerStart: { title: 'Start with a settler', help: 'No realm begins with a city: each starts with a settler (and any starting units beside it) and founds its capital itself, where it stands or after looking for a better place. Its first city is its capital. Until then nothing starves and the realm cannot be ended, unless it loses its settler.', off: 'Off: every realm begins with its capital already founded.' },
@@ -2478,7 +2480,7 @@ function showMenu() {
       ${toggleRow('fog')}
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2><div class="${customChoice ? 'disabled-setting' : ''}">${prebuiltRow()}</div><div class="${blueprintOf(prebuilt) || customChoice ? 'disabled-setting' : ''}">${settingRow('depth')}${settingRow('breadth')}</div>${toggleRow('evenEras')}${toggleRow('bundles')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
-    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civics')}${toggleRow('characters')}${toggleRow('gold')}<div class="${toggles.population === false ? 'disabled-setting' : ''}">${toggleRow('housing')}</div>${toggleRow('amenities')}${toggleRow('happiness')}</section>
+    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civics')}${toggleRow('characters')}${toggleRow('gold')}<div class="${toggles.population === false ? 'disabled-setting' : ''}">${toggleRow('housing')}</div>${toggleRow('amenities')}${toggleRow('happiness')}${toggleRow('tradeRoutes')}</section>
     <section class="menu-sec"><h2>Expansion</h2>${toggleRow('settlerStart')}${toggleRow('startUnits')}${toggles.startUnits !== false ? settingRow('startUnits') : ''}${toggleRow('basicUnits')}${toggles.basicUnits !== false ? settingRow('basicUnits') : ''}${toggleRow('wideCost')}${toggles.wideCost !== false ? settingRow('wideCost') : ''}${toggleRow('cityCap')}${toggles.cityCap !== false ? settingRow('cityCap') : ''}${toggleRow('settlerCost')}${toggles.settlerCost !== false ? settingRow('settlerGrowth') : ''}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('strategic')}${toggles.strategic !== false ? settingRow('strategic') : ''}${toggleRow('ruins')}${toggleRow('naturalWonders')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>

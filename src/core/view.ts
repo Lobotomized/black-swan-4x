@@ -6,7 +6,7 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, routeYield, TRADE_COST, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
@@ -44,12 +44,14 @@ export interface ViewUnit {
   range?: number; targets?: number[];
 }
 export interface BuildOption {
-  id: string; label: string; cost: number; resources: Record<string, number>; kind: 'unit' | 'building' | 'work';
+  id: string; label: string; cost: number; resources: Record<string, number>; kind: 'unit' | 'building' | 'work' | 'route';
   /** works: the tiles of this city's land it may stand on */
   sites?: number[];
   /** Food a unit eats (0 for buildings) */
   food: number;
   affordable: boolean; blocked?: string;
+  /** Trade routes: what a caravan would bring */
+  yields?: string;
   /** Gold: what it costs to buy outright (absent: it can't be bought) */
   goldPrice?: number;
 }
@@ -73,6 +75,8 @@ export interface ViewCity {
   /** Housing and Amenities: the share of the Food surplus that goes to growth, and why it is less than all */
   growthShare?: { pct: number; why: string };
   buildOptions?: BuildOption[];
+  /** Trade routes (yours): the routes this city sends and receives, what each brings a turn, and the turns left */
+  routes?: { from: string; to: string; out: boolean; abroad: boolean; amount: number; gives: 'gold' | 'production'; left: number }[];
   /** what works and neighbourhoods add to this city (yours only; empty when both are off) */
   extras?: { label: string; gives: string; amount: number }[];
   /** Population: citizens, stored Food and what it takes to grow, the focus, and how the citizens would work under each focus */
@@ -468,7 +472,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     const foresight = (p.foresightUntil ?? 0) >= state.turn;
     if (!mine && foresight && city.build) {
       const [k, id] = city.build.split(':');
-      vc.foreseen = k === 'unit' ? c.units[id].name : k === 'work' ? c.works![id].name : c.buildings[id].name;
+      vc.foreseen = k === 'unit' ? c.units[id].name : k === 'work' ? c.works![id].name : k === 'route' ? 'a caravan' : c.buildings[id].name;
     }
     if (mine) {
       const tiles = cityTiles(state, city, terr);
@@ -504,6 +508,16 @@ export function viewFor(state: GameState, pid: number): PlayerView {
         addW(w.id);
         const sites = tiles.filter(t => !workSiteProblem(state, city, w, t, terr));
         opts.push({ id: `work:${w.id}`, label: w.name, cost: w.cost, resources: w.resources, kind: 'work', food: 0, affordable: resOk(w.resources), sites, blocked: sites.length ? undefined : `no free ${w.terrains.join(' or ')} in this city's land` });
+      }
+      if (tradeRoutesOn(state)) {
+        for (const t of routeTargets(state, p, city)) {
+          const id = `route:${t.id}`, abroad = t.owner !== pid;
+          opts.push({ id, label: `Caravan to ${t.name}${abroad ? ` (${state.players[t.owner].name})` : ''}`, cost: TRADE_COST, resources: {}, kind: 'route', food: 0, affordable: true, blocked: buildBlocker(state, p, city, id) ?? undefined, yields: `+${routeYield(state, city, t)} ${abroad ? (goldOn(state) ? 'gold' : 'production here') : `production in ${t.name}`} a turn for ${TRADE_TURNS} turns` });
+        }
+        vc.routes = (state.routes ?? []).filter(r => r.from === city.id || (r.to === city.id && state.cities[r.from])).map(r => {
+          const f = state.cities[r.from], t = state.cities[r.to], abroad = f.owner !== t.owner, y = routeYield(state, f, t), out = r.from === city.id;
+          return { from: f.name, to: t.name, out, abroad, amount: out ? (abroad ? y : 0) : abroad ? Math.floor(y / 2) : y, gives: out && abroad && goldOn(state) ? 'gold' as const : 'production' as const, left: r.until - state.turn };
+        });
       }
       if (worksOn(state) || neighbourhoodOn(state)) vc.extras = cityExtras(state, city, tiles).map(x => ({ label: x.label, gives: x.gives, amount: x.amount }));
       if (goldOn(state)) {

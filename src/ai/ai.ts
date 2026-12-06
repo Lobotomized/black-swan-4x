@@ -1,6 +1,6 @@
 // A generic AI. It never reads hand-authored strategy: it judges generated content by its parts
 // (dice, movement, effect costs) and only uses information its player could know.
-import { actionPointsOn, affordableOrders, spendsAp,
+import { tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
   buildBlocker, wonderCity, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
@@ -552,6 +552,11 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
     if (wonder) return `building:${wonder.id}`;
   }
   if ((o.threatened || o.militaryCount < desiredMilitary) && (strongUnit || bestUnit)) return `unit:${(state.turn > 20 ? strongUnit : bestUnit).id}`;
+  // Trade routes: a caravan to the best city in reach, while a route is free
+  if (tradeRoutesOn(state) && !o.threatened) {
+    const to = routeTargets(state, p, c).filter(t => routeProblem(state, p, c, t.id) === null).sort((a, b) => routeYield(state, c, b) - routeYield(state, c, a) || a.id - b.id)[0];
+    if (to && routeYield(state, c, to) >= 2) return `route:${to.id}`;
+  }
   const mySages = unitsOf(state, p.id).filter(u => isSage(state, u)).length;
   if (sageOpts.length && mySages < cities && state.turn > 8) return `unit:${[...sageOpts].sort((a, b) => b.ponderPower - a.ponderPower || a.id.localeCompare(b.id))[0].id}`;
   // a work outside the city (Buildings outside cities), if one is worth more than any building

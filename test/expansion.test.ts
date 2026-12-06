@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots } from '../src/core/engine';
+import { viewFor } from '../src/core/view';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
 import type { GameState } from '../src/core/types';
 
@@ -327,5 +328,50 @@ describe('empire-wide happiness', () => {
     expect(inGoldenAge(s, 0)).toBe(true);
     expect(happinessProduction(s, 0)).toBeGreaterThanOrEqual(GOLDEN_PRODUCTION - 50);
     expect(s.events.some(e => e.kind === 'golden')).toBe(true);
+  });
+});
+
+describe('trade routes', () => {
+  it('off: no caravans, no routes', () => {
+    const s = createGame({ seed: 7, players: two });
+    expect(s.events[0].text).not.toMatch(/trade routes/);
+    addCity(s);
+    const [a, b] = citiesOf(s, 0);
+    expect(buildBlocker(s, s.players[0], a, `route:${b.id}`)).toBe('unknown');
+    expect(s.routes).toBeUndefined();
+  });
+
+  it('a caravan opens a route that yields production, and slots limit them', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { tradeRoutes: true } });
+    expect(s.events[0].text).toMatch(/trade routes/);
+    const a = citiesOf(s, 0)[0], g = gridOf(s);
+    let site = -1;
+    for (let t = 0; t < g.size && site < 0; t++) if (s.terrain[t] !== 'water' && g.distance(a.tile, t) >= 5 && g.distance(a.tile, t) <= 8 && Object.values(s.cities).every(c => g.distance(c.tile, t) >= 4)) site = t;
+    const b = foundCity(s, 0, site, false);
+    const d = g.distance(a.tile, b.tile);
+    expect(d).toBeGreaterThanOrEqual(TRADE_MIN);
+    const p = s.players[0];
+    expect(d).toBeLessThanOrEqual(TRADE_MAX);
+    expect(buildBlocker(s, p, a, `route:${b.id}`)).toBeNull();
+    const opt = viewFor(s, 0).cities.find(c => c.id === a.id)!.buildOptions!.find(o => o.id === `route:${b.id}`)!;
+    expect(opt.kind).toBe('route');
+    expect(opt.yields).toMatch(/production in/);
+    a.build = `route:${b.id}`; a.progress = TRADE_COST;
+    resolveTurn(s, []);
+    expect(s.routes).toHaveLength(1);
+    expect(s.routes![0]).toMatchObject({ from: a.id, to: b.id, owner: 0 });
+    expect(routeProduction(s, b)).toBe(routeYield(s, a, b));
+    expect(viewFor(s, 0).cities.find(c => c.id === b.id)!.routes).toHaveLength(1);
+    // a city sends one; a realm of two cities runs two
+    expect(buildBlocker(s, p, a, `route:${b.id}`)).toMatch(/already runs a route/);
+    expect(routeSlots(s, 0)).toBe(2);
+    expect(buildBlocker(s, p, b, `route:${a.id}`)).toBeNull();
+    s.routes!.push({ from: b.id, to: a.id, owner: 0, until: s.turn + 5 });
+    const c3 = addCity(s);
+    if (routeSlots(s, 0) === 2) expect(buildBlocker(s, p, c3, `route:${a.id}`)).toMatch(/trade routes are taken|too far|too close/);
+    s.routes!.pop();
+    s.turn = s.routes![0].until;
+    resolveTurn(s, []);
+    expect(s.routes).toHaveLength(0);
   });
 });

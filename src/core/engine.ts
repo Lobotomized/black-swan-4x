@@ -386,7 +386,7 @@ export function cityAmplifier(state: GameState, c: City): { total: number; parts
 // settlers); a happy realm stores its surplus and, when enough has gathered, has a golden age.
 export const happinessOn = (state: GameState) => !!state.settings.mechanics?.happiness;
 export const HAPPY_BASE = 4, HAPPY_LUXURY = 2, HAPPY_WONDER = 1, UNHAPPY_CITY = 2, GOLDEN_TURNS = 8, GOLDEN_PRODUCTION = 25, VERY_UNHAPPY = -10;
-export const goldenNeed = (ages: number) => 40 + 20 * ages;
+export const goldenNeed = (ages: number) => 50 + 50 * ages;
 export function happinessOf(state: GameState, pid: number, terr = territory(state)): { total: number; parts: { label: string; amount: number }[] } {
   const cities = citiesOf(state, pid), parts: { label: string; amount: number }[] = [];
   if (!cities.length) return { total: 0, parts };
@@ -421,9 +421,74 @@ function updateHappiness(state: GameState, terr: Int32Array) {
   }
 }
 
+// ---------------------------------------------------------------- Trade routes (optional)
+// A city builds a caravan ('route:<city id>') for another city 3-10 tiles away, its own or a realm at peace with it; the
+// route then runs for 30 turns. A route abroad brings its sender gold (production in the sending city without Gold),
+// and the city it reaches half as much production; a route at home brings the city it reaches production.
+export const tradeRoutesOn = (state: GameState) => !!state.settings.mechanics?.tradeRoutes;
+export const TRADE_COST = 24, TRADE_TURNS = 30, TRADE_MIN = 3, TRADE_MAX = 10;
+/** How many routes a realm can run at once: one, and one more for every two cities. */
+export const routeSlots = (state: GameState, pid: number) => tradeRoutesOn(state) ? 1 + Math.floor(citiesOf(state, pid).length / 2) : 0;
+export const routesOf = (state: GameState, pid: number) => (state.routes ?? []).filter(r => r.owner === pid);
+/** What a route brings each turn: 1, one more for every three tiles, and one more abroad. */
+export function routeYield(state: GameState, from: City, to: City): number {
+  return 1 + Math.floor(gridOf(state).distance(from.tile, to.tile) / 3) + (from.owner !== to.owner ? 1 : 0);
+}
+/** Why city c can't send a caravan to that city; null if it can. */
+export function routeProblem(state: GameState, p: PlayerState, c: City, to: number): string | null {
+  const t = state.cities[to];
+  if (!tradeRoutesOn(state) || !t || t.id === c.id) return 'unknown';
+  const o = state.players[t.owner];
+  if (!o?.alive || o.wild || !p.explored[t.tile]) return 'unknown';
+  if (t.owner !== p.id && atWar(state, p.id, t.owner)) return `you are at war with ${o.name}`;
+  const d = gridOf(state).distance(c.tile, t.tile);
+  if (d < TRADE_MIN) return 'too close (a route needs 3 tiles or more)';
+  if (d > TRADE_MAX) return 'too far (a route runs 10 tiles at most)';
+  if (routesOf(state, p.id).some(r => r.from === c.id)) return 'this city already runs a route';
+  const used = routesOf(state, p.id).length + citiesOf(state, p.id).filter(x => x.id !== c.id && x.build?.startsWith('route:')).length;
+  const slots = routeSlots(state, p.id);
+  if (used >= slots) return `all ${slots} of your trade routes are taken`;
+  return null;
+}
+/** The cities this one could send a caravan to (nearest first). */
+export function routeTargets(state: GameState, p: PlayerState, c: City): City[] {
+  if (!tradeRoutesOn(state)) return [];
+  const g = gridOf(state);
+  return Object.values(state.cities).filter(t => t.id !== c.id && p.explored[t.tile] && !state.players[t.owner]?.wild && g.distance(c.tile, t.tile) >= TRADE_MIN && g.distance(c.tile, t.tile) <= TRADE_MAX && !(t.owner !== p.id && atWar(state, p.id, t.owner)))
+    .sort((a, b) => g.distance(c.tile, a.tile) - g.distance(c.tile, b.tile) || a.id - b.id);
+}
+/** Production a city gains from routes this turn. */
+export function routeProduction(state: GameState, c: City): number {
+  let n = 0;
+  for (const r of state.routes ?? []) {
+    const from = state.cities[r.from], to = state.cities[r.to];
+    if (!from || !to) continue;
+    const abroad = from.owner !== to.owner, y = routeYield(state, from, to);
+    if (r.from === c.id && abroad && !goldOn(state)) n += y;
+    if (r.to === c.id) n += abroad ? Math.floor(y / 2) : y;
+  }
+  return n;
+}
+/** Gold a realm gains from its routes abroad (with Gold on). */
+export function routeGold(state: GameState, pid: number): number {
+  if (!goldOn(state)) return 0;
+  return routesOf(state, pid).reduce((s, r) => { const from = state.cities[r.from], to = state.cities[r.to]; return s + (from && to && from.owner !== to.owner ? routeYield(state, from, to) : 0); }, 0);
+}
+/** Routes end when their time is up, when either city changes hands or falls, or when the two realms go to war. */
+function updateRoutes(state: GameState) {
+  if (!state.routes?.length) return;
+  state.routes = state.routes.filter(r => {
+    const from = state.cities[r.from], to = state.cities[r.to];
+    const why = !from || !to ? 'a city on it is gone' : from.owner !== r.owner ? `${from.name} changed hands` : to.owner !== r.owner && atWar(state, r.owner, to.owner) ? 'war closed it' : state.turn >= r.until ? 'its time is up' : '';
+    if (why) event(state, 'trade', `The trade route${from && to ? ` from ${from.name} to ${to.name}` : ''} has ended: ${why}.`, [r.owner], from?.tile);
+    return !why;
+  });
+}
+
 /** What a city adds to its build each turn: its production, amplified (just its production when the option is off). */
 export function cityOutput(state: GameState, c: City, tiles: number[]): number {
   let prod = cityProduction(state, c, tiles);
+  if (tradeRoutesOn(state)) prod += routeProduction(state, c);
   if (happinessOn(state)) prod = Math.max(0, Math.round(prod * (100 + happinessProduction(state, c.owner)) / 100));
   if (amenitiesOn(state)) prod = Math.max(0, Math.round(prod * (100 + MOOD_PRODUCTION[cityAmenities(state, c).mood]) / 100));
   return productionOn(state) ? Math.round(prod * cityAmplifier(state, c).total / 100) : prod;
@@ -554,11 +619,11 @@ export function unitCost(state: GameState, c: City | undefined, typeId: string):
 }
 export function buildCost(state: GameState, c: City | undefined, build: string): number {
   const [kind, id] = build.split(':');
-  return kind === 'unit' ? unitCost(state, c, id) : kind === 'work' ? state.content.works![id].cost : state.content.buildings[id].cost;
+  return kind === 'unit' ? unitCost(state, c, id) : kind === 'work' ? state.content.works![id].cost : kind === 'route' ? TRADE_COST : state.content.buildings[id].cost;
 }
 export function buildResources(state: GameState, build: string): Record<string, number> {
   const [kind, id] = build.split(':');
-  return kind === 'unit' ? state.content.units[id].resources : kind === 'work' ? state.content.works![id].resources : state.content.buildings[id].resources;
+  return kind === 'unit' ? state.content.units[id].resources : kind === 'work' ? state.content.works![id].resources : kind === 'route' ? {} : state.content.buildings[id].resources;
 }
 
 /** Strategic resources: units hold what they need while they live, and each source supports a few of them. */
@@ -2470,6 +2535,8 @@ export function goldBreakdown(state: GameState, p: PlayerState): { income: GoldP
   for (const c of cities) for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b].effects, 'coin')) if (e.action.kind === 'coin') addG(state.content.buildings[b].name, e.action.amount);
   for (const e of FOOD_PASSIVE(state, p.globalEffects, 'coin')) if (e.action.kind === 'coin') addG(e.name || 'an ability', e.action.amount * (e.target === 'allCities' ? cities.length : 1));
   for (const [label, amount] of group) income.push({ label, amount });
+  const trade = tradeRoutesOn(state) ? routeGold(state, p.id) : 0;
+  if (trade) income.push({ label: 'trade routes', amount: trade });
   const units = unitsOf(state, p.id).reduce((n, u) => n + unitUpkeep(state, u.type), 0);
   if (units) upkeep.push({ label: 'units', amount: units });
   const blds = cities.reduce((n, c) => n + c.buildings.reduce((m, b) => m + buildingUpkeep(state, b), 0), 0);
@@ -2480,7 +2547,7 @@ export function goldBreakdown(state: GameState, p: PlayerState): { income: GoldP
 /** A build in words ("a Spearman", "the Granary"). */
 function buildLabel(state: GameState, build: string): string {
   const [kind, id] = build.split(':');
-  return kind === 'unit' ? `a ${state.content.units[id]?.name ?? 'unit'}` : kind === 'work' ? `a ${state.content.works?.[id]?.name ?? 'work'}` : `the ${state.content.buildings[id]?.name ?? 'building'}`;
+  return kind === 'unit' ? `a ${state.content.units[id]?.name ?? 'unit'}` : kind === 'work' ? `a ${state.content.works?.[id]?.name ?? 'work'}` : kind === 'route' ? `a caravan to ${state.cities[+id]?.name ?? 'a city'}` : `the ${state.content.buildings[id]?.name ?? 'building'}`;
 }
 /** Gold to buy what this city is building now (null: it can't be bought). */
 export function buyPrice(state: GameState, c: City, build = c.build): number | null {
@@ -3542,6 +3609,7 @@ function endRound(state: GameState) {
     if (goldOn(state) && !p.wild) payGold(state, p);
   }
   if (happinessOn(state)) updateHappiness(state, terr);
+  if (tradeRoutesOn(state)) updateRoutes(state);
   if (populationOn(state)) growCities(state, terr);
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) {
     const p = state.players[c.owner];
@@ -3560,7 +3628,7 @@ function endRound(state: GameState) {
       c.progress = cost;
       if (c.stalled !== c.build) {
         c.stalled = c.build;
-        const what = kind === 'unit' ? state.content.units[id].name : kind === 'work' ? state.content.works![id].name : state.content.buildings[id].name;
+        const what = kind === 'unit' ? state.content.units[id].name : kind === 'work' ? state.content.works![id].name : kind === 'route' ? 'a caravan' : state.content.buildings[id].name;
         const need = strat ? missing.map(([r]) => `${state.content.resources[r].name} (no free source: every one supports units already)`).join(', ') : missing.map(([r, n]) => `${n} ${state.content.resources[r].name} (have ${p.resources[r] ?? 0})`).join(', ');
         event(state, 'stalled', `Production of ${what} in ${c.name} stalled: needs ${need}.`, [c.owner], c.tile, { city: c.id, resources: missing.map(m => m[0]) });
       }
@@ -3585,6 +3653,11 @@ function endRound(state: GameState) {
       spawnUnit(state, c.owner, id, t);
       c.progress = 0; c.stalled = undefined;
       if (id === state.content.settler) c.build = null;
+    } else if (kind === 'route') {
+      const to = state.cities[+id];
+      (state.routes ??= []).push({ from: c.id, to: +id, owner: c.owner, until: state.turn + TRADE_TURNS });
+      c.build = null; c.progress = 0; c.stalled = undefined;
+      event(state, 'trade', `A caravan from ${c.name} reached ${to.name}: a trade route for ${TRADE_TURNS} turns, worth ${routeYield(state, c, to)} a turn.`, to.owner === c.owner ? [c.owner] : [c.owner, to.owner], to.tile);
     } else if (kind === 'work') {
       const tile = Number(c.build.split(':')[2]);
       for (const [r, n] of Object.entries(res)) p.resources[r] -= n;
@@ -3737,6 +3810,7 @@ export function buildBlocker(state: GameState, p: PlayerState, c: City, build: s
     if (b.coastal && !isCoastal(state, c)) return 'needs a coastal city';
     return null;
   }
+  if (kind === 'route') return routeProblem(state, p, c, +id);
   if (kind === 'work') {
     const w = state.content.works?.[id];
     if (!w || !worksOn(state) || !canBuildWork(state, p, id)) return 'unknown';
