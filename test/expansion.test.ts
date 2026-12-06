@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
 import { GREAT_KINDS } from '../src/core/types';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
@@ -565,5 +565,23 @@ describe('kinds of land', () => {
     expect(s.events[0].text).toMatch(/kinds of land/);
     const off = createGame({ seed: 7, players: two });
     expect(off.land).toBeUndefined();
+  });
+});
+
+describe('strength battles', () => {
+  it('equal strengths deal 24-36 each way; a big edge deals much more', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { sequential: true, health: true, civCombat: true } });
+    for (let i = 0; i < 20; i++) { const d = civDamage(s, 5, 5); expect(d.toDef).toBeGreaterThanOrEqual(24); expect(d.toDef).toBeLessThanOrEqual(36); }
+    const d = civDamage(s, 10, 5);
+    expect(d.toDef).toBeGreaterThan(36);
+    expect(d.toAtt).toBeLessThan(24);
+    expect(maxHp(s, { type: s.content.settler })).toBe(100);
+    expect(cityMaxHp(s, citiesOf(s, 0)[0])).toBe(200);
+    expect(s.events[0].text).toMatch(/strength battles/);
+  });
+
+  it('off keeps the small health pools', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { sequential: true, health: true } });
+    expect(maxHp(s, { type: s.content.settler })).toBe(8);
   });
 });

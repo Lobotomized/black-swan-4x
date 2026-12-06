@@ -1339,7 +1339,7 @@ function applyToUnit(state: GameState, u: Unit, a: Action, ctx: Ctx) {
       const who = `${state.content.units[u.type].name} (${state.players[u.owner].name})`;
       if (bolt <= def) { event(state, 'spell', `A bolt struck ${who}: ${bolt} vs ${def}, it held.`, [ctx.player, u.owner], u.tile); break; }
       if (u.shield > 0) { u.shield--; event(state, 'spell', `A bolt struck ${who}: ${bolt} vs ${def}; a ward saved it.`, [ctx.player, u.owner], u.tile); break; }
-      if (healthOn(state)) { if (wound(state, u, bolt - def)) killUnit(state, u); event(state, 'spell', `A bolt struck ${who} for ${bolt - def}.`, [ctx.player, u.owner], u.tile); }
+      if (healthOn(state)) { const n = scaleDmg(state, bolt - def); if (wound(state, u, n)) killUnit(state, u); event(state, 'spell', `A bolt struck ${who} for ${n}.`, [ctx.player, u.owner], u.tile); }
       else { killUnit(state, u); event(state, 'spell', `A bolt struck ${who}: ${bolt} vs ${def}. It was destroyed.`, [ctx.player, u.owner], u.tile); }
       break;
     }
@@ -2331,10 +2331,35 @@ export const healthOn = (state: GameState) => sequentialOn(state) && !!state.set
 export function maxHp(state: GameState, u: Unit | { type: string }): number {
   let hp = UNIT_HP;
   for (const a of passives(state, u.type, 'toughness')) if (a.kind === 'toughness') hp += a.amount;
-  return hp;
+  return civCombatOn(state) ? Math.round(hp * CIV_HP_SCALE) : hp;
 }
+// ---------------------------------------------------------------- Strength battles (optional, with Health)
+// Units have 100 health and cities 200 (the health pools scale by 12.5). In a fight each side's strength is the mean
+// of its die plus whatever its rolled modifiers add, less up to a third for its wounds. With R the stronger side's
+// strength over the weaker's, the stronger deals (24 to 36) × (((R + 3) / 4)^4 + 1) / 2 and the weaker the same
+// base divided by that factor. Both sides take their damage in melee; a shot (or a bombardment) is not answered.
+export const civCombatOn = (state: GameState) => healthOn(state) && !!state.settings.mechanics?.civCombat;
+export const CIV_HP_SCALE = 12.5, CIV_CITY_HP = 200;
+const ratioFactor = (r: number) => (Math.pow((r + 3) / 4, 4) + 1) / 2;
+/** Strength battles: the damage each side deals, from the two strengths. */
+export function civDamage(state: GameState, sa: number, sd: number): { toDef: number; toAtt: number } {
+  const a = Math.max(0.1, sa), d = Math.max(0.1, sd), r = a >= d ? a / d : d / a, f = ratioFactor(r);
+  const base = () => 24 + withRng(state, x => x.int(13));
+  const toDef = Math.round(a >= d ? base() * f : base() / f), toAtt = Math.round(a >= d ? base() / f : base() * f);
+  return { toDef, toAtt };
+}
+/** A combatant's strength: its die's mean, what this fight's modifiers add, less up to a third for wounds. */
+function civStrength(state: GameState, u: Unit, die: Die, r: Roll): number {
+  const wounded = 1 - (1 - unitHp(state, u) / maxHp(state, u)) / 3;
+  return Math.max(0.5, (dieMean(die) + (r.value - r.face.value)) * wounded);
+}
+function cityStrength(state: GameState, c: City, extra = 0): number {
+  return Math.max(0.5, (dieMean(c.defense) + extra) * (1 - (1 - cityHp(state, c) / cityMaxHp(state, c)) / 3));
+}
+/** Other damage (spells, raids) on the strength-battle scale. */
+const scaleDmg = (state: GameState, n: number) => civCombatOn(state) ? Math.round(n * CIV_HP_SCALE) : n;
 export const unitHp = (state: GameState, u: Unit) => Math.min(u.hp ?? maxHp(state, u), maxHp(state, u));
-export const cityMaxHp = (_state: GameState, _c: City) => CITY_HP;
+export const cityMaxHp = (state: GameState, _c: City) => civCombatOn(state) ? CIV_CITY_HP : CITY_HP;
 export const cityHp = (state: GameState, c: City) => Math.min(c.hp ?? cityMaxHp(state, c), cityMaxHp(state, c));
 function pierceOf(state: GameState, u: Unit): number {
   return passives(state, u.type, 'pierce').reduce((s, a) => s + (a.kind === 'pierce' ? a.amount : 0), 0);
@@ -2347,13 +2372,14 @@ function healAll(state: GameState) {
   const grid = gridOf(state);
   const besieged = (tile: number, owner: number) => grid.neighbors(tile).some(n => { const u = unitAt(state, n); return !!u && u.owner !== owner && atWar(state, u.owner, owner); });
   for (const u of Object.values(state.units)) {
-    for (const a of passives(state, u.type, 'regenerate')) if (a.kind === 'regenerate') healUnit(state, u, a.amount);
+    for (const a of passives(state, u.type, 'regenerate')) if (a.kind === 'regenerate') healUnit(state, u, scaleDmg(state, a.amount));
     if (besieged(u.tile, u.owner)) continue; // no rest with a foe next to you
     const c = cityAt(state, u.tile), land = terr[u.tile] >= 0 ? state.cities[terr[u.tile]] : undefined;
-    if (c && c.owner === u.owner) healUnit(state, u, 2);
+    if (civCombatOn(state)) healUnit(state, u, c && c.owner === u.owner ? 20 : land && land.owner === u.owner ? 15 : 10);
+    else if (c && c.owner === u.owner) healUnit(state, u, 2);
     else if (land && land.owner === u.owner) healUnit(state, u, 1);
   }
-  for (const c of Object.values(state.cities)) if (!besieged(c.tile, c.owner)) healCity(state, c, 1);
+  for (const c of Object.values(state.cities)) if (!besieged(c.tile, c.owner)) healCity(state, c, civCombatOn(state) ? 20 : 1);
 }
 /** A blow in a health battle: returns true if it was deadly. */
 function wound(state: GameState, target: Unit, dmg: number): boolean {
@@ -2486,7 +2512,27 @@ function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault
     event(state, 'combat', `${names}: ${rollText}, a standoff; both fell back.`, [a.owner, b.owner], tile, { ...data, out });
     return out;
   }
-  if (healthOn(state)) {
+  if (civCombatOn(state)) {
+    // strength battles: both sides are hurt, by the ratio of their strengths
+    const sA = civStrength(state, a, dieOfKind(a, ra.die), ra), sB = civStrength(state, b, dieOfKind(b, rb.die), rb);
+    const { toDef, toAtt } = civDamage(state, sA, sB);
+    const dDef = b.shield > 0 ? 0 : toDef + scaleDmg(state, pierceOf(state, a)), dAtt = a.shield > 0 ? 0 : toAtt + scaleDmg(state, pierceOf(state, b));
+    if (b.shield > 0) b.shield -= 1;
+    if (a.shield > 0) a.shield -= 1;
+    const bDies = unitHp(state, b) - dDef <= 0, aDies = !bDies && unitHp(state, a) - dAtt <= 0;
+    const st = `strength ${sA.toFixed(1)} vs ${sB.toFixed(1)}`;
+    if (!bDies && !aDies) {
+      if (dDef) wound(state, b, dDef);
+      if (dAtt) wound(state, a, dAtt);
+      bounce(state, a, prevA);
+      if (state.units[a.id] && state.units[b.id] && a.tile === b.tile) bounce(state, b, prevB);
+      event(state, 'combat', `${names}: ${st}. ${state.content.units[b.type].name} took ${dDef} (${unitHp(state, b)}/${maxHp(state, b)}), ${state.content.units[a.type].name} took ${dAtt} (${unitHp(state, a)}/${maxHp(state, a)}).`, [a.owner, b.owner], tile, { ...data, out: 'tie', dmg: dDef });
+      return 'tie';
+    }
+    if (bDies) { if (dAtt) wound(state, a, Math.min(dAtt, unitHp(state, a) - 1)); out = 'a'; fire(state, 'combatWin', { player: a.owner, unit: a, enemy: b, combat: flags, depth: 0 }); fire(state, 'combatLose', { player: b.owner, unit: b, enemy: a, combat: flags, depth: 0 }); }
+    else { if (dDef) wound(state, b, dDef); out = 'b'; fire(state, 'combatWin', { player: b.owner, unit: b, enemy: a, combat: flags, depth: 0 }); fire(state, 'combatLose', { player: a.owner, unit: a, enemy: b, combat: flags, depth: 0 }); }
+    if (!state.units[a.id] || !state.units[b.id]) return out;
+  } else if (healthOn(state)) {
     // health battles: the attacker's roll minus the defender's is damage; nothing dies until its health runs out
     const atk = mode === 'assault' ? a : (out === 'a' ? a : b), def = atk === a ? b : a;
     const ratk = atk === a ? ra : rb, rdef = atk === a ? rb : ra;
@@ -2569,6 +2615,24 @@ function strike(state: GameState, a: Unit, b: Unit) {
     event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}, the target slipped away.`, [a.owner, b.owner], b.tile, { ...data, out: 'escape' });
     return;
   }
+  if (civCombatOn(state)) {
+    const sA = civStrength(state, a, a.attack, ra), sB = civStrength(state, b, dieOfKind(b, rb.die), rb);
+    const { toDef, toAtt } = civDamage(state, sA, sB);
+    if (b.shield > 0) { b.shield -= 1; event(state, 'combat', `${names}: a ward took the blow.`, [a.owner, b.owner], b.tile, { ...data, out: 'a', dmg: 0 }); return; }
+    const dDef = toDef + scaleDmg(state, pierceOf(state, a));
+    if (unitHp(state, b) - dDef > 0) {
+      wound(state, b, dDef); if (a.shield > 0) a.shield -= 1; else if (unitHp(state, a) - toAtt > 0) wound(state, a, toAtt); else wound(state, a, unitHp(state, a) - 1);
+      event(state, 'combat', `${names}: strength ${sA.toFixed(1)} vs ${sB.toFixed(1)}. ${state.content.units[b.type].name} took ${dDef} (${unitHp(state, b)}/${maxHp(state, b)}).`, [a.owner, b.owner], b.tile, { ...data, out: 'a', dmg: dDef });
+      return;
+    }
+    fire(state, 'combatWin', { player: a.owner, unit: a, enemy: b, combat: flags, depth: 0 });
+    fire(state, 'combatLose', { player: b.owner, unit: b, enemy: a, combat: flags, depth: 0 });
+    if (!state.units[b.id]) return;
+    const rites = lastRites(state, b, flags, b.tile);
+    if (!rites) killUnit(state, b);
+    event(state, 'combat', `${names}: strength ${sA.toFixed(1)} vs ${sB.toFixed(1)}. ${state.content.units[b.type].name} ${rites ?? 'was destroyed'}.`, [a.owner, b.owner], b.tile, { ...data, out: 'a', dmg: dDef });
+    return;
+  }
   const aWins = ra.value > rb.value;
   if (healthOn(state)) {
     if (!aWins) { event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}. The blow glanced off.`, [a.owner, b.owner], b.tile, { ...data, out: 'tie', dmg: 0 }); return; }
@@ -2620,6 +2684,20 @@ function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit,
     if (shooter && city) ra.value += breachOf(state, shooter);
     const names = `${who} shot at ${state.content.units[target.type].name} (${pb.name})`;
     const data = { ...(shooter ? { a: shooter.id, aType: shooter.type } : { city: fromCity!.id }), b: target.id, ra: ra.value, rb: rb.value, bType: target.type, aOwner: pid, bOwner: target.owner, mode: 'shot' };
+    if (civCombatOn(state)) {
+      // a shot always lands; its damage comes from the strengths, and nothing answers it
+      const sA = shooter ? civStrength(state, shooter, shooter.attack, ra) : cityStrength(state, fromCity!), sB = civStrength(state, target, dieOfKind(target, rb.die ?? 'defense'), rb);
+      const dmg = civDamage(state, sA, sB).toDef + (shooter ? scaleDmg(state, pierceOf(state, shooter)) : 0);
+      if (target.shield > 0) { target.shield -= 1; event(state, 'combat', `${names}: a ward took the blow.`, [pid, target.owner], tile, { ...data, out: 'a', dmg: 0 }); return; }
+      if (!wound(state, target, dmg)) { event(state, 'combat', `${names}: strength ${sA.toFixed(1)} vs ${sB.toFixed(1)}. ${state.content.units[target.type].name} took ${dmg} (${unitHp(state, target)}/${maxHp(state, target)}).`, [pid, target.owner], tile, { ...data, out: 'a', dmg }); return; }
+      if (shooter) fire(state, 'combatWin', { player: pid, unit: shooter, enemy: target, combat: flags, depth: 0 });
+      if (!state.units[target.id]) return;
+      const rites = lastRites(state, target, flags, tile);
+      if (!rites) killUnit(state, target);
+      event(state, 'combat', `${names}: strength ${sA.toFixed(1)} vs ${sB.toFixed(1)}. ${state.content.units[target.type].name} ${rites ?? 'was destroyed'}.`, [pid, target.owner], tile, { ...data, out: 'a', dmg });
+      if (shooter && isMonster(state, target) && !state.units[target.id]) collectBounty(state, shooter);
+      return;
+    }
     if (ra.value <= rb.value) { event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}. A miss.`, [pid, target.owner], tile, { ...data, out: 'miss' }); return; }
     if (shooter) fire(state, 'combatWin', { player: pid, unit: shooter, enemy: target, combat: flags, depth: 0 });
     if (!state.units[target.id]) return;
@@ -2640,6 +2718,12 @@ function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit,
   if (shooter) ra.value += breachOf(state, shooter);
   const rd = roll(state, city.defense);
   if (shooter) { seeFace(pd, shooter, 'attack', ra.index); if (!pd.seenUnitTypes.includes(shooter.type)) pd.seenUnitTypes.push(shooter.type); }
+  if (civCombatOn(state)) {
+    const sA = shooter ? civStrength(state, shooter, shooter.attack, ra) : cityStrength(state, fromCity!), dmg = civDamage(state, sA, cityStrength(state, city)).toDef;
+    city.hp = Math.max(1, cityHp(state, city) - dmg);
+    event(state, 'siege', `${who} shot at ${city.name}: strength ${sA.toFixed(1)} vs ${cityStrength(state, city).toFixed(1)}. ${city.name} took ${dmg} (${cityHp(state, city)}/${cityMaxHp(state, city)}).`, [pid, city.owner], tile, { city: city.id, win: true, shot: true, dmg });
+    return;
+  }
   const text = `${who} shot at ${city.name}: ${ra.value} vs ${rd.value}.`;
   if (ra.value <= rd.value) { event(state, 'siege', `${text} The walls held.`, [pid, city.owner], tile, { city: city.id, win: false, shot: true }); return; }
   if (healthOn(state)) {
@@ -2665,6 +2749,12 @@ function bombardCity(state: GameState, u: Unit, city: City) {
   const dv = rd.value + city.coastalDefense;
   seeFace(pd, u, 'attack', ra.index);
   if (!pd.seenUnitTypes.includes(u.type)) pd.seenUnitTypes.push(u.type);
+  if (civCombatOn(state)) {
+    const sA = Math.max(0.5, dieMean(u.attack) - elementPenalty(state, u)), sD = cityStrength(state, city, city.coastalDefense), dmg = civDamage(state, sA, sD).toDef;
+    city.hp = Math.max(1, cityHp(state, city) - dmg);
+    event(state, 'siege', `${state.content.units[u.type].name} (${pa.name}) bombarded ${city.name}: strength ${sA.toFixed(1)} vs ${sD.toFixed(1)}. ${city.name} took ${dmg} (${cityHp(state, city)}/${cityMaxHp(state, city)}).`, [u.owner, city.owner], city.tile, { city: city.id, win: true, bombard: true, dmg });
+    return;
+  }
   const text = `${state.content.units[u.type].name} (${pa.name}) bombarded ${city.name}: ${ra.value} vs ${dv}.`;
   if (healthOn(state)) {
     const dmg = Math.max(0, ra.value - dv + pierceOf(state, u));
@@ -2697,7 +2787,20 @@ function cityAssault(state: GameState, u: Unit, city: City, prev: number): boole
   if (!pd.seenUnitTypes.includes(u.type)) pd.seenUnitTypes.push(u.type);
   const win = ra.value > rd.value; // ties go to the defender
   const text = `${state.content.units[u.type].name} (${pa.name}) assaulted ${city.name}: ${ra.value} vs ${rd.value}.`;
-  if (healthOn(state)) {
+  if (civCombatOn(state)) {
+    // a melee assault: the city and the attacker both take damage; at no health left the city falls
+    const sA = Math.max(0.5, (dieMean(u.attack) - elementPenalty(state, u) + breachOf(state, u)) * (1 - (1 - unitHp(state, u) / maxHp(state, u)) / 3)), sD = cityStrength(state, city);
+    const { toDef, toAtt } = civDamage(state, sA, sD);
+    const tx = `${state.content.units[u.type].name} (${pa.name}) assaulted ${city.name}: strength ${sA.toFixed(1)} vs ${sD.toFixed(1)}.`;
+    if (cityHp(state, city) - toDef > 0) {
+      city.hp = cityHp(state, city) - toDef;
+      const dies = u.shield > 0 ? (u.shield--, false) : wound(state, u, toAtt);
+      if (dies) killUnit(state, u); else bounce(state, u, prev);
+      event(state, 'siege', `${tx} ${city.name} took ${toDef} (${cityHp(state, city)}/${cityMaxHp(state, city)})${dies ? `; the ${state.content.units[u.type].name} fell` : `; the ${state.content.units[u.type].name} took ${toAtt}`}.`, [u.owner, city.owner], city.tile, { city: city.id, win: false, dmg: toDef });
+      return false;
+    }
+    city.hp = Math.ceil(cityMaxHp(state, city) / 2);
+  } else if (healthOn(state)) {
     const dmg = win ? ra.value - rd.value + pierceOf(state, u) : 0;
     if (cityHp(state, city) - dmg > 0) {
       if (dmg) city.hp = cityHp(state, city) - dmg;
@@ -3455,7 +3558,7 @@ function monsterRaid(state: GameState, u: Unit, city: City, prev: number) {
   const name = state.content.units[u.type].name;
   if (ra.value > rd.value) {
     let lost = '';
-    if (healthOn(state)) { city.hp = Math.max(1, cityHp(state, city) - (ra.value - rd.value)); lost = ` (${cityHp(state, city)}/${cityMaxHp(state, city)} health)`; }
+    if (healthOn(state)) { city.hp = Math.max(1, cityHp(state, city) - scaleDmg(state, ra.value - rd.value)); lost = ` (${cityHp(state, city)}/${cityMaxHp(state, city)} health)`; }
     city.progress = 0;
     const i = [...city.buildings].reverse().findIndex(b => !state.content.buildings[b].wonder);
     if (i >= 0) { const [b] = city.buildings.splice(city.buildings.length - 1 - i, 1); lost += `; ${state.content.buildings[b].name} lies in ruins`; }

@@ -1,6 +1,6 @@
 // A generic AI. It never reads hand-authored strategy: it judges generated content by its parts
 // (dice, movement, effect costs) and only uses information its player could know.
-import { minorWarProblem, cityStatesOn, minorsOf, influenceOf, FRIEND_AT, ALLY_AT, GOLD_PER_INFLUENCE, religionOn, faithProblem, greatPeopleOn, buildCost, workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
+import { maxHp, minorWarProblem, cityStatesOn, minorsOf, influenceOf, FRIEND_AT, ALLY_AT, GOLD_PER_INFLUENCE, religionOn, faithProblem, greatPeopleOn, buildCost, workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
   buildBlocker, wonderCity, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
@@ -81,7 +81,7 @@ export function decideOrders(state: GameState, pid: number): Orders {
 function aimShots(state: GameState, pid: number, o: Orders) {
   const vis = visibleTiles(state, pid);
   const mean = (d: { value: number }[]) => d.reduce((s, f) => s + f.value, 0) / Math.max(1, d.length);
-  const score = (t: number) => { const u = unitAt(state, t); return u ? mean(u.defense) + (u.hp ?? 0) * 0.3 : 100; };
+  const score = (t: number) => { const u = unitAt(state, t); return u ? mean(u.defense) + (u.hp !== undefined ? u.hp / maxHp(state, u) * 8 : 0) * 0.3 : 100; };
   const best = (ts: number[]) => [...ts].sort((a, b) => score(a) - score(b) || a - b)[0];
   for (const u of unitsOf(state, pid)) {
     const r = unitRange(state, u);

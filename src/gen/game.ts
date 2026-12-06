@@ -321,7 +321,7 @@ function mapWords(state: GameState): string {
 function diplomacyWords(m: Mechanics, tick = 10): string {
   const parts = [m.peace && 'peace treaties', m.trade && 'resource trade', m.lore && 'knowledge trade'].filter(Boolean) as string[];
   const diplo = parts.length ? `diplomacy: ${parts.join(', ')}` : 'no diplomacy';
-  return `${diplo}; ${m.sequential ? `turn by turn, ${m.health ? 'battles wear down health' : 'battles kill outright'}` : m.realtime ? `real time, a turn every ${tick} seconds` : 'everyone moves at once'}`;
+  return `${diplo}; ${m.sequential ? `turn by turn, ${m.health ? (m.civCombat ? 'strength battles: 100 health, both sides hurt by the ratio of their strengths' : 'battles wear down health') : 'battles kill outright'}` : m.realtime ? `real time, a turn every ${tick} seconds` : 'everyone moves at once'}`;
 }
 
 export function createGame(opts: NewGameOptions): GameState {
