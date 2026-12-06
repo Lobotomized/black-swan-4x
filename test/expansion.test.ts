@@ -142,3 +142,38 @@ describe('wide realms learn slower', () => {
     expect(s.events[0].text).toContain('10% more for every city');
   });
 });
+
+describe('start with a settler', () => {
+  it('realms start with a settler and no city, then the first city founded is the capital', () => {
+    const s = createGame({ seed: 7, players: [{ isAI: true }, { isAI: true }, { isAI: true }], mechanics: { settlerStart: true, startUnits: true }, expansion: { startUnits: 1 } });
+    expect(Object.keys(s.cities)).toHaveLength(0);
+    for (const p of [0, 1, 2]) {
+      expect(s.players[p].settling).toBe(true);
+      expect(unitsOf(s, p).filter(u => u.type === s.content.settler)).toHaveLength(1);
+      expect(unitsOf(s, p)).toHaveLength(2);
+    }
+    expect(s.events[0].text).toContain('starts with a settler');
+    resolveTurn(s, [0, 1, 2].map(p => decideOrders(s, p)));
+    for (const p of [0, 1, 2]) {
+      const cs = citiesOf(s, p);
+      expect(cs).toHaveLength(1);
+      expect(cs[0].capital).toBe(true);
+      expect(s.players[p].settling).toBeUndefined();
+    }
+  });
+  it('a realm that has not founded yet survives, unless it loses its settler', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { settlerStart: true, winConquest: false, winScore: true } });
+    const none = (p: number) => ({ player: p, units: [], cities: [], ponder: '' });
+    resolveTurn(s, [none(0), none(1)]);
+    expect(s.players[0].alive).toBe(true);
+    expect(s.winner).toBeNull();
+    for (const u of unitsOf(s, 0)) delete s.units[u.id];
+    resolveTurn(s, [none(0), none(1)]);
+    expect(s.players[0].alive).toBe(false);
+  });
+  it('off: realms start with their capital', () => {
+    const s = createGame({ seed: 7, players: two });
+    expect(citiesOf(s, 0)[0].capital).toBe(true);
+    expect(s.players[0].settling).toBeUndefined();
+  });
+});

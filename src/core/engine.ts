@@ -1237,7 +1237,7 @@ function revealFaces(p: PlayerState, u: Unit) {
   s.defense = u.defense.map((_, i) => i);
   if (!p.seenUnitTypes.includes(u.type)) p.seenUnitTypes.push(u.type);
 }
-function revealAround(state: GameState, p: PlayerState, tile: number, r: number) {
+export function revealAround(state: GameState, p: PlayerState, tile: number, r: number) {
   for (const t of gridOf(state).within(tile, r)) p.explored[t] = true;
 }
 function seeFace(p: PlayerState, u: Unit, die: 'attack' | 'defense', index: number) {
@@ -2743,9 +2743,11 @@ export function placeStartUnits(state: GameState, n: number): string[] {
   for (const p of state.players) {
     if (p.wild) continue;
     const cap = Object.values(state.cities).find(x => x.owner === p.id && x.capital);
-    if (!cap) continue;
+    // with Start with a settler there is no capital yet: the units gather round the settler
+    const home = cap?.tile ?? unitsOf(state, p.id).find(u => u.type === c.settler)?.tile;
+    if (home === undefined) continue;
     for (const k of kinds) {
-      const def = c.units[k], t = spawnTile(state, cap, def, p.id);
+      const def = c.units[k], t = cap ? spawnTile(state, cap, def, p.id) : freeTileNear(state, home, { id: -1, owner: p.id, domain: def.domain }, 2);
       if (t !== undefined) spawnUnit(state, p.id, k, t);
     }
   }
@@ -3152,7 +3154,9 @@ function checkVictory(state: GameState) {
   const v = vset(state);
   const terr = territory(state);
   // without Conquest, a realm ends when its last city is gone
-  if (!conquestOn(state)) for (const p of state.players) if (p.alive && !citiesOf(state, p.id).length) eliminate(state, p.id);
+  // Start with a settler: a realm still settling lives on while it has a unit that can found its capital
+  for (const p of state.players) if (p.alive && p.settling && !unitsOf(state, p.id).some(u => state.content.units[u.type]?.canFound)) { delete p.settling; if (!citiesOf(state, p.id).length) eliminate(state, p.id); }
+  if (!conquestOn(state)) for (const p of state.players) if (p.alive && !p.settling && !citiesOf(state, p.id).length) eliminate(state, p.id);
   const alive = state.players.filter(p => p.alive);
   if (alive.length <= 1) {
     state.winner = alive[0]?.id ?? -1;
@@ -3404,7 +3408,10 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
   const sites = founders.filter(u => canFoundAt(state, u.tile));
   const okSites = sites.filter(u => !sites.some(v => v !== u && grid.distance(v.tile, u.tile) < 3));
   for (const u of okSites) {
-    const c = foundCity(state, u.owner, u.tile, false);
+    // Start with a settler: a realm's first city is its capital
+    const first = !!state.players[u.owner].settling;
+    const c = foundCity(state, u.owner, u.tile, first);
+    if (first) delete state.players[u.owner].settling;
     killUnit(state, u);
     event(state, 'city', `${state.players[c.owner].name} founded ${c.name}.`, [], c.tile, { city: c.id });
     fire(state, 'cityFounded', { player: c.owner, city: c, depth: 0 });
@@ -3577,7 +3584,7 @@ function depleteFood(state: GameState, terr: Int32Array) {
 function starve(state: GameState) {
   const terr = territory(state);
   for (const p of state.players) {
-    if (!p.alive) continue;
+    if (!p.alive || p.settling) continue; // still looking for a home: nothing starves yet
     const spare = foodSpare(state, p.id, terr);
     if (spare >= 0) continue;
     type Victim = { unit?: Unit; city?: City };

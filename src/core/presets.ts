@@ -22,11 +22,11 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 'civilization', name: 'Civilization',
-    blurb: 'The empire-building classics: a history tree in eight eras with real-world names (Agriculture, Bronze Working, Spearmen, Knights, Granary, Library; Iron, Horses, Wheat, Gold), researched by Science on the open tree, each discovery a little dearer for every city you hold; a warrior band beside your capital and two kinds of fighter anyone can train from the start; gold to buy with, and amenities that keep growing cities content; culture and policies, wonders and natural wonders, cities that grow and work their land, tile improvements; archers and walled cities that shoot, siege engines for walls; barbarians and ruins; diplomacy; turn-by-turn play with health; win by conquest or by score.',
+    blurb: 'The empire-building classics: a history tree in eight eras with real-world names (Agriculture, Bronze Working, Spearmen, Knights, Granary, Library; Iron, Horses, Wheat, Gold), researched by Science on the open tree, each discovery a little dearer for every city you hold; a settler to found your capital and a warrior beside it and two kinds of fighter anyone can train from the start; gold to buy with, and amenities that keep growing cities content; culture and policies, wonders and natural wonders, cities that grow and work their land, tile improvements; archers and walled cities that shoot, siege engines for walls; barbarians and ruins; diplomacy; turn-by-turn play with health; win by conquest or by score.',
     mechanics: {
       openTree: true, science: true, policies: true, wonders: true, naturalWonders: true, population: true, production: true, works: true, gold: true, amenities: true,
       ruins: true, monstersLand: true, peace: true, trade: true, lore: true, sequential: true, realtime: false, health: true, ranged: true, siegeEngines: true,
-      basicUnits: true, startUnits: true, wideCost: true,
+      basicUnits: true, startUnits: true, wideCost: true, settlerStart: true,
       winConquest: true, winScore: true,
     },
     settings: { startUnits: 1, basicUnits: 2, wideCost: 5 },

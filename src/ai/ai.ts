@@ -355,6 +355,8 @@ function orderSettler(state: GameState, p: PlayerState, u: Unit, uo: UnitOrder, 
     if (target !== undefined && (islands.length === 0 || islands.some(s => comp[s] === comp[target]) || car === undefined)) uo.path = [target];
     return;
   }
+  // Start with a settler: the capital goes down on the spot, as soon as it can
+  if (p.settling && canFoundAt(state, u.tile)) { uo.found = true; return; }
   if (canFoundAt(state, u.tile) && siteScore(state, u.tile) > 0 && !enemies.some(e => grid.distance(e.tile, u.tile) <= 2)) { uo.found = true; return; }
   const site = bestSite(state, p, u, claimed);
   if (site !== undefined) {
