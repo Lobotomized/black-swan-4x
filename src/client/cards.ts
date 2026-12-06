@@ -109,12 +109,14 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
   let h = `<div class="headrow">${sigilSVG(spec, owner.color)}<div><h2>${esc(t.name)}</h2><div class="meta">${ownerText} · tier ${t.tier}${unit?.shield ? ' · warded' : ''}${ups.length ? ` · <span class="upt">${ups.length} upgrade${ups.length > 1 ? 's' : ''}</span>` : ''}</div></div></div>`;
   h += `<p class="stats">${statLine(t, movement, mine && t.base ? t.base.movement : undefined)}</p>`;
   if (unit?.penalty) h += `<p class="warn">Out of its element here: −${unit.penalty} on every face.</p>`;
-  h += `<h3>Attack die <span class="dsz">${attack.length} faces</span></h3>${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp)}<h3>Defense die <span class="dsz">${defense.length} faces</span></h3>${diceRow(v, defense, mine ? t.base?.defense : undefined, lastUp)}`;
+  // One Power die: one die, rolled to attack and to defend
+  if (v.mechanics.onePower) h += `<h3>Power die <span class="dsz">${attack.length} faces</span></h3>${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp)}`;
+  else h += `<h3>Attack die <span class="dsz">${attack.length} faces</span></h3>${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp)}<h3>Defense die <span class="dsz">${defense.length} faces</span></h3>${diceRow(v, defense, mine ? t.base?.defense : undefined, lastUp)}`;
   const faceEffects = [...attack, ...defense].filter(f => f?.effect).map(f => f!.effect!);
   const abil = [...t.effects, ...new Set(faceEffects)].filter(e => v.effects[e]);
   if (abil.length) h += `<h3>Abilities</h3><ul class="abilities">${abil.map(e => `<li>${esc(effectText(v, e))}${v.effects[e].gatedBy.length ? ` <span class="gate">revealed by ${esc(v.effects[e].gatedBy.map(k => v.knowledge.find(x => x.id === k)?.name ?? '').filter(Boolean).join(', '))}</span>` : ''}</li>`).join('')}</ul>`;
   if (!mine) {
-    const hidden = [...attack, ...defense].filter(f => !f).length;
+    const hidden = [...attack, ...(v.mechanics.onePower ? [] : defense)].filter(f => !f).length;
     if (hidden) h += `<p class="muted">${hidden} faces unknown. Watch it fight to learn more.</p>`;
     if (!t.effects.length) h += `<p class="muted">Its abilities, if any, are unknown.</p>`;
     return h;

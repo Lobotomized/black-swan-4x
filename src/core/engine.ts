@@ -1458,6 +1458,15 @@ export const MAX_FACES = 14;
 function addFace(die: Die, face: Face) { if (die.length < MAX_FACES) die.push({ ...face }); }
 const bestIndex = (die: Die) => die.reduce((b, f, i) => (f.value > die[b].value ? i : b), 0);
 const dieOfKind = (u: Unit, d: DieKind) => (d === 'attack' ? u.attack : u.defense);
+/** One Power die: each unit has one die (its Power) for attack and defense; its two dice are kept the same. */
+export const onePowerOn = (state: GameState) => !!state.settings.mechanics?.onePower;
+/** the die an action or a roll uses: with one Power die, always the Power die (kept as the attack die) */
+const dieKind = (state: GameState, d: DieKind): DieKind => (onePowerOn(state) ? 'attack' : d);
+/** One Power die: the defense die follows the Power die (in place, so anything holding it sees the change) */
+function syncPower(state: GameState, u: Unit | undefined) {
+  if (!u || !onePowerOn(state)) return;
+  u.defense.splice(0, u.defense.length, ...u.attack.map(f => ({ ...f })));
+}
 export const MAX_FACE = 12;
 function improveFace(die: Die, amount: number) {
   let lo = 0;
@@ -1478,11 +1487,16 @@ function removeLowest(die: Die) {
 }
 
 function applyToUnit(state: GameState, u: Unit, a: Action, ctx: Ctx) {
+  applyToUnitDice(state, u, a, ctx);
+  // One Power die: whatever changed the Power die, the defense die follows (the foe's too, for a stolen face)
+  if ('die' in a) { syncPower(state, u); syncPower(state, ctx.enemy); }
+}
+function applyToUnitDice(state: GameState, u: Unit, a: Action, ctx: Ctx) {
   switch (a.kind) {
-    case 'addFace': addFace(a.die === 'attack' ? u.attack : u.defense, { value: Math.min(MAX_FACE, a.value), effect: a.effect }); break;
-    case 'improveFace': improveFace(a.die === 'attack' ? u.attack : u.defense, a.amount); break;
-    case 'removeLowestFace': removeLowest(a.die === 'attack' ? u.attack : u.defense); break;
-    case 'removeHighestFace': removeHighest(a.die === 'attack' ? u.attack : u.defense); break;
+    case 'addFace': addFace(dieOfKind(u, dieKind(state, a.die)), { value: Math.min(MAX_FACE, a.value), effect: a.effect }); break;
+    case 'improveFace': improveFace(dieOfKind(u, dieKind(state, a.die)), a.amount); break;
+    case 'removeLowestFace': removeLowest(dieOfKind(u, dieKind(state, a.die))); break;
+    case 'removeHighestFace': removeHighest(dieOfKind(u, dieKind(state, a.die))); break;
     case 'movement': if (a.temporary) u.tempMove += a.amount; else u.movement = Math.max(1, u.movement + a.amount); break;
     case 'shield': u.shield = Math.min(1, u.shield + 1); break;
     case 'retreat': if (ctx.combat) ctx.combat.escaped.add(u.id); else bounce(state, u); break;
@@ -1504,20 +1518,20 @@ function applyToUnit(state: GameState, u: Unit, a: Action, ctx: Ctx) {
     case 'stealFace': {
       const foe = ctx.enemy && ctx.enemy.id !== u.id ? ctx.enemy : undefined;
       if (!foe) break;
-      const from = dieOfKind(foe, a.die), bi = bestIndex(from);
-      addFace(dieOfKind(u, a.die), { value: from[bi].value });
+      const from = dieOfKind(foe, dieKind(state, a.die)), bi = bestIndex(from);
+      addFace(dieOfKind(u, dieKind(state, a.die)), { value: from[bi].value });
       if (state.units[foe.id] && from.length > 2) from.splice(bi, 1);
       break;
     }
-    case 'curseFace': addFace(dieOfKind(u, a.die), { value: 1, until: a.turns > 0 ? state.turn + a.turns : undefined }); break;
+    case 'curseFace': addFace(dieOfKind(u, dieKind(state, a.die)), { value: 1, until: a.turns > 0 ? state.turn + a.turns : undefined }); break;
     case 'growDie': {
-      const d = dieOfKind(u, a.die);
+      const d = dieOfKind(u, dieKind(state, a.die));
       const mid = [...d].sort((x, y) => x.value - y.value)[Math.floor(d.length / 2)].value;
       while (d.length < Math.min(a.size, MAX_FACES)) d.push({ value: mid });
       break;
     }
-    case 'shrinkDie': { const d = dieOfKind(u, a.die); while (d.length > Math.max(2, a.size)) removeLowest(d); break; }
-    case 'crushDie': { const d = dieOfKind(u, a.die); while (d.length > Math.max(2, a.size)) removeHighest(d); break; }
+    case 'shrinkDie': { const d = dieOfKind(u, dieKind(state, a.die)); while (d.length > Math.max(2, a.size)) removeLowest(d); break; }
+    case 'crushDie': { const d = dieOfKind(u, dieKind(state, a.die)); while (d.length > Math.max(2, a.size)) removeHighest(d); break; }
     // map
     case 'teleport':
       if (ctx.trigger === 'combatLose' && ctx.combat) ctx.combat.teleport.add(u.id);
@@ -1893,9 +1907,10 @@ function revealFaces(p: PlayerState, u: Unit) {
 export function revealAround(state: GameState, p: PlayerState, tile: number, r: number) {
   for (const t of gridOf(state).within(tile, r)) p.explored[t] = true;
 }
-function seeFace(p: PlayerState, u: Unit, die: 'attack' | 'defense', index: number) {
+function seeFace(state: GameState, p: PlayerState, u: Unit, die: 'attack' | 'defense', index: number) {
   const s = (p.seenFaces[u.type] ??= { attack: [], defense: [] });
-  if (!s[die].includes(index)) s[die].push(index);
+  // One Power die: a face seen is seen on both (they are the same die)
+  for (const d of onePowerOn(state) ? ['attack', 'defense'] as const : [die]) if (!s[d].includes(index)) s[d].push(index);
 }
 
 // ---------------------------------------------------------------- pondering
@@ -2172,13 +2187,14 @@ function grantMember(state: GameState, p: PlayerState, kid: string, topic: Topic
 
 function dieName(d: 'attack' | 'defense') { return d === 'attack' ? 'Attack' : 'Defense'; }
 /** Human-readable differences between two stat blocks. */
-export function statChanges(before: { attack: Die; defense: Die; movement: number; domain: Domain }, after: { attack: Die; defense: Die; movement: number; domain: Domain }): string[] {
+export function statChanges(before: { attack: Die; defense: Die; movement: number; domain: Domain }, after: { attack: Die; defense: Die; movement: number; domain: Domain }, onePower = false): string[] {
   const out: string[] = [];
-  for (const k of ['attack', 'defense'] as const) {
-    const a = before[k], b = after[k];
-    if (b.length > a.length) for (const f of b.slice(a.length)) out.push(`${dieName(k)} gains a ${f.value} face`);
-    else if (b.length < a.length) out.push(`${dieName(k)} loses a face`);
-    else for (let i = 0; i < a.length; i++) if (a[i].value !== b[i].value) out.push(`${dieName(k)} face ${a[i].value} → ${b[i].value}`);
+  // One Power die: the two dice are one, named Power
+  for (const k of onePower ? ['attack'] as const : ['attack', 'defense'] as const) {
+    const a = before[k], b = after[k], name = onePower ? 'Power' : dieName(k);
+    if (b.length > a.length) for (const f of b.slice(a.length)) out.push(`${name} gains a ${f.value} face`);
+    else if (b.length < a.length) out.push(`${name} loses a face`);
+    else for (let i = 0; i < a.length; i++) if (a[i].value !== b[i].value) out.push(`${name} face ${a[i].value} → ${b[i].value}`);
   }
   if (after.movement !== before.movement) out.push(`Movement ${before.movement} → ${after.movement}`);
   if (after.domain !== before.domain) out.push(after.domain === 'amphibious' ? 'Can now enter water' : `Now ${after.domain}`);
@@ -2198,7 +2214,7 @@ function grantTech(state: GameState, p: PlayerState, topic: Topic, level: number
     if (tech.action.kind === 'grantAmphibious') { if (mod.domain === 'land') mod.domain = 'amphibious'; }
     else applyToUnit(state, fake, tech.action, { player: p.id, depth: 0 });
     mod.movement = fake.movement;
-    changes = statChanges(cur, mod);
+    changes = statChanges(cur, mod, onePowerOn(state));
     if (!changes.length) changes = [tech.text];
     p.unitMods[s.unit] = mod;
     for (const u of unitsOf(state, p.id)) if (u.type === s.unit) {
@@ -2697,7 +2713,7 @@ function roll(state: GameState, die: Die, penalty = 0): Roll {
 
 /** One combatant's roll with this fight's modifiers: swapped dice, rerolls, exploding top faces. */
 function combatRoll(state: GameState, u: Unit, kind: DieKind, flags: CombatFlags): Roll & { die: DieKind } {
-  const d: DieKind = flags.swapDice.has(u.id) ? (kind === 'attack' ? 'defense' : 'attack') : kind;
+  const d: DieKind = dieKind(state, flags.swapDice.has(u.id) ? (kind === 'attack' ? 'defense' : 'attack') : kind);
   const die = dieOfKind(u, d), pen = elementPenalty(state, u);
   let r = roll(state, die, pen);
   const keep = flags.reroll.get(u.id);
@@ -2766,8 +2782,8 @@ function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault
   const bDie: 'attack' | 'defense' = mode === 'clash' ? 'attack' : 'defense';
   const ra = combatRoll(state, a, 'attack', flags);
   const rb = combatRoll(state, b, bDie, flags);
-  seeFace(pb, a, ra.die, ra.index); seeFace(pa, a, ra.die, ra.index);
-  seeFace(pa, b, rb.die, rb.index); seeFace(pb, b, rb.die, rb.index);
+  seeFace(state, pb, a, ra.die, ra.index); seeFace(state, pa, a, ra.die, ra.index);
+  seeFace(state, pa, b, rb.die, rb.index); seeFace(state, pb, b, rb.die, rb.index);
   // face effects
   for (const [u, r, e] of [[a, ra, b], [b, rb, a]] as const) {
     if (r.face.effect) {
@@ -2900,8 +2916,8 @@ function strike(state: GameState, a: Unit, b: Unit) {
   if (!state.units[a.id] || !state.units[b.id]) return;
   const ra = combatRoll(state, a, 'attack', flags);
   const rb = combatRoll(state, b, 'defense', flags);
-  seeFace(pb, a, ra.die, ra.index); seeFace(pa, a, ra.die, ra.index);
-  seeFace(pa, b, rb.die, rb.index); seeFace(pb, b, rb.die, rb.index);
+  seeFace(state, pb, a, ra.die, ra.index); seeFace(state, pa, a, ra.die, ra.index);
+  seeFace(state, pa, b, rb.die, rb.index); seeFace(state, pb, b, rb.die, rb.index);
   for (const [u, r, e] of [[a, ra, b], [b, rb, a]] as const) {
     if (r.face.effect) {
       const eff = state.content.effects[r.face.effect];
@@ -2979,10 +2995,10 @@ function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit,
       fire(state, 'combatStart', { player: pid, unit: shooter, enemy: target, combat: flags, depth: 0 });
       if (!state.units[shooter.id] || !state.units[target.id]) return;
       ra = combatRoll(state, shooter, 'attack', flags);
-      seeFace(pb, shooter, 'attack', ra.index); seeFace(pa, shooter, 'attack', ra.index);
+      seeFace(state, pb, shooter, 'attack', ra.index); seeFace(state, pa, shooter, 'attack', ra.index);
     } else ra = roll(state, fromCity!.defense);
     const rb = combatRoll(state, target, 'defense', flags);
-    seeFace(pa, target, rb.die, rb.index); seeFace(pb, target, rb.die, rb.index);
+    seeFace(state, pa, target, rb.die, rb.index); seeFace(state, pb, target, rb.die, rb.index);
     rb.value += fortifyOf(state, target) + aidOf(state, target) + valorOf(state, target);
     if (shooter && city) ra.value += breachOf(state, shooter);
     const names = `${who} shot at ${state.content.units[target.type].name} (${pb.name})`;
@@ -3020,7 +3036,7 @@ function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit,
   const ra = shooter ? roll(state, shooter.attack, elementPenalty(state, shooter)) : roll(state, fromCity!.defense);
   if (shooter) ra.value += breachOf(state, shooter);
   const rd = roll(state, city.defense);
-  if (shooter) { seeFace(pd, shooter, 'attack', ra.index); if (!pd.seenUnitTypes.includes(shooter.type)) pd.seenUnitTypes.push(shooter.type); }
+  if (shooter) { seeFace(state, pd, shooter, 'attack', ra.index); if (!pd.seenUnitTypes.includes(shooter.type)) pd.seenUnitTypes.push(shooter.type); }
   if (civCombatOn(state)) {
     const sA = shooter ? civStrength(state, shooter, shooter.attack, ra) * civVs(state, shooter.type, 'city') : cityStrength(state, fromCity!), dmg = civDamage(state, sA, cityStrength(state, city)).toDef;
     city.hp = Math.max(1, cityHp(state, city) - dmg);
@@ -3051,7 +3067,7 @@ function bombardCity(state: GameState, u: Unit, city: City) {
   const ra = roll(state, u.attack, elementPenalty(state, u));
   const rd = roll(state, city.defense);
   const dv = rd.value + city.coastalDefense;
-  seeFace(pd, u, 'attack', ra.index);
+  seeFace(state, pd, u, 'attack', ra.index);
   if (!pd.seenUnitTypes.includes(u.type)) pd.seenUnitTypes.push(u.type);
   if (civCombatOn(state)) {
     const sA = Math.max(0.5, dieMean(u.attack) - elementPenalty(state, u)) * civVs(state, u.type, 'city'), sD = cityStrength(state, city, city.coastalDefense), dmg = civDamage(state, sA, sD).toDef;
@@ -3088,7 +3104,7 @@ function cityAssault(state: GameState, u: Unit, city: City, prev: number): boole
   const ra = roll(state, u.attack, elementPenalty(state, u));
   ra.value += breachOf(state, u);
   const rd = roll(state, city.defense);
-  seeFace(pd, u, 'attack', ra.index);
+  seeFace(state, pd, u, 'attack', ra.index);
   if (!pd.seenUnitTypes.includes(u.type)) pd.seenUnitTypes.push(u.type);
   const win = ra.value > rd.value; // ties go to the defender
   let text = `${state.content.units[u.type].name} (${pa.name}) assaulted ${city.name}: ${ra.value} vs ${rd.value}.`;
@@ -4074,9 +4090,11 @@ function exploreRuin(state: GameState, u: Unit, tile: number) {
     const traps = ['collapse', 'collapse', 'curse', 'curse', 'lost', ...(monstersOn(state) ? ['beast', 'beast'] : [])];
     const t = rng.pick(traps);
     if (t === 'collapse') {
-      const i = u.defense.reduce((b, f, j) => (f.value > u.defense[b].value ? j : b), 0);
-      if (u.defense[i].value > 1) u.defense[i].value--;
-      text = `${who} set off a collapse in the ruins: its best defense face drops by 1.`;
+      const dd = dieOfKind(u, dieKind(state, 'defense'));
+      const i = dd.reduce((b, f, j) => (f.value > dd[b].value ? j : b), 0);
+      if (dd[i].value > 1) dd[i].value--;
+      syncPower(state, u);
+      text = `${who} set off a collapse in the ruins: its best ${onePowerOn(state) ? 'Power' : 'defense'} face drops by 1.`;
     } else if (t === 'curse') {
       p.ponderMods.push({ amount: -2, until: state.turn + 5, source: 'A curse from the ruins' });
       text = `${who} woke a curse in the ruins: ${p.name} has 2 less ponder power for 5 turns.`;
@@ -4106,7 +4124,8 @@ function exploreRuin(state: GameState, u: Unit, tile: number) {
   } else if (g === 'relic') {
     const i = u.attack.reduce((b, f, j) => (f.value < u.attack[b].value ? j : b), 0);
     u.attack[i].value += more;
-    text = `${who} found a relic in the ruins: its lowest attack face rises by ${more}.`;
+    syncPower(state, u);
+    text = `${who} found a relic in the ruins: its lowest ${onePowerOn(state) ? 'Power' : 'attack'} face rises by ${more}.`;
   } else if (g === 'maps') {
     revealAround(state, p, tile, 4 + more);
     text = `${who} found old maps in the ruins: the land around is charted.`;
