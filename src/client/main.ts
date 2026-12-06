@@ -52,6 +52,10 @@ function acting(): number[] {
 function instant(): boolean {
   return !!view?.mechanics.sequential && !!view.mechanics.instantMoves && !!session?.move;
 }
+/** A foe's unit or city stands here (as far as you can see). */
+function foeOn(tile: number): boolean {
+  return !!view && (view.units.some(x => x.tile === tile && !x.mine) || view.cities.some(c => c.tile === tile && !c.mine));
+}
 /** Moves at once: send these moves now (and forget them as plans). */
 function moveNowAll(moves: { unit: number; path: number[] }[]) {
   if (!view || !session?.move || !moves.length) return;
@@ -188,7 +192,11 @@ function applyView(v: PlayerView) {
       paths.set(uid, p);
     }
     // Moves at once: on your own turn, units marching somewhere carry on at once
-    if (instant() && v.turnOrder?.active === v.me && v.winner === null) moveNowAll([...paths].filter(([, p]) => p.length).map(([unit, path]) => ({ unit, path })));
+    if (instant() && v.turnOrder?.active === v.me && v.winner === null) {
+      // a march never walks into a fight on its own: a foe in the way calls it off
+      for (const [uid, p] of [...paths]) if (p.some(foeOn)) { paths.delete(uid); goals.delete(uid); }
+      moveNowAll([...paths].filter(([, p]) => p.length).map(([unit, path]) => ({ unit, path })));
+    }
     if (!renderer.selectedUnit && !renderer.selectedCity) {
       // the first turn opens on the capital (or, with Start with a settler, on the settler that will found it)
       const home = v.cities.find(c => c.mine && c.capital)?.tile ?? (v.cities.some(c => c.mine) ? undefined : v.units.find(u => u.mine && u.canFoundHere !== undefined)?.tile ?? v.units.find(u => u.mine)?.tile);
@@ -742,7 +750,7 @@ function marchAll(tile: number) {
     if (u.movesLeft !== undefined && u.movesLeft <= 0) { if (canStand(u, tile)) goals.set(u.id, tile); noPoints++; continue; }
     if (ap && !acting().includes(u.id) && acting().length >= ap.total) { noPoints++; goals.set(u.id, tile); continue; }
     paths.set(u.id, p);
-    if (canStand(u, tile)) goals.set(u.id, tile); else goals.delete(u.id);
+    if (canStand(u, tile) && !(instant() && foeOn(tile))) goals.set(u.id, tile); else goals.delete(u.id);
     sent++;
   }
   if (instant()) moveNowAll([...paths].filter(([id, p]) => p.length && v.units.some(u => u.id === id && u.mine && !(u.movesLeft !== undefined && u.movesLeft <= 0))).map(([unit, path]) => ({ unit, path })));
@@ -794,7 +802,8 @@ function onTap(tile: number) {
       if (!canOrder(sel.id)) return;
       found.delete(sel.id); workOrder.delete(sel.id);
       const p = planPath(sel, tile);
-      if (p.length) { paths.set(sel.id, p); if (canStand(sel, tile)) goals.set(sel.id, tile); else goals.delete(sel.id); if (instant()) moveNowAll([{ unit: sel.id, path: p }]); }
+      // Moves at once: an attack is a one-off, not a destination to keep marching on next turn
+      if (p.length) { paths.set(sel.id, p); if (canStand(sel, tile) && !(instant() && foeOn(tile))) goals.set(sel.id, tile); else goals.delete(sel.id); if (instant()) moveNowAll([{ unit: sel.id, path: p }]); }
       else toast(sel.domain === 'water' ? 'No known waterway there.' : 'No known way there.', 2000);
       renderPanel();
       return;

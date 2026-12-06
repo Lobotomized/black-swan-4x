@@ -81,6 +81,20 @@ describe('moves at once', () => {
     expect(s.units[d.id] ? d.tile : at(3, 2)).toBe(at(3, 2));
     expect(viewFor(s, 0).units.find(u => u.id === a.id)?.movesLeft ?? 0).toBe(0);
   });
+  it('after an attack, the next turn the unit moves again (also away from the foe beside it)', () => {
+    const s = match(true, { health: true, civCombat: true });
+    const foot = Object.values(s.content.units).find(u => !u.canFound && u.domain === 'land' && !u.monster && u.movement >= 2)!.id;
+    const a = spawnUnit(s, 0, foot, at(2, 2)), d = spawnUnit(s, 1, foot, at(3, 2));
+    moveNow(s, move(0, a.id, [at(3, 2)]));
+    resolveTurn(s, [{ player: 0, units: [], cities: [] }]);
+    resolveTurn(s, [{ player: 1, units: [], cities: [] }]);
+    if (!s.units[a.id] || !s.units[d.id]) return;
+    expect(viewFor(s, 0).units.find(u => u.id === a.id)?.movesLeft).toBeUndefined();
+    const from = a.tile;
+    expect(moveNow(s, move(0, a.id, [from - 1]))).toBe(true);
+    expect(a.tile).toBe(from - 1);
+    expect(viewFor(s, 0).units.find(u => u.id === a.id)?.movesLeft).toBeGreaterThan(0);
+  });
   it('a unit held up before its first step keeps its moves', () => {
     const s = match(true);
     const foot = Object.values(s.content.units).find(u => !u.canFound && u.domain === 'land' && !u.monster)!.id;
