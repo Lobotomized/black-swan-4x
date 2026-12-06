@@ -919,7 +919,7 @@ function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
   const k = state.content.knowledge;
   const lore = (ids: string[]) => ids.map(id => ({ id, name: k[id].name })).sort((a, b) => a.name.localeCompare(b.name));
   const met = new Set(realmsMet(state, p));
-  const known = [pid, ...[...met].filter(id => state.players[id].alive)].sort((a, b) => a - b);
+  const known = [pid, ...[...met].filter(id => state.players[id].alive && !state.players[id].wild && !state.players[id].minor)].sort((a, b) => a - b);
   return {
     parts: { peace: diploOn(state, 'peace'), trade: diploOn(state, 'trade'), lore: diploOn(state, 'lore') },
     incoming: (state.deals ?? []).filter(d => d.to === pid && d.made < state.turn).map(vd),

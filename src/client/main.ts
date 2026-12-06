@@ -1883,7 +1883,8 @@ function renderDiploScreen() {
   const left = (until: number) => until - v.turn;
   let svg = `<svg class="council" viewBox="-30 -20 460 450" role="img" aria-label="Realms and the peaces between them"><circle cx="${C}" cy="${C}" r="${R - 62}" class="table" />`;
   for (const rel of d.relations) {
-    const a = pos.get(rel.a)!, b = pos.get(rel.b)!;
+    const a = pos.get(rel.a), b = pos.get(rel.b);
+    if (!a || !b) continue; // only realms seated at the table get a line
     const lit = diploFocus === null || rel.a === diploFocus || rel.b === diploFocus;
     svg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="peace-line ${lit ? '' : 'dim'}" />`;
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
@@ -1891,6 +1892,7 @@ function renderDiploScreen() {
   }
   for (const id of seats) {
     const p = pos.get(id)!, pl = v.players[id];
+    if (!pl) continue;
     svg += `<g class="seal ${id === v.me ? 'me' : 'click'} ${diploFocus === id ? 'on' : ''}" ${id === v.me ? '' : `data-realm="${id}" tabindex="0" role="button"`}>
       <circle cx="${p.x}" cy="${p.y}" r="30" style="fill:${pl.color}" /><text x="${p.x}" y="${p.y + 6}" class="initial">${esc(pl.name.slice(0, 1))}</text>
       <text x="${p.x}" y="${p.y + 48}" class="seal-name">${esc(pl.name)}${id === v.me ? ' (you)' : ''}</text></g>`;

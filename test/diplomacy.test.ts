@@ -217,6 +217,17 @@ describe('diplomacy overview', () => {
     resolveTurn(s, s.players.map(p => ({ player: p.id, units: [], cities: [] })));
     expect(s.players[0].met).toEqual([1, 2]);
   });
+  it('city-states never appear in the peaces drawn around the table', async () => {
+    const { createGame } = await import('../src/gen/game');
+    const { viewFor } = await import('../src/core/view');
+    const s = createGame({ seed: 7, players: [{ isAI: true }, { isAI: true }, { isAI: true }], mechanics: { peace: true, fog: false, cityStates: true, gold: true }, expansion: { cityStates: 3 } });
+    const minors = s.players.filter(p => p.minor);
+    expect(minors.length).toBeGreaterThan(0);
+    for (const m of minors) for (const p of s.players) if (p.id !== m.id) { m.truces[p.id] = s.turn + 9; p.truces[m.id] = s.turn + 9; }
+    const d = viewFor(s, 0).diplomacy!;
+    const seated = new Set([0, ...d.realms.filter(r => r.met && r.alive).map(r => r.id)]);
+    for (const r of d.relations) { expect(seated.has(r.a)).toBe(true); expect(seated.has(r.b)).toBe(true); }
+  });
   it('with fog, unmet realms are not shown, and their peaces stay hidden', async () => {
     const { createGame } = await import('../src/gen/game');
     const { viewFor } = await import('../src/core/view');
