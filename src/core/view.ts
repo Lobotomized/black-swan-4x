@@ -6,11 +6,11 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, greatPeopleOn, greatRates, greatNeed, GREAT_NAMES, greatText, workersOn, workerProblem, routeYield, TRADE_COST, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, religionOn, CONVERT_AT, faithIncome, PANTHEON_COST, FOUND_COST, MISSION_COST, giftsOpen, GIFT_WORDS, faithProblem, religionsFounded, maxReligions, followersOf, greatPeopleOn, greatRates, greatNeed, GREAT_NAMES, greatText, workersOn, workerProblem, routeYield, TRADE_COST, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
-import { STATS, GREAT_KINDS, type GreatKind } from './types';
+import { STATS, GREAT_KINDS, type GreatKind, type Gift } from './types';
 import type { Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
 import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOWN, AXES, POLE_STEPS, type SlotKind, type CardKind, type CityFocus, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
@@ -60,6 +60,8 @@ export interface BuildOption {
 export interface ViewCity {
   id: number; owner: number; tile: number; name: string; capital: boolean; radius: number; buildings: string[];
   defense: ViewFace[]; coastalDefense: number; mine: boolean; coastal?: boolean;
+  /** Religion: the realm whose religion it follows, whether it is that religion's holy city, and (yours) another religion's pull */
+  faith?: number; holy?: boolean; pull?: { by: number; points: number; need: number };
   /** Ranged attacks: how far a walled city shoots, and (yours) the tiles it can shoot at now */
   range?: number; targets?: number[];
   /** health battles only */
@@ -264,6 +266,7 @@ export interface PlayerView {
     rivals: { id: number; adopted: number; branches: string[] }[];
   };
   /** Gold (null when off): the treasury, and what comes in and goes out each turn */
+  faith?: { amount: number; income: number; pantheon?: Gift; founder?: Gift; pantheonCost: number; foundCost: number; missionCost: number; gifts: Gift[]; words: Record<Gift, string>; pantheonProblem: string; foundProblem: string; founded: number; max: number; religions: { pid: number; gift: Gift; holy: string; followers: number }[] };
   greats?: { points: Record<GreatKind, number>; rates: Record<GreatKind, number>; need: number; waiting: GreatKind[]; names: Record<GreatKind, string>; texts: Record<GreatKind, string> };
   happiness?: { total: number; parts: { label: string; amount: number }[]; production: number; points: number; need: number; golden: number };
   gold: null | { amount: number; net: number; income: { label: string; amount: number }[]; upkeep: { label: string; amount: number }[] };
@@ -476,6 +479,10 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       buildings: mine || vis.has(city.tile) ? [...city.buildings] : [], defense: city.defense.map(f => ({ value: f.value })), mine,
       coastalDefense: city.coastalDefense,
     };
+    if (religionOn(state)) {
+      if (city.faith !== undefined) { vc.faith = city.faith; if (state.players[city.faith]?.faith?.holy === city.id) vc.holy = true; }
+      if (mine && city.pull) vc.pull = { ...city.pull, need: CONVERT_AT };
+    }
     const cr = cityRange(state, city);
     if (cr && (mine || vis.has(city.tile))) { vc.range = cr; if (mine && p.alive) vc.targets = shotTargets(state, pid, city.tile, cr, vis); }
     for (const b of vc.buildings) addB(b);
@@ -621,6 +628,9 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     research: scienceOn(state) ? researchView(state, p) : null,
     works: worksOn(state) ? { tiles: workTiles, types: works } : null,
     policies: policiesOn(state) ? policiesView(state, p) : null,
+    ...(religionOn(state) ? { faith: { amount: p.faith?.amount ?? 0, income: faithIncome(state, p.id), ...(p.faith?.pantheon ? { pantheon: p.faith.pantheon } : {}), ...(p.faith?.founder ? { founder: p.faith.founder } : {}), pantheonCost: PANTHEON_COST, foundCost: FOUND_COST, missionCost: MISSION_COST, gifts: giftsOpen(state), words: GIFT_WORDS,
+      pantheonProblem: faithProblem(state, p, 'pantheon', 'production'), foundProblem: faithProblem(state, p, 'found', 'production'), founded: religionsFounded(state), max: maxReligions(state),
+      religions: state.players.filter(x => x.faith?.founder).map(x => ({ pid: x.id, gift: x.faith!.founder!, holy: state.cities[x.faith!.holy!]?.name ?? 'lost', followers: followersOf(state, x.id).length })) } } : {}),
     ...(greatPeopleOn(state) ? { greats: { points: { ...(p.greats?.points ?? { scholar: 0, architect: 0, merchant: 0, artist: 0 }) }, rates: greatRates(state, p), need: greatNeed(p.greats?.born ?? 0), waiting: [...(p.greats?.waiting ?? [])], names: GREAT_NAMES, texts: Object.fromEntries(GREAT_KINDS.map(k => [k, greatText(state, k)])) as Record<GreatKind, string> } } : {}),
     ...(happinessOn(state) ? { happiness: { ...happinessOf(state, p.id), production: happinessProduction(state, p.id), points: p.golden?.points ?? 0, need: goldenNeed(p.golden?.ages ?? 0), golden: inGoldenAge(state, p.id) ? (p.golden!.until! - state.turn + 1) : 0 } } : {}),
     gold: goldOn(state) ? { amount: p.gold ?? 0, ...goldBreakdown(state, p) } : null,

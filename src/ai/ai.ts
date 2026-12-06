@@ -1,6 +1,6 @@
 // A generic AI. It never reads hand-authored strategy: it judges generated content by its parts
 // (dice, movement, effect costs) and only uses information its player could know.
-import { greatPeopleOn, buildCost, workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
+import { religionOn, faithProblem, greatPeopleOn, buildCost, workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
   buildBlocker, wonderCity, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
@@ -162,6 +162,11 @@ function planOrders(state: GameState, pid: number): Orders {
 
   // ---------------- spells (Global Effects): one cast a turn, where it helps
   if (policiesOn(state)) { const pol = choosePolicy(state, p); if (pol) orders.policy = pol; }
+  // Religion: a pantheon of production; a religion of gold (or thought) as soon as it can
+  if (religionOn(state) && p.faith) {
+    if (!faithProblem(state, p, 'pantheon', 'production')) orders.religion = { pantheon: 'production' };
+    else { const g = goldOn(state) ? 'gold' : 'thought'; if (!faithProblem(state, p, 'found', g)) orders.religion = { found: g }; }
+  }
   // Great people: each is used at once; an architect goes to the city with the most left to build (a wonder first)
   if (greatPeopleOn(state) && p.greats?.waiting.length) {
     orders.greats = [];

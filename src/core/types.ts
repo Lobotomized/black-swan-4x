@@ -576,6 +576,8 @@ export interface Mechanics {
   workers: boolean;
   /** Great people: a realm gathers points toward scholars, architects, merchants and artists, each used once for a burst */
   greatPeople: boolean;
+  /** Religion: faith buys a pantheon and then a religion of your own, which spreads from city to city */
+  religion: boolean;
 }
 export const DEFAULT_MECHANICS: Mechanics = {
   food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false,
@@ -583,7 +585,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -695,6 +697,8 @@ export interface PlayerState {
   golden?: { points: number; ages: number; until?: number };
   /** Great people: points gathered toward each kind, how many were born, and those waiting to be used */
   greats?: { points: Record<GreatKind, number>; born: number; waiting: GreatKind[] };
+  /** Religion: faith stored, the pantheon's gift, the religion's gift once founded, and its holy city */
+  faith?: { amount: number; pantheon?: Gift; founder?: Gift; holy?: number };
   settling?: boolean;
   id: number;
   name: string;
@@ -796,6 +800,9 @@ export interface Unit {
 }
 
 /** Great people: the kinds. */
+/** Religion: what a pantheon or a religion gives. */
+export type Gift = 'production' | 'thought' | 'culture' | 'gold';
+export const GIFTS: Gift[] = ['production', 'thought', 'culture', 'gold'];
 export type GreatKind = 'scholar' | 'architect' | 'merchant' | 'artist';
 export const GREAT_KINDS: GreatKind[] = ['scholar', 'architect', 'merchant', 'artist'];
 /** Trade routes: a caravan from one city to another. */
@@ -822,6 +829,8 @@ export interface City {
   size?: number; growth?: number; focus?: CityFocus;
   /** Gold: tiles bought for this city (its land, beyond its radius) */
   bought?: number[];
+  /** Religion: the realm whose religion it follows, and the pull of another religion building up */
+  faith?: number; pull?: { by: number; points: number };
 }
 /** Population: what a city's citizens favour when they pick their tiles. */
 export type CityFocus = 'balanced' | 'food' | 'production' | 'knowledge';
@@ -949,4 +958,4 @@ export interface GameSettings {
 // ---------------- orders ----------------
 export interface UnitOrder { unit: number; path?: number[]; found?: boolean; /** Workers: the work to raise where it stands ('' stops) */ work?: string; /** Ranged attacks: the tile to shoot at this turn (instead of moving) */ shoot?: number }
 export interface CityOrder { city: number; /** Gold: buy what the city is building now (it is done this turn), and/or buy a tile for its land */ buy?: boolean; buyTile?: number; /** Ranged attacks: the tile a city with walls shoots at this turn */ shoot?: number; build?: string | null; /** Population: what the citizens favour */ focus?: CityFocus }
-export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; /** Great people: the ones used this turn (an architect works in a city) */ greats?: { kind: GreatKind; city?: number }[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Governments: a government to take, and/or the cards to sit in its slots */ government?: { id?: string; cards?: string[] }; /** Civics: the options picked this turn */ civics?: { id: string; choice: 0 | 1 }[]; /** Three trees: the topic to ponder or the research goal in the Culture and Magic trees */ lanes?: Partial<Record<'culture' | 'magic', { ponder?: Topic; research?: string }>> }
+export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; /** Religion: the pantheon to take, or the religion to found, with its gift */ religion?: { pantheon?: Gift; found?: Gift }; /** Great people: the ones used this turn (an architect works in a city) */ greats?: { kind: GreatKind; city?: number }[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Governments: a government to take, and/or the cards to sit in its slots */ government?: { id?: string; cards?: string[] }; /** Civics: the options picked this turn */ civics?: { id: string; choice: 0 | 1 }[]; /** Three trees: the topic to ponder or the research goal in the Culture and Magic trees */ lanes?: Partial<Record<'culture' | 'magic', { ponder?: Topic; research?: string }>> }

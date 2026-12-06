@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
 import { GREAT_KINDS } from '../src/core/types';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
@@ -437,5 +437,42 @@ describe('great people', () => {
     resolveTurn(s, [{ player: 0, units: [], cities: [], greats: [{ kind: 'architect', city: c.id }] }]);
     expect(g.waiting).toEqual([]);
     expect(s.events.some(e => e.kind === 'great' && /Architect is put to work/.test(e.text))).toBe(true);
+  });
+});
+
+describe('religion', () => {
+  it('off: no faith', () => {
+    const s = createGame({ seed: 7, players: two });
+    expect(s.events[0].text).not.toMatch(/religion:/);
+    for (let i = 0; i < 3; i++) resolveTurn(s, []);
+    expect(s.players.every(p => p.faith === undefined)).toBe(true);
+    expect(Object.values(s.cities).every(c => c.faith === undefined)).toBe(true);
+  });
+
+  it('faith buys a pantheon, then a religion that spreads to nearby cities', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { religion: true } });
+    expect(s.events[0].text).toMatch(/religion:/);
+    resolveTurn(s, []);
+    const p = s.players[0], f = p.faith!;
+    expect(f.amount).toBe(faithIncome(s, 0));
+    expect(faithProblem(s, p, 'pantheon', 'production')).toMatch(/needs/);
+    f.amount = PANTHEON_COST;
+    const c = citiesOf(s, 0)[0], before = cityOutput(s, c, cityTiles(s, c));
+    resolveTurn(s, [{ player: 0, units: [], cities: [], religion: { pantheon: 'production' } }]);
+    expect(f.pantheon).toBe('production');
+    expect(cityOutput(s, c, cityTiles(s, c))).toBeGreaterThan(before - 1);
+    f.amount = FOUND_COST;
+    resolveTurn(s, [{ player: 0, units: [], cities: [], religion: { found: 'thought' } }]);
+    expect(f.founder).toBe('thought');
+    expect(c.faith).toBe(0);
+    expect(f.holy).toBe(c.id);
+    // a city nearby is pulled in, and then gives its founder thought
+    const g = gridOf(s);
+    let site = -1;
+    for (let t = 0; t < g.size && site < 0; t++) if (s.terrain[t] !== 'water' && g.distance(c.tile, t) >= 4 && g.distance(c.tile, t) <= 6 && Object.values(s.cities).every(x => g.distance(x.tile, t) >= 4)) site = t;
+    const n = foundCity(s, 0, site, false);
+    for (let i = 0; i < 8 && n.faith === undefined; i++) resolveTurn(s, []);
+    expect(n.faith).toBe(0);
+    expect(faithGift(s, p, 'thought')).toBe(2);
   });
 });

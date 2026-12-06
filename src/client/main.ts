@@ -2,7 +2,7 @@
 import { Grid } from '../core/grid';
 import type { GridShape } from '../core/grid';
 import type { SpellCast, DealTerms, DiploOrder, Orders, SettingChoice, Topic } from '../core/types';
-import { GREAT_KINDS, type GreatKind, CITY_FOCI, type CityFocus, BREADTH_RANGE, SEASON_RANGE, MAP_SIZE_RANGE, DRAFT_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SCIENCE_PCT_RANGE, CULTURE_BRANCHES_RANGE, DIPLO_TURNS_RANGE, BASIC_UNITS_RANGE, WIDE_COST_RANGE, STRATEGIC_RANGE, CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
+import { type Gift, GREAT_KINDS, type GreatKind, CITY_FOCI, type CityFocus, BREADTH_RANGE, SEASON_RANGE, MAP_SIZE_RANGE, DRAFT_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SCIENCE_PCT_RANGE, CULTURE_BRANCHES_RANGE, DIPLO_TURNS_RANGE, BASIC_UNITS_RANGE, WIDE_COST_RANGE, STRATEGIC_RANGE, CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PRESETS, presetMechanics, presetTree, type Preset as ModePreset } from '../core/presets';
 import { TREE_BLUEPRINTS, TREE_CHOICES, blueprintOf } from '../core/trees';
@@ -88,6 +88,8 @@ function topicOf(l: UILane): Topic { const lv = laneV(l), ch = choicesOf(l); ret
 let pendingCasts: SpellCast[] = [];
 /** Great people to use this turn */
 let pendingGreats: { kind: GreatKind; city?: number }[] = [];
+/** Religion: the pantheon to take or the religion to found this turn */
+let pendingFaith: { pantheon?: Gift; found?: Gift } | null = null;
 let aiming: string | null = null;
 /** Buildings outside cities: a work waiting for its tile */
 let placing: { city: number; work: string; sites: number[] } | null = null;
@@ -109,7 +111,7 @@ let offerTo: number | null = null;
 
 type Selection =
   | { kind: 'unit'; id: number } | { kind: 'city'; id: number } | { kind: 'tile'; tile: number }
-  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'deal' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'greats' } | { kind: 'government' } | { kind: 'civics' } | { kind: 'dynasty' } | { kind: 'card'; key: string; back: Selection }
+  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'deal' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'greats' } | { kind: 'faith' } | { kind: 'government' } | { kind: 'civics' } | { kind: 'dynasty' } | { kind: 'card'; key: string; back: Selection }
   | null;
 let selection: Selection = null;
 let openScreen: 'tree' | 'tech' | 'diplo' | null = null;
@@ -130,7 +132,7 @@ requestAnimationFrame(frame);
 function startSession(s: Session) {
   session?.close?.();
   session = s;
-  goals.clear(); paths.clear(); found.clear(); workOrder.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; pendingGreats = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
+  goals.clear(); paths.clear(); found.clear(); workOrder.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; pendingGreats = []; pendingFaith = null; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
   view = null; unseenFound.clear();
   closeScreen();
   s.subscribe(onSessionEvent);
@@ -155,7 +157,7 @@ function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     submitted = false;
-    paths.clear(); found.clear(); workOrder.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; pendingGreats = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
+    paths.clear(); found.clear(); workOrder.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; pendingGreats = []; pendingFaith = null; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
     diploAnswers.clear(); draftOffers = [];
     // a pondering found something: say so (not when a saved match is opened)
     if (hadView) collectFound(v);
@@ -212,7 +214,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁', winScience: '⚛', winCulture: '❦', winDiplo: '☮', evenEras: '☰', strategic: '⛓', bundles: '⧉',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪', religion: '☼',
 };
 let rulesKey = '';
 function drawRules() {
@@ -251,6 +253,7 @@ function drawTop() {
       : view.supply ? `<span class="chip" title="Units / supply limit">Units <b>${view.supply.used}/${view.supply.cap}</b></span>` : '') +
     (view.policies ? `<button class="chip culture ${canAdoptPolicy() ? 'ready' : ''}" id="chip-culture" title="${esc(`Culture: ${view.policies.culture} stored, +${view.policies.perTurn} a turn. The next policy costs ${view.policies.cost}.`)}">✿ Culture <b>${view.policies.culture}/${view.policies.cost}</b>${view.policies.perTurn ? `<small>+${view.policies.perTurn}</small>` : ''}</button>`
  : '') +
+    (view.faith ? (() => { const f = view.faith!, ready = !pendingFaith && (!f.pantheonProblem || !f.foundProblem); const next = !f.pantheon ? f.pantheonCost : !f.founder && f.founded < f.max ? f.foundCost : f.founder ? f.missionCost : 0; return `<button class="chip faith ${ready ? 'ready' : ''}" id="chip-faith" title="${esc(`Faith: ${f.amount} stored, +${f.income} a turn.${f.pantheon ? ` Pantheon: +1 ${f.words[f.pantheon]} a city.` : ''}${f.founder ? ` Your religion: +1 ${f.words[f.founder]} for every follower city.` : ''}`)}">☼ Faith <b>${f.amount}${next ? `/${next}` : ''}</b><small>+${f.income}</small></button>`; })() : '') +
     (view.greats ? (() => { const g = view.greats!, w = g.waiting.length - pendingGreats.length, top = GREAT_KINDS.reduce((a, k) => g.points[k] / Math.max(1, g.rates[k]) > g.points[a] / Math.max(1, g.rates[a]) ? k : a, GREAT_KINDS[0]); return `<button class="chip greats ${w > 0 ? 'ready' : ''}" id="chip-greats" title="${esc(`Great people: ${GREAT_KINDS.map(k => `${g.names[k]} ${g.points[k]}/${g.need} (+${g.rates[k]})`).join(', ')}.${w > 0 ? ` ${w} waiting to be used.` : ''}`)}">✪ ${w > 0 ? `<b>${w} waiting</b>` : `<b>${g.points[top]}/${g.need}</b>`}</button>`; })() : '') +
     (view.happiness ? `<span class="chip happy ${view.happiness.total < 0 ? 'zero' : ''}" title="${esc(`Happiness ${view.happiness.total >= 0 ? '+' : '−'}${Math.abs(view.happiness.total)}: ${view.happiness.parts.map(x => `${x.label} ${x.amount >= 0 ? '+' : '−'}${Math.abs(x.amount)}`).join(', ') || 'no cities yet'}.${view.happiness.production ? ` Cities build ${view.happiness.production > 0 ? '+' : '−'}${Math.abs(view.happiness.production)}%.` : ''} ${view.happiness.golden ? `Golden age: ${view.happiness.golden} ${view.happiness.golden === 1 ? 'turn' : 'turns'} left.` : `Golden age: ${view.happiness.points} of ${view.happiness.need} stored.`}`)}">${view.happiness.golden ? '☀' : view.happiness.total < 0 ? '☹' : '☺'} <b>${view.happiness.total >= 0 ? '+' : '−'}${Math.abs(view.happiness.total)}</b><small>${view.happiness.golden ? `golden ${view.happiness.golden}` : `${view.happiness.points}/${view.happiness.need}`}</small></span>` : '') +
     (view.gold ? `<span class="chip gold" title="${esc(`Gold: ${view.gold.amount} in the treasury, ${view.gold.net >= 0 ? '+' : '−'}${Math.abs(view.gold.net)} a turn. In: ${view.gold.income.map(x => `${x.label} +${x.amount}`).join(', ') || 'nothing'}. Upkeep: ${view.gold.upkeep.map(x => `${x.label} −${x.amount}`).join(', ') || 'none'}. If the treasury runs dry, units are disbanded.`)}">● Gold <b>${goldLeft()}</b><small>${view.gold.net >= 0 ? '+' : '−'}${Math.abs(view.gold.net)}</small></span>` : '') +
@@ -261,6 +264,8 @@ function drawTop() {
   $('resources').querySelectorAll<HTMLButtonElement>('[data-lane-chip]').forEach(b => { b.onclick = () => { const l = b.dataset.laneChip as UILane; selection = selection?.kind === 'ponder' && uiLane === l ? null : { kind: 'ponder' }; setLane(l); drawTop(); renderPanel(); }; });
   const cc = document.getElementById('chip-culture');
   if (cc) cc.onclick = () => { selection = selection?.kind === 'policies' ? null : { kind: 'policies' }; renderPanel(); };
+  const cf = document.getElementById('chip-faith');
+  if (cf) cf.onclick = () => { selection = selection?.kind === 'faith' ? null : { kind: 'faith' }; renderPanel(); };
   const cg = document.getElementById('chip-greats');
   if (cg) cg.onclick = () => { selection = selection?.kind === 'greats' ? null : { kind: 'greats' }; renderPanel(); };
   drawFoundNote();
@@ -422,6 +427,7 @@ function buildOrders(): Orders {
   }
   if (pendingCasts.length) orders.casts = [...pendingCasts];
   if (pendingGreats.length) orders.greats = [...pendingGreats];
+  if (pendingFaith) orders.religion = { ...pendingFaith };
   if (pendingPolicy) orders.policy = pendingPolicy;
   if (pendingCivics.size) orders.civics = [...pendingCivics].map(([id, choice]) => ({ id, choice }));
   if (pendingGov) orders.government = { ...(pendingGov.id ? { id: pendingGov.id } : {}), cards: [...pendingGov.cards] };
@@ -813,6 +819,7 @@ function renderPanel() {
   else if (selection.kind === 'spells') html += spellPanel();
   else if (selection.kind === 'policies') html += policyPanel();
   else if (selection.kind === 'greats') html += greatsPanel();
+  else if (selection.kind === 'faith') html += faithPanel();
   else if (selection.kind === 'government') html += governmentPanel();
   else if (selection.kind === 'civics') html += civicsPanel();
   else if (selection.kind === 'dynasty') html += dynastyPanel();
@@ -939,6 +946,7 @@ function cityPanel(c: ViewCity): string {
   if (c.extras?.length) h += `<h3>${v.works ? 'Works and neighbourhood' : 'Neighbourhood'}</h3><ul class="abilities">${c.extras.map(x => `<li>${esc(x.label)}: +${x.amount} ${esc(giveWord(v, x.gives))}</li>`).join('')}</ul>`;
   if (c.pop) h += popSection(c);
   if (c.housing || c.amenities) h += moodSection(c);
+  if (c.faith !== undefined || c.pull) h += `<p class="small">☼ ${c.faith !== undefined ? `Follows the religion of ${esc(v.players[c.faith]?.name ?? 'a realm')}${c.holy ? ' (its holy city)' : ''}.` : 'Follows no religion.'}${c.pull ? ` ${esc(v.players[c.pull.by]?.name ?? 'A realm')}'s religion pulls on it: ${c.pull.points}/${c.pull.need}.` : ''}</p>`;
   if (c.routes?.length) h += `<h3>Trade routes</h3>` + c.routes.map(r => `<p class="small">⇄ ${r.out ? `To ${esc(r.to)}` : `From ${esc(r.from)}`}${r.abroad ? ' (abroad)' : ''}: ${r.amount ? `+${r.amount} ${r.gives}${r.out ? '' : ' here'}` : `+production in ${esc(r.to)}`} a turn, ${r.left} ${r.left === 1 ? 'turn' : 'turns'} left</p>`).join('');
   h += `<h3>Production · ${c.production}/turn</h3>`;
   if (c.amp) h += `<p class="muted">${c.amp.base} production × ${c.amp.total}% amplifier${c.amp.parts.length ? ` (100%${c.amp.parts.map(x => ` ${x.amount < 0 ? '−' : '+'}${Math.abs(x.amount)}% ${esc(x.label)}`).join(',')})` : ''}</p>`;
@@ -1415,6 +1423,21 @@ function governmentPanel(): string {
 }
 
 /** Social policies: culture, the next adoption, and every branch. */
+function faithPanel(): string {
+  const f = view!.faith;
+  if (!f) return '';
+  const name = (pid: number) => esc(view!.players[pid]?.name ?? 'a realm');
+  let h = `<h2>Faith</h2><p class="muted">${f.amount} faith stored, +${f.income} a turn (1 a city, 2 more for every wonder).</p>`;
+  const pick = (what: 'pantheon' | 'found') => `<div class="row">${f.gifts.map(g => `<button class="ink-btn small ${pendingFaith?.[what] === g ? 'primary' : ''}" data-faith="${what}" data-gift="${g}">+1 ${esc(f.words[g])}</button>`).join('')}</div>`;
+  h += `<h3>Pantheon</h3>`;
+  if (f.pantheon) h += `<p>+1 ${esc(f.words[f.pantheon])} in each of your cities.</p>`;
+  else h += `<p class="muted">For ${f.pantheonCost} faith: a gift in each of your cities.${f.pantheonProblem ? ` (${esc(f.pantheonProblem)})` : pendingFaith?.pantheon ? ' Taken when the turn ends.' : ''}</p>` + (f.pantheonProblem ? '' : pick('pantheon'));
+  h += `<h3>Religion</h3>`;
+  if (f.founder) h += `<p>Yours gives you +1 ${esc(f.words[f.founder])} for every city that follows it. Every ${f.missionCost} faith sends a mission to the nearest city that does not.</p>`;
+  else h += `<p class="muted">For ${f.foundCost} faith, after a pantheon: your capital becomes a holy city, and you gain a gift for every city that follows your religion. ${f.founded}/${f.max} religions founded.${f.foundProblem ? ` (${esc(f.foundProblem)})` : pendingFaith?.found ? ' Founded when the turn ends.' : ''}</p>` + (f.foundProblem ? '' : pick('found'));
+  if (f.religions.length) h += `<h3>Religions of this world</h3>` + f.religions.map(r => `<p class="small">☼ ${name(r.pid)}: holy city ${esc(r.holy)}, ${r.followers} ${r.followers === 1 ? 'city follows' : 'cities follow'} (+1 ${esc(f.words[r.gift])} each to its founder)</p>`).join('');
+  return h;
+}
 function greatsPanel(): string {
   const g = view!.greats;
   if (!g) return '';
@@ -1663,6 +1686,10 @@ function wirePanel() {
     const undo = document.getElementById('gov-undo');
     if (undo) undo.onclick = () => { pendingGov = null; drawTop(); renderPanel(); };
   }
+  if (selection?.kind === 'faith') panel.querySelectorAll<HTMLButtonElement>('[data-faith]').forEach(b => { b.onclick = () => {
+    const what = b.dataset.faith as 'pantheon' | 'found', g = b.dataset.gift as Gift;
+    pendingFaith = pendingFaith?.[what] === g ? null : { [what]: g }; drawTop(); renderPanel();
+  }; });
   if (selection?.kind === 'greats') {
     panel.querySelectorAll<HTMLButtonElement>('[data-great]').forEach(b => { b.onclick = () => { pendingGreats.push({ kind: b.dataset.great as GreatKind, ...(b.dataset.greatCity ? { city: Number(b.dataset.greatCity) } : {}) }); drawTop(); renderPanel(); }; });
     panel.querySelectorAll<HTMLButtonElement>('[data-great-undo]').forEach(b => { b.onclick = () => { const i = pendingGreats.findIndex(x => x.kind === b.dataset.greatUndo); if (i >= 0) pendingGreats.splice(i, 1); drawTop(); renderPanel(); }; });
@@ -2360,6 +2387,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   tradeRoutes: { title: 'Trade routes', help: 'A city can build a caravan (24 production) for another city 3 to 10 tiles away that you have seen: one of yours, or one of a realm you are at peace with. The route runs for 30 turns and brings 1, one more for every three tiles and one more abroad, every turn. A route abroad brings you gold (without Gold, production in the sending city) and the city it reaches half as much production; a route at home brings the city it reaches production. A realm runs one route, and one more for every two cities; each city sends one. War, or a city changing hands, ends a route.', off: 'Off: no caravans and no trade routes.' },
   workers: { title: 'Workers', help: 'Works are raised by Workers, not built by cities. Anyone can train a Worker (10 production, no discovery needed). It stands on a tile of your cities\' land and raises a work you know there, putting in 4 production a turn; then it can move on and raise the next. Moving it off the tile stops the work. Needs Works.', off: 'Off: cities build works themselves.' },
   greatPeople: { title: 'Great people', help: 'Every turn your realm gathers points toward four kinds of great person: thought makes Scholars, production Architects, gold (or resources) Merchants, culture and wonders Artists. The first kind to reach the need (50, then 50 more for each one born) is born and waits until you use it, once: a Scholar adds eight turns of thought; an Architect puts ten turns of production into what a city builds; a Merchant brings gold; an Artist begins a golden age (or brings culture).', off: 'Off: no great people.' },
+  religion: { title: 'Religion', help: 'Cities make faith (1 each, 2 more for every wonder). At 20 faith take a pantheon: +1 production, ponder power, culture or gold in each of your cities. At 80 more found a religion (only so many realms can: half the realms, plus one), your capital its holy city: you gain its gift for every city that follows it, anywhere, and every city that follows a religion builds 1 faster. Religions spread by themselves to cities within 6 tiles of their followers, and after founding every 50 faith sends a mission that wins over the nearest city.', off: 'Off: no faith and no religions.' },
   amenities: { title: 'Amenities', help: 'Cities need amenities as they grow (one for every two citizens; without Population, one plus one for every two buildings). Each city has one (the capital two), one more for every three kinds of resource your realm gathers, and what buildings, wonders and abilities add. A surplus speeds production (+10%, +20% at three or more); a shortfall slows it (−15%, −35% at three or more short) and halves or stops growth. Adds the delight verb.', off: 'Off: no amenities and no moods.' },
   gold: { title: 'Gold and buying', help: 'Cities make gold each turn (3 each, the capital 2 more; markets and some abilities add). Units cost 1 gold a turn (2 from tier 3; settlers nothing) and buildings past the first tier cost 1. If the treasury runs dry, units are disbanded. Spend gold to buy what a city is building (done this turn; wonders cannot be bought) or a tile next to its land. Adds the coin and plunder verbs.', off: 'Off: no gold, no upkeep and no buying.' },
   settlerStart: { title: 'Start with a settler', help: 'No realm begins with a city: each starts with a settler (and any starting units beside it) and founds its capital itself, where it stands or after looking for a better place. Its first city is its capital. Until then nothing starves and the realm cannot be ended, unless it loses its settler.', off: 'Off: every realm begins with its capital already founded.' },
@@ -2528,7 +2556,7 @@ function showMenu() {
       ${toggleRow('fog')}
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2><div class="${customChoice ? 'disabled-setting' : ''}">${prebuiltRow()}</div><div class="${blueprintOf(prebuilt) || customChoice ? 'disabled-setting' : ''}">${settingRow('depth')}${settingRow('breadth')}</div>${toggleRow('evenEras')}${toggleRow('bundles')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
-    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}<div class="${toggles.works === false ? 'disabled-setting' : ''}">${toggleRow('workers')}</div>${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civics')}${toggleRow('characters')}${toggleRow('gold')}<div class="${toggles.population === false ? 'disabled-setting' : ''}">${toggleRow('housing')}</div>${toggleRow('amenities')}${toggleRow('happiness')}${toggleRow('tradeRoutes')}${toggleRow('greatPeople')}</section>
+    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}<div class="${toggles.works === false ? 'disabled-setting' : ''}">${toggleRow('workers')}</div>${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civics')}${toggleRow('characters')}${toggleRow('gold')}<div class="${toggles.population === false ? 'disabled-setting' : ''}">${toggleRow('housing')}</div>${toggleRow('amenities')}${toggleRow('happiness')}${toggleRow('tradeRoutes')}${toggleRow('greatPeople')}${toggleRow('religion')}</section>
     <section class="menu-sec"><h2>Expansion</h2>${toggleRow('settlerStart')}${toggleRow('startUnits')}${toggles.startUnits !== false ? settingRow('startUnits') : ''}${toggleRow('basicUnits')}${toggles.basicUnits !== false ? settingRow('basicUnits') : ''}${toggleRow('wideCost')}${toggles.wideCost !== false ? settingRow('wideCost') : ''}${toggleRow('cityCap')}${toggles.cityCap !== false ? settingRow('cityCap') : ''}${toggleRow('settlerCost')}${toggles.settlerCost !== false ? settingRow('settlerGrowth') : ''}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('strategic')}${toggles.strategic !== false ? settingRow('strategic') : ''}${toggleRow('ruins')}${toggleRow('naturalWonders')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>

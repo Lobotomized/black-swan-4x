@@ -161,6 +161,7 @@ input.ink { padding: 6px 8px; font-family: inherit; font-size: 14px; background:
 .chip.culture.ready{background:#5b2a6e;color:#faf3e0;border-color:#5b2a6e}
 .chip.culture.ready small{color:#ecdcf3}
 .chip.greats.ready{background:#8a6a1e;color:#faf3e0;border-color:#8a6a1e}
+.chip.faith.ready{background:#2e5a7a;color:#faf3e0;border-color:#2e5a7a}
 @keyframes ponderPulse{0%,100%{box-shadow:0 0 0 0 rgba(122,59,22,.5)}50%{box-shadow:0 0 0 6px rgba(122,59,22,0)}}
 details.how{margin:6px 0 10px;padding:6px 10px;border:1px dashed #6b4a2b;border-radius:6px;background:#fbf5e4}
 details.how summary{cursor:pointer;font-style:italic;color:#6b4a2b}
