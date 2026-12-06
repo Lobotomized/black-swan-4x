@@ -1,5 +1,6 @@
 // Creates a new match from a seed.
 import type { GridShape } from '../core/grid';
+import { applyCivUnits } from './civunits';
 import { MINOR_PEACE, canFoundAt, workerDef, defaultTopic, earlyFighters, foundCity, revealAround, spawnUnit, placeStartUnits, setupDynasties, gridOf, pickCentre, spawnMonster, unitAt, victoryConditions, visibleTiles } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { Content, Domain, GameSettings, GameState, PlayerState, SettingChoice, Terrain, TreeShape } from '../core/types';
@@ -321,7 +322,7 @@ function mapWords(state: GameState): string {
 function diplomacyWords(m: Mechanics, tick = 10): string {
   const parts = [m.peace && 'peace treaties', m.trade && 'resource trade', m.lore && 'knowledge trade'].filter(Boolean) as string[];
   const diplo = parts.length ? `diplomacy: ${parts.join(', ')}` : 'no diplomacy';
-  return `${diplo}; ${m.sequential ? `turn by turn, ${m.health ? (m.civCombat ? 'strength battles: 100 health, both sides hurt by the ratio of their strengths' : 'battles wear down health') : 'battles kill outright'}` : m.realtime ? `real time, a turn every ${tick} seconds` : 'everyone moves at once'}`;
+  return `${diplo}; ${m.sequential ? `turn by turn, ${m.health ? (m.civCombat ? `strength battles: 100 health, both sides hurt by the ratio of their strengths${m.civUnits ? '; the Civ 5 roster: a fixed army by era with its strengths, ranges, moves, costs and class bonuses' : ''}` : 'battles wear down health') : 'battles kill outright'}` : m.realtime ? `real time, a turn every ${tick} seconds` : 'everyone moves at once'}`;
 }
 
 export function createGame(opts: NewGameOptions): GameState {
@@ -341,6 +342,8 @@ export function createGame(opts: NewGameOptions): GameState {
     // regenerate with a derived seed if the structure is broken (rare)
     for (let i = 1; validateContent(content).length && i < 10; i++) content = generateContent((cseed + i * 7919) >>> 0, setup.tree, setup.mechanics, bp?.theme);
   }
+  // Civ 5 roster (with Strength battles): the army becomes the fixed roster (after the tree, before the Worker)
+  if (!custom && setup.mechanics.civUnits && setup.mechanics.civCombat && setup.mechanics.health && setup.mechanics.sequential) content = applyCivUnits(content);
   // Workers: a Worker unit anyone can train, which raises works on the spot (added after everything else)
   if (setup.mechanics.workers && content.works && !Object.values(content.units).some(u => u.canWork)) content = { ...content, units: { ...content.units, worker: workerDef() } };
   let map = generateMap(seed, opts.players.length, opts.shape, setup.mapSize);

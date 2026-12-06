@@ -2,6 +2,7 @@
 // All players' orders resolve at the same time: every phase applies to everyone at once,
 // and nothing ever depends on player index or the order orders were submitted in.
 import { Grid } from './grid';
+import { CIV_SCALE } from './types';
 import { Rng } from './rng';
 import type {
   Action, Adjacency, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
@@ -2353,8 +2354,33 @@ function civStrength(state: GameState, u: Unit, die: Die, r: Roll): number {
   const wounded = 1 - (1 - unitHp(state, u) / maxHp(state, u)) / 3;
   return Math.max(0.5, (dieMean(die) + (r.value - r.face.value)) * wounded);
 }
+/** Civ 5 roster (with Strength battles): the army is the fixed roster; cities and barbarians stand on its scale. */
+export const civUnitsOn = (state: GameState) => civCombatOn(state) && !!state.settings.mechanics?.civUnits;
+/** Civ 5 roster: a unit's class bonus against a foe (a unit type, or a city): 1 + its share. */
+export function civVs(state: GameState, me: string, them: string | 'city'): number {
+  if (!civUnitsOn(state)) return 1;
+  const spec = state.content.units[me]?.civ;
+  if (!spec) return 1;
+  if (them === 'city') return Math.max(0.1, 1 + (spec.vsCity ?? 0));
+  const cls = state.content.units[them]?.civ?.cls;
+  return 1 + (cls === 'mounted' ? spec.vsMounted ?? 0 : 0) + (cls === 'armor' ? spec.vsArmor ?? 0 : 0);
+}
+/**
+ * Civ 5 roster: a city's strength as Civilization V reckons it: 6, +0.25 a citizen, +2.5 in the capital, its defences
+ * (walls and the like, on the roster's scale), a third of its garrison's strength (by its health), +50 × the square of
+ * the share of the tree its realm knows, and +3 on hills.
+ */
+function civCityBase(state: GameState, c: City, extra: number): number {
+  const p = state.players[c.owner];
+  const tree = Object.values(state.content.knowledge).filter(k => !k.tree);
+  const share = p && tree.length ? tree.filter(k => p.known.includes(k.id)).length / tree.length : 0;
+  const g = unitAt(state, c.tile);
+  const garrison = g && g.owner === c.owner ? dieMean(g.defense) / 3 * unitHp(state, g) / maxHp(state, g) : 0;
+  const walls = Math.max(0, dieMean(c.defense) - dieMean(state.content.cityDefense) + extra) * CIV_SCALE;
+  return 6 + 0.25 * Math.max(1, c.size ?? 1) + (c.capital ? 2.5 : 0) + walls + garrison + 50 * share * share + (state.terrain[c.tile] === 'hills' ? 3 : 0);
+}
 function cityStrength(state: GameState, c: City, extra = 0): number {
-  return Math.max(0.5, (dieMean(c.defense) + extra) * (1 - (1 - cityHp(state, c) / cityMaxHp(state, c)) / 3));
+  return Math.max(0.5, (civUnitsOn(state) ? civCityBase(state, c, extra) : dieMean(c.defense) + extra) * (1 - (1 - cityHp(state, c) / cityMaxHp(state, c)) / 3));
 }
 /** Other damage (spells, raids) on the strength-battle scale. */
 const scaleDmg = (state: GameState, n: number) => civCombatOn(state) ? Math.round(n * CIV_HP_SCALE) : n;
@@ -2514,7 +2540,7 @@ function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault
   }
   if (civCombatOn(state)) {
     // strength battles: both sides are hurt, by the ratio of their strengths
-    const sA = civStrength(state, a, dieOfKind(a, ra.die), ra), sB = civStrength(state, b, dieOfKind(b, rb.die), rb);
+    const sA = civStrength(state, a, dieOfKind(a, ra.die), ra) * civVs(state, a.type, b.type), sB = civStrength(state, b, dieOfKind(b, rb.die), rb) * civVs(state, b.type, a.type);
     const { toDef, toAtt } = civDamage(state, sA, sB);
     const dDef = b.shield > 0 ? 0 : toDef + scaleDmg(state, pierceOf(state, a)), dAtt = a.shield > 0 ? 0 : toAtt + scaleDmg(state, pierceOf(state, b));
     if (b.shield > 0) b.shield -= 1;
@@ -2616,7 +2642,7 @@ function strike(state: GameState, a: Unit, b: Unit) {
     return;
   }
   if (civCombatOn(state)) {
-    const sA = civStrength(state, a, a.attack, ra), sB = civStrength(state, b, dieOfKind(b, rb.die), rb);
+    const sA = civStrength(state, a, a.attack, ra) * civVs(state, a.type, b.type), sB = civStrength(state, b, dieOfKind(b, rb.die), rb) * civVs(state, b.type, a.type);
     const { toDef, toAtt } = civDamage(state, sA, sB);
     if (b.shield > 0) { b.shield -= 1; event(state, 'combat', `${names}: a ward took the blow.`, [a.owner, b.owner], b.tile, { ...data, out: 'a', dmg: 0 }); return; }
     const dDef = toDef + scaleDmg(state, pierceOf(state, a));
@@ -2686,7 +2712,7 @@ function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit,
     const data = { ...(shooter ? { a: shooter.id, aType: shooter.type } : { city: fromCity!.id }), b: target.id, ra: ra.value, rb: rb.value, bType: target.type, aOwner: pid, bOwner: target.owner, mode: 'shot' };
     if (civCombatOn(state)) {
       // a shot always lands; its damage comes from the strengths, and nothing answers it
-      const sA = shooter ? civStrength(state, shooter, shooter.attack, ra) : cityStrength(state, fromCity!), sB = civStrength(state, target, dieOfKind(target, rb.die ?? 'defense'), rb);
+      const sA = shooter ? civStrength(state, shooter, shooter.attack, ra) * civVs(state, shooter.type, target.type) : cityStrength(state, fromCity!), sB = civStrength(state, target, dieOfKind(target, rb.die ?? 'defense'), rb) * (shooter ? civVs(state, target.type, shooter.type) : 1);
       const dmg = civDamage(state, sA, sB).toDef + (shooter ? scaleDmg(state, pierceOf(state, shooter)) : 0);
       if (target.shield > 0) { target.shield -= 1; event(state, 'combat', `${names}: a ward took the blow.`, [pid, target.owner], tile, { ...data, out: 'a', dmg: 0 }); return; }
       if (!wound(state, target, dmg)) { event(state, 'combat', `${names}: strength ${sA.toFixed(1)} vs ${sB.toFixed(1)}. ${state.content.units[target.type].name} took ${dmg} (${unitHp(state, target)}/${maxHp(state, target)}).`, [pid, target.owner], tile, { ...data, out: 'a', dmg }); return; }
@@ -2719,7 +2745,7 @@ function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit,
   const rd = roll(state, city.defense);
   if (shooter) { seeFace(pd, shooter, 'attack', ra.index); if (!pd.seenUnitTypes.includes(shooter.type)) pd.seenUnitTypes.push(shooter.type); }
   if (civCombatOn(state)) {
-    const sA = shooter ? civStrength(state, shooter, shooter.attack, ra) : cityStrength(state, fromCity!), dmg = civDamage(state, sA, cityStrength(state, city)).toDef;
+    const sA = shooter ? civStrength(state, shooter, shooter.attack, ra) * civVs(state, shooter.type, 'city') : cityStrength(state, fromCity!), dmg = civDamage(state, sA, cityStrength(state, city)).toDef;
     city.hp = Math.max(1, cityHp(state, city) - dmg);
     event(state, 'siege', `${who} shot at ${city.name}: strength ${sA.toFixed(1)} vs ${cityStrength(state, city).toFixed(1)}. ${city.name} took ${dmg} (${cityHp(state, city)}/${cityMaxHp(state, city)}).`, [pid, city.owner], tile, { city: city.id, win: true, shot: true, dmg });
     return;
@@ -2750,7 +2776,7 @@ function bombardCity(state: GameState, u: Unit, city: City) {
   seeFace(pd, u, 'attack', ra.index);
   if (!pd.seenUnitTypes.includes(u.type)) pd.seenUnitTypes.push(u.type);
   if (civCombatOn(state)) {
-    const sA = Math.max(0.5, dieMean(u.attack) - elementPenalty(state, u)), sD = cityStrength(state, city, city.coastalDefense), dmg = civDamage(state, sA, sD).toDef;
+    const sA = Math.max(0.5, dieMean(u.attack) - elementPenalty(state, u)) * civVs(state, u.type, 'city'), sD = cityStrength(state, city, city.coastalDefense), dmg = civDamage(state, sA, sD).toDef;
     city.hp = Math.max(1, cityHp(state, city) - dmg);
     event(state, 'siege', `${state.content.units[u.type].name} (${pa.name}) bombarded ${city.name}: strength ${sA.toFixed(1)} vs ${sD.toFixed(1)}. ${city.name} took ${dmg} (${cityHp(state, city)}/${cityMaxHp(state, city)}).`, [u.owner, city.owner], city.tile, { city: city.id, win: true, bombard: true, dmg });
     return;
@@ -2789,7 +2815,7 @@ function cityAssault(state: GameState, u: Unit, city: City, prev: number): boole
   const text = `${state.content.units[u.type].name} (${pa.name}) assaulted ${city.name}: ${ra.value} vs ${rd.value}.`;
   if (civCombatOn(state)) {
     // a melee assault: the city and the attacker both take damage; at no health left the city falls
-    const sA = Math.max(0.5, (dieMean(u.attack) - elementPenalty(state, u) + breachOf(state, u)) * (1 - (1 - unitHp(state, u) / maxHp(state, u)) / 3)), sD = cityStrength(state, city);
+    const sA = Math.max(0.5, (dieMean(u.attack) - elementPenalty(state, u) + breachOf(state, u)) * (1 - (1 - unitHp(state, u) / maxHp(state, u)) / 3)) * civVs(state, u.type, 'city'), sD = cityStrength(state, city);
     const { toDef, toAtt } = civDamage(state, sA, sD);
     const tx = `${state.content.units[u.type].name} (${pa.name}) assaulted ${city.name}: strength ${sA.toFixed(1)} vs ${sD.toFixed(1)}.`;
     if (cityHp(state, city) - toDef > 0) {
@@ -3322,7 +3348,10 @@ export function earlyFighters(state: GameState, label: string): string[] {
     .sort((a, b) => a.tier - b.tier || a.id.localeCompare(b.id));
   if (!fighters.length) return [];
   const low = fighters[0].tier;
-  return Rng.derive(state.seed, label).shuffle(fighters.filter(u => u.tier === low).map(u => u.id));
+  const out = Rng.derive(state.seed, label).shuffle(fighters.filter(u => u.tier === low).map(u => u.id));
+  // Civ 5 roster: the units that need no discovery come first, in roster order
+  const basics = fighters.filter(u => u.civ?.basic).map(u => u.id);
+  return basics.length ? [...basics, ...out.filter(id => !basics.includes(id))] : out;
 }
 /**
  * Starting units: every realm begins with n units beside its capital, the same kinds for all. The kinds are the

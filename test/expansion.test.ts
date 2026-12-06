@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
 import { GREAT_KINDS } from '../src/core/types';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
@@ -583,5 +583,43 @@ describe('strength battles', () => {
   it('off keeps the small health pools', () => {
     const s = createGame({ seed: 7, players: two, mechanics: { sequential: true, health: true } });
     expect(maxHp(s, { type: s.content.settler })).toBe(8);
+  });
+});
+
+describe('Civ 5 roster', () => {
+  const civ = { sequential: true, health: true, civCombat: true, civUnits: true, ranged: true, strategic: true };
+  it('the army becomes the roster: strengths, moves, class bonuses and two units with no discovery', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { ...civ, basicUnits: true }, expansion: { basicUnits: 2 } as any, prebuilt: 'civ' });
+    expect(validateContent(s.content)).toEqual([]);
+    const byName = (n: string) => Object.values(s.content.units).find(u => u.name === n)!;
+    const club = byName('Clubmen'), spear = byName('Spear Levy'), riders = byName('Riders'), stones = byName('Stone Throwers');
+    expect([club, spear, riders, stones].every(Boolean)).toBe(true);
+    expect(club.movement).toBe(2);
+    expect(riders.movement).toBe(4);
+    expect(club.attack.reduce((a, f) => a + f.value, 0) / club.attack.length).toBe(8);
+    expect(civVs(s, spear.id, riders.id)).toBe(2);
+    expect(civVs(s, stones.id, 'city')).toBe(3);
+    expect(civVs(s, club.id, riders.id)).toBe(1);
+    expect(Object.keys(riders.resources).map(r => s.content.resources[r].name)).toEqual(['Horses']);
+    expect(s.content.effects[stones.effects[0]].action.kind).toBe('ranged');
+    expect(s.settings.basicUnits!.map(u => s.content.units[u].name).sort()).toEqual(['Clubmen', 'Pathfinders']);
+    expect(Object.values(s.content.units).filter(u => u.civ).length).toBeGreaterThanOrEqual(40);
+    expect(s.events[0].text).toMatch(/Civ 5 roster/);
+  });
+
+  it('off (or without strength battles) keeps the generated army', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { ...civ, civUnits: false }, prebuilt: 'civ' });
+    expect(Object.values(s.content.units).some(u => u.civ)).toBe(false);
+    const t = createGame({ seed: 7, players: two, mechanics: { ...civ, civCombat: false }, prebuilt: 'civ' });
+    expect(Object.values(t.content.units).some(u => u.civ)).toBe(false);
+    expect(civVs(s, 'u0', 'u1')).toBe(1);
+  });
+
+  it('works on a generated tree of any depth', () => {
+    for (const depth of [3, 5]) {
+      const s = createGame({ seed: 11, players: two, mechanics: civ, tree: { depth, breadth: 1 } });
+      expect(validateContent(s.content)).toEqual([]);
+      expect(Object.values(s.content.units).filter(u => u.civ).length).toBeGreaterThanOrEqual(40);
+    }
   });
 });

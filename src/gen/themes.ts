@@ -254,7 +254,21 @@ export function applyTheme(c: Content, theme: TreeTheme): Content {
     ren.set(u.name, take(at(BARBARIANS, u.tier - 1), 'Barbarian Band'));
   }
 
-  // rewrite every name everywhere (longest first; through tokens, so no new name is renamed again)
+  // ids and topics never hold names, so a full walk is safe; keep the building-discovery split after it
+  const marks = new Map(Object.values(c.knowledge).filter(k => (k as { _rename?: string })._rename).map(k => [k.id, (k as { _rename?: string })._rename!]));
+  for (const k of Object.values(c.knowledge)) delete (k as { _rename?: string })._rename;
+  const out = rewriteNames(c, ren);
+  for (const [id, name] of marks) out.knowledge[id].name = name;
+  // building discoveries: "raise a Granary", "raise an Aqueduct", "raise Walls"
+  const art = (n: string) => (/s$/.test(n) && !/ss$/.test(n) ? n : `${/^[AEIOU]/.test(n) ? 'an' : 'a'} ${n}`);
+  for (const k of Object.values(out.knowledge)) if (!k.tree && k.unlocks.building && out.buildings[k.unlocks.building] && !out.buildings[k.unlocks.building].wonder) k.text = `Lets your cities raise ${art(out.buildings[k.unlocks.building].name)}.`;
+  // bonus discoveries name their ability after themselves
+  for (const k of Object.values(out.knowledge)) if (!k.tree && k.kind === 'bonus') for (const e of k.unlocks.effects ?? []) if (out.effects[e]) out.effects[e].name = k.name;
+  return out;
+}
+
+/** Rewrites every name everywhere (longest first; through tokens, so no new name is renamed again). */
+export function rewriteNames(c: Content, ren: Map<string, string>): Content {
   const pairs = [...ren].filter(([a, b]) => a && a !== b).sort((a, b) => b[0].length - a[0].length);
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const rewrite = (s: string) => {
@@ -268,15 +282,5 @@ export function applyTheme(c: Content, theme: TreeTheme): Content {
     if (v && typeof v === 'object') { const o: Record<string, unknown> = {}; for (const [k, x] of Object.entries(v)) o[k] = walk(x); return o; }
     return v;
   };
-  // ids and topics never hold names, so a full walk is safe; keep the building-discovery split after it
-  const marks = new Map(Object.values(c.knowledge).filter(k => (k as { _rename?: string })._rename).map(k => [k.id, (k as { _rename?: string })._rename!]));
-  for (const k of Object.values(c.knowledge)) delete (k as { _rename?: string })._rename;
-  const out = walk(c) as Content;
-  for (const [id, name] of marks) out.knowledge[id].name = name;
-  // building discoveries: "raise a Granary", "raise an Aqueduct", "raise Walls"
-  const art = (n: string) => (/s$/.test(n) && !/ss$/.test(n) ? n : `${/^[AEIOU]/.test(n) ? 'an' : 'a'} ${n}`);
-  for (const k of Object.values(out.knowledge)) if (!k.tree && k.unlocks.building && out.buildings[k.unlocks.building] && !out.buildings[k.unlocks.building].wonder) k.text = `Lets your cities raise ${art(out.buildings[k.unlocks.building].name)}.`;
-  // bonus discoveries name their ability after themselves
-  for (const k of Object.values(out.knowledge)) if (!k.tree && k.kind === 'bonus') for (const e of k.unlocks.effects ?? []) if (out.effects[e]) out.effects[e].name = k.name;
-  return out;
+  return walk(c) as Content;
 }
