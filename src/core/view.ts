@@ -1,6 +1,6 @@
 import { CIV_ERAS } from '../gen/themes';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
-import {
+import { fortifyingOn,
   unitRange, cityRange, shotTargets, rangedOn, cityOnly,
   spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
@@ -40,7 +40,7 @@ export interface ViewUnit {
   /** Support units: it is a support unit; (a fighter) the support unit riding with it */
   support?: boolean; escort?: number;
   /** health battles only */
-  hp?: number; maxHp?: number;
+  hp?: number; maxHp?: number; /** Fortifying: rounds dug in */ fortified?: number;
   canFoundHere?: boolean; carrySpace?: number;
   /** Ranged attacks: how far it shoots, and (yours) the tiles it can shoot at now */
   range?: number; targets?: number[];
@@ -414,6 +414,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       ...(mine && state.spentNow?.[u.id] !== undefined ? { movesLeft: movesLeftNow(state, u) } : {}),
     };
     if (healthOn(state)) { vu.hp = unitHp(state, u); vu.maxHp = maxHp(state, u); }
+    if (u.fortified && fortifyingOn(state)) vu.fortified = u.fortified;
     if (mine) {
       const d = c.units[u.type];
       if (d.canFound) vu.canFoundHere = u.carriedBy === undefined && canFoundAt(state, u.tile);

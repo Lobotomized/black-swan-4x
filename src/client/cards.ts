@@ -108,6 +108,7 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
   const ownerText = unit ? (unit.mine ? 'yours' : esc(owner.name)) : 'can be trained';
   let h = `<div class="headrow">${sigilSVG(spec, owner.color)}<div><h2>${esc(t.name)}</h2><div class="meta">${ownerText} · tier ${t.tier}${unit?.shield ? ' · warded' : ''}${ups.length ? ` · <span class="upt">${ups.length} upgrade${ups.length > 1 ? 's' : ''}</span>` : ''}</div></div></div>`;
   h += `<p class="stats">${statLine(t, movement, mine && t.base ? t.base.movement : undefined)}</p>`;
+  if (unit?.fortified) h += `<p class="stats">Fortified: defends ${25 * unit.fortified}% stronger.</p>`;
   if (unit?.penalty) h += `<p class="warn">Out of its element here: −${unit.penalty} on every face.</p>`;
   // One Power die: one die, rolled to attack and to defend
   if (v.mechanics.onePower) h += `<h3>Power die <span class="dsz">${attack.length} faces</span></h3>${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp)}`;

@@ -496,6 +496,12 @@ export interface Mechanics {
   instantMoves: boolean;
   /** One Power die: each unit has a single die it rolls both to attack and to defend (one strength, as in Civ 5) */
   onePower: boolean;
+  /** Terrain defence: a unit defending on hills, forest or jungle is 25% stronger */
+  terrainDefense: boolean;
+  /** Flanking: an attacker is 10% stronger for each other unit of its realm next to its target */
+  flanking: boolean;
+  /** Fortifying: a land unit that holds still and does not attack for a round digs in: 25% stronger defending, 50% after two rounds */
+  fortifying: boolean;
   /** Health battles (only with turn-by-turn): units and cities have health; a blow does attack roll minus defense roll */
   health: boolean;
   /** Real time: like simultaneous turns, but each turn resolves on a timer (never together with turn by turn) */
@@ -659,7 +665,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -879,6 +885,10 @@ export interface Unit {
   noSplit?: boolean;
   /** has already cheated death by teleporting (works once) */
   teleported?: boolean;
+  /** Fortifying: rounds dug in (0-2) */
+  fortified?: number;
+  /** Fortifying: it attacked this round (so it does not dig in) */
+  acted?: boolean;
   /** Workers: the work it is raising where it stands, and the production put in so far */
   working?: { work: string; tile: number; progress: number };
 }
