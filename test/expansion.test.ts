@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs, civPrereqs, civTierCost, civB, ponderBreakdown, refinements } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
 import { GREAT_KINDS } from '../src/core/types';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
@@ -621,5 +621,55 @@ describe('Civ 5 roster', () => {
       expect(validateContent(s.content)).toEqual([]);
       expect(Object.values(s.content.units).filter(u => u.civ).length).toBeGreaterThanOrEqual(40);
     }
+  });
+});
+
+describe('Civ 5 tech costs', () => {
+  const sci = { openTree: true, science: true, civTech: true, population: true };
+  it('costs follow the Civ 5 curve, science comes from citizens, every earlier prerequisite is needed, and there are no refinements', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: sci, prebuilt: 'civ' });
+    expect(civTierCost(s, 1)).toBe(8);
+    expect(civTierCost(s, 8)).toBeCloseTo(8 * 91);
+    expect(civTierCost(s, 4)).toBeCloseTo(8 * 17);
+    const p = s.players[0];
+    const parts = ponderBreakdown(s, p).parts.map(x => x.label);
+    expect(parts.some(l => /citizen/.test(l))).toBe(true);
+    expect(parts).toContain('capital');
+    expect(refinements(s, p)).toEqual([]);
+    const leads = Object.values(s.content.knowledge).filter(x => !x.tree && x.tier === 3 && !x.partOf);
+    for (const k of leads) expect(civPrereqs(s, k.id).every(n => s.content.knowledge[n].tier < 3) && civPrereqs(s, k.id).length > 0).toBe(true);
+    const k = leads.find(x => researchPath(s, p, x.id) && civPrereqs(s, x.id).some(n => !p.known.includes(n)))!;
+    expect(researchable(s, p, k.id)).toBe(false);
+    expect(researchPath(s, p, k.id)!.some(x => civPrereqs(s, k.id).includes(x))).toBe(true);
+    expect(s.events[0].text).toMatch(/Civ 5 tech costs/);
+  });
+  it('off: the gentle tier costs, 2 thought a city, refinements open', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { ...sci, civTech: false }, prebuilt: 'civ' });
+    expect(ponderBreakdown(s, s.players[0]).parts[0].label).toMatch(/city/);
+  });
+});
+
+describe('Civ 5 buildings', () => {
+  const m = { population: true, production: true, gold: true, happiness: true, civBuildings: true };
+  it('the buildings become the Civ 5 set, with no slot limit, and their numbers count', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: m, prebuilt: 'civ' });
+    expect(validateContent(s.content)).toEqual([]);
+    const byName = (n: string) => Object.values(s.content.buildings).find(b => b.name === n)!;
+    for (const n of ['Monument', 'Granary', 'Library', 'University', 'Factory', 'Research Lab', 'Solar Plant']) expect(byName(n)).toBeTruthy();
+    expect(Object.values(s.content.buildings).filter(b => b.civ).length).toBe(36);
+    const c = citiesOf(s, 0)[0];
+    c.buildings.push(byName('Library').id, byName('Walls').id, byName('Arena').id, byName('Workshop').id, byName('Granary').id);
+    c.size = 4;
+    expect(civB(s, c, 'sciPerPop')).toBe(0.5);
+    expect(civB(s, c, 'defense')).toBe(5);
+    expect(civB(s, c, 'prod')).toBe(2);
+    expect(happinessOf(s, 0).parts.find(x => x.label === 'arenas and the like')?.amount).toBe(3);
+    expect(buildBlocker(s, s.players[0], c, `building:${byName('Monument').id}`)).not.toBe('no free building slot');
+    expect(s.events[0].text).toMatch(/Civ 5 buildings: 36/);
+  });
+  it('off keeps the generated buildings and the four slots', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { ...m, civBuildings: false }, prebuilt: 'civ' });
+    expect(Object.values(s.content.buildings).some(b => b.civ)).toBe(false);
+    expect(civB(s, citiesOf(s, 0)[0], 'prod')).toBe(0);
   });
 });

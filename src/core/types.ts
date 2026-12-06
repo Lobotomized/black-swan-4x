@@ -277,6 +277,8 @@ export interface BuildingDef {
   adjacency?: Adjacency;
   /** Wonders: only one city in the world may raise it; it takes no building slot */
   wonder?: boolean;
+  /** Civ 5 buildings: its numbers (production and percent, science flat, per citizen and percent, gold percent, faith, happiness, defence, Food kept) */
+  civ?: { prod?: number; prodPct?: number; sci?: number; sciPerPop?: number; sciPct?: number; goldPct?: number; faith?: number; happy?: number; defense?: number; keep?: number };
 }
 
 /**
@@ -606,6 +608,10 @@ export interface Mechanics {
   civCombat: boolean;
   /** Civ 5 roster (with Strength battles): the army becomes a fixed roster by era with that game's strengths, ranges, moves, costs, strategic resources and class bonuses (own names) */
   civUnits: boolean;
+  /** Civ 5 tech tree (with Science): Civ 5's tech costs by era, science from citizens (1 each, 3 in the capital), and no refinements */
+  civTech: boolean;
+  /** Civ 5 buildings: the cities' buildings become a fixed set by era with Civ 5's roles and numbers */
+  civBuildings: boolean;
 }
 /** Civ 5 roster: barbarians and cities are on the generated scale; on the roster's scale they are this much stronger. */
 export const CIV_SCALE = 2.5;
@@ -615,7 +621,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */

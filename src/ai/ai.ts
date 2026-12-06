@@ -5,7 +5,7 @@ import { maxHp, minorWarProblem, cityStatesOn, minorsOf, influenceOf, FRIEND_AT,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
-  defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
+  civTechOn, defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
   policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { SpellCast, CivicDef, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
@@ -127,7 +127,10 @@ function planOrders(state: GameState, pid: number): Orders {
   const landTiles = state.terrain.filter(t => t !== 'water').length;
   // Dominion: more land is the way to win, so settle wider
   const dominion = winOn(state, 'winDominion');
-  const targetCities = Math.max(2, Math.min(5, Math.round(landTiles / (nPlayers * 22)))) + (dominion ? 2 : 0);
+  // Civ 5 tech costs: a long game, so realms settle wider and for longer (counting only the major realms)
+  const civWide = civTechOn(state), majors = state.players.filter(x => x.alive && !x.minor && !x.wild).length;
+  const targetCities = civWide ? Math.max(3, Math.min(8, Math.round(landTiles / (majors * 18)))) + (dominion ? 2 : 0) : Math.max(2, Math.min(5, Math.round(landTiles / (nPlayers * 22)))) + (dominion ? 2 : 0);
+  const settleUntil = civWide ? 110 : 0;
   const claimed = new Set<number>();
   const terr = territory(state);
   const losing = enemiesVisible.length > military.length + 1;
@@ -221,7 +224,7 @@ function planOrders(state: GameState, pid: number): Orders {
     // a city between two units looks again when a wonder is waiting to be raised
     const wonderCall = wonderOpen && !threatened && !!c.build?.startsWith('unit:') && c.build !== `unit:${settlerId}` && c.progress === 0 && !myCities.some(x => x.build?.startsWith('building:') && state.content.buildings[x.build.slice(9)]?.wonder);
     if (!c.build || stuck || wonderCall || (threatened && c.build === `unit:${settlerId}`)) o.build = chooseBuild(state, p, c, {
-      wantSettler: !threatened && myCities.length + settlers.length + settlersQueued < targetCities && state.turn < (dominion ? 60 : 40) && (c.capital || myCities.length > 2),
+      wantSettler: !threatened && myCities.length + settlers.length + settlersQueued < targetCities && state.turn < Math.max(settleUntil, dominion ? 60 : 40) && (c.capital || myCities.length > 2 || civWide),
       militaryCount: military.length, threatened, targetCities, losing,
       wantShip: navalReason && ships.length < Math.min(3, 1 + Math.floor(military.length / 5)) && isCoastal(state, c, terr),
       income, spare,
@@ -615,7 +618,7 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   }
   if (work) return work.build;
   if (strongUnit) return `unit:${strongUnit.id}`;
-  if (citiesOf(state, p.id).length < o.targetCities && state.turn < 50 && feeds(content.settler) && buildBlocker(state, p, c, `unit:${content.settler}`) === null) return `unit:${content.settler}`;
+  if (citiesOf(state, p.id).length < o.targetCities && state.turn < (civTechOn(state) ? 110 : 50) && feeds(content.settler) && buildBlocker(state, p, c, `unit:${content.settler}`) === null) return `unit:${content.settler}`;
   return null;
 }
 

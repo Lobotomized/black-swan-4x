@@ -134,6 +134,7 @@ export function buildingCard(v: PlayerView, id: string, slots?: { used: number; 
   let h = `<h2>${b.natural ? '✺' : b.wonder ? '★' : '⌂'} ${esc(b.name)}</h2><div class="meta">${b.natural ? 'natural wonder · every city whose land holds or borders it has this gift' : b.wonder ? `wonder · one city in the world may raise it · ${b.heldBy ? `stands in ${esc(b.heldBy)}` : 'not raised yet'}` : 'building'}${b.coastal ? ' · harbor: coastal cities only' : ''}</div>`;
   const does: string[] = [];
   if (b.ponderPower) does.push(`${b.ponderPower > 0 ? '+' : '−'}${Math.abs(b.ponderPower)} ponder power while it stands.`);
+  if (b.civ) does.push(...b.civ);
   for (const [r, n] of Object.entries(b.produces)) does.push(r === 'food' ? `+${n} Food limit while it stands.` : `+${n} ${v.resources[r]?.name ?? 'of something'} each turn.`);
   if (b.waterProduction) does.push(`+1 production for every ${b.waterProduction} water tiles the city holds.`);
   if (b.navalDiscount) does.push(`Ships cost ${Math.round(b.navalDiscount * 100)}% less to build here.`);

@@ -210,14 +210,24 @@ export function cityProduction(state: GameState, c: City, tiles: number[]): numb
   if (populationOn(state)) {
     let prod = state.settings.cityBaseProduction + cityCitizens(state, c, tiles).prod;
     if (worksOn(state) || neighbourhoodOn(state)) prod += extraOf(cityExtras(state, c, tiles), 'production');
-    return prod + marvelOf(state, c) + rulerProduction(state, c);
+    return prod + marvelOf(state, c) + rulerProduction(state, c) + civB(state, c, 'prod');
   }
   const land = tiles.filter(t => !isWater(state, t)).length;
   const water = tiles.length - land;
   let prod = state.settings.cityBaseProduction + Math.floor(land / 3) + Math.floor(water / 4);
   for (const b of c.buildings) { const w = state.content.buildings[b].waterProduction; if (w) prod += Math.floor(water / w); }
   if (worksOn(state) || neighbourhoodOn(state)) prod += extraOf(cityExtras(state, c, tiles), 'production');
-  return prod + marvelOf(state, c) + rulerProduction(state, c);
+  return prod + marvelOf(state, c) + rulerProduction(state, c) + civB(state, c, 'prod');
+}
+/** Civ 5 buildings: the cities' buildings are a fixed set by era with Civ 5's numbers. */
+export const civBuildingsOn = (state: GameState) => !!state.settings.mechanics?.civBuildings;
+type CivBKey = 'prod' | 'prodPct' | 'sci' | 'sciPerPop' | 'sciPct' | 'goldPct' | 'faith' | 'happy' | 'defense' | 'keep';
+/** Civ 5 buildings: one number summed over a city's buildings (0 when the option is off). */
+export function civB(state: GameState, c: City, key: CivBKey): number {
+  if (!civBuildingsOn(state)) return 0;
+  let n = 0;
+  for (const b of c.buildings) n += state.content.buildings[b]?.civ?.[key] ?? 0;
+  return n;
 }
 /** Natural wonders: production the marvel verb adds to this city (its buildings, and the gifts of nearby wonders). */
 function marvelOf(state: GameState, c: City): number {
@@ -297,7 +307,7 @@ function growCities(state: GameState, terr: Int32Array) {
     const grow = sad ? Math.floor(net / 2) : net;
     c.growth = (c.growth ?? 0) + grow;
     if (c.growth >= k.need) {
-      c.size++; c.growth = civGrowthOn(state) ? c.growth - k.need : 0;
+      c.size++; c.growth = (civGrowthOn(state) ? c.growth - k.need : 0) + Math.floor(k.need * Math.min(90, civB(state, c, 'keep')) / 100);
       event(state, 'growth', `${c.name} grew to size ${c.size}.`, [c.owner], c.tile, { city: c.id });
     } else if (c.growth < 0) {
       c.growth = 0;
@@ -400,6 +410,9 @@ export function happinessOf(state: GameState, pid: number, terr = territory(stat
   if (lux) parts.push({ label: `${lux} ${lux === 1 ? 'luxury' : 'luxuries'} flowing in`, amount: lux * HAPPY_LUXURY });
   const wonders = cities.reduce((s, c) => s + c.buildings.filter(b => state.content.buildings[b]?.wonder).length, 0);
   if (wonders) parts.push({ label: `${wonders} ${wonders === 1 ? 'wonder' : 'wonders'}`, amount: wonders * HAPPY_WONDER });
+  // Civ 5 buildings: arenas, zoos and stadiums cheer their city (no more than it has citizens)
+  const local = cities.reduce((s, c) => s + Math.min(Math.max(1, c.size ?? 1), civB(state, c, 'happy')), 0);
+  if (local) parts.push({ label: 'arenas and the like', amount: local });
   parts.push({ label: `${cities.length} ${cities.length === 1 ? 'city' : 'cities'}`, amount: -UNHAPPY_CITY * cities.length });
   if (populationOn(state)) { const pop = cities.reduce((s, c) => s + (c.size ?? 1), 0); const n = Math.floor(pop / 2); if (n) parts.push({ label: `${pop} citizens`, amount: -n }); }
   return { total: parts.reduce((s, x) => s + x.amount, 0), parts };
@@ -617,7 +630,7 @@ export const GIFT_WORDS: Record<Gift, string> = { production: 'production', thou
 /** Faith a realm makes each turn. */
 export function faithIncome(state: GameState, pid: number): number {
   const cities = citiesOf(state, pid);
-  return cities.length + 2 * cities.reduce((s, c) => s + c.buildings.filter(b => state.content.buildings[b]?.wonder).length, 0);
+  return cities.length + 2 * cities.reduce((s, c) => s + c.buildings.filter(b => state.content.buildings[b]?.wonder).length, 0) + cities.reduce((s, c) => s + civB(state, c, 'faith'), 0);
 }
 /** The cities that follow a realm's religion. */
 export const followersOf = (state: GameState, pid: number) => Object.values(state.cities).filter(c => c.faith === pid);
@@ -1743,10 +1756,23 @@ export function ponderBreakdown(state: GameState, p: PlayerState): { total: numb
   const c = state.content;
   const parts: PonderPart[] = [];
   const cities = citiesOf(state, p.id);
-  parts.push({ label: `${cities.length} ${cities.length === 1 ? 'city' : 'cities'}`, amount: cities.length * state.settings.cityPonderPower });
+  if (civTechOn(state)) {
+    // Civ 5 science: 1 a citizen, and 3 more in the capital
+    const pop = cities.reduce((s, x) => s + Math.max(1, x.size ?? 1), 0);
+    parts.push({ label: `${pop} ${pop === 1 ? 'citizen' : 'citizens'}`, amount: pop });
+    if (cities.some(x => x.capital)) parts.push({ label: 'capital', amount: CIV_CAPITAL_SCIENCE });
+  } else parts.push({ label: `${cities.length} ${cities.length === 1 ? 'city' : 'cities'}`, amount: cities.length * state.settings.cityPonderPower });
   const group = new Map<string, number>();
   const addG = (label: string, n: number) => { if (n) group.set(label, (group.get(label) ?? 0) + n); };
   for (const city of cities) for (const b of city.buildings) addG(c.buildings[b].name, c.buildings[b].ponderPower);
+  if (civBuildingsOn(state)) for (const city of cities) {
+    // Civ 5 buildings: science per citizen, flat, and a percent of the city's own science
+    const size = Math.max(1, city.size ?? 1);
+    const flat = civB(state, city, 'sci') + Math.floor(size * civB(state, city, 'sciPerPop'));
+    const own = (civTechOn(state) ? size + (city.capital ? CIV_CAPITAL_SCIENCE : 0) : state.settings.cityPonderPower) + city.buildings.reduce((s, b) => s + c.buildings[b].ponderPower, 0) + flat;
+    addG('libraries and schools', flat);
+    addG('universities and labs', Math.floor(own * civB(state, city, 'sciPct') / 100));
+  }
   if (worksOn(state) || neighbourhoodOn(state)) {
     const terr = territory(state);
     for (const city of cities) for (const x of cityExtras(state, city, cityTiles(state, city, terr))) if (x.gives === 'ponder') addG(x.label, x.amount);
@@ -2144,12 +2170,52 @@ function unlockerOf(state: GameState, key: 'unit' | 'building' | 'resource' | 's
 }
 /** Science aims straight at what it wants (no dead ends, no luck), so each step costs more than a ponder. */
 export const SCIENCE_FACTOR = 1.8;
+/** Civ 5 tech tree (with Science): Civ 5's tech costs by era, as a multiple of the first era's (Ancient 1 … Information 91) */
+export const CIV_ERA_COST = [1, 3.2, 8.8, 17, 29, 43, 62, 91];
+export const CIV_CAPITAL_SCIENCE = 3;
+export const civTechOn = (state: GameState) => scienceOn(state) && !!state.settings.mechanics?.civTech;
+const civPrereqCache = new WeakMap<object, Map<string, string[]>>();
+/**
+ * Civ 5 tech tree: a discovery needs every one of its discoveries of an earlier tier (as Civ 5 techs need all their
+ * prerequisites); one that names none needs the first discovery of the tier before (its own links first).
+ */
+export function civPrereqs(state: GameState, id: string): string[] {
+  const c = state.content;
+  let cache = civPrereqCache.get(c);
+  if (!cache) civPrereqCache.set(c, cache = new Map());
+  const hit = cache.get(id);
+  if (hit) return hit;
+  const lead = (x: string) => c.knowledge[x]?.partOf ?? x;
+  const k = c.knowledge[lead(id)];
+  const group = [k, ...(k.bundle ?? []).map(m => c.knowledge[m]).filter(Boolean)];
+  const out = new Set<string>();
+  for (const g of group) for (const src of g.sources) {
+    if (!src.startsWith('knowledge:')) continue;
+    const n = c.knowledge[src.slice(10)];
+    if (n && n.tier < k.tier && n.tree === k.tree) out.add(lead(n.id));
+  }
+  if (!out.size && k.tier > 1) {
+    const prev = Object.values(c.knowledge).filter(x => x.tier === k.tier - 1 && x.tree === k.tree && !x.partOf);
+    const pick = prev.find(x => k.related.includes(x.id)) ?? prev.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }))[0];
+    if (pick) out.add(pick.id);
+  }
+  const res = [...out];
+  cache.set(id, res);
+  return res;
+}
+/** Civ 5 tech tree: a tier's cost, its era's share of the Civ 5 cost curve (tier 1 costs what it always did). */
+export function civTierCost(state: GameState, tier: number): number {
+  const depth = Math.max(1, state.content.tree?.depth ?? 8);
+  const era = depth === 1 ? 0 : (tier - 1) * 7 / (depth - 1);
+  const lo = Math.floor(Math.min(7, Math.max(0, era))), hi = Math.min(7, lo + 1), f = era - lo;
+  return TIER_COST[1] * (CIV_ERA_COST[lo] * (1 - f) + CIV_ERA_COST[hi] * f);
+}
 /** Research a discovery costs (tier cost, less any mentors for related discoveries). Refinements: `tech:topic:level`. */
 export function researchCost(state: GameState, p: PlayerState, id: string): number {
   const wide = wideFactor(state, p.id);
   if (id.startsWith('tech:')) return Math.round(TIER_COST[Math.min(4, 1 + Number(id.split(':').pop()))] * SCIENCE_FACTOR * wide);
   const k = state.content.knowledge[id];
-  let cost = Math.round(TIER_COST[k.tier] * SCIENCE_FACTOR * wide);
+  let cost = Math.round((civTechOn(state) ? civTierCost(state, k.tier) : TIER_COST[k.tier]) * SCIENCE_FACTOR * wide);
   if (k.related.some(r => p.known.includes(r))) for (const e of FOOD_PASSIVE(state, p.globalEffects, 'mentor')) if (e.action.kind === 'mentor') cost -= e.action.amount;
   return Math.max(2, cost);
 }
@@ -2168,11 +2234,14 @@ export function researchable(state: GameState, p: PlayerState, id: string): bool
   if (id.startsWith('tech:')) return refinements(state, p).includes(id);
   const k = state.content.knowledge[id];
   if (!k || p.known.includes(id) || !inLane(k) || k.partOf) return false;
+  if (civTechOn(state) && !civPrereqs(state, id).every(n => p.known.includes(n))) return false;
   return tierAllowed(p, k.tier) && requirementsKnown(state, p, k) && k.sources.some(t => sourceOpen(state, p, t));
 }
 /** Refinements open to research: the next level of every topic whose subject the realm has. */
 export function refinements(state: GameState, p: PlayerState): string[] {
   const out: string[] = [];
+  // Civ 5 tech tree: discoveries only, no refinements
+  if (civTechOn(state)) return out;
   for (const topic of Object.keys(state.content.techs).sort()) {
     const lvl = p.techLevels[topic] ?? 0;
     const t = techFor(state.content, topic, lvl);
@@ -2186,7 +2255,7 @@ export function refinements(state: GameState, p: PlayerState): string[] {
  */
 function researchPlanner(state: GameState, p: PlayerState, keepFailures: boolean) {
   const c = state.content;
-  const memo = new Map<string, string[] | null>();
+  const memo = new Map<string, string[] | null>(), civTech = civTechOn(state);
   const plan = (id: string, stack: Set<string>): string[] | null => {
     if (p.known.includes(id)) return [];
     // a bundle's member is reached through its bundle
@@ -2202,6 +2271,8 @@ function researchPlanner(state: GameState, p: PlayerState, keepFailures: boolean
     // what it needs (the resources a unit or building is made of; with Learn in order, all its effect names) comes first
     let ok = true;
     for (const n of knowledgeNeeds(state, id)) { const pl = plan(n, stack); if (!pl) { ok = false; break; } parts.push(pl); }
+    // Civ 5 tech tree: every prerequisite first
+    if (ok && civTech) for (const n of civPrereqs(state, id)) { const pl = plan(n, stack); if (!pl) { ok = false; break; } parts.push(pl); }
     // then the cheapest open source
     let best: string[] | null = null;
     if (ok) for (const t of k.sources) {
@@ -2377,7 +2448,7 @@ function civCityBase(state: GameState, c: City, extra: number): number {
   const g = unitAt(state, c.tile);
   const garrison = g && g.owner === c.owner ? dieMean(g.defense) / 3 * unitHp(state, g) / maxHp(state, g) : 0;
   const walls = Math.max(0, dieMean(c.defense) - dieMean(state.content.cityDefense) + extra) * CIV_SCALE;
-  return 6 + 0.25 * Math.max(1, c.size ?? 1) + (c.capital ? 2.5 : 0) + walls + garrison + 50 * share * share + (state.terrain[c.tile] === 'hills' ? 3 : 0);
+  return 6 + 0.25 * Math.max(1, c.size ?? 1) + (c.capital ? 2.5 : 0) + walls + civB(state, c, 'defense') + garrison + 50 * share * share + (state.terrain[c.tile] === 'hills' ? 3 : 0);
 }
 function cityStrength(state: GameState, c: City, extra = 0): number {
   return Math.max(0.5, (civUnitsOn(state) ? civCityBase(state, c, extra) : dieMean(c.defense) + extra) * (1 - (1 - cityHp(state, c) / cityMaxHp(state, c)) / 3));
@@ -2992,6 +3063,18 @@ export function goldBreakdown(state: GameState, p: PlayerState): { income: GoldP
   for (const c of cities) for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b].effects, 'coin')) if (e.action.kind === 'coin') addG(state.content.buildings[b].name, e.action.amount);
   for (const e of FOOD_PASSIVE(state, p.globalEffects, 'coin')) if (e.action.kind === 'coin') addG(e.name || 'an ability', e.action.amount * (e.target === 'allCities' ? cities.length : 1));
   for (const [label, amount] of group) income.push({ label, amount });
+  if (civBuildingsOn(state)) {
+    // Civ 5 buildings: markets and banks add a share of what each city makes
+    const terr = territory(state);
+    const n = cities.reduce((s, c) => {
+      const pct = civB(state, c, 'goldPct');
+      if (!pct) return s;
+      const tiles = state.land && populationOn(state) ? cityCitizens(state, c, cityTiles(state, c, terr)).worked.reduce((m, t) => m + tileGold(state, t), 0) : 0;
+      const flat = c.buildings.reduce((m, b) => m + FOOD_PASSIVE(state, state.content.buildings[b].effects, 'coin').reduce((x, e) => x + (e.action.kind === 'coin' ? e.action.amount : 0), 0), 0);
+      return s + Math.floor((GOLD_PER_CITY + (c.capital ? GOLD_CAPITAL : 0) + tiles + flat) * pct / 100);
+    }, 0);
+    if (n) income.push({ label: 'markets and banks', amount: n });
+  }
   if (state.land && populationOn(state)) { const terr = territory(state); const n = cities.reduce((s, c) => s + cityCitizens(state, c, cityTiles(state, c, terr)).worked.reduce((m, t) => m + tileGold(state, t), 0), 0); if (n) income.push({ label: 'worked tiles', amount: n }); }
   const trade = tradeRoutesOn(state) ? routeGold(state, p.id) : 0;
   if (trade) income.push({ label: 'trade routes', amount: trade });
@@ -3242,6 +3325,8 @@ export function wonderCity(state: GameState, id: string): City | undefined {
   return Object.values(state.cities).find(c => c.buildings.includes(id));
 }
 /** Building slots a city has used (wonders take none). */
+/** Building slots a city has (Civ 5 buildings: no limit). */
+export const buildingSlotsOf = (state: GameState) => civBuildingsOn(state) ? Infinity : state.settings.buildingSlots;
 export function slotsUsed(state: GameState, c: City): number {
   return c.buildings.filter(b => !state.content.buildings[b]?.wonder).length;
 }
@@ -4150,7 +4235,7 @@ function endRound(state: GameState) {
       event(state, 'building', `${c.name} raised a ${state.content.works![id].name} nearby.`, [c.owner], tile);
     } else {
       const def = state.content.buildings[id];
-      if ((!def.wonder && slotsUsed(state, c) >= state.settings.buildingSlots) || c.buildings.includes(id)) { c.build = null; c.progress = 0; continue; }
+      if ((!def.wonder && slotsUsed(state, c) >= buildingSlotsOf(state)) || c.buildings.includes(id)) { c.build = null; c.progress = 0; continue; }
       if (def.wonder && wonderCity(state, id)) { c.build = null; c.progress = 0; continue; }
       for (const [r, n] of Object.entries(res)) p.resources[r] -= n;
       c.buildings.push(id);
@@ -4291,7 +4376,7 @@ export function buildBlocker(state: GameState, p: PlayerState, c: City, build: s
     if (b.wonder) {
       const holder = wonderCity(state, id);
       if (holder) return `already raised in ${holder.name}`;
-    } else if (slotsUsed(state, c) >= state.settings.buildingSlots) return 'no free building slot';
+    } else if (slotsUsed(state, c) >= buildingSlotsOf(state)) return 'no free building slot';
     if (b.coastal && !isCoastal(state, c)) return 'needs a coastal city';
     return null;
   }

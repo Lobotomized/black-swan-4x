@@ -11,7 +11,7 @@ import {
 } from './engine';
 import type { GridSpec } from './grid';
 import { STATS, LAND_YIELD, LAND_NAMES, type LandKind, GREAT_KINDS, type GreatKind, type Gift, type MinorKind } from './types';
-import type { Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
+import type { BuildingDef, Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
 import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOWN, AXES, POLE_STEPS, type SlotKind, type CardKind, type CityFocus, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
 
@@ -138,6 +138,8 @@ export interface AtlasNode {
 }
 export interface ViewBuilding {
   id: string; name: string; ponderPower: number; produces: Record<string, number>; effects: string[]; glyph: number;
+  /** Civ 5 buildings: what its numbers do, in words */
+  civ?: string[];
   cost?: number; resources?: Record<string, number>; coastal?: boolean; waterProduction?: number; navalDiscount?: number; known: boolean;
   /** Neighbourhood: what it gains from the tiles around its city, in words */
   adjacency?: string;
@@ -462,6 +464,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     const known = canBuildBuilding(state, p, id);
     const effects = keepEffects(b.effects);
     buildings[id] = {
+      ...(b.civ && Object.keys(b.civ).length ? { civ: civBuildingText(b.civ) } : {}),
       id, name: b.name, ponderPower: b.ponderPower, produces: Object.fromEntries(Object.entries(b.produces).filter(([r]) => r === 'food' || everything || knownResources(state, p).includes(r))),
       effects, glyph: b.glyph, cost: known ? b.cost : undefined, resources: known ? b.resources : undefined,
       coastal: b.coastal, waterProduction: b.waterProduction, navalDiscount: b.navalDiscount, known,
@@ -812,6 +815,7 @@ function unlockDoes(state: GameState, k: GameState['content']['knowledge'][strin
     if (b.wonder) out.push('A wonder: only one city in the world can raise it, and it takes no building slot.');
     if (b.coastal) out.push('Coastal cities only.');
     if (b.ponderPower) out.push(`${b.ponderPower > 0 ? '+' : '−'}${Math.abs(b.ponderPower)} ponder power while it stands.`);
+    if (b.civ) out.push(...civBuildingText(b.civ));
     for (const [r, n] of Object.entries(b.produces)) out.push(r === 'food' ? `+${n} Food limit while it stands.` : `+${n} ${c.resources[r]?.name ?? r} each turn.`);
     if (b.waterProduction) out.push(`+1 production for every ${b.waterProduction} water tiles the city holds.`);
     if (b.navalDiscount) out.push(`Ships cost ${Math.round(b.navalDiscount * 100)}% less to build there.`);
@@ -902,4 +906,19 @@ function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
     realms: state.players.filter(x => x.id !== pid && !x.wild && !x.minor).map(x => ({ id: x.id, name: x.name, color: x.color, alive: x.alive, met: met.has(x.id) })),
     relations: known.flatMap((a, i) => known.slice(i + 1).filter(b => state.players[a].truces[b] > state.turn).map(b => ({ a, b, until: state.players[a].truces[b] }))),
   };
+}
+
+/** Civ 5 buildings: a building's numbers, in words. */
+export function civBuildingText(f: NonNullable<BuildingDef['civ']>): string[] {
+  const out: string[] = [];
+  if (f.prod) out.push(`+${f.prod} production.`);
+  if (f.sci) out.push(`+${f.sci} science.`);
+  if (f.sciPerPop) out.push(`+1 science for every ${Math.round(1 / f.sciPerPop)} citizens.`);
+  if (f.sciPct) out.push(`+${f.sciPct}% of the city's science.`);
+  if (f.goldPct) out.push(`+${f.goldPct}% of the city's gold.`);
+  if (f.faith) out.push(`+${f.faith} faith.`);
+  if (f.happy) out.push(`+${f.happy} happiness (no more than the city's citizens).`);
+  if (f.defense) out.push(`+${f.defense} city strength.`);
+  if (f.keep) out.push(`Keeps ${f.keep}% of the Food box when the city grows.`);
+  return out;
 }
