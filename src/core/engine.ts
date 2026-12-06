@@ -621,6 +621,39 @@ export function connectedCities(state: GameState, pid: number): City[] {
   return cities.filter(c => !c.capital && seen.has(c.tile));
 }
 export const connectionGold = (c: City) => Math.round(1.1 * Math.max(1, c.size ?? 1));
+// ---------------------------------------------------------------- Civ 5 worker actions (optional)
+// With the Civ 5 tech tree and Workers: improvements on resources (pastures, plantations, camps, quarries, oil wells: see
+// the works), and clearing: a Worker cuts down a forest (with Mining; its wood gives the city 20 production, on Civ 5's
+// scale), clears a jungle (Bronze Working) or drains a marsh (Masonry), on its realm's land.
+export const civWorkerActionsOn = (state: GameState) => !!state.settings.mechanics?.civWorkerActions && workersOn(state) && !!state.content.knowledge.cv0?.model;
+type Clearing = { what: 'forest' | 'jungle' | 'marsh'; tech: string; cost: number };
+const CLEARINGS: Clearing[] = [{ what: 'forest', tech: 'Mining', cost: 12 }, { what: 'jungle', tech: 'Bronze Working', cost: 28 }, { what: 'marsh', tech: 'Masonry', cost: 24 }];
+/** Civ 5 worker actions: what clearing this tile would take (undefined: nothing here to clear). */
+export function clearingAt(state: GameState, t: number): Clearing | undefined {
+  const k = state.land?.[t];
+  return CLEARINGS.find(c => k ? k === c.what : state.terrain[t] === c.what);
+}
+export function clearProblem(state: GameState, u: Unit, terr = territory(state)): string | null {
+  if (!civWorkerActionsOn(state) || !isWorker(state, u) || u.carriedBy !== undefined) return 'unknown';
+  const cl = clearingAt(state, u.tile);
+  if (!cl) return 'nothing to clear here';
+  if (!knowsCiv(state, state.players[u.owner], cl.tech)) return 'not yet known to you';
+  const c = landCity(state, u.tile, terr);
+  if (!c || c.owner !== u.owner) return 'only on the land of your cities';
+  if (state.works?.[u.tile]) return 'a work stands there';
+  return null;
+}
+function finishClearing(state: GameState, u: Unit, terr: Int32Array) {
+  const cl = clearingAt(state, u.tile)!, t = u.tile;
+  state.terrain[t] = 'plains';
+  if (state.land) state.land[t] = cl.what === 'marsh' ? 'grassland' : 'plains';
+  let wood = '';
+  if (cl.what === 'forest') {
+    const c = landCity(state, t, terr);
+    if (c) { const n = Math.max(1, Math.round(20 * (state.content.units[state.content.settler]?.cost ?? 106) / 106)); c.progress += n; wood = ` Its wood gave ${c.name} ${n} production.`; }
+  }
+  event(state, 'building', `A Worker of ${state.players[u.owner].name} ${cl.what === 'forest' ? 'cut down a forest' : cl.what === 'jungle' ? 'cleared a jungle' : 'drained a marsh'}.${wood}`, [u.owner], t);
+}
 export function workerDef(): UnitTypeDef {
   return { id: 'worker', name: 'Worker', attack: [{ value: 1 }, { value: 1 }, { value: 1 }, { value: 2 }], defense: [{ value: 1 }, { value: 1 }, { value: 2 }, { value: 2 }],
     movement: 2, ponderPower: 0, canFound: false, canWork: true, domain: 'land', cost: 10, resources: {}, food: 1, tags: [], effects: [], tier: 0, sigil: 2 };
@@ -629,6 +662,7 @@ export const isWorker = (state: GameState, u: { type: string }) => !!state.conte
 /** Why this unit can't raise that work where it stands; null if it can. */
 export function workerProblem(state: GameState, u: Unit, workId: string, terr = territory(state)): string | null {
   if (workId === 'road' || workId === 'rail') return roadProblem(state, u, workId, terr);
+  if (workId === 'clear') return clearProblem(state, u, terr);
   const w = state.content.works?.[workId];
   if (!workersOn(state) || !w || !isWorker(state, u) || u.carriedBy !== undefined) return 'unknown';
   if (!canBuildWork(state, state.players[u.owner], workId)) return 'not yet known to you';
@@ -642,6 +676,14 @@ function updateWorkers(state: GameState, terr: Int32Array) {
     const job = u.working;
     if (!job) continue;
     if (u.tile !== job.tile || workerProblem(state, u, job.work, terr)) { delete u.working; continue; }
+    if (job.work === 'clear') {
+      const cost = clearingAt(state, u.tile)!.cost;
+      job.progress = Math.min(cost, job.progress + WORKER_RATE);
+      if (job.progress < cost) continue;
+      finishClearing(state, u, terr);
+      delete u.working;
+      continue;
+    }
     if (job.work === 'road' || job.work === 'rail') {
       const cost = job.work === 'road' ? ROAD_COST : RAIL_COST;
       job.progress = Math.min(cost, job.progress + WORKER_RATE);
@@ -917,7 +959,8 @@ export const BORDER_REACH = 3;
 export const borderNeed = (claimed: number) => Math.floor(20 + Math.pow(10 * claimed, 1.1));
 export function borderCulture(state: GameState, c: City): number {
   let n = 1;
-  for (const b of c.buildings) { const d = state.content.buildings[b]; if (!d) continue; if (d.wonder && !d.natural) n += 2; if (d.effects.some(e => state.content.effects[e]?.action.kind === 'culture')) n += 1; }
+  // each culture building adds what it makes (a Monument 2, an Opera House 3, ...), as Civ 5's borders grow with the city's culture
+  for (const b of c.buildings) { const d = state.content.buildings[b]; if (!d) continue; if (d.wonder && !d.natural) n += 2; for (const e of d.effects) { const a = state.content.effects[e]?.action; if (a?.kind === 'culture' && state.content.effects[e].trigger === 'passive') n += Math.max(1, a.amount); } }
   return n;
 }
 /** The tile a city would claim next (best Food and production, then nearest), or undefined. */
@@ -937,7 +980,8 @@ function growBorders(state: GameState) {
     b.points += borderCulture(state, c);
     if (b.points < borderNeed(b.claimed)) continue;
     const t = nextBorderTile(state, c);
-    if (t === undefined) continue;
+    // nothing left to claim: the culture waits (no more than one tile's worth)
+    if (t === undefined) { b.points = Math.min(b.points, borderNeed(b.claimed)); continue; }
     b.points -= borderNeed(b.claimed); b.claimed++;
     (c.bought ??= []).push(t);
     revealAround(state, state.players[c.owner], t, 1);
@@ -1015,6 +1059,7 @@ export function workSiteProblem(state: GameState, c: City, w: WorkDef, tile: num
   if (cityAt(state, tile)) return 'a city stands there';
   if (state.works?.[tile]) return 'a work already stands there';
   if (!w.terrains.includes(state.terrain[tile])) return `only on ${w.terrains.join(' or ')}`;
+  if (w.onResource && !w.onResource.includes(state.deposits[tile] ?? '')) return `only on ${w.onResource.map(r => state.content.resources[r]?.name ?? r).join(', ')}`;
   const u = unitAt(state, tile);
   if (u && u.owner !== c.owner && atWar(state, u.owner, c.owner)) return 'a foe stands there';
   return null;

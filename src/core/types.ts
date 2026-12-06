@@ -378,6 +378,8 @@ export interface WorkDef {
   adjacency?: Adjacency;
   /** Civ 5 improvements: what it adds to its own tile's yield, for the citizen who works it */
   civ?: { food?: number; prod?: number; gold?: number };
+  /** Civ 5 worker actions: it stands only on a tile holding one of these resources */
+  onResource?: string[];
 }
 
 export type KnowledgeKind = 'unit' | 'building' | 'resource' | 'bonus' | 'spell' | 'work';
@@ -616,6 +618,8 @@ export interface Mechanics {
   civEmbark: boolean;
   /** Roads and railroads (with the Civ 5 tech tree and Workers): faster moves, and Gold from cities joined to the capital */
   civRoads: boolean;
+  /** Civ 5 worker actions (with the Civ 5 tech tree and Workers): pastures, plantations, camps, quarries and oil wells on resources, and clearing forest, jungle and marsh */
+  civWorkerActions: boolean;
   /** Growing borders: each city gathers culture of its own and claims one more tile at a time, out to 3 tiles away */
   borderGrowth: boolean;
   /** Kinds of land: grassland, plains, tundra, snow, jungle, marsh, flood plains, oases, coast and ocean, each with its own yields */
@@ -645,7 +649,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */

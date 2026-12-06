@@ -103,7 +103,36 @@ export const CIV_TREE_SCALE = 8 / 45;
 
 type Item = { kind: 'unit' | 'building' | 'work' | 'resource'; id: string };
 
-export function applyCivTree(c0: Content): Content {
+/** Civ 5 worker actions: the improvements a Worker raises on a resource of their kind, each with its Civ 5 tech and yield */
+export const CIV_RESOURCE_WORKS: { name: string; tech: string; cost: number; prod?: number; gold?: number; food?: number; names: string[]; land: string[] }[] = [
+  { name: 'Pasture', tech: 'Animal Husbandry', cost: 13, prod: 1, names: ['Horses', 'Cattle', 'Sheep'], land: ['plains'] },
+  { name: 'Plantation', tech: 'Calendar', cost: 13, gold: 1, names: ['Wine', 'Silk', 'Spices', 'Sugar', 'Cotton', 'Incense', 'Dyes', 'Bananas', 'Citrus', 'Cocoa'], land: ['desert'] },
+  { name: 'Camp', tech: 'Trapping', cost: 13, gold: 1, names: ['Furs', 'Deer', 'Ivory', 'Truffles'], land: ['forest'] },
+  { name: 'Quarry', tech: 'Masonry', cost: 18, prod: 1, names: ['Stone', 'Marble'], land: ['hills', 'mountains'] },
+  { name: 'Oil Well', tech: 'Biology', cost: 18, prod: 1, names: ['Oil'], land: [] },
+];
+/** Civ 5 worker actions: the improvements on resources, added to the works (each resource of the land goes to one kind, by name, else by its land) */
+function addResourceWorks(c0: Content): Content {
+  const works = { ...(c0.works ?? {}) };
+  const land = Object.values(c0.resources).filter(r => !r.terrains.includes('water'));
+  const kindOf = (r: typeof land[0]) => CIV_RESOURCE_WORKS.findIndex(w => w.names.includes(r.name)) >= 0 ? CIV_RESOURCE_WORKS.findIndex(w => w.names.includes(r.name))
+    : CIV_RESOURCE_WORKS.findIndex(w => w.land.includes(r.terrains[0]));
+  CIV_RESOURCE_WORKS.forEach((spec, i) => {
+    const on = land.filter(r => kindOf(r) === i).map(r => r.id);
+    if (!on.length) return;
+    const id = `crw${i}`, gives = [spec.food ? `+${spec.food} Food` : '', spec.prod ? `+${spec.prod} production` : '', spec.gold ? `+${spec.gold} gold` : ''].filter(Boolean).join(', ');
+    works[id] = {
+      id, name: spec.name, tier: 1, cost: spec.cost, resources: {}, terrains: ['plains', 'forest', 'hills', 'mountains', 'desert'], glyph: 900 + i,
+      action: { kind: 'industry', amount: 0 }, onResource: on,
+      text: `Raised on ${on.map(r => c0.resources[r].name).join(', ')}: ${gives} on its tile, for the citizen who works it.`,
+      civ: { food: spec.food, prod: spec.prod, gold: spec.gold },
+    };
+  });
+  return { ...c0, works };
+}
+
+export function applyCivTree(c00: Content, workerActions = false): Content {
+  const c0 = workerActions && c00.works ? addResourceWorks(c00) : c00;
   const c: Content = { ...c0, knowledge: { ...c0.knowledge }, techs: { ...c0.techs } };
   const main = Object.values(c0.knowledge).filter(k => !k.tree);
   // what the old tree unlocked (each thing once), and the era it came in
@@ -126,6 +155,8 @@ export function applyCivTree(c0: Content): Content {
     ...(t.wonders ?? []).map(m => { const n = wonderName(m); return n ? byName('building', n) : undefined; }),
     ...(t.works ?? []).map(n => byName('work', n)), ...(t.res ?? []).map(n => byName('resource', n)),
   ].filter((x): x is Item => !!x));
+  // Civ 5 worker actions: each improvement on resources comes with its Civ 5 tech
+  CIV_RESOURCE_WORKS.forEach((spec, i) => { if (c0.works?.[`crw${i}`]) { const at = CIV_TREE.findIndex(t => t.civ === spec.tech); plan[at].push({ kind: 'work', id: `crw${i}` }); items.push({ kind: 'work', id: `crw${i}`, tier: 1 }); } });
   const placed = new Set(plan.flat().map(i => `${i.kind}:${i.id}`));
   // anything else the old tree unlocked: resources other than the strategic ones are known from the start (as in Civ 5,
   // where they are on the map from the first turn); the rest goes to the tech of its era with the fewest unlocks

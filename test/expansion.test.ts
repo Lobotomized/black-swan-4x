@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs, civPrereqs, civTierCost, civB, ponderBreakdown, refinements, tileGold, civSupply, cityCitizens, grantKnowledge, validPath, embarked, roadProblem, stepCost, connectedCities } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs, civPrereqs, civTierCost, civB, ponderBreakdown, refinements, tileGold, civSupply, cityCitizens, grantKnowledge, validPath, embarked, roadProblem, stepCost, connectedCities, clearProblem, borderCulture } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
 import { PRESETS } from '../src/core/presets';
 import { GREAT_KINDS } from '../src/core/types';
@@ -898,5 +898,44 @@ describe('Roads and railroads', () => {
     const u = Object.values(s.units)[0];
     s.roads = { [u.tile]: 2 };
     expect(stepCost(s, u, u.tile, u.tile)).toBe(1);
+  });
+});
+
+describe('Civ 5 worker actions', () => {
+  const civ = PRESETS.find(x => x.id === 'civilization')!;
+  it('improvements on resources come with their Civ 5 tech; a Worker cuts down a forest for production', () => {
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: civ.mechanics, expansion: civ.settings } as any);
+    const works = Object.values(s.content.works!).filter(w => w.onResource);
+    expect(works.length).toBeGreaterThan(0);
+    const K = s.content.knowledge;
+    for (const w of works) expect(Object.values(K).some(k => k.unlocks.work === w.id && (k.model ?? K[k.partOf!]?.model))).toBe(true);
+    const camp = works.find(w => w.name === 'Camp');
+    if (camp) expect(Object.values(K).find(k => k.unlocks.work === camp.id && (k.model === 'Trapping' || K[k.partOf ?? '']?.model === 'Trapping'))).toBeTruthy();
+    const p = s.players[0];
+    const cap = citiesOf(s, 0)[0] ?? foundCity(s, 0, unitsOf(s, 0).find(u => u.type === s.content.settler)!.tile, false);
+    const t = cityTiles(s, cap).find(x => x !== cap.tile && !unitAt(s, x) && s.terrain[x] !== 'water')!;
+    s.terrain[t] = 'forest'; if (s.land) s.land[t] = 'forest';
+    const wk = Object.values(s.content.units).find(u => u.canWork)!;
+    const w = spawnUnit(s, 0, wk.id, t);
+    expect(clearProblem(s, w)).toMatch(/not yet known/);
+    grantKnowledge(s, p, Object.values(K).find(k => k.model === 'Mining')!.id, 'science');
+    expect(clearProblem(s, w)).toBeNull();
+    w.working = { work: 'clear', tile: t, progress: 8 };
+    const before = cap.progress;
+    const t0 = s.turn;
+    for (let i = 0; i < 300 && s.terrain[t] === 'forest' && s.turn < t0 + 6; i++) resolveTurn(s, [{ player: 0, units: [] }, { player: 1, units: [] }] as any);
+    expect([s.turn - t0, w.working?.progress, s.terrain[t]]).toEqual([s.turn - t0, undefined, 'plains']);
+    expect(cap.progress).toBeGreaterThan(before);
+  });
+});
+
+describe('Growing borders with all of a city\'s culture', () => {
+  const civ = PRESETS.find(x => x.id === 'civilization')!;
+  it('a Monument adds its 2 culture to the borders, not 1', () => {
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: civ.mechanics, expansion: civ.settings } as any);
+    const c = citiesOf(s, 0)[0] ?? foundCity(s, 0, unitsOf(s, 0).find(u => u.type === s.content.settler)!.tile, false);
+    const before = borderCulture(s, c);
+    c.buildings.push(Object.values(s.content.buildings).find(b => b.name === 'Monument')!.id);
+    expect(borderCulture(s, c) - before).toBe(2);
   });
 });
