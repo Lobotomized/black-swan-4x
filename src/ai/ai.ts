@@ -6,7 +6,7 @@ import { actionPointsOn, affordableOrders, spendsAp,
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
   defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
-  policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, siegeOn } from '../core/engine';
+  policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { SpellCast, CivicDef, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
 import { TERRAINS } from '../core/types';
@@ -514,7 +514,10 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   // a unit that drains ponder power is only worth it if pondering stays healthy (or we're losing a war)
   const drainOk = (u: UnitTypeDef) => u.ponderPower >= 0 || o.losing || power + u.ponderPower >= cities * 2;
   const buildable = (id: string) => buildBlocker(state, p, c, id) === null;
-  const allUnitOpts = Object.values(content.units).filter(u => u.id !== content.settler && canBuildUnit(state, p, u.id) && res(u.resources) && feeds(u.id) && drainOk(u) && buildable(`unit:${u.id}`));
+  // strategic resources: a unit needs a free slot of each resource it holds (nothing comes in over time)
+  const slots = strategicOn(state) ? strategicSlots(state, p.id) : null;
+  const unitRes = (u: UnitTypeDef) => slots ? !unitShortfall(state, p, u.id, slots).length : res(u.resources);
+  const allUnitOpts = Object.values(content.units).filter(u => u.id !== content.settler && canBuildUnit(state, p, u.id) && unitRes(u) && feeds(u.id) && drainOk(u) && buildable(`unit:${u.id}`));
   const unitOpts = allUnitOpts.filter(u => !u.support && !cityOnly(state, { type: u.id }));
   const landOpts = unitOpts.filter(u => u.domain !== 'water' && !u.support && !(u.ponderPower > 0 && dieMean(u.attack) < 4));
   // Support units: one for every three fighters, once there are three

@@ -558,6 +558,8 @@ export interface Mechanics {
   winDiplo: boolean;
   /** Even eras: every tier of the knowledge tree holds about as many discoveries (new ideas fill the thin upper tiers) */
   evenEras: boolean;
+  /** Strategic resources: units no longer use up resources; each source of a resource supports a few units that need it, while they live */
+  strategic: boolean;
 }
 export const DEFAULT_MECHANICS: Mechanics = {
   food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false,
@@ -565,7 +567,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -588,8 +590,9 @@ export const SETTLER_GROWTH_RANGE: [number, number] = [10, 100];
 export const START_UNITS_RANGE: [number, number] = [1, 5];
 export const BASIC_UNITS_RANGE: [number, number] = [1, 4];
 export const WIDE_COST_RANGE: [number, number] = [1, 20];
-export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number }
-export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5 };
+export const STRATEGIC_RANGE: [number, number] = [1, 6]; // units per source
+export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number }
+export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2 };
 export interface VictorySettings { dominionPct: number; holdTurns: number; scoreTurns: number; foodSurplus: number; stockpile: number; /** Science victory only */ sciencePct?: number; /** Culture victory only */ cultureBranches?: number }
 export const DEFAULT_VICTORY: Required<VictorySettings> = { dominionPct: 50, holdTurns: 10, scoreTurns: 150, foodSurplus: 20, stockpile: 500, sciencePct: 90, cultureBranches: 5 };
 /** Real time: seconds between turns. */
@@ -904,6 +907,8 @@ export interface GameSettings {
   basicUnits?: string[];
   /** Wide empires learn slower: % more thought or research per discovery for each city past the first (only with that option) */
   wideCost?: number;
+  /** Strategic resources: how many units each source of a resource supports (only with that option) */
+  strategicPer?: number;
   /** roaming monsters, when any are in play */
   monsters?: MonsterSettings;
   /** late-game pressure: from this turn on, every `erosionEvery` turns each city's walls lose their highest face */

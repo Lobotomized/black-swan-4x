@@ -64,7 +64,7 @@ export function resChips(v: PlayerView, req: Record<string, number> | undefined)
     const r = v.resources[rid];
     const st = resStatus(v, rid, n);
     const name = r ? r.name : 'an unknown resource';
-    const have = r ? ` (you have ${r.amount}${r.income ? `, +${r.income}/turn` : ''})` : '';
+    const have = r?.slots ? ` (your units hold ${r.slots.used} of the ${r.slots.cap} your sources support)` : r ? ` (you have ${r.amount}${r.income ? `, +${r.income}/turn` : ''})` : '';
     return `<span class="rchip ${st}" data-res="${r ? esc(rid) : ''}" title="${esc(`${n} ${name}${have}: ${STATUS_TIP[st]}`)}">${resourceSVG(r ? r.glyph : null, 15, st === 'missing')}<b>${n}</b>${r ? '' : '<i>?</i>'}</span>`;
   }).join('');
 }

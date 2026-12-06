@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, resolveTurn, unitCost, unitsOf, wideFactor } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor } from '../src/core/engine';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
 import type { GameState } from '../src/core/types';
 
@@ -225,5 +225,39 @@ describe('even eras', () => {
     for (const [id, k] of Object.entries(off.knowledge)) expect(on.knowledge[id]).toEqual(k);
     // the new ideas follow the era before
     for (const k of Object.values(on.knowledge).filter(k => !off.knowledge[k.id] && !k.tree && k.kind === 'bonus' && k.tier > 1)) for (const r of k.related) expect(on.knowledge[r].tier).toBe(k.tier - 1);
+  });
+});
+
+describe('strategic resources', () => {
+  it('a unit uses nothing up; each source supports only so many units', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { strategic: true }, expansion: { strategic: 2 } });
+    expect(s.settings.strategicPer).toBe(2);
+    const u = Object.values(s.content.units).find(x => !x.monster && !x.canFound && Object.keys(x.resources).length === 1)!;
+    const [r, n] = Object.entries(u.resources)[0];
+    const p = s.players[0];
+    const kid = Object.values(s.content.knowledge).find(k => k.unlocks.resource === r)!.id;
+    p.known.push(kid);
+    // no source: short however big the stockpile
+    p.resources[r] = 999;
+    expect(unitShortfall(s, p, u.id, {}).map(x => x[0])).toEqual([r]);
+    // pretend sources: one source supports 2
+    const slots = { [r]: { used: 0, cap: 2 } };
+    expect(unitShortfall(s, p, u.id, slots)).toEqual([]);
+    expect(unitShortfall(s, p, u.id, { [r]: { used: 2, cap: 2 } }).map(x => x[0])).toEqual([r]);
+    // living units hold their share
+    const c = citiesOf(s, 0)[0];
+    spawnUnit(s, 0, u.id, c.tile);
+    const before = strategicSlots(s, 0)[r]?.used ?? 0;
+    spawnUnit(s, 0, u.id, c.tile);
+    expect(strategicSlots(s, 0)[r].used).toBe(before + 1); // one slot, whatever amount it lists
+    expect(s.events[0].text).toContain('each source of a resource supports 2');
+  });
+  it('off: units spend the stockpile', () => {
+    const s = createGame({ seed: 7, players: two });
+    const u = Object.values(s.content.units).find(x => !x.monster && !x.canFound && Object.keys(x.resources).length === 1)!;
+    const [r, n] = Object.entries(u.resources)[0];
+    s.players[0].resources[r] = n;
+    expect(unitShortfall(s, s.players[0], u.id)).toEqual([]);
+    expect(s.settings.strategicPer).toBeUndefined();
   });
 });

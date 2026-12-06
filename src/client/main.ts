@@ -2,7 +2,7 @@
 import { Grid } from '../core/grid';
 import type { GridShape } from '../core/grid';
 import type { SpellCast, DealTerms, DiploOrder, Orders, SettingChoice, Topic } from '../core/types';
-import { CITY_FOCI, type CityFocus, BREADTH_RANGE, SEASON_RANGE, MAP_SIZE_RANGE, DRAFT_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SCIENCE_PCT_RANGE, CULTURE_BRANCHES_RANGE, BASIC_UNITS_RANGE, WIDE_COST_RANGE, CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
+import { CITY_FOCI, type CityFocus, BREADTH_RANGE, SEASON_RANGE, MAP_SIZE_RANGE, DRAFT_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SCIENCE_PCT_RANGE, CULTURE_BRANCHES_RANGE, BASIC_UNITS_RANGE, WIDE_COST_RANGE, STRATEGIC_RANGE, CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PRESETS, presetMechanics, presetTree, type Preset as ModePreset } from '../core/presets';
 import { TREE_BLUEPRINTS, TREE_CHOICES, blueprintOf } from '../core/trees';
@@ -206,7 +206,7 @@ const SEASON_MARK: Record<string, string> = { spring: '❀', summer: '☀', autu
 /** The rules in play, as a strip of marks at the bottom of the map; each explains itself on hover or tap. */
 const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
-  winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁', winScience: '⚛', winCulture: '❦', winDiplo: '☮', evenEras: '☰',
+  winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁', winScience: '⚛', winCulture: '❦', winDiplo: '☮', evenEras: '☰', strategic: '⛓',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
   works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐',
 };
@@ -2029,7 +2029,7 @@ let shape: GridShape | 'random' = 'random';
  */
 interface Preset { label: string; value: SettingChoice; tip: string }
 interface SettingDef { key: string; title: string; help: string; presets: Preset[]; full: [number, number]; step: number; dflt: SettingChoice; fmt: (n: number) => string; range: (lo: number, hi: number) => string }
-const SETTINGS: Record<'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+const SETTINGS: Record<'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
   draftCards: {
     key: 'draftCards', title: 'Cards dealt', help: 'How many mechanics the deal hands out.',
     presets: [
@@ -2048,6 +2048,16 @@ const SETTINGS: Record<'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' |
       { label: 'Huge', value: 2.5, tip: '×2.5' },
     ],
     full: MAP_SIZE_RANGE, step: 0.1, dflt: 1, fmt: n => `×${n}`, range: (a, b) => `×${a}-${b}`,
+  },
+  strategic: {
+    key: 'strategic', title: 'Units per source', help: 'How many units each source of a resource supports: a deposit your cities work, or a building or work that yields it.',
+    presets: [
+      { label: 'Scarce', value: 1, tip: '1 a source' },
+      { label: 'Standard', value: 2, tip: '2 a source' },
+      { label: 'Ample', value: [3, 4], tip: '3-4 a source' },
+      { label: 'Rich', value: [5, 6], tip: '5-6 a source' },
+    ],
+    full: STRATEGIC_RANGE, step: 1, dflt: 2, fmt: n => `${n} a source`, range: (a, b) => `${a}-${b} a source`,
   },
   wideCost: {
     key: 'wideCost', title: 'How much slower', help: 'How much more thought (or research) each discovery costs for every city past your first. At 5%, a realm of 9 cities pays 140%.',
@@ -2261,6 +2271,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   winScore: { title: 'Score', help: 'When the time limit is reached, the highest score wins. Score: cities ×10, discoveries ×3, buildings ×2, units, wealth, and acclaim.', off: 'Off: no time limit.' },
   winCentre: { title: 'Hold the centre', help: 'A tile near the middle of the map is marked. Hold it (a unit on it, or inside your borders) for some rounds in a row.', off: 'Off.' },
   winFood: { title: 'Food surplus', help: 'Needs Food. Keep enough Food to spare for some rounds in a row.', off: 'Off.' },
+  strategic: { title: 'Strategic resources', help: 'Units no longer use up the resources they need. Instead a unit holds them while it lives, and each source of a resource (a deposit your cities work, or a building or work that yields it) supports only a few such units. Lose the source, and you cannot raise more until a unit falls. Buildings still spend resources as before.', off: 'Off: raising a unit spends the resources it needs from your stockpile.' },
   evenEras: { title: 'Even eras', help: 'Every tier (era) of the knowledge tree holds about as many discoveries. Generated trees grow thin toward the top; with this on, new ideas (realm-wide abilities, each following a discovery or two of the era before) fill the upper tiers up to the average.', off: 'Off: the tree narrows toward the top.' },
   winScience: { title: 'Science', help: 'Know a share of the knowledge tree: the first realm to learn that much of it wins.', off: 'Off.' },
   winCulture: { title: 'Culture', help: 'Only with Social policies. Complete a number of policy branches (every policy in each adopted): the first realm to do it wins.', off: 'Off.' },
@@ -2454,7 +2465,7 @@ function showMenu() {
     <section class="menu-sec"><h2>Knowledge tree</h2><div class="${customChoice ? 'disabled-setting' : ''}">${prebuiltRow()}</div><div class="${blueprintOf(prebuilt) || customChoice ? 'disabled-setting' : ''}">${settingRow('depth')}${settingRow('breadth')}</div>${toggleRow('evenEras')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
     <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civics')}${toggleRow('characters')}${toggleRow('gold')}<div class="${toggles.population === false ? 'disabled-setting' : ''}">${toggleRow('housing')}</div>${toggleRow('amenities')}</section>
     <section class="menu-sec"><h2>Expansion</h2>${toggleRow('settlerStart')}${toggleRow('startUnits')}${toggles.startUnits !== false ? settingRow('startUnits') : ''}${toggleRow('basicUnits')}${toggles.basicUnits !== false ? settingRow('basicUnits') : ''}${toggleRow('wideCost')}${toggles.wideCost !== false ? settingRow('wideCost') : ''}${toggleRow('cityCap')}${toggles.cityCap !== false ? settingRow('cityCap') : ''}${toggleRow('settlerCost')}${toggles.settlerCost !== false ? settingRow('settlerGrowth') : ''}</section>
-    <section class="menu-sec"><h2>World</h2>${toggleRow('ruins')}${toggleRow('naturalWonders')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
+    <section class="menu-sec"><h2>World</h2>${toggleRow('strategic')}${toggles.strategic !== false ? settingRow('strategic') : ''}${toggleRow('ruins')}${toggleRow('naturalWonders')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}${toggleRow('ranged')}</div>${toggleRow('support')}${toggleRow('siegeEngines')}${toggleRow('razeCities')}</section>
     <section class="menu-sec"><h2>Diplomacy</h2>
@@ -2517,7 +2528,7 @@ function showMenu() {
   document.getElementById('m-add')?.addEventListener('click', () => { seats.push({ name: PLAYER_NAMES[seats.length], isAI: true }); showMenu(); });
   document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
-  const choices = () => ({ prebuilt, tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mapSize: setup.mapSize, draftCards: setup.draftCards, expansion: { wideCost: setup.wideCost, basicUnits: setup.basicUnits, cityCap: setup.cityCap, settlerGrowth: setup.settlerGrowth, startUnits: setup.startUnits }, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile, sciencePct: setup.sciencePct, cultureBranches: setup.cultureBranches } });
+  const choices = () => ({ prebuilt, tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mapSize: setup.mapSize, draftCards: setup.draftCards, expansion: { strategic: setup.strategic, wideCost: setup.wideCost, basicUnits: setup.basicUnits, cityCap: setup.cityCap, settlerGrowth: setup.settlerGrowth, startUnits: setup.startUnits }, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile, sciencePct: setup.sciencePct, cultureBranches: setup.cultureBranches } });
   /** the chosen custom set, unless it has broken references (then the match is not started) */
   const customOk = (seed: number): { custom?: CustomSet } | null => {
     const custom = customFor(seed);

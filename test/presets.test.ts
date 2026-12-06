@@ -7,11 +7,11 @@ import { createGame, resolveSetup } from '../src/gen/game';
 import { validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
 
-const KEYS = ['draftCards', 'mapSize', 'depth', 'breadth', 'food', 'tick', 'seasons', 'monsterDensity', 'monsterStrength', 'cityCap', 'settlerGrowth', 'startUnits', 'basicUnits', 'wideCost', ...Object.keys(DEFAULT_VICTORY)];
+const KEYS = ['draftCards', 'mapSize', 'depth', 'breadth', 'food', 'tick', 'seasons', 'monsterDensity', 'monsterStrength', 'cityCap', 'settlerGrowth', 'startUnits', 'basicUnits', 'wideCost', 'strategic', 'sciencePct', 'cultureBranches', ...Object.keys(DEFAULT_VICTORY)];
 const optionsOf = (id: string, seed: number) => {
   const p = PRESETS.find(x => x.id === id)!;
   const st = (k: string) => (p.allRandom ? 'random' : p.settings?.[k]);
-  return { seed, players: [{ isAI: true }, { isAI: true }, { isAI: true }], mechanics: presetMechanics(p), tree: { depth: st('depth'), breadth: st('breadth') }, food: st('food'), mapSize: st('mapSize'), draftCards: st('draftCards'), seasons: st('seasons'), monsters: { density: st('monsterDensity'), strength: st('monsterStrength') }, expansion: { cityCap: st('cityCap'), settlerGrowth: st('settlerGrowth'), startUnits: st('startUnits'), basicUnits: st('basicUnits'), wideCost: st('wideCost') }, prebuilt: presetTree(p) } as never;
+  return { seed, players: [{ isAI: true }, { isAI: true }, { isAI: true }], mechanics: presetMechanics(p), tree: { depth: st('depth'), breadth: st('breadth') }, food: st('food'), mapSize: st('mapSize'), draftCards: st('draftCards'), seasons: st('seasons'), monsters: { density: st('monsterDensity'), strength: st('monsterStrength') }, expansion: { cityCap: st('cityCap'), settlerGrowth: st('settlerGrowth'), startUnits: st('startUnits'), basicUnits: st('basicUnits'), wideCost: st('wideCost'), strategic: st('strategic') }, prebuilt: presetTree(p) } as never;
 };
 
 describe('preset modes', () => {

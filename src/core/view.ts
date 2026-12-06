@@ -6,7 +6,7 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
@@ -136,6 +136,8 @@ export interface ViewResource {
   id: string; name: string; terrains: Terrain[]; amount: number; glyph: number;
   /** per turn from your territory and buildings */
   income: number;
+  /** Strategic resources: units holding it, and how many its sources support */
+  slots?: { used: number; cap: number };
   neededBy: { kind: 'unit' | 'building'; id: string; name: string; amount: number }[];
 }
 export interface ViewEffect extends Pick<Effect, 'id' | 'name' | 'text'> {
@@ -486,7 +488,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
         addType(u.id);
         const id = `unit:${u.id}`;
         const blocked = buildBlocker(state, p, city, id) ?? undefined;
-        opts.push({ id, label: u.name, cost: buildCost(state, city, id), resources: u.resources, kind: 'unit', food: fed ? typeFood(state, u.id) : 0, affordable: resOk(u.resources) && spare >= typeFood(state, u.id), blocked });
+        opts.push({ id, label: u.name, cost: buildCost(state, city, id), resources: u.resources, kind: 'unit', food: fed ? typeFood(state, u.id) : 0, affordable: (strategicOn(state) ? !unitShortfall(state, p, u.id).length : resOk(u.resources)) && spare >= typeFood(state, u.id), blocked });
       }
       for (const b of Object.values(c.buildings)) if (canBuildBuilding(state, p, b.id)) {
         const id = `building:${b.id}`;
@@ -519,13 +521,14 @@ export function viewFor(state: GameState, pid: number): PlayerView {
 
   const known = new Set(everything ? Object.keys(c.resources) : knownResources(state, p));
   const income = resourceIncome(state, pid, terr);
+  const slots = strategicOn(state) ? strategicSlots(state, pid, terr) : null;
   const resources: PlayerView['resources'] = {};
   for (const r of known) {
     const d = c.resources[r];
     const neededBy: ViewResource['neededBy'] = [];
     for (const u of Object.values(c.units)) if (u.resources[r] && canBuildUnit(state, p, u.id)) neededBy.push({ kind: 'unit', id: u.id, name: u.name, amount: u.resources[r] });
     for (const b of Object.values(c.buildings)) if (b.resources[r] && canBuildBuilding(state, p, b.id)) neededBy.push({ kind: 'building', id: b.id, name: b.name, amount: b.resources[r] });
-    resources[r] = { id: r, name: d.name, terrains: d.terrains, amount: p.resources[r] ?? 0, glyph: d.glyph, income: income[r] ?? 0, neededBy };
+    resources[r] = { id: r, name: d.name, terrains: d.terrains, amount: p.resources[r] ?? 0, glyph: d.glyph, income: income[r] ?? 0, neededBy, ...(slots ? { slots: slots[r] ?? { used: 0, cap: 0 } } : {}) };
   }
   const eatGroup = new Map<string, number>();
   const cityCount = citiesOf(state, pid).length;

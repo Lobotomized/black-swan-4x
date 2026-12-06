@@ -516,6 +516,23 @@ export function buildResources(state: GameState, build: string): Record<string, 
   return kind === 'unit' ? state.content.units[id].resources : kind === 'work' ? state.content.works![id].resources : state.content.buildings[id].resources;
 }
 
+/** Strategic resources: units hold what they need while they live, and each source supports a few of them. */
+export const strategicOn = (state: GameState) => !!state.settings.mechanics?.strategic;
+/** For each resource: how many the realm's living units hold, and how many its sources support (sources: deposits worked, buildings and works, by their yield). */
+export function strategicSlots(state: GameState, pid: number, terr = territory(state)): Record<string, { used: number; cap: number }> {
+  const per = state.settings.strategicPer ?? 2, out: Record<string, { used: number; cap: number }> = {};
+  for (const [r, n] of Object.entries(resourceIncome(state, pid, terr))) out[r] = { used: 0, cap: Math.round(n / DEPOSIT_YIELD * per) };
+  // each unit holds one slot of every resource it needs, whatever the amount it lists
+  for (const u of unitsOf(state, pid)) for (const r of Object.keys(state.content.units[u.type]?.resources ?? {})) (out[r] ??= { used: 0, cap: 0 }).used += 1;
+  return out;
+}
+/** The resources a unit of this kind would lack, as [resource, needed, free]; with strategic resources, by free slots, else by the stockpile. */
+export function unitShortfall(state: GameState, p: PlayerState, typeId: string, slots?: Record<string, { used: number; cap: number }>): [string, number, number][] {
+  const res = state.content.units[typeId]?.resources ?? {};
+  if (!strategicOn(state)) return Object.entries(res).filter(([r, n]) => (p.resources[r] ?? 0) < n).map(([r, n]) => [r, n, p.resources[r] ?? 0]);
+  const sl = slots ?? strategicSlots(state, p.id);
+  return Object.keys(res).map((r): [string, number, number] => [r, 1, Math.max(0, (sl[r]?.cap ?? 0) - (sl[r]?.used ?? 0))]).filter(([, n, free]) => free < n);
+}
 /** Resources each city's territory yields per turn, for a player's known resources. */
 export function resourceIncome(state: GameState, pid: number, terr = territory(state)): Record<string, number> {
   const p = state.players[pid];
@@ -3461,13 +3478,15 @@ function endRound(state: GameState) {
     const cost = buildCost(state, c, c.build);
     const res = buildResources(state, c.build);
     if (c.progress < cost) continue;
-    const missing = Object.entries(res).filter(([r, n]) => (p.resources[r] ?? 0) < n);
+    // strategic resources: a unit needs free slots, not a stockpile, and uses nothing up
+    const strat = kind === 'unit' && strategicOn(state);
+    const missing = strat ? unitShortfall(state, p, id).map(([r, n]) => [r, n] as [string, number]) : Object.entries(res).filter(([r, n]) => (p.resources[r] ?? 0) < n);
     if (missing.length) {
       c.progress = cost;
       if (c.stalled !== c.build) {
         c.stalled = c.build;
         const what = kind === 'unit' ? state.content.units[id].name : kind === 'work' ? state.content.works![id].name : state.content.buildings[id].name;
-        const need = missing.map(([r, n]) => `${n} ${state.content.resources[r].name} (have ${p.resources[r] ?? 0})`).join(', ');
+        const need = strat ? missing.map(([r]) => `${state.content.resources[r].name} (no free source: every one supports units already)`).join(', ') : missing.map(([r, n]) => `${n} ${state.content.resources[r].name} (have ${p.resources[r] ?? 0})`).join(', ');
         event(state, 'stalled', `Production of ${what} in ${c.name} stalled: needs ${need}.`, [c.owner], c.tile, { city: c.id, resources: missing.map(m => m[0]) });
       }
       continue;
@@ -3487,7 +3506,7 @@ function endRound(state: GameState) {
       }
       const t = spawnTile(state, c, state.content.units[id], c.owner);
       if (t === undefined) { c.progress = cost; continue; }
-      for (const [r, n] of Object.entries(res)) p.resources[r] -= n;
+      if (!strat) for (const [r, n] of Object.entries(res)) p.resources[r] -= n;
       spawnUnit(state, c.owner, id, t);
       c.progress = 0; c.stalled = undefined;
       if (id === state.content.settler) c.build = null;
