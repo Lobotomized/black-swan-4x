@@ -171,6 +171,9 @@ function applyView(v: PlayerView) {
   const animate = !!view && view.me === v.me && (v.turn !== view.turn || (!!v.mechanics.sequential && !!v.mechanics.instantMoves));
   const newTurn = !view || v.turn !== view.turn || v.me !== view.me || (v.turnOrder?.step ?? 0) !== (view.turnOrder?.step ?? 0);
   const hadView = !!view;
+  // Moves at once: what a move just now led to (a battle, a ruin, a city taken) is told at once
+  const told = !newTurn && view && view.me === v.me && v.mechanics.sequential && v.mechanics.instantMoves
+    ? v.events.filter(e => !view!.events.some(o => o.text === e.text && o.step === e.step && o.tile === e.tile)) : [];
   view = v;
   grid = new Grid(v.grid);
   overlay.hidden = true;
@@ -209,6 +212,7 @@ function applyView(v: PlayerView) {
   if (sel?.kind === 'city' && !v.cities.some(c => c.id === sel.id)) selection = null;
   renderer.plannedPaths = paths;
   drawTop();
+  if (told.length) toast(told.map(e => e.text).join(' '), 6000);
   if (newTurn && v.events.length && v.turn > 1 && (!selection || selection.kind === 'log')) selection = { kind: 'log' };
   // nothing chosen to ponder: ask, and explain how it works
   if (newTurn && v.dealt && v.turn <= 1 && dealSeen !== v.seed) selection = { kind: 'deal' };
@@ -800,6 +804,12 @@ function onTap(tile: number) {
       }
       if (pendingMove !== null) { pendingMove = null; hideToast(); }
       if (!canOrder(sel.id)) return;
+      // Moves at once: no attack on a realm you are at peace with (say so, rather than nothing happening)
+      if (instant()) {
+        const foe = v.units.find(x => x.tile === tile && !x.mine)?.owner ?? v.cities.find(c => c.tile === tile && !c.mine)?.owner;
+        const until = foe !== undefined ? v.players[foe]?.truceUntil : undefined;
+        if (foe !== undefined && until !== undefined && until > v.turn) { toast(`You are at peace with ${v.players[foe].name}${until < 1e8 ? ` until turn ${until}` : ''}: no attacks on them.`, 4000); return; }
+      }
       found.delete(sel.id); workOrder.delete(sel.id);
       const p = planPath(sel, tile);
       // Moves at once: an attack is a one-off, not a destination to keep marching on next turn
