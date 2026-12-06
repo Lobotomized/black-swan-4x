@@ -1465,7 +1465,8 @@ function grantKnowledge(state: GameState, p: PlayerState, kid: string, topic: To
     const u = state.content.units[k.unlocks.unit];
     p.seenFaces[u.id] = { attack: u.attack.map((_, i) => i), defense: u.defense.map((_, i) => i) };
   }
-  event(state, 'discovery', `${p.name} discovered ${k.name}.`, [p.id], undefined, { knowledge: kid, topic });
+  const pondered = !!topic && topic !== 'science' && !topic.startsWith('deal:');
+  event(state, 'discovery', `${p.name} discovered ${k.name}${pondered ? ` by pondering ${topicLabel(state, topic)}` : ''}.`, [p.id], undefined, { knowledge: kid, topic, ...(pondered ? { via: topicLabel(state, topic) } : {}) });
 }
 
 function dieName(d: 'attack' | 'defense') { return d === 'attack' ? 'Attack' : 'Defense'; }
@@ -1525,7 +1526,7 @@ function grantTech(state: GameState, p: PlayerState, topic: Topic, level: number
     p.globalEffects.push(effId);
   }
   p.upgrades.push({ topic, level, name: tech.name, text: tech.text, turn: state.turn, subject: { ...s }, changes });
-  event(state, 'tech', `${p.name} refined ${tech.name}.`, [p.id], undefined, { topic, level });
+  event(state, 'tech', `${p.name} refined ${tech.name}${topic ? ` by pondering ${topicLabel(state, topic)}` : ''}.`, [p.id], undefined, { topic, level, via: topicLabel(state, topic) });
 }
 
 function completePonder(state: GameState, p: PlayerState, topic: Topic) {

@@ -143,6 +143,7 @@ function onSessionEvent(e: SessionEvent) {
 function applyView(v: PlayerView) {
   const animate = !!view && view.me === v.me && v.turn !== view.turn;
   const newTurn = !view || v.turn !== view.turn || v.me !== view.me || (v.turnOrder?.step ?? 0) !== (view.turnOrder?.step ?? 0);
+  const hadView = !!view;
   view = v;
   grid = new Grid(v.grid);
   overlay.hidden = true;
@@ -152,6 +153,8 @@ function applyView(v: PlayerView) {
     submitted = false;
     paths.clear(); found.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
     diploAnswers.clear(); draftOffers = [];
+    // a pondering found something: say so (not when a saved match is opened)
+    if (hadView) showFoundNote(v); else $('found-note').hidden = true;
     // keep marching toward stored destinations
     for (const [uid, goal] of [...goals]) {
       const u = v.units.find(x => x.id === uid && x.mine);
@@ -1515,6 +1518,27 @@ function wireDiplo() {
     if (!o.peace && !o.give!.resources && !o.take!.resources && !o.give!.knowledge && !o.take!.knowledge) { toast('Put something in the offer first.', 3000); return; }
     draftOffers.push(o); offerTo = null; renderPanel();
   };
+}
+
+/** What this realm's ponderings (and research) turned up since its last turn, as a note at the top of the map. */
+function showFoundNote(v: PlayerView) {
+  const box = $('found-note');
+  const found = v.events.filter(e => (e.kind === 'discovery' || e.kind === 'tech') && e.players.includes(v.me) && typeof e.data?.via === 'string');
+  if (!found.length) { box.hidden = true; return; }
+  const rows = found.map(e => {
+    const kid = e.kind === 'discovery' && typeof e.data?.knowledge === 'string' ? e.data.knowledge : '';
+    const name = kid ? v.knowledge.find(k => k.id === kid)?.name ?? v.atlas?.find(k => k.id === kid)?.name ?? kid : e.text.replace(/^.*? refined (.*?) by pondering.*$/, '$1');
+    const does = kid ? knowledgeDoes(v, kid) : [];
+    const what = kid ? ` <a href="#" data-card="know:${esc(kid)}">${esc(does.length ? does[0].text : DOES_NOTHING_ALONE)}</a>` : '';
+    return `<p><b>${kid ? '' : 'Refined '}${esc(name)}</b> <span class="via">from pondering ${esc(String(e.data!.via))}</span>.${what}</p>`;
+  });
+  box.innerHTML = `<button class="close" aria-label="Close">×</button><h3>∴ ${found.length === 1 ? 'A discovery' : `${found.length} discoveries`}</h3>${rows.join('')}`;
+  box.hidden = false;
+  // just under the top bar (it wraps to more rows on a phone), never over its buttons
+  box.style.top = `${Math.round(topbar.getBoundingClientRect().bottom + 8)}px`;
+  (box.querySelector('.close') as HTMLButtonElement).onclick = () => { box.hidden = true; };
+  wireCards(box);
+  box.querySelectorAll<HTMLElement>('[data-card]').forEach(a => a.addEventListener('click', () => { box.hidden = true; }));
 }
 
 function logPanel(): string {
