@@ -10,8 +10,8 @@ type Role = 'striker' | 'guard' | 'runner' | 'sage' | 'hybrid';
 /** [name, the discovery that teaches it] for each tier (index 0 = tier 1) */
 type Ladder = [string, string][][];
 
-// ---------------- the historical tree: Ancient, Classical, Medieval, Renaissance, Industrial, Modern
-export const CIV_ERAS = ['Ancient', 'Classical', 'Medieval', 'Renaissance', 'Industrial', 'Modern'];
+// ---------------- the historical tree: Ancient, Classical, Medieval, Renaissance, Industrial, Modern, Atomic, Information
+export const CIV_ERAS = ['Ancient', 'Classical', 'Medieval', 'Renaissance', 'Industrial', 'Modern', 'Atomic', 'Information'];
 
 const CIV_RESOURCES: Record<Terrain, [string, string][]> = {
   plains: [['Wheat', 'Agriculture'], ['Horses', 'Animal Husbandry'], ['Cattle', 'Herding'], ['Cotton', 'Weaving']],
@@ -31,6 +31,8 @@ const CIV_UNITS: Record<Domain, Partial<Record<Role, Ladder>>> = {
       [['Cannon', 'Metallurgy'], ['Cuirassiers', 'Heavy Cavalry']],
       [['Artillery', 'Ballistics'], ['Shock Infantry', 'Conscription']],
       [['Tanks', 'Combustion'], ['Mechanized Infantry', 'Mechanization']],
+      [['Main Battle Tanks', 'Composite Armor'], ['Attack Helicopters', 'Rotorcraft']],
+      [['Robotic Infantry', 'Robotics'], ['Drone Swarms', 'Autonomous Systems']],
     ],
     guard: [
       [['Spearmen', 'Spear Drill'], ['Slingers', 'Slingcraft']],
@@ -39,6 +41,8 @@ const CIV_UNITS: Record<Domain, Partial<Record<Role, Ladder>>> = {
       [['Musketmen', 'Gunpowder'], ['Fusiliers', 'Flintlock']],
       [['Riflemen', 'Rifling'], ['Grenadiers', 'Chemistry']],
       [['Infantry', 'Mobilization'], ['Machine Gunners', 'Automatic Weapons']],
+      [['Paratroopers', 'Airborne Doctrine'], ['Anti-Tank Guns', 'Shaped Charges']],
+      [['Mobile SAM', 'Guided Missiles'], ['Peacekeepers', 'Global Security']],
     ],
     runner: [
       [['Horsemen', 'Horseback Riding'], ['Scouts', 'Pathfinding']],
@@ -47,6 +51,8 @@ const CIV_UNITS: Record<Domain, Partial<Record<Role, Ladder>>> = {
       [['Cavalry', 'Military Science'], ['Dragoons', 'Mounted Infantry']],
       [['Hussars', 'Light Cavalry'], ['Cossacks', 'Steppe Riding']],
       [['Armored Cars', 'Motor Vehicles']],
+      [['Jeeps', 'Light Vehicles']],
+      [['Hovercraft', 'Ground Effect']],
     ],
     sage: [
       [['Shamans', 'Mysticism'], ['Elders', 'Oral Tradition']],
@@ -55,6 +61,8 @@ const CIV_UNITS: Record<Domain, Partial<Record<Role, Ladder>>> = {
       [['Scholars', 'Humanism'], ['Explorers', 'Cartography']],
       [['Surveyors', 'Physics'], ['Inventors', 'Invention']],
       [['Professors', 'Scientific Theory']],
+      [['Engineers', 'Nuclear Physics']],
+      [['Analysts', 'Computing']],
     ],
     hybrid: [
       [['Archers', 'Archery'], ['Skirmishers', 'Ambush']],
@@ -63,28 +71,30 @@ const CIV_UNITS: Record<Domain, Partial<Record<Role, Ladder>>> = {
       [['Arquebusiers', 'Firearms'], ['Musketeers', 'Matchlocks']],
       [['Gatling Guns', 'Mechanics'], ['Sharpshooters', 'Precision Rifling']],
       [['Machine Guns', 'Rapid Fire']],
+      [['Rocket Artillery', 'Rocketry']],
+      [['Missile Batteries', 'Lasers']],
     ],
   },
   water: {
-    runner: [[['Rafts', 'Rafting']], [['Galley', 'Sailing']], [['Caravel', 'Navigation']], [['Galleon', 'Shipbuilding']], [['Transport', 'Steam Power']], [['Freighter', 'Diesel Engines']]],
-    striker: [[['War Canoes', 'Canoe Building']], [['Trireme', 'Map Making']], [['Galleass', 'Naval Tactics']], [['Frigate', 'Naval Gunnery']], [['Ironclad', 'Steam Engines']], [['Destroyer', 'Electricity']]],
-    guard: [[['Coast Guards', 'Coastal Watch']], [['Bireme', 'Shipwrights']], [['Carrack', 'Hull Design']], [['Ship of the Line', 'Line Tactics']], [['Monitor', 'Armor Plating']], [['Battleship', 'Dreadnoughts']]],
-    hybrid: [[['Longboats', 'Boatbuilding']], [['Longship', 'Seafaring']], [['Cog', 'Hanseatic Trade']], [['Privateer', 'Privateering']], [['Corvette', 'Screw Propellers']], [['Cruiser', 'Steel Hulls']]],
+    runner: [[['Rafts', 'Rafting']], [['Galley', 'Sailing']], [['Caravel', 'Navigation']], [['Galleon', 'Shipbuilding']], [['Transport', 'Steam Power']], [['Freighter', 'Diesel Engines']], [['Landing Craft', 'Amphibious Logistics']], [['Container Ship', 'Containerization']]],
+    striker: [[['War Canoes', 'Canoe Building']], [['Trireme', 'Map Making']], [['Galleass', 'Naval Tactics']], [['Frigate', 'Naval Gunnery']], [['Ironclad', 'Steam Engines']], [['Destroyer', 'Electricity']], [['Submarine', 'Sonar']], [['Missile Cruiser', 'Satellites']]],
+    guard: [[['Coast Guards', 'Coastal Watch']], [['Bireme', 'Shipwrights']], [['Carrack', 'Hull Design']], [['Ship of the Line', 'Line Tactics']], [['Monitor', 'Armor Plating']], [['Battleship', 'Dreadnoughts']], [['Aircraft Carrier', 'Carrier Aviation']], [['Nuclear Submarine', 'Nuclear Propulsion']]],
+    hybrid: [[['Longboats', 'Boatbuilding']], [['Longship', 'Seafaring']], [['Cog', 'Hanseatic Trade']], [['Privateer', 'Privateering']], [['Corvette', 'Screw Propellers']], [['Cruiser', 'Steel Hulls']], [['Escort Carrier', 'Radar']], [['Stealth Frigate', 'Stealth']]],
   },
   amphibious: {
-    striker: [[['Raiders', 'Seaborne Raids']], [['Raiders', 'Seaborne Raids']], [['Marauders', 'Coastal Raiding']], [['Marines', 'Amphibious Warfare']], [['Marines', 'Amphibious Warfare']], [['Commandos', 'Special Forces']]],
+    striker: [[['Raiders', 'Seaborne Raids']], [['Raiders', 'Seaborne Raids']], [['Marauders', 'Coastal Raiding']], [['Marines', 'Amphibious Warfare']], [['Marines', 'Amphibious Warfare']], [['Commandos', 'Special Forces']], [['Marine Raiders', 'Assault Doctrine']], [['Special Operators', 'Advanced Training']]],
   },
 };
 
 type BKind = 'producer' | 'granary' | 'study' | 'defense' | 'growth' | 'drill' | 'harbor';
 const CIV_BUILDINGS: Record<BKind, Ladder> = {
-  producer: [[['Mine', 'Shaft Mining'], ['Quarry', 'Quarrying']], [['Market', 'Currency'], ['Forge', 'Smelting']], [['Bank', 'Banking'], ['Workshop', 'Guilds']], [['Mint', 'Coinage'], ['Manufactory', 'Division of Labor']], [['Factory', 'Industrialization'], ['Stock Exchange', 'Economics']], [['Power Plant', 'Electrification']]],
-  granary: [[['Granary', 'Pottery']], [['Aqueduct', 'Engineering']], [['Water Mill', 'Hydraulics']], [['Windmill', 'Crop Rotation']], [['Cannery', 'Preservation']], [['Supermarket', 'Refrigeration']]],
-  study: [[['Library', 'Writing']], [['Academy', 'Philosophy']], [['University', 'Education']], [['Observatory', 'Astronomy']], [['Laboratory', 'Scientific Method']], [['Research Lab', 'Electronics']]],
-  defense: [[['Walls', 'Fortification'], ['Palisade', 'Carpentry']], [['Citadel', 'Construction']], [['Castle', 'Castle Building']], [['Star Fort', 'Bastion Design']], [['Arsenal', 'Ordnance']], [['Bunker', 'Concrete']]],
-  growth: [[['Monument', 'Ceremonial Burial'], ['Shrine', 'Ancestor Worship']], [['Amphitheater', 'Drama'], ['Colosseum', 'Games']], [['Cathedral', 'Monotheism'], ['Courthouse', 'Civil Service']], [['Opera House', 'Acoustics'], ['Museum', 'Archaeology']], [['Hospital', 'Medicine'], ['Public School', 'Public Education']], [['Stadium', 'Mass Media']]],
-  drill: [[['Barracks', 'Military Training']], [['Stable', 'Stabling']], [['Armory', 'Armoring']], [['Military Academy', 'Military Doctrine']], [['Drill Yard', 'Standing Armies']], [['Training Grounds', 'Combined Arms']]],
-  harbor: [[['Lighthouse', 'Pilotage']], [['Harbor', 'Harbor Works']], [['Shipyard', 'Dry Docks']], [['Seaport', 'Port Engineering']], [['Docks', 'Dredging']], [['Naval Base', 'Logistics']]],
+  producer: [[['Mine', 'Shaft Mining'], ['Quarry', 'Quarrying']], [['Market', 'Currency'], ['Forge', 'Smelting']], [['Bank', 'Banking'], ['Workshop', 'Guilds']], [['Mint', 'Coinage'], ['Manufactory', 'Division of Labor']], [['Factory', 'Industrialization'], ['Stock Exchange', 'Economics']], [['Power Plant', 'Electrification']], [['Nuclear Plant', 'Nuclear Fission'], ['Refinery', 'Petrochemistry']], [['Solar Plant', 'Ecology'], ['Automated Factory', 'Automation']]],
+  granary: [[['Granary', 'Pottery']], [['Aqueduct', 'Engineering']], [['Water Mill', 'Hydraulics']], [['Windmill', 'Crop Rotation']], [['Cannery', 'Preservation']], [['Supermarket', 'Refrigeration']], [['Fertilizer Plant', 'Fertilizers']], [['Vertical Farm', 'Genetics']]],
+  study: [[['Library', 'Writing']], [['Academy', 'Philosophy']], [['University', 'Education']], [['Observatory', 'Astronomy']], [['Laboratory', 'Scientific Method']], [['Research Lab', 'Electronics']], [['Research Institute', 'Atomic Theory']], [['Data Center', 'The Internet']]],
+  defense: [[['Walls', 'Fortification'], ['Palisade', 'Carpentry']], [['Citadel', 'Construction']], [['Castle', 'Castle Building']], [['Star Fort', 'Bastion Design']], [['Arsenal', 'Ordnance']], [['Bunker', 'Concrete']], [['Air Defense', 'Radar Networks']], [['Missile Shield', 'Ballistic Defense']]],
+  growth: [[['Monument', 'Ceremonial Burial'], ['Shrine', 'Ancestor Worship']], [['Amphitheater', 'Drama'], ['Colosseum', 'Games']], [['Cathedral', 'Monotheism'], ['Courthouse', 'Civil Service']], [['Opera House', 'Acoustics'], ['Museum', 'Archaeology']], [['Hospital', 'Medicine'], ['Public School', 'Public Education']], [['Stadium', 'Mass Media']], [['Broadcast Tower', 'Television'], ['Recreation Center', 'Leisure']], [['Media Hub', 'Telecommunications']]],
+  drill: [[['Barracks', 'Military Training']], [['Stable', 'Stabling']], [['Armory', 'Armoring']], [['Military Academy', 'Military Doctrine']], [['Drill Yard', 'Standing Armies']], [['Training Grounds', 'Combined Arms']], [['Airbase', 'Aviation Doctrine']], [['Command Center', 'Networked Warfare']]],
+  harbor: [[['Lighthouse', 'Pilotage']], [['Harbor', 'Harbor Works']], [['Shipyard', 'Dry Docks']], [['Seaport', 'Port Engineering']], [['Docks', 'Dredging']], [['Naval Base', 'Logistics']], [['Naval Yard', 'Naval Aviation']], [['Container Port', 'Globalization']]],
 };
 
 const CIV_IDEAS: string[][] = [
@@ -94,6 +104,8 @@ const CIV_IDEAS: string[][] = [
   ['Printing Press', 'Theory of Gravity', 'Mercantilism', 'Perspective', 'Enlightenment', 'Calculus', 'Nation State'],
   ['Railroad', 'Telegraph', 'Democracy', 'Thermodynamics', 'Evolution', 'Sanitation', 'Corporations'],
   ['Radio', 'Flight', 'Ideology', 'Penicillin', 'Mass Production', 'Plastics'],
+  ['Atomic Age', 'Mass Communication', 'Space Flight', 'Antibiotics', 'Superconductors', 'Advanced Ballistics'],
+  ['Particle Physics', 'Nanotechnology', 'Information Theory', 'Genetic Engineering', 'Miniaturization', 'Future Studies'],
 ];
 // more ideas for any tier that runs out (diplomacy, victory and other parts add discoveries)
 const CIV_IDEAS_MORE = ['Diplomacy', 'Astrology', 'Rhetoric', 'Medicine Lore', 'Cartography Guilds', 'Patronage', 'Chronicles', 'Taxation', 'Census Taking', 'Irrigation', 'Metalcasting', 'Navigation Charts', 'Jurisprudence', 'Statecraft', 'Mysteries', 'Heraldry', 'Annals', 'Postal Roads', 'Double-Entry Bookkeeping', 'Natural History'];
@@ -104,6 +116,8 @@ const CIV_WONDERS: string[][] = [
   ['Sistine Chapel', 'Taj Mahal', 'Porcelain Tower', 'Kremlin', 'Globe Theatre', 'Uffizi'],
   ['Big Ben', 'Eiffel Tower', 'Statue of Liberty', 'Brandenburg Gate', 'Neuschwanstein'],
   ['Empire Tower', 'Grand Dam', 'Space Needle'],
+  ['Sydney Opera House', 'Cristo Redentor', 'Atomium'],
+  ['International Space Station', 'CN Tower', 'Burj Khalifa'],
 ];
 const CIV_WORKS: Record<string, string[]> = {
   plains: ['Pasture', 'Plantation', 'Farmstead'], hills: ['Mine', 'Quarry', 'Pit Mine'], mountains: ['Gold Mine', 'Silver Mine', 'Stone Works'],

@@ -212,7 +212,7 @@ export function atlasSVG(v: PlayerView, goal = '', path: string[] = []): string 
   const width = tiers.length * COL, height = 30 + maxRows * ROW;
   const onPath = new Set(path);
   const out: string[] = [`<svg class="tree atlas" xmlns="http://www.w3.org/2000/svg" viewBox="-60 -30 ${width + 80} ${height + 40}" width="${width + 80}" height="${height + 40}"><g class="tree-g">`];
-  tiers.forEach((t, ci) => out.push(`<text x="${ci * COL + BW / 2}" y="-6" text-anchor="middle" font-size="13" fill="#6b4a2b" font-family="Georgia,serif" letter-spacing="2">TIER ${t}</text>`));
+  tiers.forEach((t, ci) => out.push(`<text x="${ci * COL + BW / 2}" y="-6" text-anchor="middle" font-size="13" fill="#6b4a2b" font-family="Georgia,serif" letter-spacing="2">${v.eras?.[t - 1] ? esc(v.eras[t - 1].toUpperCase()) : `TIER ${t}`}</text>`));
   // links: faint by default (stronger into what you know or can reach); a link inside one tier or back to an
   // earlier one is drawn only when its node is in focus; the way to your goal is gold
   const gold: string[] = [];

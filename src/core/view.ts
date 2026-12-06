@@ -1,3 +1,4 @@
+import { CIV_ERAS } from '../gen/themes';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import {
   unitRange, cityRange, shotTargets, rangedOn, cityOnly,
@@ -172,6 +173,8 @@ export interface LaneView {
   ponder: PlayerView['ponder']; barren: PlayerView['barren']; atlas: PlayerView['atlas']; research: PlayerView['research'];
 }
 export interface PlayerView {
+  /** a themed tree names its tiers (eras); absent = plain tiers */
+  eras?: string[];
   /** the rules in play this match (public) */
   mechanics: Mechanics;
   /** Draft mode: the mechanics the deal handed out */
@@ -553,6 +556,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
   const pb = ponderBreakdown(state, p);
 
   return {
+    ...(state.settings.prebuilt === 'civ' && !state.settings.custom ? { eras: CIV_ERAS } : {}),
     turn: state.turn, me: pid, seed: state.seed, grid: state.grid, terrain, visible, owner, deposits, foodDeposits,
     players: state.players.map(x => ({
       id: x.id, name: x.name, color: x.color, alive: x.alive, isAI: x.isAI, truceUntil: p.truces[x.id],

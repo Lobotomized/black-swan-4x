@@ -1,17 +1,17 @@
 // Preset modes: one-click mixes of the start-menu options, each a valid, playable match.
 import { describe, expect, it } from 'vitest';
 import { playTurn } from '../src/core/engine';
-import { PRESETS, presetMechanics } from '../src/core/presets';
+import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import { DEFAULT_MECHANICS, MECHANIC_IDS, DEFAULT_VICTORY } from '../src/core/types';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
 
-const KEYS = ['draftCards', 'mapSize', 'depth', 'breadth', 'food', 'tick', 'seasons', 'monsterDensity', 'monsterStrength', ...Object.keys(DEFAULT_VICTORY)];
+const KEYS = ['draftCards', 'mapSize', 'depth', 'breadth', 'food', 'tick', 'seasons', 'monsterDensity', 'monsterStrength', 'cityCap', 'settlerGrowth', 'startUnits', 'basicUnits', ...Object.keys(DEFAULT_VICTORY)];
 const optionsOf = (id: string, seed: number) => {
   const p = PRESETS.find(x => x.id === id)!;
   const st = (k: string) => (p.allRandom ? 'random' : p.settings?.[k]);
-  return { seed, players: [{ isAI: true }, { isAI: true }, { isAI: true }], mechanics: presetMechanics(p), tree: { depth: st('depth'), breadth: st('breadth') }, food: st('food'), mapSize: st('mapSize'), draftCards: st('draftCards'), seasons: st('seasons'), monsters: { density: st('monsterDensity'), strength: st('monsterStrength') } } as never;
+  return { seed, players: [{ isAI: true }, { isAI: true }, { isAI: true }], mechanics: presetMechanics(p), tree: { depth: st('depth'), breadth: st('breadth') }, food: st('food'), mapSize: st('mapSize'), draftCards: st('draftCards'), seasons: st('seasons'), monsters: { density: st('monsterDensity'), strength: st('monsterStrength') }, expansion: { cityCap: st('cityCap'), settlerGrowth: st('settlerGrowth'), startUnits: st('startUnits'), basicUnits: st('basicUnits') }, prebuilt: presetTree(p) } as never;
 };
 
 describe('preset modes', () => {
@@ -20,9 +20,11 @@ describe('preset modes', () => {
     expect(m).toEqual(DEFAULT_MECHANICS);
     expect(m.openTree).toBe(false); expect(m.science).toBe(false); expect(m.sequential).toBe(false); expect(m.realtime).toBe(false); expect(m.health).toBe(false);
   });
-  it('Civilization has every Civ mechanic, with Population and Ruins', () => {
+  it('Civilization has every Civ 5 mechanic the engine offers', () => {
     const m = presetMechanics(PRESETS.find(p => p.id === 'civilization')!);
-    for (const id of ['openTree', 'science', 'policies', 'wonders', 'population', 'ruins', 'works', 'neighbourhood', 'production', 'peace', 'trade', 'lore', 'monstersLand'] as const) expect(m[id], id).toBe(true);
+    for (const id of ['openTree', 'science', 'policies', 'wonders', 'population', 'ruins', 'works', 'production', 'peace', 'trade', 'lore', 'monstersLand', 'gold', 'amenities', 'naturalWonders', 'ranged', 'siegeEngines', 'basicUnits', 'startUnits', 'sequential', 'health'] as const) expect(m[id], id).toBe(true);
+    // Civilization VI and Humankind features stay off
+    for (const id of ['neighbourhood', 'housing', 'governments', 'civics'] as const) expect(m[id], id).toBe(false);
   });
   it('every preset names real options; Chaos leaves everything to chance', () => {
     for (const p of PRESETS) {

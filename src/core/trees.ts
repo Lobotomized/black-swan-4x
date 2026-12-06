@@ -33,8 +33,8 @@ export const TREE_BLUEPRINTS: TreeBlueprint[] = [
     blurb: 'Five tiers with three or more scholar units that raise ponder power, for a realm that thinks its way forward.',
   },
   {
-    id: 'civ', name: 'Civilization', contentSeed: 2122375937, depth: 5, breadth: 1, theme: 'civ',
-    blurb: 'A history tree in five eras (Ancient, Classical, Medieval, Renaissance, Industrial) with real-world names: Agriculture and Bronze Working, Spearmen and Knights, Granary and Library, Iron, Horses, Wheat and Gold.',
+    id: 'civ', name: 'Civilization', contentSeed: 2124470517, depth: 8, breadth: 1.3, theme: 'civ',
+    blurb: 'A history tree in eight eras (Ancient, Classical, Medieval, Renaissance, Industrial, Modern, Atomic, Information), about 70 discoveries, with real-world names: Agriculture and Bronze Working, Spearmen and Knights, Granary and Library, Iron, Horses, Wheat and Gold.',
   },
 ];
 
