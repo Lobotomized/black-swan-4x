@@ -456,3 +456,14 @@ select.ink.tiny-sel { padding: 3px 5px; font-size: 13px; width: auto; max-width:
 .found-note .go { margin-top: 6px; font-weight: bold; color: #8c2b1e; }
 @keyframes found-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .found-note a { color: #8c2b1e; }
+
+/* ---------------- realm points (pondering, culture, faith, gold, great people) apart from ordinary resources */
+.res-group { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.res-group.special { padding: 3px; border: 1px solid #8a6a1e; border-radius: 6px; background: linear-gradient(#ecdcae, #e2cd96); box-shadow: inset 0 0 0 1px rgba(255, 248, 230, .6); }
+.res-group.special .chip { border-style: double; border-width: 3px; border-radius: 3px; padding: 1px 8px; font-variant: small-caps; letter-spacing: .3px; }
+.res-group.special .chip b { font-variant: normal; }
+@media (max-width: 760px) {
+  .res-group { gap: 4px; }
+  .res-group.special { padding: 2px; }
+  .res-group.special .chip { padding: 1px 6px; }
+}
