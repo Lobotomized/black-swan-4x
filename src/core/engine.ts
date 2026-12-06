@@ -486,6 +486,11 @@ function razeWorks(state: GameState, terr: Int32Array) {
 export function cityCap(state: GameState): number | undefined {
   return state.settings.mechanics?.cityCap ? state.settings.cityCap ?? 5 : undefined;
 }
+/** Wide empires learn slower: the factor on a discovery's thought or research for a realm with this many cities. */
+export function wideFactor(state: GameState, pid: number): number {
+  if (!state.settings.mechanics?.wideCost) return 1;
+  return 1 + (state.settings.wideCost ?? 5) / 100 * Math.max(0, citiesOf(state, pid).length - 1);
+}
 /** Growing settler price: % of the base price added for each city past the first (0: off). */
 export function settlerGrowth(state: GameState): number {
   return state.settings.mechanics?.settlerCost ? state.settings.settlerGrowth ?? 30 : 0;
@@ -1347,8 +1352,9 @@ export function ponderOdds(state: GameState, p: PlayerState, topic: Topic): Map<
 function rollPonder(state: GameState, p: PlayerState, topic: Topic): { result: string; threshold: number } {
   const cands = ponderCandidates(state, p, topic);
   const pick = withRng(state, r => r.weighted(cands, x => x.w));
-  if (!pick) return { result: 'none', threshold: Math.round(TIER_COST[1] * topicFactor(topic)) };
-  return { result: pick.id, threshold: Math.round(TIER_COST[pick.tier] * topicFactor(topic)) };
+  const wide = wideFactor(state, p.id);
+  if (!pick) return { result: 'none', threshold: Math.round(TIER_COST[1] * topicFactor(topic) * wide) };
+  return { result: pick.id, threshold: Math.round(TIER_COST[pick.tier] * topicFactor(topic) * wide) };
 }
 
 /** A unit or building can only be discovered once every resource it needs is known. */
@@ -1660,9 +1666,10 @@ function unlockerOf(state: GameState, key: 'unit' | 'building' | 'resource' | 's
 export const SCIENCE_FACTOR = 1.8;
 /** Research a discovery costs (tier cost, less any mentors for related discoveries). Refinements: `tech:topic:level`. */
 export function researchCost(state: GameState, p: PlayerState, id: string): number {
-  if (id.startsWith('tech:')) return Math.round(TIER_COST[Math.min(4, 1 + Number(id.split(':').pop()))] * SCIENCE_FACTOR);
+  const wide = wideFactor(state, p.id);
+  if (id.startsWith('tech:')) return Math.round(TIER_COST[Math.min(4, 1 + Number(id.split(':').pop()))] * SCIENCE_FACTOR * wide);
   const k = state.content.knowledge[id];
-  let cost = Math.round(TIER_COST[k.tier] * SCIENCE_FACTOR);
+  let cost = Math.round(TIER_COST[k.tier] * SCIENCE_FACTOR * wide);
   if (k.related.some(r => p.known.includes(r))) for (const e of FOOD_PASSIVE(state, p.globalEffects, 'mentor')) if (e.action.kind === 'mentor') cost -= e.action.amount;
   return Math.max(2, cost);
 }

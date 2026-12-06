@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, resolveTurn, unitCost, unitsOf } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, resolveTurn, unitCost, unitsOf, wideFactor } from '../src/core/engine';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
 import type { GameState } from '../src/core/types';
 
@@ -119,5 +119,26 @@ describe('basic units', () => {
     // the AI builds them
     for (let i = 0; i < 25 && s.winner === null; i++) resolveTurn(s, [0, 1, 2].filter(p => s.players[p].alive).map(p => decideOrders(s, p)));
     expect(Object.values(s.units).some(u => u.owner !== 0 && ids.includes(u.type))).toBe(true);
+  });
+});
+
+describe('wide realms learn slower', () => {
+  it('off: costs ignore the number of cities', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { openTree: true, science: true } });
+    const k = Object.values(s.content.knowledge).find(x => x.tier === 1 && !x.tree)!;
+    const before = researchCost(s, s.players[0], k.id);
+    addCity(s); addCity(s);
+    expect(researchCost(s, s.players[0], k.id)).toBe(before);
+    expect(s.settings.wideCost).toBeUndefined();
+  });
+  it('on: each city past the first adds the share to research and to pondering', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { openTree: true, science: true, wideCost: true }, expansion: { wideCost: 10 } });
+    const k = Object.values(s.content.knowledge).find(x => x.tier === 2 && !x.tree)!;
+    const one = researchCost(s, s.players[0], k.id);
+    addCity(s); addCity(s);
+    expect(researchCost(s, s.players[0], k.id)).toBe(Math.round(one * 1.2));
+    expect(wideFactor(s, 0)).toBeCloseTo(1.2);
+    expect(wideFactor(s, 1)).toBe(1);
+    expect(s.events[0].text).toContain('10% more for every city');
   });
 });

@@ -546,6 +546,8 @@ export interface Mechanics {
   startUnits: boolean;
   /** Basic units: a few kinds of unit every realm can build from the start without any discovery, like the settler */
   basicUnits: boolean;
+  /** Wide empires learn slower: every city past the first makes each discovery cost more thought or research */
+  wideCost: boolean;
 }
 export const DEFAULT_MECHANICS: Mechanics = {
   food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false,
@@ -553,7 +555,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -573,8 +575,9 @@ export const CITY_CAP_RANGE: [number, number] = [1, 15];
 export const SETTLER_GROWTH_RANGE: [number, number] = [10, 100];
 export const START_UNITS_RANGE: [number, number] = [1, 5];
 export const BASIC_UNITS_RANGE: [number, number] = [1, 4];
-export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number }
-export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1 };
+export const WIDE_COST_RANGE: [number, number] = [1, 20];
+export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number }
+export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5 };
 export interface VictorySettings { dominionPct: number; holdTurns: number; scoreTurns: number; foodSurplus: number; stockpile: number }
 export const DEFAULT_VICTORY: VictorySettings = { dominionPct: 50, holdTurns: 10, scoreTurns: 150, foodSurplus: 20, stockpile: 500 };
 /** Real time: seconds between turns. */
@@ -885,6 +888,8 @@ export interface GameSettings {
   startUnits?: number;
   /** Basic units: the kinds of unit anyone can build without a discovery, besides the settler (only with that option) */
   basicUnits?: string[];
+  /** Wide empires learn slower: % more thought or research per discovery for each city past the first (only with that option) */
+  wideCost?: number;
   /** roaming monsters, when any are in play */
   monsters?: MonsterSettings;
   /** late-game pressure: from this turn on, every `erosionEvery` turns each city's walls lose their highest face */
