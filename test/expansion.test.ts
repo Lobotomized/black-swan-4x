@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs, civPrereqs, civTierCost, civB, ponderBreakdown, refinements, tileGold, civSupply, cityCitizens, grantKnowledge, validPath, embarked } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs, civPrereqs, civTierCost, civB, ponderBreakdown, refinements, tileGold, civSupply, cityCitizens, grantKnowledge, validPath, embarked, roadProblem, stepCost, connectedCities } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
 import { PRESETS } from '../src/core/presets';
 import { GREAT_KINDS } from '../src/core/types';
@@ -869,5 +869,34 @@ describe('Embarking', () => {
     u.tile = sea;
     expect(embarked(s, u)).toBe(true);
     expect(spawnUnit(s, 0, fighter.id, g.neighbors(shore).find(n => s.terrain[n] !== 'water' && !unitAt(s, n)) ?? shore).domain).toBe('amphibious');
+  });
+});
+
+describe('Roads and railroads', () => {
+  const civ = PRESETS.find(x => x.id === 'civilization')!;
+  it('a Worker builds a road with The Wheel; roads make steps cheaper and join cities to the capital for Gold', () => {
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: civ.mechanics, expansion: civ.settings } as any);
+    const p = s.players[0], g = gridOf(s);
+    const cap = citiesOf(s, 0)[0] ?? foundCity(s, 0, unitsOf(s, 0).find(u => u.type === s.content.settler)!.tile, false);
+    cap.capital = true;
+    const wk = Object.values(s.content.units).find(u => u.canWork)!;
+    const t1 = g.neighbors(cap.tile).find(t => s.terrain[t] !== 'water' && !unitAt(s, t))!;
+    const w = spawnUnit(s, 0, wk.id, t1);
+    expect(roadProblem(s, w, 'road')).toMatch(/not yet known/);
+    const id = (m: string) => Object.values(s.content.knowledge).find(k => k.model === m)!.id;
+    grantKnowledge(s, p, id('Animal Husbandry'), 'science'); grantKnowledge(s, p, id('The Wheel'), 'science');
+    expect(roadProblem(s, w, 'road')).toBeNull();
+    s.roads = { [t1]: 1 };
+    const fighter = Object.values(s.content.units).find(x => x.name === 'Bowmen')!;
+    const b = spawnUnit(s, 0, fighter.id, g.neighbors(t1).find(t => s.terrain[t] !== 'water' && !unitAt(s, t) && t !== cap.tile)!);
+    expect(stepCost(s, b, t1, cap.tile)).toBe(0.5);
+    expect(stepCost(s, b, b.tile, t1)).toBe(1);
+    expect(connectedCities(s, 0)).toEqual([]);
+  });
+  it('off: no roads', () => {
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...civ.mechanics, civRoads: false }, expansion: civ.settings } as any);
+    const u = Object.values(s.units)[0];
+    s.roads = { [u.tile]: 2 };
+    expect(stepCost(s, u, u.tile, u.tile)).toBe(1);
   });
 });

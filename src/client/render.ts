@@ -412,6 +412,24 @@ export class MapRenderer {
       ctx.restore();
     }
 
+    // roads and railroads: a line from each to every road (or city) next to it
+    if (v.roads?.length) {
+      const lvl = new Map(v.roads.map(r => [r.tile, r.level])), isRoad = new Set(v.roads.map(r => r.tile));
+      for (const c of v.cities) if (!lvl.has(c.tile)) lvl.set(c.tile, 1);
+      ctx.save(); ctx.lineCap = 'round';
+      for (const r of v.roads) {
+        const a = g.center(r.tile);
+        const ends = g.neighbors(r.tile).filter(n => lvl.has(n) && (n > r.tile || !isRoad.has(n)));
+        if (!ends.length) { ctx.beginPath(); ctx.arc(a.x, a.y, 2.5 * px, 0, Math.PI * 2); ctx.fillStyle = '#7a5a35'; ctx.fill(); }
+        for (const n of ends) {
+          const b = g.center(n), rail = r.level >= 2 && (lvl.get(n) ?? 0) >= 2;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+          ctx.strokeStyle = rail ? '#3a3028' : '#8a6a42'; ctx.lineWidth = (rail ? 3.2 : 2.4) * px; ctx.setLineDash(rail ? [2 * px, 3 * px] : []); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     // works outside cities: a small mark in the lower part of the tile, in the owner's colour
     if (v.works) {
       const r = 0.36 * unitScale;

@@ -5,7 +5,7 @@ import {
   spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
-  resourceIncome, foodBreakdown, foodOn, civFoodOn, civSupply, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
+  resourceIncome, foodBreakdown, foodOn, civFoodOn, civSupply, civRoadsOn, roadProblem, ROAD_WORKS, ROAD_COST, RAIL_COST, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
   seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, borderGrowthOn, borderNeed, borderCulture, minorWarProblem, atWar, cityStatesOn, GOLD_PER_INFLUENCE, FRIEND_AT, ALLY_AT, minorGiftKind, influenceOf, standing, religionOn, CONVERT_AT, faithIncome, PANTHEON_COST, FOUND_COST, MISSION_COST, giftsOpen, GIFT_WORDS, faithProblem, religionsFounded, maxReligions, followersOf, greatPeopleOn, greatRates, greatNeed, GREAT_NAMES, greatText, workersOn, workerProblem, routeYield, TRADE_COST, tradeCost, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
@@ -303,6 +303,8 @@ export interface PlayerView {
   };
   /** Buildings outside cities (null when off): works on tiles you can see (and all of yours), and every kind you know of */
   works: null | { tiles: { tile: number; id: string; owner: number }[]; types: Record<string, ViewWork> };
+  /** Roads and railroads on tiles you have seen (level 1 road, 2 railroad) */
+  roads?: { tile: number; level: number }[];
   /** null when the Food mechanic is off */
   food: null | { used: number; cap: number; parts: { label: string; amount: number }[]; eaters: { label: string; amount: number }[] };
 }
@@ -411,9 +413,17 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       const d = c.units[u.type];
       if (d.canFound) vu.canFoundHere = u.carriedBy === undefined && canFoundAt(state, u.tile);
       if (d.canWork && workersOn(state)) {
-        if (u.working) vu.working = { work: u.working.work, name: c.works![u.working.work].name, progress: u.working.progress, cost: c.works![u.working.work].cost };
+        if (u.working) vu.working = u.working.work === 'road' || u.working.work === 'rail'
+          ? { work: u.working.work, name: u.working.work === 'road' ? 'Road' : 'Railroad', progress: u.working.progress, cost: u.working.work === 'road' ? ROAD_COST : RAIL_COST }
+          : { work: u.working.work, name: c.works![u.working.work].name, progress: u.working.progress, cost: c.works![u.working.work].cost };
         vu.workHere = Object.values(c.works!).filter(w => canBuildWork(state, p, w.id) && w.terrains.includes(state.terrain[u.tile])).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id))
           .map(w => { const why = workerProblem(state, u, w.id, terr); return { id: w.id, name: w.name, cost: w.cost, resources: w.resources, ...(why ? { blocked: why } : {}) }; });
+        // Roads: a road (or a railroad over it) on any land but another realm's
+        if (civRoadsOn(state)) for (const k of ROAD_WORKS) {
+          const why = roadProblem(state, u, k, terr);
+          if (why === 'not yet known to you' || why === 'only on land' || why === 'a city is a road already' || (k === 'rail' && why === 'needs a road first') || (k === 'road' && why === 'a road is already there' && (state.roads?.[u.tile] ?? 0) >= 2)) continue;
+          vu.workHere.push({ id: k, name: k === 'road' ? 'Road' : 'Railroad', cost: k === 'road' ? ROAD_COST : RAIL_COST, resources: {}, ...(why ? { blocked: why } : {}) });
+        }
       }
       const cap = carryCapacity(state, u);
       if (cap) vu.carrySpace = cap - vu.cargo.length;
@@ -458,6 +468,10 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       workTiles.push({ tile: t, id: w.id, owner });
     }
     for (const k of p.known) { const w = c.knowledge[k].unlocks.work; if (w) addW(w); }
+    if (civRoadsOn(state)) {
+      works.road = { id: 'road', name: 'Road', tier: 1, kind: 'road', text: 'A step from road to road costs half a move (a third with Machinery); a city joined to the capital by road earns Gold.', terrains: ['plains', 'forest', 'hills', 'mountains', 'desert'], known: true, cost: ROAD_COST, resources: {} };
+      works.rail = { id: 'rail', name: 'Railroad', tier: 6, kind: 'road', text: 'Built over a road: a step from railroad to railroad costs a tenth of a move.', terrains: ['plains', 'forest', 'hills', 'mountains', 'desert'], known: true, cost: RAIL_COST, resources: {} };
+    }
   }
   const buildings: PlayerView['buildings'] = {};
   const addB = (id: string) => {
@@ -641,6 +655,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     }) : null,
     research: scienceOn(state) ? researchView(state, p) : null,
     works: worksOn(state) ? { tiles: workTiles, types: works } : null,
+    roads: civRoadsOn(state) ? Object.entries(state.roads ?? {}).filter(([t]) => everything || p.explored[+t]).map(([t, lvl]) => ({ tile: +t, level: lvl })) : undefined,
     policies: policiesOn(state) ? policiesView(state, p) : null,
     ...(cityStatesOn(state) && !p.minor ? { cityStates: { goldOn: goldOn(state), goldPer: GOLD_PER_INFLUENCE, friendAt: FRIEND_AT, allyAt: ALLY_AT, list: state.players.filter(m => m.minor).map(m => {
       const cap = Object.values(state.cities).find(c => c.owner === m.id), g = minorGiftKind(state, m.minor!.kind);

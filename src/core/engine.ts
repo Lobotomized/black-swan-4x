@@ -572,6 +572,55 @@ function updateRoutes(state: GameState) {
 // land and raises a work there, putting in 4 production a turn; it stays, and can raise the next.
 export const workersOn = (state: GameState) => !!state.settings.mechanics?.workers && worksOn(state) && Object.values(state.content.units).some(u => u.canWork);
 export const WORKER_RATE = 4;
+// ---------------------------------------------------------------- Roads and railroads (optional, Civ 5)
+// With the Civ 5 tech tree and Workers: a Worker builds a road (The Wheel) on any land tile but another realm's, and a
+// railroad over it (Railroad). Moving from road to road costs half a step (a third with Machinery), from railroad to
+// railroad a tenth; a city counts as a road (as a railroad once its realm knows Railroad). A city joined to its capital
+// by road earns its realm Gold, as Civ 5's city connections do: 1.1 for every citizen.
+export const civRoadsOn = (state: GameState) => !!state.settings.mechanics?.civRoads && workersOn(state) && !!state.content.knowledge.cv0?.model;
+export const ROAD_COST = 8, RAIL_COST = 16;
+export const ROAD_WORKS = ['road', 'rail'] as const;
+const knowsCiv = (state: GameState, p: PlayerState | undefined, model: string) => { const id = civTechId(state, model); return !!p && !!id && p.known.includes(id); };
+/** Roads: the level of road on a tile for moving through it (0 none, 1 road, 2 railroad); a city counts as one. */
+export function roadAt(state: GameState, t: number): number {
+  const c = cityAt(state, t);
+  if (c) return knowsCiv(state, state.players[c.owner], 'Railroad') ? 2 : 1;
+  return state.roads?.[t] ?? 0;
+}
+/** Roads: what one step costs this unit out of its moves (1 without roads). */
+export function stepCost(state: GameState, u: Unit, from: number, to: number): number {
+  if (!civRoadsOn(state) || state.content.units[u.type]?.domain === 'water') return 1;
+  const lvl = Math.min(roadAt(state, from), roadAt(state, to));
+  return lvl >= 2 ? 0.1 : lvl === 1 ? (knowsCiv(state, state.players[u.owner], 'Machinery') ? 1 / 3 : 1 / 2) : 1;
+}
+/** Roads: why this Worker can't build a road (or railroad) where it stands (null: it can). */
+export function roadProblem(state: GameState, u: Unit, kind: 'road' | 'rail', terr = territory(state)): string | null {
+  if (!civRoadsOn(state) || !isWorker(state, u) || u.carriedBy !== undefined) return 'unknown';
+  const p = state.players[u.owner];
+  if (!knowsCiv(state, p, kind === 'road' ? 'The Wheel' : 'Railroad')) return 'not yet known to you';
+  if (isWater(state, u.tile)) return 'only on land';
+  if (cityAt(state, u.tile)) return 'a city is a road already';
+  const c = landCity(state, u.tile, terr);
+  if (c && c.owner !== u.owner) return 'not on another realm\'s land';
+  const have = state.roads?.[u.tile] ?? 0;
+  if (kind === 'road' && have >= 1) return 'a road is already there';
+  if (kind === 'rail' && have >= 2) return 'a railroad is already there';
+  if (kind === 'rail' && have < 1) return 'needs a road first';
+  return null;
+}
+/** Roads: the cities of a realm joined to its capital by road (through roads and its own cities). */
+export function connectedCities(state: GameState, pid: number): City[] {
+  if (!civRoadsOn(state)) return [];
+  const cities = citiesOf(state, pid), cap = cities.find(c => c.capital);
+  if (!cap) return [];
+  const grid = gridOf(state), seen = new Set<number>([cap.tile]), queue = [cap.tile];
+  while (queue.length) {
+    const t = queue.shift()!;
+    for (const n of grid.neighbors(t)) if (!seen.has(n) && ((state.roads?.[n] ?? 0) > 0 || cityAt(state, n)?.owner === pid)) { seen.add(n); queue.push(n); }
+  }
+  return cities.filter(c => !c.capital && seen.has(c.tile));
+}
+export const connectionGold = (c: City) => Math.round(1.1 * Math.max(1, c.size ?? 1));
 export function workerDef(): UnitTypeDef {
   return { id: 'worker', name: 'Worker', attack: [{ value: 1 }, { value: 1 }, { value: 1 }, { value: 2 }], defense: [{ value: 1 }, { value: 1 }, { value: 2 }, { value: 2 }],
     movement: 2, ponderPower: 0, canFound: false, canWork: true, domain: 'land', cost: 10, resources: {}, food: 1, tags: [], effects: [], tier: 0, sigil: 2 };
@@ -579,6 +628,7 @@ export function workerDef(): UnitTypeDef {
 export const isWorker = (state: GameState, u: { type: string }) => !!state.content.units[u.type]?.canWork;
 /** Why this unit can't raise that work where it stands; null if it can. */
 export function workerProblem(state: GameState, u: Unit, workId: string, terr = territory(state)): string | null {
+  if (workId === 'road' || workId === 'rail') return roadProblem(state, u, workId, terr);
   const w = state.content.works?.[workId];
   if (!workersOn(state) || !w || !isWorker(state, u) || u.carriedBy !== undefined) return 'unknown';
   if (!canBuildWork(state, state.players[u.owner], workId)) return 'not yet known to you';
@@ -592,6 +642,15 @@ function updateWorkers(state: GameState, terr: Int32Array) {
     const job = u.working;
     if (!job) continue;
     if (u.tile !== job.tile || workerProblem(state, u, job.work, terr)) { delete u.working; continue; }
+    if (job.work === 'road' || job.work === 'rail') {
+      const cost = job.work === 'road' ? ROAD_COST : RAIL_COST;
+      job.progress = Math.min(cost, job.progress + WORKER_RATE);
+      if (job.progress < cost) continue;
+      (state.roads ??= {})[u.tile] = job.work === 'road' ? 1 : 2;
+      delete u.working;
+      event(state, 'building', `A Worker of ${state.players[u.owner].name} built a ${job.work === 'road' ? 'road' : 'railroad'}.`, [u.owner], u.tile);
+      continue;
+    }
     const w = state.content.works![job.work], p = state.players[u.owner];
     job.progress = Math.min(w.cost, job.progress + WORKER_RATE);
     if (job.progress < w.cost) continue;
@@ -3178,6 +3237,8 @@ export function goldBreakdown(state: GameState, p: PlayerState): { income: GoldP
   if (trade) income.push({ label: 'trade routes', amount: trade });
   const tithe = religionOn(state) ? faithGift(state, p, 'gold') : 0;
   if (tithe) income.push({ label: 'faith', amount: tithe });
+  const linked = connectedCities(state, p.id).reduce((s, c) => s + connectionGold(c), 0);
+  if (linked) income.push({ label: 'cities joined to the capital by road', amount: linked });
   const minorGold = cityStatesOn(state) ? minorBonus(state, p, 'gold') : 0;
   if (minorGold) income.push({ label: 'city-states', amount: minorGold });
   const units = unitsOf(state, p.id).reduce((n, u) => n + unitUpkeep(state, u.type), 0);
@@ -3463,11 +3524,13 @@ function destroyCapital(state: GameState, city: City, by: number) {
 export function validPath(state: GameState, u: Unit, path: number[]): number[] {
   const grid = gridOf(state);
   const out: number[] = [];
-  let cur = u.tile;
+  let cur = u.tile, spent = 0;
   const max = moveAllowance(state, u);
   for (const t of path) {
-    if (out.length >= max) break;
+    // Roads: a step along a road costs less than a whole move
+    if (spent >= max - 1e-9) break;
     if (!grid.isAdjacent(cur, t)) break;
+    spent += stepCost(state, u, cur, t);
     // Embarking: no attack from the water or across the shore, and stepping between land and water ends the move
     if (civEmbarkOn(state) && state.content.units[u.type]?.domain === 'land' && u.domain === 'amphibious' && isWater(state, cur) !== isWater(state, t)) {
       const foe = unitAt(state, t), city = cityAt(state, t);

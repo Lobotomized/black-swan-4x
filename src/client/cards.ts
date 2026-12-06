@@ -173,7 +173,7 @@ export function workCard(v: PlayerView, id: string): string {
   return h;
 }
 /** Map marks for works, by what they do. */
-export const WORK_MARK: Record<string, string> = { produce: '⚒', harvest: '❦', ponderPower: '☉', industry: '⚙', fortify: '⛨', sight: '◉', ward: '✶' };
+export const WORK_MARK: Record<string, string> = { produce: '⚒', harvest: '❦', ponderPower: '☉', industry: '⚙', fortify: '⛨', sight: '◉', ward: '✶', road: '═' };
 
 export const DOES_NOTHING_ALONE = 'Does nothing by itself. It only works together with something you have not discovered yet.';
 

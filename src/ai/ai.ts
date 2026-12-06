@@ -5,7 +5,7 @@ import { maxHp, minorWarProblem, cityStatesOn, minorsOf, influenceOf, FRIEND_AT,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
-  civTechOn, civWorksOn, civFoodOn, civSupply, defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
+  civTechOn, civWorksOn, civFoodOn, civSupply, civRoadsOn, connectedCities, connectionGold, roadProblem, defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
   policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { BuildingDef, SpellCast, CivicDef, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
@@ -703,6 +703,28 @@ function orderWorker(state: GameState, p: PlayerState, u: Unit, uo: UnitOrder, c
     const [, work, t] = b.build.split(':'), tile = Number(t);
     const score = b.score - grid.distance(u.tile, tile) * 0.15;
     if (!best || score > best.score) best = { work, tile, score };
+  }
+  // Roads: join each city to the capital (for its Gold and quicker moves), then lay railroads along the way
+  if (civRoadsOn(state)) {
+    const cities = citiesOf(state, p.id), cap = cities.find(c => c.capital), terr = territory(state);
+    const linked = new Set(connectedCities(state, p.id).map(c => c.id));
+    const pass = (t: number) => !isWater(state, t) && (landCity(state, t, terr)?.owner ?? p.id) === p.id;
+    if (cap) for (const c of cities) {
+      if (c.capital) continue;
+      const route = grid.path(cap.tile, c.tile, pass);
+      if (!route) continue;
+      for (const kind of ['road', 'rail'] as const) {
+        if (kind === 'road' && linked.has(c.id)) continue;
+        const gain = kind === 'road' ? 0.8 + 0.15 * connectionGold(c) : 0.5;
+        for (const t of route) {
+          if (claims.has(t) || cityAt(state, t) || (state.roads?.[t] ?? 0) >= (kind === 'road' ? 1 : 2)) continue;
+          if (kind === 'rail' && (state.roads?.[t] ?? 0) < 1) continue;
+          const score = gain - grid.distance(u.tile, t) * 0.15;
+          if (!best || score > best.score) best = { work: kind, tile: t, score };
+        }
+      }
+    }
+    if (best && (best.work === 'road' || best.work === 'rail') && best.tile === u.tile && roadProblem(state, u, best.work)) best = undefined;
   }
   if (!best) return;
   claims.add(best.tile);
