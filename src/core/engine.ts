@@ -223,8 +223,11 @@ export function cityProduction(state: GameState, c: City, tiles: number[]): numb
 export const civBuildingsOn = (state: GameState) => !!state.settings.mechanics?.civBuildings;
 type CivBKey = 'prod' | 'prodPct' | 'sci' | 'sciPerPop' | 'sciPct' | 'goldPct' | 'faith' | 'happy' | 'defense' | 'keep';
 /** Civ 5 buildings: one number summed over a city's buildings (0 when the option is off). */
+/** Civ 5 wonders: the world wonders are a fixed set by era with Civ 5's roles. */
+export const civWondersOn = (state: GameState) => !!state.settings.mechanics?.civWonders && wondersOn(state);
+const civFactsOn = (state: GameState) => civBuildingsOn(state) || civWondersOn(state);
 export function civB(state: GameState, c: City, key: CivBKey): number {
-  if (!civBuildingsOn(state)) return 0;
+  if (!civFactsOn(state)) return 0;
   let n = 0;
   for (const b of c.buildings) n += state.content.buildings[b]?.civ?.[key] ?? 0;
   return n;
@@ -419,7 +422,8 @@ export function happinessOf(state: GameState, pid: number, terr = territory(stat
   const wonders = cities.reduce((s, c) => s + c.buildings.filter(b => state.content.buildings[b]?.wonder).length, 0);
   if (wonders) parts.push({ label: `${wonders} ${wonders === 1 ? 'wonder' : 'wonders'}`, amount: wonders * HAPPY_WONDER });
   // Civ 5 buildings: arenas, zoos and stadiums cheer their city (no more than it has citizens)
-  const local = cities.reduce((s, c) => s + Math.min(Math.max(1, c.size ?? 1), civB(state, c, 'happy')), 0);
+  const happyOf = (c: City, wonder: boolean) => civFactsOn(state) ? c.buildings.reduce((s, b) => s + (!!state.content.buildings[b]?.wonder === wonder ? state.content.buildings[b]?.civ?.happy ?? 0 : 0), 0) : 0;
+  const local = cities.reduce((s, c) => s + Math.min(Math.max(1, c.size ?? 1), happyOf(c, false)) + happyOf(c, true), 0);
   if (local) parts.push({ label: 'arenas and the like', amount: local });
   parts.push({ label: `${cities.length} ${cities.length === 1 ? 'city' : 'cities'}`, amount: -UNHAPPY_CITY * cities.length });
   if (populationOn(state)) { const pop = cities.reduce((s, c) => s + (c.size ?? 1), 0); const n = Math.floor(pop / 2); if (n) parts.push({ label: `${pop} citizens`, amount: -n }); }
@@ -453,6 +457,12 @@ function updateHappiness(state: GameState, terr: Int32Array) {
 // and the city it reaches half as much production; a route at home brings the city it reaches production.
 export const tradeRoutesOn = (state: GameState) => !!state.settings.mechanics?.tradeRoutes;
 export const TRADE_COST = 24, TRADE_TURNS = 30, TRADE_MIN = 3, TRADE_MAX = 10;
+/** Civ 5 pace: Civilization V's own costs (a Settler 106 production, a caravan 75, research about three times dearer). */
+export const civPaceOn = (state: GameState) => !!state.settings.mechanics?.civPace;
+export const CIV_PACE_RESEARCH = 3.1, CIV_CARAVAN = 75;
+export const tradeCost = (state: GameState) => civPaceOn(state) ? CIV_CARAVAN : TRADE_COST;
+/** Civ 5 pace: what research and pondering cost, times this. */
+export const paceMul = (state: GameState) => civPaceOn(state) ? CIV_PACE_RESEARCH : 1;
 /** How many routes a realm can run at once: one, and one more for every two cities. */
 export const routeSlots = (state: GameState, pid: number) => tradeRoutesOn(state) ? 1 + Math.floor(citiesOf(state, pid).length / 2) : 0;
 export const routesOf = (state: GameState, pid: number) => (state.routes ?? []).filter(r => r.owner === pid);
@@ -965,7 +975,7 @@ export function unitCost(state: GameState, c: City | undefined, typeId: string):
 }
 export function buildCost(state: GameState, c: City | undefined, build: string): number {
   const [kind, id] = build.split(':');
-  return kind === 'unit' ? unitCost(state, c, id) : kind === 'work' ? state.content.works![id].cost : kind === 'route' ? TRADE_COST : state.content.buildings[id].cost;
+  return kind === 'unit' ? unitCost(state, c, id) : kind === 'work' ? state.content.works![id].cost : kind === 'route' ? tradeCost(state) : state.content.buildings[id].cost;
 }
 export function buildResources(state: GameState, build: string): Record<string, number> {
   const [kind, id] = build.split(':');
@@ -1773,7 +1783,7 @@ export function ponderBreakdown(state: GameState, p: PlayerState): { total: numb
   const group = new Map<string, number>();
   const addG = (label: string, n: number) => { if (n) group.set(label, (group.get(label) ?? 0) + n); };
   for (const city of cities) for (const b of city.buildings) addG(c.buildings[b].name, c.buildings[b].ponderPower);
-  if (civBuildingsOn(state)) for (const city of cities) {
+  if (civFactsOn(state)) for (const city of cities) {
     // Civ 5 buildings: science per citizen, flat, and a percent of the city's own science
     const size = Math.max(1, city.size ?? 1);
     const flat = civB(state, city, 'sci') + Math.floor(size * civB(state, city, 'sciPerPop'));
@@ -1841,8 +1851,8 @@ function rollPonder(state: GameState, p: PlayerState, topic: Topic): { result: s
   const cands = ponderCandidates(state, p, topic);
   const pick = withRng(state, r => r.weighted(cands, x => x.w));
   const wide = wideFactor(state, p.id);
-  if (!pick) return { result: 'none', threshold: Math.round(TIER_COST[1] * topicFactor(topic) * wide) };
-  return { result: pick.id, threshold: Math.round(TIER_COST[pick.tier] * topicFactor(topic) * wide) };
+  if (!pick) return { result: 'none', threshold: Math.round(TIER_COST[1] * topicFactor(topic) * wide * paceMul(state)) };
+  return { result: pick.id, threshold: Math.round(TIER_COST[pick.tier] * topicFactor(topic) * wide * paceMul(state)) };
 }
 
 /** A unit or building can only be discovered once every resource it needs is known. */
@@ -2221,9 +2231,9 @@ export function civTierCost(state: GameState, tier: number): number {
 /** Research a discovery costs (tier cost, less any mentors for related discoveries). Refinements: `tech:topic:level`. */
 export function researchCost(state: GameState, p: PlayerState, id: string): number {
   const wide = wideFactor(state, p.id);
-  if (id.startsWith('tech:')) return Math.round(TIER_COST[Math.min(4, 1 + Number(id.split(':').pop()))] * SCIENCE_FACTOR * wide);
+  if (id.startsWith('tech:')) return Math.round(TIER_COST[Math.min(4, 1 + Number(id.split(':').pop()))] * SCIENCE_FACTOR * wide * paceMul(state));
   const k = state.content.knowledge[id];
-  let cost = Math.round((civTechOn(state) ? civTierCost(state, k.tier) : TIER_COST[k.tier]) * SCIENCE_FACTOR * wide);
+  let cost = Math.round((civTechOn(state) ? civTierCost(state, k.tier) : TIER_COST[k.tier]) * SCIENCE_FACTOR * wide * paceMul(state));
   if (k.related.some(r => p.known.includes(r))) for (const e of FOOD_PASSIVE(state, p.globalEffects, 'mentor')) if (e.action.kind === 'mentor') cost -= e.action.amount;
   return Math.max(2, cost);
 }
@@ -2363,7 +2373,7 @@ function eureka(state: GameState, p: PlayerState, tier: number) {
   if (!step) return;
   const t = step.startsWith('tech:') ? Math.min(4, 1 + Number(step.split(':').pop())) : state.content.knowledge[step].tier;
   if (t <= tier) { learn(state, p, step); if (p.research?.target === step) p.research.target = ''; }
-  else (p.research ??= { target: '', progress: 0 }).progress += TIER_COST[tier];
+  else (p.research ??= { target: '', progress: 0 }).progress += TIER_COST[tier] * paceMul(state);
 }
 
 // ---------------------------------------------------------------- unit placement helpers
@@ -3074,7 +3084,7 @@ export function goldBreakdown(state: GameState, p: PlayerState): { income: GoldP
   for (const c of cities) for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b].effects, 'coin')) if (e.action.kind === 'coin') addG(state.content.buildings[b].name, e.action.amount);
   for (const e of FOOD_PASSIVE(state, p.globalEffects, 'coin')) if (e.action.kind === 'coin') addG(e.name || 'an ability', e.action.amount * (e.target === 'allCities' ? cities.length : 1));
   for (const [label, amount] of group) income.push({ label, amount });
-  if (civBuildingsOn(state)) {
+  if (civFactsOn(state)) {
     // Civ 5 buildings: markets and banks add a share of what each city makes
     const terr = territory(state);
     const n = cities.reduce((s, c) => {

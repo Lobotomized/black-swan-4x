@@ -8,7 +8,7 @@ import { maxHp, minorWarProblem, cityStatesOn, minorsOf, influenceOf, FRIEND_AT,
   civTechOn, civWorksOn, defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
   policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
 import { Rng } from '../core/rng';
-import type { SpellCast, CivicDef, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
+import type { BuildingDef, SpellCast, CivicDef, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
 import { TERRAINS } from '../core/types';
 
 /** An enemy unit's die: every face value is visible to everyone. */
@@ -614,6 +614,7 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
       + (b.waterProduction ? 1.5 : 0) + (b.navalDiscount ? 0.5 : 0) + adjacencyGain(state, b.adjacency, c.tile) * giveWeight(b.adjacency?.gives, tight)
       + (b.wonder ? 4 : 0) // a wonder takes no slot, scores well, and a rival may take it first
       + needBonus(b.effects)
+      + civBuildScore(b.civ, c.size ?? 1, aim)
       + (aim === 'science' ? b.ponderPower * 2 : 0) + (aim === 'culture' ? b.effects.reduce((s, e) => s + (content.effects[e]?.action.kind === 'culture' ? 4 : 0), 0) + (b.wonder ? 2 : 0) : 0);
     const best = bOpts.sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id))[0];
     if (work && work.score >= score(best)) return work.build;
@@ -804,6 +805,13 @@ export function aimOf(state: GameState, p: PlayerState): 'science' | 'culture' |
   if (winOn(state, 'winCulture') && policiesOn(state)) aims.push('culture');
   if (aims.length === 1) return 'balanced';
   return aims[(((state.seed >>> 0) % 7) + p.id) % aims.length];
+}
+/** Civ 5 buildings: what a building's numbers are worth to the AI (0 for generated buildings). */
+function civBuildScore(f: BuildingDef['civ'], size: number, aim: string): number {
+  if (!f) return 0;
+  const sci = (f.sci ?? 0) * 1.5 + (f.sciPerPop ?? 0) * size * 1.5 + (f.sciPct ?? 0) / 15;
+  return (f.prod ?? 0) * 1.3 + (f.prodPct ?? 0) / 10 + sci * (aim === 'science' ? 1.6 : 1) + (f.goldPct ?? 0) / 20 + (f.faith ?? 0) * 0.6
+    + Math.min(size, f.happy ?? 0) * 0.6 + (f.defense ?? 0) / 4 + (f.keep ?? 0) / 20;
 }
 function chooseResearch(state: GameState, p: PlayerState, rng: Rng): string | undefined {
   const cur = p.research?.target;

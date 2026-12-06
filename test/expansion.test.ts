@@ -720,3 +720,39 @@ describe('Civ 5 domination', () => {
     expect(victoryConditions(s)[0].name).toBe('Conquest');
   });
 });
+
+describe('Civ 5 wonders', () => {
+  const m = { wonders: true, population: true, civWonders: true };
+  it('the wonders become 17 in the roles of Civ 5\'s, with their numbers and when-built gifts', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: m, prebuilt: 'civ' });
+    expect(validateContent(s.content)).toEqual([]);
+    const ws = Object.values(s.content.buildings).filter(b => b.wonder && !b.natural);
+    expect(ws.length).toBe(17);
+    const lib = ws.find(w => w.name === 'Hall of Scrolls')!;
+    expect(lib.effects.map(e => s.content.effects[e].action.kind)).toContain('eureka');
+    const cath = ws.find(w => w.name === 'Cathedral of Dawn')!;
+    const c = citiesOf(s, 0)[0];
+    c.buildings.push(cath.id);
+    expect(civB(s, c, 'happy')).toBe(5);
+    expect(s.events[0].text).toMatch(/Civ 5 wonders/);
+  });
+  it('off keeps the generated wonders', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { ...m, civWonders: false }, prebuilt: 'civ' });
+    expect(Object.values(s.content.buildings).some(b => b.wonder && b.civ)).toBe(false);
+  });
+});
+
+describe('Civ 5 pace', () => {
+  it('Civ 5 costs: a Settler 106, the roster at its own costs, research about 3 times dearer', () => {
+    const base = { sequential: true, health: true, civCombat: true, civUnits: true, openTree: true, science: true, workers: true, works: true, tradeRoutes: true };
+    const s = createGame({ seed: 7, players: two, mechanics: { ...base, civPace: true }, prebuilt: 'civ' });
+    const t = createGame({ seed: 7, players: two, mechanics: base, prebuilt: 'civ' });
+    expect(s.content.units[s.content.settler].cost).toBe(106);
+    expect(Object.values(s.content.units).find(u => u.name === 'Clubmen')!.cost).toBe(40);
+    expect(s.content.units.worker.cost).toBe(70);
+    const k = Object.values(s.content.knowledge).find(x => !x.tree && x.tier === 2 && !x.partOf)!;
+    expect(Math.abs(researchCost(s, s.players[0], k.id) - researchCost(t, t.players[0], k.id) * 3.1)).toBeLessThanOrEqual(1);
+    expect(s.events[0].text).toMatch(/Civ 5 pace/);
+    expect(t.content.units[t.content.settler].cost).toBe(14);
+  });
+});

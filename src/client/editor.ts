@@ -186,7 +186,7 @@ function tabBody(): string {
 const MECH_GROUPS: [string, (keyof Mechanics)[]][] = [
   ['Turns and battles', ['sequential', 'realtime', 'health', 'civCombat', 'civUnits', 'civDomination', 'ranged', 'actionPoints', 'support', 'siegeEngines', 'razeCities']],
   ['Expansion', ['settlerStart', 'startUnits', 'basicUnits', 'cityCap', 'settlerCost', 'wideCost']],
-  ['Map and world', ['civTerrain', 'civBuildings', 'civWorks', 'strategic', 'fog', 'twoWorlds', 'ruins', 'naturalWonders', 'seasons', 'monstersLand', 'monstersWater', 'monstersAmphibious']],
+  ['Map and world', ['civTerrain', 'civPace', 'civBuildings', 'civWorks', 'civWonders', 'strategic', 'fog', 'twoWorlds', 'ruins', 'naturalWonders', 'seasons', 'monstersLand', 'monstersWater', 'monstersAmphibious']],
   ['Knowledge', ['evenEras', 'bundles', 'strictOrder', 'openTree', 'science', 'civTech', 'spells', 'cultureTree', 'magicTree']],
   ['Cities', ['food', 'population', 'civGrowth', 'borderGrowth', 'production', 'works', 'workers', 'neighbourhood', 'wonders', 'policies', 'governments', 'civics', 'characters', 'gold', 'housing', 'amenities', 'happiness', 'tradeRoutes', 'greatPeople', 'religion', 'cityStates']],
   ['Diplomacy', ['peace', 'trade', 'lore']],

@@ -618,6 +618,10 @@ export interface Mechanics {
   civWorks: boolean;
   /** Civ 5 domination (with Conquest): a taken capital is just a city; a realm ends with its last city; win by holding every original capital */
   civDomination: boolean;
+  /** Civ 5 wonders (with wonders): the world wonders become a fixed set by era with Civ 5's roles */
+  civWonders: boolean;
+  /** Civ 5 pace: Civilization V's own costs: a Settler 106 production (every unit and building scaled with it), a caravan 75, research about 3 times dearer */
+  civPace: boolean;
 }
 /** Civ 5 roster: barbarians and cities are on the generated scale; on the roster's scale they are this much stronger. */
 export const CIV_SCALE = 2.5;
@@ -627,7 +631,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -639,7 +643,7 @@ export const WIN_IDS = ['winConquest', 'winDominion', 'winScore', 'winCentre', '
 /** Victory numbers: ranges for the start menu. */
 export const DOMINION_RANGE: [number, number] = [30, 80]; // % of land
 export const HOLD_RANGE: [number, number] = [3, 30]; // rounds to hold dominion / the centre / a Food surplus
-export const SCORE_TURNS_RANGE: [number, number] = [40, 300];
+export const SCORE_TURNS_RANGE: [number, number] = [40, 500];
 export const SURPLUS_RANGE: [number, number] = [5, 40];
 export const STOCK_RANGE: [number, number] = [100, 2000];
 export const SCIENCE_PCT_RANGE: [number, number] = [50, 100]; // % of the knowledge tree
