@@ -5,7 +5,7 @@ import {
   spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
-  resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
+  resourceIncome, foodBreakdown, foodOn, civFoodOn, civSupply, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
   seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, borderGrowthOn, borderNeed, borderCulture, minorWarProblem, atWar, cityStatesOn, GOLD_PER_INFLUENCE, FRIEND_AT, ALLY_AT, minorGiftKind, influenceOf, standing, religionOn, CONVERT_AT, faithIncome, PANTHEON_COST, FOUND_COST, MISSION_COST, giftsOpen, GIFT_WORDS, faithProblem, religionsFounded, maxReligions, followersOf, greatPeopleOn, greatRates, greatNeed, GREAT_NAMES, greatText, workersOn, workerProblem, routeYield, TRADE_COST, tradeCost, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
@@ -225,7 +225,7 @@ export interface PlayerView {
   /** Food limit each worked Food deposit gives */
   foodPerDeposit: number;
   /** without Food: units / the old supply limit */
-  supply?: { used: number; cap: number };
+  supply?: { used: number; cap: number; /** Civ 5 food: production lost to units past supply, in percent */ penalty?: number };
   /** turn by turn: whose turn it is, and a counter of single turns (null when everyone moves at once) */
   turnOrder: null | { active: number; step: number };
   /** every way to win in play, with each living realm's progress (public from the first turn) */
@@ -555,6 +555,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       if (housingOn(state)) vc.housing = cityHousing(state, city, terr);
       if (amenitiesOn(state)) { const a = cityAmenities(state, city, terr); vc.amenities = { ...a, production: MOOD_PRODUCTION[a.mood] }; }
       if (populationOn(state) && (housingOn(state) || amenitiesOn(state))) vc.growthShare = growthShare(state, city, terr);
+      // Civ 5 food: a city training a Settler puts its spare Food into it
+      if (civFoodOn(state) && city.build === `unit:${state.content.settler}`) vc.growthShare = { pct: 0, why: 'training a Settler: the spare Food goes into it' };
       vc.buildOptions = opts;
     }
     if (healthOn(state)) { vc.hp = cityHp(state, city); vc.maxHp = cityMaxHp(state, city); }
@@ -666,7 +668,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       return { tile: w.tile, id: w.id, name: d.name, find: d.findText, gift: state.content.buildings[d.building].effects.map(e => state.content.effects[e]?.text ?? '').filter(Boolean), foundBy: w.foundBy ?? null };
     }) } : {}),
     winReason: state.winReason,
-    supply: fed ? undefined : { used: myUnits.length, cap: supplyCap(state, pid) },
+    supply: fed ? undefined : civFoodOn(state) ? (s => ({ used: s.units, cap: s.supply, penalty: s.penalty }))(civSupply(state, pid)) : { used: myUnits.length, cap: supplyCap(state, pid) },
   };
 }
 

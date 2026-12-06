@@ -5,7 +5,7 @@ import { maxHp, minorWarProblem, cityStatesOn, minorsOf, influenceOf, FRIEND_AT,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
-  civTechOn, civWorksOn, defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
+  civTechOn, civWorksOn, civFoodOn, civSupply, defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
   policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { BuildingDef, SpellCast, CivicDef, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
@@ -137,8 +137,10 @@ function planOrders(state: GameState, pid: number): Orders {
   const income = resourceIncome(state, pid, terr);
   // Food: what's left to feed new units, after what's already queued
   // without Food, nothing limits what the AI plans here (the engine's supply limit still holds)
-  let spare = foodOn(state) ? foodSpare(state, pid, terr) : 99;
-  for (const c of myCities) if (c.build?.startsWith('unit:')) spare -= typeFood(state, c.build.slice(5));
+  // Civ 5 food: no Food to spare, but units past supply slow every city, so the supply left is what is spare
+  const civFood = civFoodOn(state), sup = civFood ? civSupply(state, pid) : undefined;
+  let spare = foodOn(state) ? foodSpare(state, pid, terr) : sup ? sup.supply - sup.units : 99;
+  for (const c of myCities) if (c.build?.startsWith('unit:')) spare -= civFood ? (c.build === `unit:${settlerId}` ? 0 : 1) : typeFood(state, c.build.slice(5));
   const v = vset(state);
   // Food surplus victory: once the army is up, keep the surplus instead of eating it
   if (winOn(state, 'winFood') && foodOn(state) && !losing && military.length >= 3 && spare >= v.foodSurplus * 0.6) spare -= v.foodSurplus;
@@ -220,10 +222,12 @@ function planOrders(state: GameState, pid: number): Orders {
     // ...and so is a unit stalled for want of Food (it gives its Food back to the pool)
     const hungry = !!c.build && c.stalled === c.build && c.build.startsWith('unit:') && Object.entries(buildResources(state, c.build)).every(([r, n]) => (p.resources[r] ?? 0) >= n);
     const stuck = hungry || (!!c.build && c.stalled === c.build && Object.entries(buildResources(state, c.build)).some(([r, n]) => (p.resources[r] ?? 0) < n && !(income[r] > 0)));
-    if (stuck && c.build!.startsWith('unit:')) spare += typeFood(state, c.build!.slice(5));
+    // Civ 5 food: nothing stalls a unit, so a city that has just raised one looks again (it would raise them forever)
+    const again = civFood && !!c.build?.startsWith('unit:') && c.build !== `unit:${settlerId}` && c.progress === 0;
+    if ((stuck || again) && c.build!.startsWith('unit:')) spare += civFood ? 1 : typeFood(state, c.build!.slice(5));
     // a city between two units looks again when a wonder is waiting to be raised
     const wonderCall = wonderOpen && !threatened && !!c.build?.startsWith('unit:') && c.build !== `unit:${settlerId}` && c.progress === 0 && !myCities.some(x => x.build?.startsWith('building:') && state.content.buildings[x.build.slice(9)]?.wonder);
-    if (!c.build || stuck || wonderCall || (threatened && c.build === `unit:${settlerId}`)) o.build = chooseBuild(state, p, c, {
+    if (!c.build || stuck || again || wonderCall || (threatened && c.build === `unit:${settlerId}`)) o.build = chooseBuild(state, p, c, {
       wantSettler: !threatened && myCities.length + settlers.length + settlersQueued < targetCities && state.turn < Math.max(settleUntil, dominion ? 60 : 40) && (c.capital || myCities.length > 2 || civWide),
       militaryCount: military.length, threatened, targetCities, losing,
       wantShip: navalReason && ships.length < Math.min(3, 1 + Math.floor(military.length / 5)) && isCoastal(state, c, terr),
@@ -536,10 +540,10 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   // affordable now, or the resource is flowing in fast enough
   const res = (r: Record<string, number>) => Object.entries(r).every(([k, n]) => (p.resources[k] ?? 0) >= n || (o.income[k] ?? 0) * 5 + (p.resources[k] ?? 0) >= n);
   // Food decides what we can raise: a unit we can't feed would only stall the city
-  const feeds = (id: string) => typeFood(state, id) <= o.spare;
+  const feeds = (id: string) => civFoodOn(state) ? id === content.settler || o.spare >= 1 : typeFood(state, id) <= o.spare;
   if (o.wantSettler && feeds(content.settler) && buildBlocker(state, p, c, `unit:${content.settler}`) === null) return `unit:${content.settler}`;
   // out of Food: grow the limit (a granary) before anything else that eats
-  if (o.spare <= 1 && !o.threatened) {
+  if (o.spare <= 1 && !o.threatened && !civFoodOn(state)) {
     const gr = Object.values(content.buildings).filter(b => canBuildBuilding(state, p, b.id) && buildBlocker(state, p, c, `building:${b.id}`) === null && buildingFood(state, b.id) > 0 && res(b.resources));
     if (gr.length) return `building:${gr.sort((a, b) => buildingFood(state, b.id) - buildingFood(state, a.id) || a.cost - b.cost || a.id.localeCompare(b.id))[0].id}`;
   }

@@ -188,7 +188,7 @@ const MECH_GROUPS: [string, (keyof Mechanics)[]][] = [
   ['Expansion', ['settlerStart', 'startUnits', 'basicUnits', 'cityCap', 'settlerCost', 'wideCost']],
   ['Map and world', ['civTerrain', 'civPace', 'civBuildings', 'civWorks', 'civWonders', 'strategic', 'fog', 'twoWorlds', 'ruins', 'naturalWonders', 'seasons', 'monstersLand', 'monstersWater', 'monstersAmphibious']],
   ['Knowledge', ['evenEras', 'bundles', 'strictOrder', 'openTree', 'science', 'civTech', 'spells', 'cultureTree', 'magicTree']],
-  ['Cities', ['food', 'population', 'civGrowth', 'borderGrowth', 'production', 'works', 'workers', 'neighbourhood', 'wonders', 'policies', 'governments', 'civics', 'characters', 'gold', 'housing', 'amenities', 'happiness', 'tradeRoutes', 'greatPeople', 'religion', 'cityStates']],
+  ['Cities', ['food', 'population', 'civGrowth', 'civFood', 'borderGrowth', 'production', 'works', 'workers', 'neighbourhood', 'wonders', 'policies', 'governments', 'civics', 'characters', 'gold', 'housing', 'amenities', 'happiness', 'tradeRoutes', 'greatPeople', 'religion', 'cityStates']],
   ['Diplomacy', ['peace', 'trade', 'lore']],
   ['Victory', ['winConquest', 'winDominion', 'winCentre', 'winScore', 'winFood', 'winStock', 'winScience', 'winCulture', 'winDiplo', 'worldCongress']],
 ];

@@ -314,8 +314,10 @@ function growCities(state: GameState, terr: Int32Array) {
     c.size = k.size;
     const net = k.net > 0 && (housingOn(state) || amenitiesOn(state)) ? Math.floor(k.net * growthShare(state, c, terr).pct / 100) : k.net;
     // Empire-wide happiness: an unhappy realm's cities grow at half the pace
-    const sad = happinessOn(state) && net > 0 && happinessOf(state, c.owner, terr).total < 0;
-    const grow = sad ? Math.floor(net / 2) : net;
+    const mood = happinessOn(state) && net > 0 ? happinessOf(state, c.owner, terr).total : 0;
+    const sad = mood < 0;
+    // Civ 5 food: unhappy, a quarter of the pace (very unhappy: none); a city training a Settler puts its surplus into it
+    const grow = civFoodOn(state) && net > 0 ? (c.build === `unit:${state.content.settler}` || mood <= VERY_UNHAPPY ? 0 : sad ? Math.floor(net / 4) : net) : sad ? Math.floor(net / 2) : net;
     c.growth = (c.growth ?? 0) + grow;
     if (c.growth >= k.need) {
       c.size++; c.growth = (civGrowthOn(state) ? c.growth - k.need : 0) + Math.floor(k.need * Math.min(90, civB(state, c, 'keep')) / 100);
@@ -845,6 +847,7 @@ export function cityOutput(state: GameState, c: City, tiles: number[]): number {
   if (tradeRoutesOn(state)) prod += routeProduction(state, c);
   if (religionOn(state)) prod += faithProduction(state, c);
   if (cityStatesOn(state) && c.capital) prod += minorBonus(state, state.players[c.owner], 'production');
+  if (civFoodOn(state)) prod = Math.round((prod + settlerFood(state, c)) * (100 - civSupply(state, c.owner).penalty) / 100);
   if (happinessOn(state)) prod = Math.max(0, Math.round(prod * (100 + happinessProduction(state, c.owner)) / 100));
   if (amenitiesOn(state)) prod = Math.max(0, Math.round(prod * (100 + MOOD_PRODUCTION[cityAmenities(state, c).mood]) / 100));
   return productionOn(state) ? Math.round(prod * cityAmplifier(state, c).total / 100) : prod;
@@ -1019,7 +1022,26 @@ export const DEPOSIT_YIELD = 2;
 
 export interface FoodPart { label: string; amount: number }
 /** Is the Food mechanic in play? (older saves have no flag: on) */
-export const foodOn = (state: GameState) => state.settings.mechanics?.food !== false;
+export const foodOn = (state: GameState) => state.settings.mechanics?.food !== false && !civFoodOn(state);
+/**
+ * Civ 5 food (with Population): no realm-wide Food limit. Each city feeds only itself (every citizen eats 2), grows on its
+ * own surplus and shrinks when hungry; units eat nothing. A city training a Settler puts its surplus into it instead of
+ * growing, and needs 2 citizens to start one. Units past the realm's supply (5, +1 a city, +1 for every 2 citizens) slow
+ * every city's production by 10% each (at most 70%). An unhappy realm's cities grow at a quarter of the pace, a very unhappy one's not at all.
+ */
+export const civFoodOn = (state: GameState) => !!state.settings.mechanics?.civFood && populationOn(state);
+export const CIV_SUPPLY_BASE = 5, CIV_SUPPLY_PENALTY = 10, CIV_SUPPLY_MAX_PENALTY = 70;
+export function civSupply(state: GameState, pid: number): { supply: number; units: number; penalty: number } {
+  const cities = citiesOf(state, pid);
+  const supply = CIV_SUPPLY_BASE + cities.length + Math.floor(cities.reduce((s, c) => s + Math.max(1, c.size ?? 1), 0) / 2);
+  const units = unitsOf(state, pid).filter(u => u.expires === undefined && u.type !== state.content.settler).length;
+  return { supply, units, penalty: Math.min(CIV_SUPPLY_MAX_PENALTY, Math.max(0, units - supply) * CIV_SUPPLY_PENALTY) };
+}
+/** Civ 5 food: the Food surplus a city training a Settler puts into it (0 otherwise). */
+export function settlerFood(state: GameState, c: City, terr = territory(state)): number {
+  if (!civFoodOn(state) || c.build !== `unit:${state.content.settler}`) return 0;
+  return Math.max(0, cityCitizens(state, c, cityTiles(state, c, terr)).net);
+}
 /** Without Food: the old supply limit, 4 units per city plus 2. */
 export function supplyCap(state: GameState, pid: number): number {
   return citiesOf(state, pid).length * (state.settings.unitsPerCity ?? 4) + 2;
@@ -4243,7 +4265,7 @@ function endRound(state: GameState) {
       // Food: a unit is only raised if its realm can feed it. Without Food: the old supply limit.
       const need = typeFood(state, id);
       const spare = foodOn(state) ? foodSpare(state, c.owner, terr) : need;
-      if (!foodOn(state) && unitsOf(state, c.owner).length >= supplyCap(state, c.owner)) { c.progress = cost; continue; }
+      if (!foodOn(state) && !civFoodOn(state) && unitsOf(state, c.owner).length >= supplyCap(state, c.owner)) { c.progress = cost; continue; }
       if (spare < need) {
         c.progress = cost;
         if (c.stalled !== c.build) {
@@ -4401,6 +4423,7 @@ export function buildBlocker(state: GameState, p: PlayerState, c: City, build: s
     if (def.domain === 'water' && !isCoastal(state, c)) return 'needs a coastal city';
     if (id === state.content.settler && p.minor) return 'a city-state never expands';
     if (id === state.content.settler && happinessOn(state) && happinessOf(state, p.id).total <= VERY_UNHAPPY) return 'your realm is too unhappy to send out settlers';
+    if (id === state.content.settler && civFoodOn(state) && (c.size ?? 1) < 2) return 'the city needs 2 citizens to send out a settler';
     const cap = id === state.content.settler ? cityCap(state) : undefined;
     if (cap !== undefined && citiesOf(state, p.id).length >= cap) return `your realm has reached its cap of ${cap} ${cap === 1 ? 'city' : 'cities'}`;
     return null;

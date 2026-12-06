@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs, civPrereqs, civTierCost, civB, ponderBreakdown, refinements, tileGold } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs, civPrereqs, civTierCost, civB, ponderBreakdown, refinements, tileGold, civSupply, cityCitizens } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
 import { PRESETS } from '../src/core/presets';
 import { GREAT_KINDS } from '../src/core/types';
@@ -766,5 +766,37 @@ describe('Civ 5 pace', () => {
     expect(Math.abs(researchCost(s, s.players[0], k.id) - researchCost(t, t.players[0], k.id) * 3.1)).toBeLessThanOrEqual(1);
     expect(s.events[0].text).toMatch(/Civ 5 pace/);
     expect(t.content.units[t.content.settler].cost).toBe(14);
+  });
+});
+
+describe('Civ 5 food', () => {
+  const m = { population: true, civGrowth: true, civFood: true };
+  it('no realm Food limit: units eat nothing, a Settler takes the surplus and needs 2 citizens, units past supply slow production', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: m });
+    const p = s.players[0], c = citiesOf(s, 0)[0];
+    expect(viewFor(s, 0).food).toBeNull();
+    expect(s.events[0].text).toMatch(/Civ 5 food/);
+    c.size = 1;
+    expect(buildBlocker(s, p, c, `unit:${s.content.settler}`)).toMatch(/2 citizens/);
+    c.size = 2;
+    expect(buildBlocker(s, p, c, `unit:${s.content.settler}`)).toBeNull();
+    const tiles = cityTiles(s, c);
+    const before = cityOutput(s, c, tiles), net = Math.max(0, cityCitizens(s, c, tiles).net);
+    c.build = `unit:${s.content.settler}`; c.progress = 0;
+    expect(cityOutput(s, c, tiles)).toBe(before + net);
+    expect(viewFor(s, 0).cities.find(x => x.id === c.id)!.growthShare?.pct).toBe(0);
+    c.build = null;
+    const sup = civSupply(s, 0);
+    const fighter = Object.values(s.content.units).find(u => !u.monster && u.domain === 'land' && u.id !== s.content.settler)!;
+    let placed = 0;
+    for (const t of gridOf(s).within(c.tile, 4)) { if (placed >= sup.supply - sup.units + 2) break; if (s.terrain[t] !== 'water' && !unitAt(s, t)) { spawnUnit(s, 0, fighter.id, t); placed++; } }
+    expect(civSupply(s, 0).penalty).toBe(20);
+    expect(cityOutput(s, c, tiles)).toBe(Math.round(before * 0.8));
+    expect(viewFor(s, 0).supply?.penalty).toBe(20);
+  });
+  it('off: the realm Food limit as before', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { ...m, civFood: false } });
+    expect(viewFor(s, 0).food).not.toBeNull();
+    expect(civSupply(s, 0).penalty).toBe(0);
   });
 });
