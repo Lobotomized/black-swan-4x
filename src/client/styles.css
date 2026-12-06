@@ -445,10 +445,12 @@ select.ink.tiny-sel { padding: 3px 5px; font-size: 13px; width: auto; max-width:
 }
 
 /* a pondering found something: a note at the top of the map until it is closed or the next turn */
-.found-note { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 30; width: min(460px, calc(100% - 16px)); background: var(--paper-light); border: 2px solid #b08428; padding: 10px 34px 10px 14px; box-shadow: 2px 3px 0 rgba(42,29,18,.3); animation: found-in .35s ease-out; }
+.found-note { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 30; width: min(460px, calc(100% - 16px)); background: var(--paper-light); border: 2px solid #b08428; padding: 10px 14px; box-shadow: 2px 3px 0 rgba(42,29,18,.3); animation: found-in .35s ease-out; }
 .found-note h3 { margin: 0 0 4px; font-size: 15px; letter-spacing: .06em; color: #8a5a10; }
 .found-note p { margin: 4px 0; font-size: 14px; }
 .found-note .via { font-style: italic; color: #6b4a2b; }
-.found-note .close { position: absolute; top: 4px; right: 8px; background: none; border: 0; font-size: 20px; cursor: pointer; color: var(--ink); }
+.found-note { cursor: pointer; }
+.found-note:hover, .found-note:focus-visible { background: #fbf1d6; outline: none; box-shadow: 2px 3px 0 rgba(42,29,18,.3), 0 0 0 3px rgba(176,132,40,.35); }
+.found-note .go { margin-top: 6px; font-weight: bold; color: #8c2b1e; }
 @keyframes found-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .found-note a { color: #8c2b1e; }

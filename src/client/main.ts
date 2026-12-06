@@ -127,7 +127,7 @@ function startSession(s: Session) {
   session?.close?.();
   session = s;
   goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
-  view = null;
+  view = null; unseenFound.clear();
   closeScreen();
   s.subscribe(onSessionEvent);
 }
@@ -154,7 +154,7 @@ function applyView(v: PlayerView) {
     paths.clear(); found.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
     diploAnswers.clear(); draftOffers = [];
     // a pondering found something: say so (not when a saved match is opened)
-    if (hadView) showFoundNote(v); else $('found-note').hidden = true;
+    if (hadView) collectFound(v);
     // keep marching toward stored destinations
     for (const [uid, goal] of [...goals]) {
       const u = v.units.find(x => x.id === uid && x.mine);
@@ -252,13 +252,14 @@ function drawTop() {
   $('resources').querySelectorAll<HTMLButtonElement>('[data-lane-chip]').forEach(b => { b.onclick = () => { const l = b.dataset.laneChip as UILane; selection = selection?.kind === 'ponder' && uiLane === l ? null : { kind: 'ponder' }; setLane(l); drawTop(); renderPanel(); }; });
   const cc = document.getElementById('chip-culture');
   if (cc) cc.onclick = () => { selection = selection?.kind === 'policies' ? null : { kind: 'policies' }; renderPanel(); };
+  drawFoundNote();
   const end = $<HTMLButtonElement>('btn-end');
   const notMine = !!view.turnOrder && view.turnOrder.active !== view.me;
   end.disabled = submitted || view.winner !== null || !me.alive || notMine;
   const mustPick = needsPonder(), idle = idleCities().length, adopt = needsPolicy();
-  end.textContent = notMine ? `${view.players[view.turnOrder!.active].name}'s turn` : submitted ? 'Waiting…' : mustPick ? (view.research ? 'Pick a research goal' : 'Pick what to ponder') : idle || adopt ? 'Next' : 'End turn';
+  end.textContent = notMine ? `${view.players[view.turnOrder!.active].name}'s turn` : submitted ? 'Waiting…' : foundPending() ? 'See what you found' : mustPick ? (view.research ? 'Pick a research goal' : 'Pick what to ponder') : idle || adopt ? 'Next' : 'End turn';
   end.title = !submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : !submitted && !mustPick && adopt ? 'You can adopt a policy' : '';
-  end.classList.toggle('must-ponder', (mustPick || !!idle || adopt) && !submitted);
+  end.classList.toggle('must-ponder', (mustPick || !!idle || adopt || foundPending()) && !submitted);
   $('btn-victory').classList.toggle('must-ponder', !victorySeen && view.turn <= 1);
   const sb = $<HTMLButtonElement>('btn-spells');
   sb.hidden = !view.spells;
@@ -387,6 +388,7 @@ function targetName(tile: number): string {
 }
 function endTurn() {
   if (!view || !session || submitted) return;
+  if (foundPending()) { openFound(); return; }
   if (needsPonder()) { setLane(laneNeedingPick()!); selection = { kind: 'ponder' }; drawTop(); renderPanel(); return; }
   if (promptIdleCity()) return;
   if (needsPolicy() && selection?.kind !== 'policies') { selection = { kind: 'policies' }; renderPanel(); return; }
@@ -1520,25 +1522,46 @@ function wireDiplo() {
   };
 }
 
-/** What this realm's ponderings (and research) turned up since its last turn, as a note at the top of the map. */
-function showFoundNote(v: PlayerView) {
-  const box = $('found-note');
-  const found = v.events.filter(e => (e.kind === 'discovery' || e.kind === 'tech') && e.players.includes(v.me) && typeof e.data?.via === 'string');
-  if (!found.length) { box.hidden = true; return; }
-  const rows = found.map(e => {
+/** What each seat's ponderings turned up and it has not looked at yet. Only opening the knowledge tree from the note clears it. */
+type Found = { kid: string; name: string; via: string; what: string };
+const unseenFound = new Map<number, Found[]>();
+function collectFound(v: PlayerView) {
+  const list = unseenFound.get(v.me) ?? [];
+  for (const e of v.events) {
+    if ((e.kind !== 'discovery' && e.kind !== 'tech') || !e.players.includes(v.me) || typeof e.data?.via !== 'string') continue;
     const kid = e.kind === 'discovery' && typeof e.data?.knowledge === 'string' ? e.data.knowledge : '';
-    const name = kid ? v.knowledge.find(k => k.id === kid)?.name ?? v.atlas?.find(k => k.id === kid)?.name ?? kid : e.text.replace(/^.*? refined (.*?) by pondering.*$/, '$1');
+    const name = kid ? v.knowledge.find(k => k.id === kid)?.name ?? v.atlas?.find(k => k.id === kid)?.name ?? kid : `Refined ${e.text.replace(/^.*? refined (.*?) by pondering.*$/, '$1')}`;
     const does = kid ? knowledgeDoes(v, kid) : [];
-    const what = kid ? ` <a href="#" data-card="know:${esc(kid)}">${esc(does.length ? does[0].text : DOES_NOTHING_ALONE)}</a>` : '';
-    return `<p><b>${kid ? '' : 'Refined '}${esc(name)}</b> <span class="via">from pondering ${esc(String(e.data!.via))}</span>.${what}</p>`;
-  });
-  box.innerHTML = `<button class="close" aria-label="Close">×</button><h3>∴ ${found.length === 1 ? 'A discovery' : `${found.length} discoveries`}</h3>${rows.join('')}`;
+    if (!list.some(f => f.name === name)) list.push({ kid, name, via: String(e.data.via), what: kid ? (does.length ? does[0].text : DOES_NOTHING_ALONE) : '' });
+  }
+  if (list.length) unseenFound.set(v.me, list);
+}
+const foundPending = () => !!view && !!unseenFound.get(view.me)?.length;
+/** The note: it stays (turn after turn) until it is clicked, which opens the knowledge tree on what was found. */
+function drawFoundNote() {
+  const box = $('found-note'), list = view ? unseenFound.get(view.me) ?? [] : [];
+  if (!list.length) { box.hidden = true; return; }
+  box.innerHTML = `<h3>∴ ${list.length === 1 ? 'A discovery' : `${list.length} discoveries`}</h3>${list.map(f => `<p><b>${esc(f.name)}</b> <span class="via">from pondering ${esc(f.via)}</span>.${f.what ? ` ${esc(f.what)}` : ''}</p>`).join('')}<p class="go">Open the knowledge tree to see ${list.length === 1 ? 'it' : 'them'} →</p>`;
   box.hidden = false;
   // just under the top bar (it wraps to more rows on a phone), never over its buttons
   box.style.top = `${Math.round(topbar.getBoundingClientRect().bottom + 8)}px`;
-  (box.querySelector('.close') as HTMLButtonElement).onclick = () => { box.hidden = true; };
-  wireCards(box);
-  box.querySelectorAll<HTMLElement>('[data-card]').forEach(a => a.addEventListener('click', () => { box.hidden = true; }));
+}
+function openFound() {
+  if (!view) return;
+  const list = unseenFound.get(view.me) ?? [];
+  unseenFound.delete(view.me);
+  $('found-note').hidden = true;
+  selection = null; renderPanel();
+  setLane('knowledge'); openScreen = 'tree'; drawTop(); renderScreen();
+  // show the (first) discovery found: its card, lit in the tree
+  const kid = list.find(f => f.kid)?.kid;
+  if (kid) { if (laneV().atlas && treeTab === 'atlas' && laneV().atlas!.some(n => n.id === kid)) showAtlasCard(kid); else showScreenCard(`know:${kid}`); }
+}
+{
+  const box = $('found-note');
+  box.setAttribute('role', 'button'); box.tabIndex = 0;
+  box.onclick = () => openFound();
+  box.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFound(); } };
 }
 
 function logPanel(): string {
