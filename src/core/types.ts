@@ -556,6 +556,8 @@ export interface Mechanics {
   winCulture: boolean;
   /** Victory: Diplomacy (needs Peace treaties). Be at peace with every other realm for a number of rounds */
   winDiplo: boolean;
+  /** Even eras: every tier of the knowledge tree holds about as many discoveries (new ideas fill the thin upper tiers) */
+  evenEras: boolean;
 }
 export const DEFAULT_MECHANICS: Mechanics = {
   food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false,
@@ -563,7 +565,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */

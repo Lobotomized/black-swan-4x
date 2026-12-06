@@ -1090,6 +1090,27 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     }
   }
 
+  // ---------------- Even eras: ideas fill every thin tier of the knowledge tree up to the average (own seed, so nothing else changes)
+  if (mechanics.evenEras && depth > 1) {
+    const er = Rng.derive(seed, 'evenEras');
+    const base = () => Object.values(knowledge).filter(k => !k.tree);
+    const target = Math.round(base().length / depth);
+    let eN = 0;
+    for (let t = 2; t <= depth; t++) {
+      const have = base().filter(k => k.tier === t).length;
+      for (let j = have; j < target; j++) {
+        const e = makeEffect(er, 'global', t, baseCtx(), `ee${eN++}`, 1.5 + t * 1.2);
+        if (!e) continue;
+        const name = uniqueName(er, usedNames, () => `${er.pick(ADJ)} ${er.pick(CONCEPTS)}`);
+        e.name = name; e.text = describeEffect(e, namer); effects[e.id] = e;
+        // like a tech: it follows one or two discoveries of the era before
+        const prev = base().filter(k => k.tier === t - 1).sort((a, b) => a.id.localeCompare(b.id));
+        const rel = er.shuffle(prev.map(k => k.id)).slice(0, 2);
+        addK({ name, tier: t, kind: 'bonus', unlocks: { effects: [e.id] }, related: rel, sources: rel.map(r => `knowledge:${r}`), text: e.text });
+      }
+    }
+  }
+
   // every die in its simplest form (2 2 6 6 8 8 rolls as 2 6 8)
   for (const u of Object.values(units)) { simplifyDie(u.attack); simplifyDie(u.defense); }
 

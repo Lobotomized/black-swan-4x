@@ -1,6 +1,7 @@
 // Expansion options: a city cap on settlers, a settler price that grows with your cities, and starting units.
 import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
+import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
 import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, resolveTurn, unitCost, unitsOf, wideFactor } from '../src/core/engine';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
@@ -209,5 +210,20 @@ describe('science, culture and diplomacy victories', () => {
     for (let i = 0; i < 3; i++) resolveTurn(s, [none(0), none(1), none(2)]);
     expect(s.winner).toBe(0);
     expect(s.winReason).toBe('diplomacy');
+  });
+});
+
+describe('even eras', () => {
+  it('fills the thin tiers to the average, from its own seed; off changes nothing', () => {
+    const off = generateContent(41, { depth: 6, breadth: 1 });
+    const on = generateContent(41, { depth: 6, breadth: 1 }, { evenEras: true });
+    const count = (c: typeof on, t: number) => Object.values(c.knowledge).filter(k => !k.tree && k.tier === t).length;
+    const target = Math.round(Object.values(off.knowledge).filter(k => !k.tree).length / 6);
+    for (let t = 2; t <= 6; t++) expect(count(on, t)).toBeGreaterThanOrEqual(Math.min(target, Math.max(count(off, t), target)));
+    expect(validateContent(on)).toEqual([]);
+    // everything the standard tree had is still there, the same
+    for (const [id, k] of Object.entries(off.knowledge)) expect(on.knowledge[id]).toEqual(k);
+    // the new ideas follow the era before
+    for (const k of Object.values(on.knowledge).filter(k => !off.knowledge[k.id] && !k.tree && k.kind === 'bonus' && k.tier > 1)) for (const r of k.related) expect(on.knowledge[r].tier).toBe(k.tier - 1);
   });
 });

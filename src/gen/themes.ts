@@ -98,14 +98,14 @@ const CIV_BUILDINGS: Record<BKind, Ladder> = {
 };
 
 const CIV_IDEAS: string[][] = [
-  ['Calendar', 'Alphabet', 'Sun Worship', 'Tribal Councils', 'Bartering', 'Fire Keeping', 'Star Lore'],
-  ['Code of Laws', 'Monarchy', 'Trade', 'Republic', 'Logic', 'Geometry', 'Coinage Standards', 'Roads'],
-  ['Optics', 'Compass', 'Chivalric Code', 'Universities', 'Algebra', 'Scholasticism', 'Charters', 'Divine Right'],
-  ['Printing Press', 'Theory of Gravity', 'Mercantilism', 'Perspective', 'Enlightenment', 'Calculus', 'Nation State'],
-  ['Railroad', 'Telegraph', 'Democracy', 'Thermodynamics', 'Evolution', 'Sanitation', 'Corporations'],
-  ['Radio', 'Flight', 'Ideology', 'Penicillin', 'Mass Production', 'Plastics'],
-  ['Atomic Age', 'Mass Communication', 'Space Flight', 'Antibiotics', 'Superconductors', 'Advanced Ballistics'],
-  ['Particle Physics', 'Nanotechnology', 'Information Theory', 'Genetic Engineering', 'Miniaturization', 'Future Studies'],
+  ['Calendar', 'Alphabet', 'Sun Worship', 'Tribal Councils', 'Bartering', 'Fire Keeping', 'Star Lore', 'Animism', 'Herbalism', 'Kinship', 'Tool Making'],
+  ['Code of Laws', 'Monarchy', 'Trade', 'Republic', 'Logic', 'Geometry', 'Coinage Standards', 'Roads', 'Currency Exchange', 'Rhetoric', 'Aqueduct Engineering', 'Road Building', 'Census'],
+  ['Optics', 'Compass', 'Chivalric Code', 'Universities', 'Algebra', 'Scholasticism', 'Charters', 'Divine Right', 'Feudal Oaths', 'Guild System', 'Physic', 'Heraldry', 'Crop Rotation Lore'],
+  ['Printing Press', 'Theory of Gravity', 'Mercantilism', 'Perspective', 'Enlightenment', 'Calculus', 'Nation State', 'Banking Theory', 'Navigation Science', 'Anatomy', 'Mapmaking', 'Patronage of Arts'],
+  ['Railroad', 'Telegraph', 'Democracy', 'Thermodynamics', 'Evolution', 'Sanitation', 'Corporations', 'Steam Theory', 'Germ Theory', 'Electromagnetism', 'Steelmaking', 'Photography', 'Public Health'],
+  ['Radio', 'Flight', 'Ideology', 'Penicillin', 'Mass Production', 'Plastics', 'Refrigeration Theory', 'Assembly Lines', 'Quantum Theory', 'Cinema', 'Aerodynamics', 'Economics of Scale'],
+  ['Atomic Age', 'Mass Communication', 'Space Flight', 'Antibiotics', 'Superconductors', 'Advanced Ballistics', 'Ballistic Theory', 'Transistors', 'Jet Propulsion', 'Ecology Movement', 'Cryptography', 'Plastics Industry'],
+  ['Particle Physics', 'Nanotechnology', 'Information Theory', 'Genetic Engineering', 'Miniaturization', 'Future Studies', 'Robotics Theory', 'Mobile Networks', 'Fusion Research', 'Biotechnology', 'Artificial Intelligence', 'Globalized Trade'],
 ];
 // more ideas for any tier that runs out (diplomacy, victory and other parts add discoveries)
 const CIV_IDEAS_MORE = ['Diplomacy', 'Astrology', 'Rhetoric', 'Medicine Lore', 'Cartography Guilds', 'Patronage', 'Chronicles', 'Taxation', 'Census Taking', 'Irrigation', 'Metalcasting', 'Navigation Charts', 'Jurisprudence', 'Statecraft', 'Mysteries', 'Heraldry', 'Annals', 'Postal Roads', 'Double-Entry Bookkeeping', 'Natural History'];
