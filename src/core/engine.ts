@@ -2582,6 +2582,8 @@ function bounce(state: GameState, u: Unit, prev?: number) {
     if (car && car.owner === u.owner && (u.carriedBy === car.id || carrySpace(state, car) > 0)) { embark(u, car); return; }
   }
   u.carriedBy = undefined;
+  // Moves at once: an attacker that doesn't take the tile stays where it struck from (as in Civ 5)
+  if (prev !== undefined && instantMovesOn(state) && placeOk(state, u, prev)) { u.tile = prev; return; }
   for (const t of [u.startTile, prev].filter((x): x is number => x !== undefined)) if (placeOk(state, u, t)) { u.tile = t; return; }
   const t = freeTileNear(state, u.startTile, u);
   if (t !== undefined) { u.tile = t; return; }
@@ -4315,6 +4317,8 @@ export function moveNow(state: GameState, o: Orders): boolean {
   const go = actionPointsOn(state) ? plans.filter(x => paid.has(x.u.id)) : plans;
   if (!go.length) return false;
   const from = new Map(go.map(x => [x.u.id, { tile: x.u.tile, carrier: x.u.carriedBy }]));
+  // a unit thrown back goes to where this move began, not to where its turn began
+  for (const x of go) { x.u.startTile = x.u.tile; x.u.startCarrier = x.u.carriedBy; }
   // events are tagged with the turn this player is taking (the step it will be counted as)
   const step = state.step;
   state.step = (step ?? 0) + 1;

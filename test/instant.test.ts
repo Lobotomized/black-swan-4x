@@ -67,8 +67,19 @@ describe('moves at once', () => {
     const f1 = fights();
     expect(moveNow(s, move(0, b.id, [at(7, 5)]))).toBe(true);
     expect(fights()).toBeGreaterThan(f1);
+    // it fought from the tile next to the foe (or took the foe's tile), not from where it began
+    if (s.units[b.id]) expect([at(6, 5), at(7, 5)]).toContain(b.tile);
     expect(e.id).toBeGreaterThan(0);
     expect(viewFor(s, 0).units.find(u => u.id === b.id)?.movesLeft ?? 0).toBe(0);
+  });
+  it('a melee attack from two tiles away walks up to the foe first and stays there', () => {
+    const s = match(true, { health: true, civCombat: true });
+    const foot = Object.values(s.content.units).find(u => !u.canFound && u.domain === 'land' && !u.monster && u.movement >= 2)!.id;
+    const a = spawnUnit(s, 0, foot, at(1, 2)), d = spawnUnit(s, 1, foot, at(3, 2));
+    expect(moveNow(s, move(0, a.id, [at(2, 2), at(3, 2)]))).toBe(true);
+    if (s.units[a.id]) expect([at(2, 2), at(3, 2)]).toContain(a.tile);
+    expect(s.units[d.id] ? d.tile : at(3, 2)).toBe(at(3, 2));
+    expect(viewFor(s, 0).units.find(u => u.id === a.id)?.movesLeft ?? 0).toBe(0);
   });
   it('a unit held up before its first step keeps its moves', () => {
     const s = match(true);
