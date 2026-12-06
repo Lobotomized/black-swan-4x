@@ -7,7 +7,7 @@ import type {
   Action, Adjacency, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
   DieKind, KnowledgeDef, PlayerState, SpellCast, SpellMods, Terrain, Topic, Trigger, Unit, UnitOrder, UnitTypeDef, WorkDef,
 } from './types';
-import { type MinorKind, GIFTS, type Gift, GREAT_KINDS, type GreatKind, CITY_FOCI, type CityFocus, SEASONS, DEFAULT_SEASON_LENGTH, type Season, type Lane, CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP, GOVERNMENT_COOLDOWN, AXES, AXIS_LIMIT, POLE_STEPS, type CivicDef, GOLD_PER_CITY, GOLD_CAPITAL, GOLD_PER_PRODUCTION, type SlotKind, type Character, STATS, STAT_MAX } from './types';
+import { LAND_YIELD, type MinorKind, GIFTS, type Gift, GREAT_KINDS, type GreatKind, CITY_FOCI, type CityFocus, SEASONS, DEFAULT_SEASON_LENGTH, type Season, type Lane, CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP, GOVERNMENT_COOLDOWN, AXES, AXIS_LIMIT, POLE_STEPS, type CivicDef, GOLD_PER_CITY, GOLD_CAPITAL, GOLD_PER_PRODUCTION, type SlotKind, type Character, STATS, STAT_MAX } from './types';
 
 // ---------------------------------------------------------------- helpers
 
@@ -236,9 +236,11 @@ export const CITIZEN_EATS = 2;
 export const SPECIALIST_PONDER = 2;
 /** Food and production one citizen gets from working a tile (a Food deposit adds Food, a resource adds production). */
 export function tileYield(state: GameState, t: number): { food: number; prod: number } {
-  const [f, p] = TILE_YIELD[state.terrain[t]] ?? [0, 0];
+  const [f, p] = state.land ? LAND_YIELD[state.land[t]] : TILE_YIELD[state.terrain[t]] ?? [0, 0];
   return { food: f + ((state.foodDeposits?.[t] ?? 0) > 0 ? 1 : 0), prod: p + (state.deposits[t] ? 1 : 0) };
 }
+/** Kinds of land: gold a citizen gets from working this tile (coast, ocean, oases). */
+export const tileGold = (state: GameState, t: number) => state.land ? LAND_YIELD[state.land[t]][2] : 0;
 export const growthNeed = (size: number, state?: GameState) => state && civGrowthOn(state) ? Math.floor(15 + 6 * (size - 1) + Math.pow(size - 1, 1.8)) : 6 + 4 * size;
 /** Steep growth: the Food each new citizen takes rises on a curve (15, 22, 30, 40, 51, ...), and what is left over when a city grows is kept. */
 export const civGrowthOn = (state: GameState) => !!state.settings.mechanics?.civGrowth;
@@ -2861,6 +2863,7 @@ export function goldBreakdown(state: GameState, p: PlayerState): { income: GoldP
   for (const c of cities) for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b].effects, 'coin')) if (e.action.kind === 'coin') addG(state.content.buildings[b].name, e.action.amount);
   for (const e of FOOD_PASSIVE(state, p.globalEffects, 'coin')) if (e.action.kind === 'coin') addG(e.name || 'an ability', e.action.amount * (e.target === 'allCities' ? cities.length : 1));
   for (const [label, amount] of group) income.push({ label, amount });
+  if (state.land && populationOn(state)) { const terr = territory(state); const n = cities.reduce((s, c) => s + cityCitizens(state, c, cityTiles(state, c, terr)).worked.reduce((m, t) => m + tileGold(state, t), 0), 0); if (n) income.push({ label: 'worked tiles', amount: n }); }
   const trade = tradeRoutesOn(state) ? routeGold(state, p.id) : 0;
   if (trade) income.push({ label: 'trade routes', amount: trade });
   const tithe = religionOn(state) ? faithGift(state, p, 'gold') : 0;

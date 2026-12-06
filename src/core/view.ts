@@ -10,7 +10,7 @@ import {
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
-import { STATS, GREAT_KINDS, type GreatKind, type Gift, type MinorKind } from './types';
+import { STATS, LAND_YIELD, LAND_NAMES, type LandKind, GREAT_KINDS, type GreatKind, type Gift, type MinorKind } from './types';
 import type { Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
 import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOWN, AXES, POLE_STEPS, type SlotKind, type CardKind, type CityFocus, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
@@ -194,6 +194,8 @@ export interface PlayerView {
   /** Draft mode: the mechanics the deal handed out */
   dealt?: string[];
   turn: number; me: number; seed: number; grid: GridSpec;
+  /** Kinds of land: each explored tile's kind, and what a citizen gets from it */
+  land?: (LandKind | null)[]; landYield?: Record<LandKind, [number, number, number]>; landNames?: Record<LandKind, string>;
   terrain: (Terrain | null)[]; visible: boolean[]; owner: number[]; // owner: city id per tile (-1) for explored tiles
   /** known resource deposit per explored tile */
   deposits: (string | null)[];
@@ -590,6 +592,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
   for (const id of effectIds) { const e = c.effects[id]; if (e) effects[id] = { id, name: e.name, text: e.text, kind: e.action.kind, gatedBy: gatedBy(state, e) }; }
 
   const terrain: (Terrain | null)[] = state.terrain.map((t, i) => (explored(i) ? t : null));
+  const landView = state.land ? { land: state.land.map((k, i) => (explored(i) ? k : null)), landYield: LAND_YIELD, landNames: LAND_NAMES } : {};
   const visible = Array.from({ length: grid.size }, (_, i) => vis.has(i));
   const owner = Array.from(terr, (cid, i) => (explored(i) && cid >= 0 ? cid : -1));
   const deposits = state.deposits.map((d, i) => (d && explored(i) && known.has(d) ? d : null));
@@ -598,7 +601,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
 
   return {
     ...(state.settings.prebuilt === 'civ' && !state.settings.custom ? { eras: CIV_ERAS } : {}),
-    turn: state.turn, me: pid, seed: state.seed, grid: state.grid, terrain, visible, owner, deposits, foodDeposits,
+    turn: state.turn, me: pid, seed: state.seed, grid: state.grid, terrain, ...landView, visible, owner, deposits, foodDeposits,
     players: state.players.map(x => ({
       id: x.id, name: x.name, color: x.color, alive: x.alive, isAI: x.isAI, truceUntil: p.truces[x.id],
       ponders: x.id !== pid && (p.foresightUntil ?? 0) >= state.turn && x.ponderTopic ? topicLabel(state, x.ponderTopic) : undefined,

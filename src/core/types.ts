@@ -3,6 +3,18 @@ import type { GridSpec } from './grid';
 // ---------------- terrain (fixed set) ----------------
 export const TERRAINS = ['plains', 'forest', 'hills', 'mountains', 'desert', 'water'] as const;
 export type Terrain = (typeof TERRAINS)[number];
+/** Kinds of land: each terrain splits into finer kinds with their own yields. */
+export const LAND_KINDS = ['grassland', 'plains', 'tundra', 'snow', 'marsh', 'forest', 'jungle', 'hills', 'mountains', 'desert', 'floodplain', 'oasis', 'coast', 'ocean'] as const;
+export type LandKind = (typeof LAND_KINDS)[number];
+/** Food, production and gold a citizen gets from each kind of land. */
+export const LAND_YIELD: Record<LandKind, [number, number, number]> = {
+  grassland: [2, 0, 0], plains: [1, 1, 0], tundra: [1, 0, 0], snow: [0, 0, 0], marsh: [1, 0, 0], forest: [1, 1, 0], jungle: [1, 0, 0],
+  hills: [0, 2, 0], mountains: [0, 0, 0], desert: [0, 0, 0], floodplain: [2, 0, 0], oasis: [3, 0, 1], coast: [1, 0, 1], ocean: [1, 0, 1],
+};
+export const LAND_NAMES: Record<LandKind, string> = {
+  grassland: 'Grassland', plains: 'Plains', tundra: 'Tundra', snow: 'Snow', marsh: 'Marsh', forest: 'Forest', jungle: 'Jungle', hills: 'Hills',
+  mountains: 'Mountains', desert: 'Desert', floodplain: 'Flood plains', oasis: 'Oasis', coast: 'Coast', ocean: 'Ocean',
+};
 export const LAND_TERRAINS: Terrain[] = ['plains', 'forest', 'hills', 'mountains', 'desert'];
 
 // ---------------- effect grammar ----------------
@@ -586,6 +598,8 @@ export interface Mechanics {
   civGrowth: boolean;
   /** Growing borders: each city gathers culture of its own and claims one more tile at a time, out to 3 tiles away */
   borderGrowth: boolean;
+  /** Kinds of land: grassland, plains, tundra, snow, jungle, marsh, flood plains, oases, coast and ocean, each with its own yields */
+  civTerrain: boolean;
 }
 export const DEFAULT_MECHANICS: Mechanics = {
   food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false,
@@ -593,7 +607,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -876,6 +890,8 @@ export interface GameState {
   deposits: (string | null)[];
   /** Food deposit per tile: turns of harvest left (0 = none). A city working one uses up a turn each turn. */
   foodDeposits: number[];
+  /** Kinds of land: the kind of every tile (finer than its terrain) */
+  land?: LandKind[];
   content: Content;
   players: PlayerState[];
   units: Record<number, Unit>;

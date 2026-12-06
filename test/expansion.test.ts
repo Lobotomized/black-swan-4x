@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
 import { GREAT_KINDS } from '../src/core/types';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
@@ -552,5 +552,18 @@ describe('steep growth and growing borders', () => {
     const off = createGame({ seed: 7, players: two });
     for (let i = 0; i < 25; i++) resolveTurn(off, []);
     expect(citiesOf(off, 0)[0].border).toBeUndefined();
+  });
+});
+
+describe('kinds of land', () => {
+  it('every tile gets a kind; yields follow it; off leaves none', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { civTerrain: true, population: true } });
+    expect(s.land).toHaveLength(s.terrain.length);
+    s.terrain.forEach((t, i) => { const k = s.land![i]; if (t === 'water') expect(['coast', 'ocean']).toContain(k); if (t === 'hills') expect(k).toBe('hills'); });
+    const g = s.land!.findIndex(k => k === 'grassland');
+    expect(tileYield(s, g).food).toBe(2 + ((s.foodDeposits[g] ?? 0) > 0 ? 1 : 0));
+    expect(s.events[0].text).toMatch(/kinds of land/);
+    const off = createGame({ seed: 7, players: two });
+    expect(off.land).toBeUndefined();
   });
 });

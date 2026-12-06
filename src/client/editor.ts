@@ -186,7 +186,7 @@ function tabBody(): string {
 const MECH_GROUPS: [string, (keyof Mechanics)[]][] = [
   ['Turns and battles', ['sequential', 'realtime', 'health', 'ranged', 'actionPoints', 'support', 'siegeEngines', 'razeCities']],
   ['Expansion', ['settlerStart', 'startUnits', 'basicUnits', 'cityCap', 'settlerCost', 'wideCost']],
-  ['Map and world', ['strategic', 'fog', 'twoWorlds', 'ruins', 'naturalWonders', 'seasons', 'monstersLand', 'monstersWater', 'monstersAmphibious']],
+  ['Map and world', ['civTerrain', 'strategic', 'fog', 'twoWorlds', 'ruins', 'naturalWonders', 'seasons', 'monstersLand', 'monstersWater', 'monstersAmphibious']],
   ['Knowledge', ['evenEras', 'bundles', 'strictOrder', 'openTree', 'science', 'spells', 'cultureTree', 'magicTree']],
   ['Cities', ['food', 'population', 'civGrowth', 'borderGrowth', 'production', 'works', 'workers', 'neighbourhood', 'wonders', 'policies', 'governments', 'civics', 'characters', 'gold', 'housing', 'amenities', 'happiness', 'tradeRoutes', 'greatPeople', 'religion', 'cityStates']],
   ['Diplomacy', ['peace', 'trade', 'lore']],

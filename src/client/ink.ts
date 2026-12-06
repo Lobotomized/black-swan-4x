@@ -13,6 +13,12 @@ export const TERRAIN_FILL: Record<Terrain, string> = {
   water: '#c9d3c6', plains: '#e6d8b0', forest: '#d9d4ab', hills: '#e0cfa2', mountains: '#dccaa0', desert: '#efdcab',
 };
 
+/** Kinds of land: a fill for each (the terrain's glyph is drawn over it). */
+export const LAND_FILL: Record<string, string> = {
+  grassland: '#d3ddae', plains: '#e6d8b0', tundra: '#dcd8c6', snow: '#f1efe8', marsh: '#c9d2b2', forest: '#d9d4ab', jungle: '#c3d29f',
+  hills: '#e0cfa2', mountains: '#dccaa0', desert: '#efdcab', floodplain: '#e4dc9e', oasis: '#d6dfa8', coast: '#c9d3c6', ocean: '#b3c4be',
+};
+
 type P = { x: number; y: number };
 
 export function seeded(n: number): Rng { return new Rng((n * 2654435761) >>> 0); }

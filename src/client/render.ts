@@ -2,7 +2,7 @@
 import { Grid, type Point } from '../core/grid';
 import type { PlayerView, ViewUnit } from '../core/view';
 import {
-  INK, PAPER_LIGHT, SEPIA, TERRAIN_FILL, drawFood, drawResource, drawSigil, drawTerrainGlyph, makePaper, roughLine, roughPolygon, seeded, sigilSpec,
+  INK, PAPER_LIGHT, SEPIA, TERRAIN_FILL, LAND_FILL, drawFood, drawResource, drawSigil, drawTerrainGlyph, makePaper, roughLine, roughPolygon, seeded, sigilSpec,
 } from './ink';
 import { WORK_MARK } from './cards';
 
@@ -170,7 +170,7 @@ export class MapRenderer {
         continue;
       }
       roughPolygon(ctx, poly, rng, S * 0.035);
-      ctx.fillStyle = TERRAIN_FILL[t]; ctx.globalAlpha = 0.95; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.fillStyle = (v.land?.[i] && LAND_FILL[v.land[i]!]) || TERRAIN_FILL[t]; ctx.globalAlpha = 0.95; ctx.fill(); ctx.globalAlpha = 1;
       ctx.strokeStyle = INK; ctx.lineWidth = 1.1; ctx.stroke();
       const cc = g.center(i);
       drawTerrainGlyph(ctx, t, { x: cc.x * S, y: cc.y * S }, ts, rng);
