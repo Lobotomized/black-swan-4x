@@ -1,6 +1,6 @@
 // A generic AI. It never reads hand-authored strategy: it judges generated content by its parts
 // (dice, movement, effect costs) and only uses information its player could know.
-import { workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
+import { greatPeopleOn, buildCost, workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
   buildBlocker, wonderCity, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
@@ -162,6 +162,16 @@ function planOrders(state: GameState, pid: number): Orders {
 
   // ---------------- spells (Global Effects): one cast a turn, where it helps
   if (policiesOn(state)) { const pol = choosePolicy(state, p); if (pol) orders.policy = pol; }
+  // Great people: each is used at once; an architect goes to the city with the most left to build (a wonder first)
+  if (greatPeopleOn(state) && p.greats?.waiting.length) {
+    orders.greats = [];
+    for (const k of p.greats.waiting) {
+      if (k !== 'architect') { orders.greats.push({ kind: k }); continue; }
+      const left = (c: City) => c.build ? buildCost(state, c, c.build) - c.progress + (c.build.startsWith('building:') && state.content.buildings[c.build.slice(9)]?.wonder ? 1000 : 0) : -1;
+      const c = citiesOf(state, p.id).filter(x => x.build).sort((a, b) => left(b) - left(a) || a.id - b.id)[0];
+      if (c && left(c) >= 20) orders.greats.push({ kind: k, city: c.id });
+    }
+  }
   if (governmentsOn(state)) { const g = chooseGovernment(state, p); if (g) orders.government = g; }
   if (civicsOn(state)) { const cv = openCivics(state, p).map(c => ({ id: c.id, choice: chooseCivic(state, p, c) })); if (cv.length) orders.civics = cv; }
   // Three trees: a topic (or a goal) in the Culture and Magic trees too

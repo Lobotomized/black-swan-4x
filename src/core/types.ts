@@ -574,6 +574,8 @@ export interface Mechanics {
   tradeRoutes: boolean;
   /** Workers: works are raised by Worker units on the spot, not built by cities */
   workers: boolean;
+  /** Great people: a realm gathers points toward scholars, architects, merchants and artists, each used once for a burst */
+  greatPeople: boolean;
 }
 export const DEFAULT_MECHANICS: Mechanics = {
   food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false,
@@ -581,7 +583,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -691,6 +693,8 @@ export interface PlayerState {
   /** Start with a settler: true until this realm founds its first city (it is not ended, nor starved, meanwhile) */
   /** Empire-wide happiness: golden-age points stored, ages had so far, and the turn the current golden age ends */
   golden?: { points: number; ages: number; until?: number };
+  /** Great people: points gathered toward each kind, how many were born, and those waiting to be used */
+  greats?: { points: Record<GreatKind, number>; born: number; waiting: GreatKind[] };
   settling?: boolean;
   id: number;
   name: string;
@@ -791,6 +795,9 @@ export interface Unit {
   working?: { work: string; tile: number; progress: number };
 }
 
+/** Great people: the kinds. */
+export type GreatKind = 'scholar' | 'architect' | 'merchant' | 'artist';
+export const GREAT_KINDS: GreatKind[] = ['scholar', 'architect', 'merchant', 'artist'];
 /** Trade routes: a caravan from one city to another. */
 export interface TradeRoute { from: number; to: number; owner: number; until: number }
 export interface City {
@@ -942,4 +949,4 @@ export interface GameSettings {
 // ---------------- orders ----------------
 export interface UnitOrder { unit: number; path?: number[]; found?: boolean; /** Workers: the work to raise where it stands ('' stops) */ work?: string; /** Ranged attacks: the tile to shoot at this turn (instead of moving) */ shoot?: number }
 export interface CityOrder { city: number; /** Gold: buy what the city is building now (it is done this turn), and/or buy a tile for its land */ buy?: boolean; buyTile?: number; /** Ranged attacks: the tile a city with walls shoots at this turn */ shoot?: number; build?: string | null; /** Population: what the citizens favour */ focus?: CityFocus }
-export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Governments: a government to take, and/or the cards to sit in its slots */ government?: { id?: string; cards?: string[] }; /** Civics: the options picked this turn */ civics?: { id: string; choice: 0 | 1 }[]; /** Three trees: the topic to ponder or the research goal in the Culture and Magic trees */ lanes?: Partial<Record<'culture' | 'magic', { ponder?: Topic; research?: string }>> }
+export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; /** Great people: the ones used this turn (an architect works in a city) */ greats?: { kind: GreatKind; city?: number }[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Governments: a government to take, and/or the cards to sit in its slots */ government?: { id?: string; cards?: string[] }; /** Civics: the options picked this turn */ civics?: { id: string; choice: 0 | 1 }[]; /** Three trees: the topic to ponder or the research goal in the Culture and Magic trees */ lanes?: Partial<Record<'culture' | 'magic', { ponder?: Topic; research?: string }>> }

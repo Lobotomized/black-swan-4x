@@ -6,11 +6,11 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, workersOn, workerProblem, routeYield, TRADE_COST, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, greatPeopleOn, greatRates, greatNeed, GREAT_NAMES, greatText, workersOn, workerProblem, routeYield, TRADE_COST, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
-import { STATS } from './types';
+import { STATS, GREAT_KINDS, type GreatKind } from './types';
 import type { Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
 import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOWN, AXES, POLE_STEPS, type SlotKind, type CardKind, type CityFocus, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
@@ -264,6 +264,7 @@ export interface PlayerView {
     rivals: { id: number; adopted: number; branches: string[] }[];
   };
   /** Gold (null when off): the treasury, and what comes in and goes out each turn */
+  greats?: { points: Record<GreatKind, number>; rates: Record<GreatKind, number>; need: number; waiting: GreatKind[]; names: Record<GreatKind, string>; texts: Record<GreatKind, string> };
   happiness?: { total: number; parts: { label: string; amount: number }[]; production: number; points: number; need: number; golden: number };
   gold: null | { amount: number; net: number; income: { label: string; amount: number }[]; upkeep: { label: string; amount: number }[] };
   /** Characters (null when off): your house, your ruler and heir, every member of the family, what the ruler's stats give, and the rival rulers */
@@ -620,6 +621,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     research: scienceOn(state) ? researchView(state, p) : null,
     works: worksOn(state) ? { tiles: workTiles, types: works } : null,
     policies: policiesOn(state) ? policiesView(state, p) : null,
+    ...(greatPeopleOn(state) ? { greats: { points: { ...(p.greats?.points ?? { scholar: 0, architect: 0, merchant: 0, artist: 0 }) }, rates: greatRates(state, p), need: greatNeed(p.greats?.born ?? 0), waiting: [...(p.greats?.waiting ?? [])], names: GREAT_NAMES, texts: Object.fromEntries(GREAT_KINDS.map(k => [k, greatText(state, k)])) as Record<GreatKind, string> } } : {}),
     ...(happinessOn(state) ? { happiness: { ...happinessOf(state, p.id), production: happinessProduction(state, p.id), points: p.golden?.points ?? 0, need: goldenNeed(p.golden?.ages ?? 0), golden: inGoldenAge(state, p.id) ? (p.golden!.until! - state.turn + 1) : 0 } } : {}),
     gold: goldOn(state) ? { amount: p.gold ?? 0, ...goldBreakdown(state, p) } : null,
     governments: governmentsOn(state) ? governmentsView(state, p) : null,

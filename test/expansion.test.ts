@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
+import { GREAT_KINDS } from '../src/core/types';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
 import type { GameState } from '../src/core/types';
 
@@ -403,5 +404,38 @@ describe('workers', () => {
     for (let i = 0; i < Math.ceil(w.cost / WORKER_RATE) + 1 && s.units[u.id].working; i++) resolveTurn(s, []);
     expect(s.works?.[tiles[0]]).toBe(w.id);
     expect(s.units[u.id].working).toBeUndefined();
+  });
+});
+
+describe('great people', () => {
+  it('off: no points, no great people', () => {
+    const s = createGame({ seed: 7, players: two });
+    expect(s.events[0].text).not.toMatch(/great people/);
+    for (let i = 0; i < 3; i++) resolveTurn(s, []);
+    expect(s.players.every(p => p.greats === undefined)).toBe(true);
+  });
+
+  it('points gather, a great person is born, and using one does what it says', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { greatPeople: true, gold: true } });
+    expect(s.events[0].text).toMatch(/great people/);
+    resolveTurn(s, []);
+    const p = s.players[0], g = p.greats!;
+    const r = greatRates(s, p);
+    expect(GREAT_KINDS.every(k => g.points[k] > 0 && r[k] >= 1)).toBe(true);
+    g.points.merchant = greatNeed(0) - 1;
+    resolveTurn(s, []);
+    expect(g.waiting).toEqual(['merchant']);
+    expect(g.born).toBe(1);
+    const gold = p.gold ?? 0;
+    resolveTurn(s, [{ player: 0, units: [], cities: [], greats: [{ kind: 'merchant' }] }]);
+    expect(g.waiting).toEqual([]);
+    expect(p.gold!).toBeGreaterThanOrEqual(gold + 60);
+    // an architect speeds a city's build
+    g.waiting.push('architect');
+    const c = citiesOf(s, 0)[0];
+    c.build = `unit:${s.content.settler}`; c.progress = 0;
+    resolveTurn(s, [{ player: 0, units: [], cities: [], greats: [{ kind: 'architect', city: c.id }] }]);
+    expect(g.waiting).toEqual([]);
+    expect(s.events.some(e => e.kind === 'great' && /Architect is put to work/.test(e.text))).toBe(true);
   });
 });
