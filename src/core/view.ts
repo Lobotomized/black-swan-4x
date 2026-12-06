@@ -6,7 +6,7 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, routeYield, TRADE_COST, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, workersOn, workerProblem, routeYield, TRADE_COST, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
@@ -18,7 +18,7 @@ import { actionText } from '../gen/effects';
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
 export interface ViewUnitType {
-  id: string; name: string; movement: number; canFound: boolean; ponderPower: number; domain: Domain; home?: 'land' | 'water';
+  id: string; name: string; movement: number; canFound: boolean; canWork?: boolean; ponderPower: number; domain: Domain; home?: 'land' | 'water';
   attack: (ViewFace | null)[]; defense: (ViewFace | null)[]; effects: string[]; tags: string[]; sigil: number; tier: number;
   /** true when this player can build it (full stats known) */
   known: boolean;
@@ -42,6 +42,8 @@ export interface ViewUnit {
   canFoundHere?: boolean; carrySpace?: number;
   /** Ranged attacks: how far it shoots, and (yours) the tiles it can shoot at now */
   range?: number; targets?: number[];
+  /** Workers (yours): the work it is raising here, and the works it could raise where it stands */
+  working?: { work: string; name: string; progress: number; cost: number }; workHere?: { id: string; name: string; cost: number; resources: Record<string, number>; blocked?: string }[];
 }
 export interface BuildOption {
   id: string; label: string; cost: number; resources: Record<string, number>; kind: 'unit' | 'building' | 'work' | 'route';
@@ -353,7 +355,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     const full = own || everything;
     const abilities = full || studied.includes(id) ? keepEffects(d.effects) : [];
     const vt: ViewUnitType = {
-      id, name: d.name, movement: st.movement, canFound: d.canFound, ponderPower: d.ponderPower, domain: st.domain, home: d.home,
+      id, name: d.name, movement: st.movement, canFound: d.canFound, ...(d.canWork ? { canWork: true } : {}), ponderPower: d.ponderPower, domain: st.domain, home: d.home,
       attack: viewDie(st.attack, seen?.attack, full, canSee), defense: viewDie(st.defense, seen?.defense, full, canSee),
       effects: abilities, tags: d.tags, sigil: d.sigil, tier: d.tier, known: own,
       cost: own ? d.cost : undefined, resources: own ? d.resources : undefined, food: foodOn(state) ? d.food : 0,
@@ -395,6 +397,11 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     if (mine) {
       const d = c.units[u.type];
       if (d.canFound) vu.canFoundHere = u.carriedBy === undefined && canFoundAt(state, u.tile);
+      if (d.canWork && workersOn(state)) {
+        if (u.working) vu.working = { work: u.working.work, name: c.works![u.working.work].name, progress: u.working.progress, cost: c.works![u.working.work].cost };
+        vu.workHere = Object.values(c.works!).filter(w => canBuildWork(state, p, w.id) && w.terrains.includes(state.terrain[u.tile])).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id))
+          .map(w => { const why = workerProblem(state, u, w.id, terr); return { id: w.id, name: w.name, cost: w.cost, resources: w.resources, ...(why ? { blocked: why } : {}) }; });
+      }
       const cap = carryCapacity(state, u);
       if (cap) vu.carrySpace = cap - vu.cargo.length;
       const r = unitRange(state, u);
@@ -427,6 +434,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       ...(neighbourhoodOn(state) && w.adjacency ? { adjacency: adjacencyText(state, p, w.adjacency, 'it') } : {}),
     };
   };
+  for (const vu of units) for (const w of vu.workHere ?? []) addW(w.id);
+
   const workTiles: { tile: number; id: string; owner: number }[] = [];
   if (worksOn(state)) {
     for (const k of Object.keys(state.works ?? {})) {
@@ -504,7 +513,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
         const blocked = buildBlocker(state, p, city, id) ?? undefined;
         opts.push({ id, label: b.name, cost: b.cost, resources: b.resources, kind: 'building', food: 0, affordable: resOk(b.resources), blocked });
       }
-      if (worksOn(state)) for (const w of Object.values(c.works!)) if (canBuildWork(state, p, w.id)) {
+      if (worksOn(state) && !workersOn(state)) for (const w of Object.values(c.works!)) if (canBuildWork(state, p, w.id)) {
         addW(w.id);
         const sites = tiles.filter(t => !workSiteProblem(state, city, w, t, terr));
         opts.push({ id: `work:${w.id}`, label: w.name, cost: w.cost, resources: w.resources, kind: 'work', food: 0, affordable: resOk(w.resources), sites, blocked: sites.length ? undefined : `no free ${w.terrains.join(' or ')} in this city's land` });

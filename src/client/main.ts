@@ -32,6 +32,8 @@ let grid: Grid | null = null;
 const goals = new Map<number, number>(); // unit → destination tile (kept across turns)
 const paths = new Map<number, number[]>();
 const found = new Set<number>();
+/** Workers: the work each Worker is told to raise where it stands ('' stops it) */
+const workOrder = new Map<number, string>();
 /** Ranged attacks: the tile each of your units, and each of your walled cities, shoots at this turn */
 const shots = new Map<number, number>();
 const cityShots = new Map<number, number>();
@@ -126,7 +128,7 @@ requestAnimationFrame(frame);
 function startSession(s: Session) {
   session?.close?.();
   session = s;
-  goals.clear(); paths.clear(); found.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
+  goals.clear(); paths.clear(); found.clear(); workOrder.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
   view = null; unseenFound.clear();
   closeScreen();
   s.subscribe(onSessionEvent);
@@ -151,7 +153,7 @@ function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     submitted = false;
-    paths.clear(); found.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
+    paths.clear(); found.clear(); workOrder.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
     diploAnswers.clear(); draftOffers = [];
     // a pondering found something: say so (not when a saved match is opened)
     if (hadView) collectFound(v);
@@ -208,7 +210,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁', winScience: '⚛', winCulture: '❦', winDiplo: '☮', evenEras: '☰', strategic: '⛓', bundles: '⧉',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒',
 };
 let rulesKey = '';
 function drawRules() {
@@ -422,6 +424,7 @@ function buildOrders(): Orders {
   for (const u of [...v.units].sort((a, b) => (first.includes(a.id) ? first.indexOf(a.id) : 1e9) - (first.includes(b.id) ? first.indexOf(b.id) : 1e9))) {
     if (!u.mine) continue;
     const o: Orders['units'][number] = { unit: u.id };
+    if (workOrder.has(u.id) && !paths.get(u.id)?.length) o.work = workOrder.get(u.id);
     if (found.has(u.id)) o.found = true;
     else if (shots.has(u.id)) o.shoot = shots.get(u.id);
     else if (paths.get(u.id)?.length) o.path = paths.get(u.id);
@@ -548,7 +551,7 @@ function focusTile(t: number) {
 /** Your units with nothing to do this turn: no move, no destination, not founding a city. */
 function idleUnits(): ViewUnit[] {
   if (!view) return [];
-  return view.units.filter(u => u.mine && u.carriedBy === undefined && u.movement > 0 && !found.has(u.id) && !shots.has(u.id) && !paths.get(u.id)?.length && !goals.has(u.id)).sort((a, b) => a.id - b.id);
+  return view.units.filter(u => u.mine && u.carriedBy === undefined && u.movement > 0 && !found.has(u.id) && !workOrder.get(u.id) && !(u.working && !workOrder.has(u.id)) && !shots.has(u.id) && !paths.get(u.id)?.length && !goals.has(u.id)).sort((a, b) => a.id - b.id);
 }
 function drawIdle() {
   const b = $<HTMLButtonElement>('btn-idle');
@@ -746,7 +749,7 @@ function onTap(tile: number) {
       }
       if (pendingMove !== null) { pendingMove = null; hideToast(); }
       if (!canOrder(sel.id)) return;
-      found.delete(sel.id);
+      found.delete(sel.id); workOrder.delete(sel.id);
       const p = planPath(sel, tile);
       if (p.length) { paths.set(sel.id, p); if (canStand(sel, tile)) goals.set(sel.id, tile); else goals.delete(sel.id); }
       else toast(sel.domain === 'water' ? 'No known waterway there.' : 'No known way there.', 2000);
@@ -889,11 +892,18 @@ function unitPanel(u: ViewUnit): string {
     const st = shots.get(u.id);
     h += `<p class="muted">${st !== undefined ? `<b>Will shoot at ${esc(targetName(st))}</b> when the turn ends (tap it again to call the shot off).` : u.targets?.length ? `Shoots up to ${u.range} tiles. ${u.targets.length} ${u.targets.length === 1 ? 'foe is' : 'foes are'} in range (ringed in red): tap one to shoot instead of moving.` : `Shoots up to ${u.range} tiles; no foe in range and in sight now.`}</p>`;
   }
-  if (!shots.has(u.id)) h += `<p class="muted">${found.has(u.id) ? 'Will found a city here.' : p?.length ? `Moving ${p.length} step${p.length > 1 ? 's' : ''}${what ? ', ' + what : goals.get(u.id) !== last ? ' toward its destination' : ''}.` : `Holding. Tap a tile to move${t.carry ? '' : u.domain === 'water' ? ', or an enemy on the shore to strike it' : ''}.`}</p>`;
+  const busy = !!u.workHere && !p?.length && (workOrder.has(u.id) ? !!workOrder.get(u.id) : !!u.working);
+  if (!shots.has(u.id) && !busy) h += `<p class="muted">${found.has(u.id) ? 'Will found a city here.' : p?.length ? `Moving ${p.length} step${p.length > 1 ? 's' : ''}${what ? ', ' + what : goals.get(u.id) !== last ? ' toward its destination' : ''}.` : `Holding. Tap a tile to move${t.carry ? '' : u.domain === 'water' ? ', or an enemy on the shore to strike it' : ''}.`}</p>`;
   h += `<div class="row">`;
   const gl = goals.get(u.id);
   if (u.mine && gl !== undefined && gl !== u.tile) { const r = routeTo(u, gl); if (r.length) h += `<p class="muted small">Arrives in ${turnWord(turnsFor(u, r))}. The numbered rings on the map show where each turn ends.</p>`; }
   if (p?.length || shots.has(u.id)) h += `<button class="ink-btn small" id="u-hold">Hold</button>`;
+  if (u.workHere) {
+    const told = workOrder.get(u.id), now = told === undefined ? u.working?.work : told || undefined;
+    if (now) { const w = u.workHere.find(x => x.id === now); h += `<p class="muted">${u.working?.work === now ? `Raising the ${esc(u.working.name)}: ${u.working.progress}/${u.working.cost} (4 a turn).` : `Will raise the ${esc(w?.name ?? 'work')} here.`}</p>`; }
+    else if (!u.workHere.length) h += `<p class="muted small">No work you know can stand on this tile.</p>`;
+    h += `</div><div class="opts">` + u.workHere.map(w => `<div class="opt ${now === w.id ? 'sel' : ''} ${w.blocked ? 'blocked' : ''}"><button class="pick" data-work="${esc(w.id)}" ${w.blocked && now !== w.id ? 'disabled' : ''}><span class="nm">${WORK_MARK[v.works?.types[w.id]?.kind ?? ''] ?? '⚒'} ${now === w.id ? 'Stop raising' : 'Raise'} ${esc(w.name)}</span><span class="cost">${w.cost}⚒ ${resChips(v, w.resources)}</span>${w.blocked ? `<span class="why">${esc(w.blocked)}</span>` : ''}</button><button class="info" data-card="work:${esc(w.id)}" aria-label="What is this?" title="What is this?">ⓘ</button></div>`).join('') + `</div><div class="row">`;
+  }
   if (t.canFound) h += `<button class="ink-btn small" id="u-found" ${u.canFoundHere ? '' : 'disabled title="Too close to another city, or not on land"'}>Found city here</button>`;
   h += `</div>`;
   return h;
@@ -1632,6 +1642,12 @@ function wirePanel() {
   if (vc && view?.centreTile !== undefined) { const t = view.centreTile; vc.onclick = () => renderer.centerOn(t); }
   const hold = document.getElementById('u-hold');
   if (hold && selection?.kind === 'unit') { const id = selection.id; hold.onclick = () => { paths.delete(id); goals.delete(id); shots.delete(id); renderPanel(); }; }
+  if (selection?.kind === 'unit') { const id = selection.id; panel.querySelectorAll<HTMLButtonElement>('[data-work]').forEach(b => { b.onclick = () => {
+    if (!canOrder(id)) return;
+    const u = view!.units.find(x => x.id === id), told = workOrder.get(id), now = told === undefined ? u?.working?.work : told || undefined;
+    if (now === b.dataset.work) workOrder.set(id, ''); else { workOrder.set(id, b.dataset.work!); paths.delete(id); goals.delete(id); shots.delete(id); }
+    drawTop(); renderPanel();
+  }; }); }
   const fb = document.getElementById('u-found');
   if (fb && selection?.kind === 'unit') { const id = selection.id; fb.onclick = () => { if (!canOrder(id)) return; found.add(id); shots.delete(id); paths.delete(id); goals.delete(id); renderPanel(); }; }
   const back = document.getElementById('pback');
@@ -2312,6 +2328,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   housing: { title: 'Housing', help: 'Only with Population. Each city houses so many citizens: 3, 2 more by the water, plus what its buildings, works on its land and abilities add. One citizen short of the cap, growth is halved; at the cap it stops. Adds the shelter verb.', off: 'Off: cities grow as far as their Food allows.' },
   happiness: { title: 'Empire-wide happiness', help: 'One mood for the whole realm. It starts at +4; every kind of resource flowing in adds 2 and every wonder 1; every city takes 2 away (with Population, every two citizens 1 more). Below zero your cities build slower (4% a point, up to half) and grow half as fast; at −10 or worse no settlers can be trained. A happy realm stores its surplus, and when enough has gathered (50, then 50 more each time) a golden age begins: 8 turns of building 25% faster.', off: 'Off: no realm-wide mood and no golden ages.' },
   tradeRoutes: { title: 'Trade routes', help: 'A city can build a caravan (24 production) for another city 3 to 10 tiles away that you have seen: one of yours, or one of a realm you are at peace with. The route runs for 30 turns and brings 1, one more for every three tiles and one more abroad, every turn. A route abroad brings you gold (without Gold, production in the sending city) and the city it reaches half as much production; a route at home brings the city it reaches production. A realm runs one route, and one more for every two cities; each city sends one. War, or a city changing hands, ends a route.', off: 'Off: no caravans and no trade routes.' },
+  workers: { title: 'Workers', help: 'Works are raised by Workers, not built by cities. Anyone can train a Worker (10 production, no discovery needed). It stands on a tile of your cities\' land and raises a work you know there, putting in 4 production a turn; then it can move on and raise the next. Moving it off the tile stops the work. Needs Works.', off: 'Off: cities build works themselves.' },
   amenities: { title: 'Amenities', help: 'Cities need amenities as they grow (one for every two citizens; without Population, one plus one for every two buildings). Each city has one (the capital two), one more for every three kinds of resource your realm gathers, and what buildings, wonders and abilities add. A surplus speeds production (+10%, +20% at three or more); a shortfall slows it (−15%, −35% at three or more short) and halves or stops growth. Adds the delight verb.', off: 'Off: no amenities and no moods.' },
   gold: { title: 'Gold and buying', help: 'Cities make gold each turn (3 each, the capital 2 more; markets and some abilities add). Units cost 1 gold a turn (2 from tier 3; settlers nothing) and buildings past the first tier cost 1. If the treasury runs dry, units are disbanded. Spend gold to buy what a city is building (done this turn; wonders cannot be bought) or a tile next to its land. Adds the coin and plunder verbs.', off: 'Off: no gold, no upkeep and no buying.' },
   settlerStart: { title: 'Start with a settler', help: 'No realm begins with a city: each starts with a settler (and any starting units beside it) and founds its capital itself, where it stands or after looking for a better place. Its first city is its capital. Until then nothing starves and the realm cannot be ended, unless it loses its settler.', off: 'Off: every realm begins with its capital already founded.' },
@@ -2480,7 +2497,7 @@ function showMenu() {
       ${toggleRow('fog')}
     </section>
     <section class="menu-sec"><h2>Knowledge tree</h2><div class="${customChoice ? 'disabled-setting' : ''}">${prebuiltRow()}</div><div class="${blueprintOf(prebuilt) || customChoice ? 'disabled-setting' : ''}">${settingRow('depth')}${settingRow('breadth')}</div>${toggleRow('evenEras')}${toggleRow('bundles')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}<div class="${toggles.openTree === false ? 'disabled-setting' : ''}">${toggleRow('science')}</div></section>
-    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civics')}${toggleRow('characters')}${toggleRow('gold')}<div class="${toggles.population === false ? 'disabled-setting' : ''}">${toggleRow('housing')}</div>${toggleRow('amenities')}${toggleRow('happiness')}${toggleRow('tradeRoutes')}</section>
+    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('production')}${toggleRow('works')}<div class="${toggles.works === false ? 'disabled-setting' : ''}">${toggleRow('workers')}</div>${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civics')}${toggleRow('characters')}${toggleRow('gold')}<div class="${toggles.population === false ? 'disabled-setting' : ''}">${toggleRow('housing')}</div>${toggleRow('amenities')}${toggleRow('happiness')}${toggleRow('tradeRoutes')}</section>
     <section class="menu-sec"><h2>Expansion</h2>${toggleRow('settlerStart')}${toggleRow('startUnits')}${toggles.startUnits !== false ? settingRow('startUnits') : ''}${toggleRow('basicUnits')}${toggles.basicUnits !== false ? settingRow('basicUnits') : ''}${toggleRow('wideCost')}${toggles.wideCost !== false ? settingRow('wideCost') : ''}${toggleRow('cityCap')}${toggles.cityCap !== false ? settingRow('cityCap') : ''}${toggleRow('settlerCost')}${toggles.settlerCost !== false ? settingRow('settlerGrowth') : ''}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('strategic')}${toggles.strategic !== false ? settingRow('strategic') : ''}${toggleRow('ruins')}${toggleRow('naturalWonders')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>

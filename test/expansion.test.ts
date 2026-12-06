@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
 import type { GameState } from '../src/core/types';
@@ -373,5 +373,35 @@ describe('trade routes', () => {
     s.turn = s.routes![0].until;
     resolveTurn(s, []);
     expect(s.routes).toHaveLength(0);
+  });
+});
+
+describe('workers', () => {
+  it('off: no Worker unit, cities build works', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { works: true } });
+    expect(Object.values(s.content.units).some(u => u.canWork)).toBe(false);
+    expect(s.events[0].text).not.toMatch(/workers:/);
+  });
+
+  it('a Worker raises a work where it stands; cities no longer build works', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { works: true, workers: true } });
+    expect(s.events[0].text).toMatch(/workers:/);
+    expect(s.content.units.worker?.canWork).toBe(true);
+    const p = s.players[0], c = citiesOf(s, 0)[0];
+    expect(canBuildUnit(s, p, 'worker')).toBe(true);
+    const w = Object.values(s.content.works!).sort((a, b) => a.cost - b.cost)[0];
+    p.known.push(...Object.keys(s.content.knowledge).filter(k => s.content.knowledge[k].unlocks.work === w.id));
+    // a free site of the city's land
+    const g = gridOf(s), tiles = g.within(c.tile, c.radius).filter(t => t !== c.tile && w.terrains.includes(s.terrain[t]) && !unitAt(s, t));
+    expect(tiles.length).toBeGreaterThan(0);
+    expect(buildBlocker(s, p, c, `work:${w.id}:${tiles[0]}`)).toMatch(/Workers/);
+    const u = spawnUnit(s, 0, 'worker', tiles[0]);
+    expect(workerProblem(s, u, w.id)).toBeNull();
+    for (const [r, n] of Object.entries(w.resources)) p.resources[r] = n;
+    resolveTurn(s, [{ player: 0, units: [{ unit: u.id, work: w.id }], cities: [] }]);
+    expect(s.units[u.id].working?.work).toBe(w.id);
+    for (let i = 0; i < Math.ceil(w.cost / WORKER_RATE) + 1 && s.units[u.id].working; i++) resolveTurn(s, []);
+    expect(s.works?.[tiles[0]]).toBe(w.id);
+    expect(s.units[u.id].working).toBeUndefined();
   });
 });

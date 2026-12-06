@@ -66,7 +66,7 @@ export const escortsOf = (state: GameState, host: Unit) => Object.values(state.u
 export function canEscort(state: GameState, s: Unit, host: Unit | undefined): boolean {
   if (!host || !supportOn(state) || !isSupport(state, s) || host.owner !== s.owner || host.id === s.id) return false;
   const d = state.content.units[host.type];
-  return !!d && !d.support && !d.monster && !d.canFound && d.domain !== 'water' && carryCapacity(state, host) === 0 && host.carriedBy === undefined && escortsOf(state, host).length === 0;
+  return !!d && !d.support && !d.monster && !d.canFound && !d.canWork && d.domain !== 'water' && carryCapacity(state, host) === 0 && host.carriedBy === undefined && escortsOf(state, host).length === 0;
 }
 /** The aid verb: how much higher this unit rolls, from its escort. */
 function aidOf(state: GameState, u: Unit): number {
@@ -91,7 +91,7 @@ export function captureLoneSupport(state: GameState) {
   for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) {
     if (!state.units[u.id] || u.carriedBy !== undefined || !isSupport(state, u)) continue;
     const near = [u.tile, ...grid.neighbors(u.tile)];
-    const fighter = (x: Unit) => x.carriedBy === undefined && !isSupport(state, x) && !state.content.units[x.type]?.canFound;
+    const fighter = (x: Unit) => x.carriedBy === undefined && !isSupport(state, x) && !state.content.units[x.type]?.canFound && !state.content.units[x.type]?.canWork;
     const guarded = Object.values(state.units).some(x => x.owner === u.owner && x.id !== u.id && fighter(x) && near.includes(x.tile));
     if (guarded) continue;
     const foe = Object.values(state.units).filter(x => x.owner !== u.owner && fighter(x) && near.includes(x.tile) && atWar(state, x.owner, u.owner) && !state.players[x.owner]?.wild).sort((a, b) => a.id - b.id)[0];
@@ -483,6 +483,42 @@ function updateRoutes(state: GameState) {
     if (why) event(state, 'trade', `The trade route${from && to ? ` from ${from.name} to ${to.name}` : ''} has ended: ${why}.`, [r.owner], from?.tile);
     return !why;
   });
+}
+
+// ---------------------------------------------------------------- Workers (optional)
+// With Works on, works are no longer built by cities: a Worker (anyone can train one) stands on a tile of its realm's
+// land and raises a work there, putting in 4 production a turn; it stays, and can raise the next.
+export const workersOn = (state: GameState) => !!state.settings.mechanics?.workers && worksOn(state) && Object.values(state.content.units).some(u => u.canWork);
+export const WORKER_RATE = 4;
+export function workerDef(): UnitTypeDef {
+  return { id: 'worker', name: 'Worker', attack: [{ value: 1 }, { value: 1 }, { value: 1 }, { value: 2 }], defense: [{ value: 1 }, { value: 1 }, { value: 2 }, { value: 2 }],
+    movement: 2, ponderPower: 0, canFound: false, canWork: true, domain: 'land', cost: 10, resources: {}, food: 1, tags: [], effects: [], tier: 0, sigil: 2 };
+}
+export const isWorker = (state: GameState, u: { type: string }) => !!state.content.units[u.type]?.canWork;
+/** Why this unit can't raise that work where it stands; null if it can. */
+export function workerProblem(state: GameState, u: Unit, workId: string, terr = territory(state)): string | null {
+  const w = state.content.works?.[workId];
+  if (!workersOn(state) || !w || !isWorker(state, u) || u.carriedBy !== undefined) return 'unknown';
+  if (!canBuildWork(state, state.players[u.owner], workId)) return 'not yet known to you';
+  const c = landCity(state, u.tile, terr);
+  if (!c || c.owner !== u.owner) return 'only on the land of your cities';
+  return workSiteProblem(state, c, w, u.tile, terr);
+}
+/** Each turn: every Worker puts its production into the work it is raising; a finished work stands. */
+function updateWorkers(state: GameState, terr: Int32Array) {
+  for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) {
+    const job = u.working;
+    if (!job) continue;
+    if (u.tile !== job.tile || workerProblem(state, u, job.work, terr)) { delete u.working; continue; }
+    const w = state.content.works![job.work], p = state.players[u.owner];
+    job.progress = Math.min(w.cost, job.progress + WORKER_RATE);
+    if (job.progress < w.cost) continue;
+    if (Object.entries(w.resources).some(([r, n]) => (p.resources[r] ?? 0) < n)) continue; // waits for the resources
+    for (const [r, n] of Object.entries(w.resources)) p.resources[r] -= n;
+    (state.works ??= {})[u.tile] = job.work;
+    delete u.working;
+    event(state, 'building', `A Worker of ${p.name} raised a ${w.name}.`, [u.owner], u.tile);
+  }
 }
 
 /** What a city adds to its build each turn: its production, amplified (just its production when the option is off). */
@@ -1587,7 +1623,7 @@ export function isBasicUnit(state: GameState, unitId: string): boolean {
 }
 export function canBuildUnit(state: GameState, p: PlayerState, unitId: string) {
   const c = state.content;
-  return unitId === c.settler || isBasicUnit(state, unitId) || p.known.some(k => c.knowledge[k].unlocks.unit === unitId);
+  return unitId === c.settler || isBasicUnit(state, unitId) || (!!c.units[unitId]?.canWork && workersOn(state)) || p.known.some(k => c.knowledge[k].unlocks.unit === unitId);
 }
 export function canBuildBuilding(state: GameState, p: PlayerState, bId: string) {
   return p.known.some(k => state.content.knowledge[k].unlocks.building === bId);
@@ -2882,7 +2918,7 @@ export function spawnUnit(state: GameState, owner: number, typeId: string, tile:
 /** The lowest-tier land fighters of the tree (no settlers, support units, ships or monsters), shuffled on a seed of their own. */
 export function earlyFighters(state: GameState, label: string): string[] {
   const c = state.content;
-  const fighters = Object.values(c.units).filter(u => !u.monster && !u.canFound && !u.support && u.domain !== 'water' && u.id !== c.settler)
+  const fighters = Object.values(c.units).filter(u => !u.monster && !u.canFound && !u.canWork && !u.support && u.domain !== 'water' && u.id !== c.settler)
     .sort((a, b) => a.tier - b.tier || a.id.localeCompare(b.id));
   if (!fighters.length) return [];
   const low = fighters[0].tier;
@@ -3259,7 +3295,7 @@ function exploreRuin(state: GameState, u: Unit, tile: number) {
     return;
   }
   const res = knownResources(state, p);
-  const recruit = Object.values(state.content.units).filter(d => !d.monster && !d.canFound && d.domain !== 'water' && canBuildUnit(state, p, d.id)).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id))[0];
+  const recruit = Object.values(state.content.units).filter(d => !d.monster && !d.canFound && !d.canWork && d.domain !== 'water' && canBuildUnit(state, p, d.id)).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id))[0];
   const spot = grid.neighbors(tile).find(t => terrainOk(state, 'land', t) && !unitAt(state, t) && !cityAt(state, t));
   const gifts = ['lore', 'lore', 'relic', 'maps', ...(res.length ? ['cache', 'cache'] : []), ...(recruit && spot !== undefined ? ['recruits'] : []), ...(cultureOn(state) ? ['culture'] : [])];
   const g = rng.pick(gifts);
@@ -3540,6 +3576,7 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
       if (paid && !paid.has(u.id)) continue;
       // Ranged attacks: a shot instead of a move
       if (uo.shoot !== undefined && u.carriedBy === undefined && unitRange(state, u) > 0) { shots.push({ pid, unit: u, tile: uo.shoot }); continue; }
+      if (uo.work !== undefined && workersOn(state)) { if (uo.work === '') delete u.working; else if (u.working?.work !== uo.work && !workerProblem(state, u, uo.work)) u.working = { work: uo.work, tile: u.tile, progress: 0 }; }
       if (uo.found && state.content.units[u.type].canFound && u.carriedBy === undefined) founders.push(u);
       else if (uo.path && uo.path.length) {
         const vp = validPath(state, u, uo.path);
@@ -3610,6 +3647,7 @@ function endRound(state: GameState) {
   }
   if (happinessOn(state)) updateHappiness(state, terr);
   if (tradeRoutesOn(state)) updateRoutes(state);
+  if (workersOn(state)) updateWorkers(state, terr);
   if (populationOn(state)) growCities(state, terr);
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) {
     const p = state.players[c.owner];
@@ -3812,6 +3850,7 @@ export function buildBlocker(state: GameState, p: PlayerState, c: City, build: s
   }
   if (kind === 'route') return routeProblem(state, p, c, +id);
   if (kind === 'work') {
+    if (workersOn(state)) return 'raised by Workers';
     const w = state.content.works?.[id];
     if (!w || !worksOn(state) || !canBuildWork(state, p, id)) return 'unknown';
     return workSiteProblem(state, c, w, Number(build.split(':')[2]));

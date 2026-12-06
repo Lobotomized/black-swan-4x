@@ -1,6 +1,6 @@
 // A generic AI. It never reads hand-authored strategy: it judges generated content by its parts
 // (dice, movement, effect costs) and only uses information its player could know.
-import { tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
+import { workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
   buildBlocker, wonderCity, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
@@ -119,7 +119,7 @@ function planOrders(state: GameState, pid: number): Orders {
   const enemiesVisible = Object.values(state.units).filter(u => hostile(u.owner) && u.carriedBy === undefined && unitSeenBy(state, u, pid, vis));
   const enemyCities = Object.values(state.cities).filter(c => hostile(c.owner) && p.explored[c.tile]);
   const sages = new Set(myUnits.filter(u => isSage(state, u)).map(u => u.id));
-  const military = myUnits.filter(u => u.type !== settlerId && !sages.has(u.id) && u.domain !== 'water' && !isSupport(state, u));
+  const military = myUnits.filter(u => u.type !== settlerId && !sages.has(u.id) && u.domain !== 'water' && !isSupport(state, u) && !isWorker(state, u));
   const ships = myUnits.filter(u => u.domain === 'water');
   const settlers = myUnits.filter(u => u.type === settlerId);
   const nPlayers = state.players.filter(x => x.alive).length;
@@ -240,11 +240,17 @@ function planOrders(state: GameState, pid: number): Orders {
     if (grid.distance(host.tile, s.tile) <= Math.max(1, s.movement)) waitFor.add(host.id);
   }
   const comp = landmasses(state);
+  const workClaims = new Set<number>(myUnits.filter(u => u.working).map(u => u.working!.tile));
   for (const u of myUnits) {
     const def = state.content.units[u.type];
     const uo: UnitOrder = { unit: u.id };
     if (def.canFound) {
       orderSettler(state, p, u, uo, claimed, enemiesVisible, islandSites, comp);
+      orders.units.push(uo);
+      continue;
+    }
+    if (def.canWork) {
+      orderWorker(state, p, u, uo, workClaims);
       orders.units.push(uo);
       continue;
     }
@@ -517,7 +523,7 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   // strategic resources: a unit needs a free slot of each resource it holds (nothing comes in over time)
   const slots = strategicOn(state) ? strategicSlots(state, p.id) : null;
   const unitRes = (u: UnitTypeDef) => slots ? !unitShortfall(state, p, u.id, slots).length : res(u.resources);
-  const allUnitOpts = Object.values(content.units).filter(u => u.id !== content.settler && canBuildUnit(state, p, u.id) && unitRes(u) && feeds(u.id) && drainOk(u) && buildable(`unit:${u.id}`));
+  const allUnitOpts = Object.values(content.units).filter(u => u.id !== content.settler && !u.canWork && canBuildUnit(state, p, u.id) && unitRes(u) && feeds(u.id) && drainOk(u) && buildable(`unit:${u.id}`));
   const unitOpts = allUnitOpts.filter(u => !u.support && !cityOnly(state, { type: u.id }));
   const landOpts = unitOpts.filter(u => u.domain !== 'water' && !u.support && !(u.ponderPower > 0 && dieMean(u.attack) < 4));
   // Support units: one for every three fighters, once there are three
@@ -552,6 +558,12 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
     if (wonder) return `building:${wonder.id}`;
   }
   if ((o.threatened || o.militaryCount < desiredMilitary) && (strongUnit || bestUnit)) return `unit:${(state.turn > 20 ? strongUnit : bestUnit).id}`;
+  // Workers: one for every city, once the city is guarded
+  if (workersOn(state) && !o.threatened && o.militaryCount >= 1) {
+    const wk = Object.values(content.units).find(u => u.canWork);
+    const have = unitsOf(state, p.id).filter(u => isWorker(state, u)).length + citiesOf(state, p.id).filter(x => x.build === `unit:${wk?.id}`).length;
+    if (wk && have < cities && feeds(wk.id) && buildable(`unit:${wk.id}`)) return `unit:${wk.id}`;
+  }
   // Trade routes: a caravan to the best city in reach, while a route is free
   if (tradeRoutesOn(state) && !o.threatened) {
     const to = routeTargets(state, p, c).filter(t => routeProblem(state, p, c, t.id) === null).sort((a, b) => routeYield(state, c, b) - routeYield(state, c, a) || a.id - b.id)[0];
@@ -560,7 +572,7 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   const mySages = unitsOf(state, p.id).filter(u => isSage(state, u)).length;
   if (sageOpts.length && mySages < cities && state.turn > 8) return `unit:${[...sageOpts].sort((a, b) => b.ponderPower - a.ponderPower || a.id.localeCompare(b.id))[0].id}`;
   // a work outside the city (Buildings outside cities), if one is worth more than any building
-  const work = worksOn(state) ? bestWork(state, p, c, tight, res) : undefined;
+  const work = worksOn(state) && !workersOn(state) ? bestWork(state, p, c, tight, res) : undefined;
   if (bOpts.length) {
     // Housing and Amenities: a city out of room, or unhappy, wants what fixes it
     const roomless = housingOn(state) && (c.size ?? 1) >= cityHousing(state, c).total - 1;
@@ -586,7 +598,7 @@ function giveWeight(gives: string | undefined, tight: boolean): number {
   return gives === 'food' ? (tight ? 3 : 1.5) : gives === 'ponder' ? 1.5 : gives === 'production' ? 1.2 : 1;
 }
 /** The best work this city could raise, and where: what it does there plus its neighbourhood bonus. */
-function bestWork(state: GameState, p: PlayerState, c: City, tight: boolean, res: (r: Record<string, number>) => boolean): { build: string; score: number } | undefined {
+function bestWork(state: GameState, p: PlayerState, c: City, tight: boolean, res: (r: Record<string, number>) => boolean, skip?: Set<number>): { build: string; score: number } | undefined {
   const works = state.content.works ?? {};
   const terr = territory(state);
   const grid = gridOf(state);
@@ -606,7 +618,7 @@ function bestWork(state: GameState, p: PlayerState, c: City, tight: boolean, res
       : a.kind === 'sight' ? 0.6
       : a.kind === 'ward' ? 0.6 : 0.5;
     for (const t of tiles) {
-      if (workSiteProblem(state, c, w, t, terr)) continue;
+      if (skip?.has(t) || workSiteProblem(state, c, w, t, terr)) continue;
       if (foeNear(t)) continue;
       let sc = base + adjacencyGain(state, w.adjacency, t) * giveWeight(w.adjacency?.gives, tight);
       if (a.kind === 'fortify' && borderline(t)) sc += a.amount;
@@ -617,6 +629,26 @@ function bestWork(state: GameState, p: PlayerState, c: City, tight: boolean, res
     }
   }
   return best;
+}
+
+/** Workers: keep raising; else walk to the best free site of the realm's land (nearer is better) and raise a work there. */
+function orderWorker(state: GameState, p: PlayerState, u: Unit, uo: UnitOrder, claims: Set<number>) {
+  if (u.working && u.working.tile === u.tile) return;
+  const grid = gridOf(state);
+  const res = (r: Record<string, number>) => Object.entries(r).every(([k, n]) => (p.resources[k] ?? 0) >= n);
+  let best: { work: string; tile: number; score: number } | undefined;
+  for (const c of citiesOf(state, p.id)) {
+    const b = bestWork(state, p, c, false, res, claims);
+    if (!b) continue;
+    const [, work, t] = b.build.split(':'), tile = Number(t);
+    const score = b.score - grid.distance(u.tile, tile) * 0.15;
+    if (!best || score > best.score) best = { work, tile, score };
+  }
+  if (!best) return;
+  claims.add(best.tile);
+  if (best.tile === u.tile) { uo.work = best.work; return; }
+  const path = pathTo(state, u, best.tile, p.id, true);
+  if (path.length) uo.path = path;
 }
 
 /** Social policies: adopt the best affordable policy, finishing open branches before opening new ones. */

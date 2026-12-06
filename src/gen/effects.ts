@@ -442,7 +442,7 @@ export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   monstersLand: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], monstersWater: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], monstersAmphibious: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'],
   openTree: [], science: ['eureka', 'mentor'], spells: ['smite', 'blight', 'attune', 'channel', 'empower'],
   works: ['fortify', 'industry'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['culture', 'zeal'], seasons: ['hasten', 'perennial'], wonders: [], production: ['amplify'], cultureTree: ['culture', 'zeal'], magicTree: ['mana'], population: ['grow'], ruins: ['delve'], actionPoints: ['command'], twoWorlds: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], draft: [], ranged: ['ranged'], governments: ['charter'], gold: ['coin', 'plunder'], housing: ['shelter'], amenities: ['delight'], naturalWonders: ['marvel'], support: ['aid'], civics: ['sway'], characters: ['tutor'], siegeEngines: ['breach'],
-  cityCap: [], settlerCost: [], startUnits: [], basicUnits: [], wideCost: [], settlerStart: [], winScience: [], winCulture: [], winDiplo: [], evenEras: [], strategic: [], bundles: [], happiness: [], tradeRoutes: [],
+  cityCap: [], settlerCost: [], startUnits: [], basicUnits: [], wideCost: [], settlerStart: [], winScience: [], winCulture: [], winDiplo: [], evenEras: [], strategic: [], bundles: [], happiness: [], tradeRoutes: [], workers: [],
 };
 /** Grammar conditions that belong to an optional mechanic. */
 export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> = {
@@ -458,7 +458,7 @@ export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> =
   monstersLand: ['nearMonster'], monstersWater: ['nearMonster'], monstersAmphibious: ['nearMonster'],
   openTree: [], science: [], spells: [],
   works: ['nearWork'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['policiesAtLeast'], seasons: ['season'], wonders: [], production: [], cultureTree: [], magicTree: [], population: [], ruins: [], actionPoints: [], twoWorlds: ['nearMonster'], draft: [], ranged: [], governments: [], gold: [], housing: [], amenities: [], naturalWonders: [], support: [], civics: [], characters: [], siegeEngines: [],
-  cityCap: [], settlerCost: [], startUnits: [], basicUnits: [], wideCost: [], settlerStart: [], winScience: [], winCulture: [], winDiplo: [], evenEras: [], strategic: [], bundles: [], happiness: [], tradeRoutes: [],
+  cityCap: [], settlerCost: [], startUnits: [], basicUnits: [], wideCost: [], settlerStart: [], winScience: [], winCulture: [], winDiplo: [], evenEras: [], strategic: [], bundles: [], happiness: [], tradeRoutes: [], workers: [],
 };
 export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean {
   if (!m) return true;
