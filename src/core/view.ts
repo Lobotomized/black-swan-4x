@@ -6,11 +6,11 @@ import {
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, religionOn, CONVERT_AT, faithIncome, PANTHEON_COST, FOUND_COST, MISSION_COST, giftsOpen, GIFT_WORDS, faithProblem, religionsFounded, maxReligions, followersOf, greatPeopleOn, greatRates, greatNeed, GREAT_NAMES, greatText, workersOn, workerProblem, routeYield, TRADE_COST, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, cityStatesOn, GOLD_PER_INFLUENCE, FRIEND_AT, ALLY_AT, minorGiftKind, influenceOf, standing, religionOn, CONVERT_AT, faithIncome, PANTHEON_COST, FOUND_COST, MISSION_COST, giftsOpen, GIFT_WORDS, faithProblem, religionsFounded, maxReligions, followersOf, greatPeopleOn, greatRates, greatNeed, GREAT_NAMES, greatText, workersOn, workerProblem, routeYield, TRADE_COST, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
-import { STATS, GREAT_KINDS, type GreatKind, type Gift } from './types';
+import { STATS, GREAT_KINDS, type GreatKind, type Gift, type MinorKind } from './types';
 import type { Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
 import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOWN, AXES, POLE_STEPS, type SlotKind, type CardKind, type CityFocus, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
@@ -266,6 +266,7 @@ export interface PlayerView {
     rivals: { id: number; adopted: number; branches: string[] }[];
   };
   /** Gold (null when off): the treasury, and what comes in and goes out each turn */
+  cityStates?: { goldOn: boolean; goldPer: number; friendAt: number; allyAt: number; list: { id: number; name: string; color: string; kind: MinorKind; gives: string; influence: number; standing: number; ally?: number; met: boolean; alive: boolean }[] };
   faith?: { amount: number; income: number; pantheon?: Gift; founder?: Gift; pantheonCost: number; foundCost: number; missionCost: number; gifts: Gift[]; words: Record<Gift, string>; pantheonProblem: string; foundProblem: string; founded: number; max: number; religions: { pid: number; gift: Gift; holy: string; followers: number }[] };
   greats?: { points: Record<GreatKind, number>; rates: Record<GreatKind, number>; need: number; waiting: GreatKind[]; names: Record<GreatKind, string>; texts: Record<GreatKind, string> };
   happiness?: { total: number; parts: { label: string; amount: number }[]; production: number; points: number; need: number; golden: number };
@@ -628,6 +629,10 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     research: scienceOn(state) ? researchView(state, p) : null,
     works: worksOn(state) ? { tiles: workTiles, types: works } : null,
     policies: policiesOn(state) ? policiesView(state, p) : null,
+    ...(cityStatesOn(state) && !p.minor ? { cityStates: { goldOn: goldOn(state), goldPer: GOLD_PER_INFLUENCE, friendAt: FRIEND_AT, allyAt: ALLY_AT, list: state.players.filter(m => m.minor).map(m => {
+      const cap = Object.values(state.cities).find(c => c.owner === m.id), g = minorGiftKind(state, m.minor!.kind);
+      return { id: m.id, name: m.name, color: m.color, kind: m.minor!.kind, gives: g === 'units' ? 'a fighter every 12 turns (every 6 for its ally)' : `+2 ${g === 'thought' ? 'ponder power' : g === 'production' ? 'production in your capital' : g} a turn (+4 for its ally)`, influence: influenceOf(m, p.id), standing: standing(m, p.id), ...(m.minor!.ally !== undefined ? { ally: m.minor!.ally } : {}), met: !!cap && p.explored[cap.tile], alive: m.alive };
+    }) } } : {}),
     ...(religionOn(state) ? { faith: { amount: p.faith?.amount ?? 0, income: faithIncome(state, p.id), ...(p.faith?.pantheon ? { pantheon: p.faith.pantheon } : {}), ...(p.faith?.founder ? { founder: p.faith.founder } : {}), pantheonCost: PANTHEON_COST, foundCost: FOUND_COST, missionCost: MISSION_COST, gifts: giftsOpen(state), words: GIFT_WORDS,
       pantheonProblem: faithProblem(state, p, 'pantheon', 'production'), foundProblem: faithProblem(state, p, 'found', 'production'), founded: religionsFounded(state), max: maxReligions(state),
       religions: state.players.filter(x => x.faith?.founder).map(x => ({ pid: x.id, gift: x.faith!.founder!, holy: state.cities[x.faith!.holy!]?.name ?? 'lost', followers: followersOf(state, x.id).length })) } } : {}),
@@ -687,7 +692,7 @@ function policiesView(state: GameState, p: PlayerState): NonNullable<PlayerView[
       opener: txt(b.opener), crown: txt(b.crown),
       policies: b.policies.map(id => ({ id, name: pc.policies[id].name, text: txt(pc.policies[id].effect), adopted: mine.includes(id), problem: mine.includes(id) ? '' : policyProblem(state, p, id, true), requires: pc.policies[id].requires })),
     })),
-    rivals: state.players.filter(x => x.id !== p.id && x.alive && !x.wild).map(x => ({ id: x.id, adopted: adoptedCount(x), branches: (x.policies ?? []).filter(y => y.startsWith('branch:')).map(y => pc.branches[y.slice(7)].name) })),
+    rivals: state.players.filter(x => x.id !== p.id && x.alive && !x.wild && !x.minor).map(x => ({ id: x.id, adopted: adoptedCount(x), branches: (x.policies ?? []).filter(y => y.startsWith('branch:')).map(y => pc.branches[y.slice(7)].name) })),
   };
 }
 
@@ -719,7 +724,7 @@ function dynastyView(state: GameState, p: PlayerState): NonNullable<PlayerView['
     { name: STATS[3], value: v(3), gives: terrOn ? `+${Math.floor(v(3) / 3)} to your Food limit` : `+${Math.floor(v(3) / 4)} production in your capital` },
   ];
   const tr = state.content.characters!.traits;
-  const rivals = state.players.filter(q => q.id !== p.id && q.alive && !q.wild).flatMap(q => {
+  const rivals = state.players.filter(q => q.id !== p.id && q.alive && !q.wild && !q.minor).flatMap(q => {
     const rr = rulerOf(state, q);
     return rr ? [{ realm: q.name, color: q.color, name: rr.name, age: characterAge(state, rr), house: rr.house, stats: [...rr.stats], traits: rr.traits.map(t => tr[t]?.name ?? t) }] : [];
   });
@@ -748,7 +753,7 @@ function governmentsView(state: GameState, p: PlayerState): NonNullable<PlayerVi
     slots: slotsOf(state, p), charter: charterSlots(state, p), cards: [...(p.cards ?? [])],
     governments: Object.values(gc.governments).map(g => ({ id: g.id, name: g.name, text: txt(g.effect), slots: { ...g.slots }, minKnown: g.minKnown, problem: p.government === g.id ? '' : governmentProblem(state, p, g.id) })),
     deck: Object.values(gc.cards).map(c => ({ id: c.id, name: c.name, kind: c.kind, text: txt(c.effect), minKnown: c.minKnown, problem: p.known.length < c.minKnown ? `opens after ${c.minKnown} discoveries` : '' })),
-    rivals: state.players.filter(x => x.id !== p.id && x.alive && !x.wild).map(x => ({ id: x.id, government: x.government ? gc.governments[x.government]?.name ?? null : null })),
+    rivals: state.players.filter(x => x.id !== p.id && x.alive && !x.wild && !x.minor).map(x => ({ id: x.id, government: x.government ? gc.governments[x.government]?.name ?? null : null })),
   };
 }
 
@@ -880,7 +885,7 @@ function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
     parts: { peace: diploOn(state, 'peace'), trade: diploOn(state, 'trade'), lore: diploOn(state, 'lore') },
     incoming: (state.deals ?? []).filter(d => d.to === pid && d.made < state.turn).map(vd),
     outgoing: (state.deals ?? []).filter(d => d.from === pid).map(vd),
-    rivals: state.players.filter(x => x.id !== pid && x.alive).map(x => ({
+    rivals: state.players.filter(x => x.id !== pid && x.alive && !x.minor).map(x => ({
       id: x.id, name: x.name, color: x.color, atPeace: p.truces[x.id] > state.turn ? p.truces[x.id] : undefined,
       resources: knownResources(state, x).filter(r => mine.has(r)).map(r => ({ id: r, name: state.content.resources[r].name })),
       theirLore: diploOn(state, 'lore') ? lore(x.known.filter(id => !p.known.includes(id))) : [],
@@ -888,7 +893,7 @@ function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
     })),
     peaceTurns: PEACE_TURNS,
     history: (state.dealLog ?? []).filter(r => r.from === pid || r.to === pid).reverse(),
-    realms: state.players.filter(x => x.id !== pid && !x.wild).map(x => ({ id: x.id, name: x.name, color: x.color, alive: x.alive, met: met.has(x.id) })),
+    realms: state.players.filter(x => x.id !== pid && !x.wild && !x.minor).map(x => ({ id: x.id, name: x.name, color: x.color, alive: x.alive, met: met.has(x.id) })),
     relations: known.flatMap((a, i) => known.slice(i + 1).filter(b => state.players[a].truces[b] > state.turn).map(b => ({ a, b, until: state.players[a].truces[b] }))),
   };
 }

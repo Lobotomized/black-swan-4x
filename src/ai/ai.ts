@@ -1,6 +1,6 @@
 // A generic AI. It never reads hand-authored strategy: it judges generated content by its parts
 // (dice, movement, effect costs) and only uses information its player could know.
-import { religionOn, faithProblem, greatPeopleOn, buildCost, workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
+import { cityStatesOn, minorsOf, influenceOf, FRIEND_AT, ALLY_AT, GOLD_PER_INFLUENCE, religionOn, faithProblem, greatPeopleOn, buildCost, workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
   buildBlocker, wonderCity, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
@@ -54,6 +54,7 @@ function landmasses(state: GameState): Int32Array {
 /** Action points: the realm's orders, the most pressing first, so the pool goes where it matters. */
 export function decideOrders(state: GameState, pid: number): Orders {
   const o = planOrders(state, pid);
+  if (state.players[pid].minor) keepHome(state, pid, o);
   if (rangedOn(state)) aimShots(state, pid, o);
   if (!actionPointsOn(state)) return o;
   const grid = gridOf(state);
@@ -162,6 +163,8 @@ function planOrders(state: GameState, pid: number): Orders {
 
   // ---------------- spells (Global Effects): one cast a turn, where it helps
   if (policiesOn(state)) { const pol = choosePolicy(state, p); if (pol) orders.policy = pol; }
+  // City-states: gold where it wins or keeps friendship
+  if (cityStatesOn(state)) { const g = minorGifts(state, p); if (g.length) orders.gifts = g; }
   // Religion: a pantheon of production; a religion of gold (or thought) as soon as it can
   if (religionOn(state) && p.faith) {
     if (!faithProblem(state, p, 'pantheon', 'production')) orders.religion = { pantheon: 'production' };
@@ -646,6 +649,27 @@ function bestWork(state: GameState, p: PlayerState, c: City, tight: boolean, res
   return best;
 }
 
+/** City-states: no deals, no gifts, and every unit stays within 3 tiles of the city. */
+function keepHome(state: GameState, pid: number, o: Orders) {
+  const grid = gridOf(state), home = citiesOf(state, pid)[0];
+  delete o.diplomacy; delete o.gifts;
+  for (const uo of o.units) {
+    if (uo.found) delete uo.found;
+    if (uo.path?.length && (!home || grid.distance(home.tile, uo.path[uo.path.length - 1]) > 3)) delete uo.path;
+  }
+}
+/** City-states: gold for the city-state where it does the most (closest to friendship, or to keeping an ally). */
+function minorGifts(state: GameState, p: PlayerState): { to: number; gold: number }[] {
+  if (!goldOn(state) || p.minor || (p.gold ?? 0) < 120) return [];
+  const gold = 60, gain = gold / GOLD_PER_INFLUENCE;
+  const best = minorsOf(state).filter(m => p.explored[citiesOf(state, m.id)[0]?.tile ?? -1]).map(m => {
+    const inf = influenceOf(m, p.id), top = Math.max(0, ...Object.entries(m.minor!.influence).filter(([k]) => Number(k) !== p.id).map(([, v]) => v));
+    const score = (inf < FRIEND_AT && inf + gain >= FRIEND_AT ? 3 : 0) + (inf < Math.max(ALLY_AT, top + 1) && inf + gain >= Math.max(ALLY_AT, top + 1) ? 4 : 0) + (inf >= FRIEND_AT && inf < FRIEND_AT + 10 ? 1 : 0) + (m.minor!.kind === 'militaristic' ? 0.5 : 1);
+    if (inf >= Math.max(ALLY_AT, top) + 15) return { m, score: 0 }; // safe enough
+    return { m, score };
+  }).sort((a, b) => b.score - a.score || a.m.id - b.m.id)[0];
+  return best && best.score >= 1.5 ? [{ to: best.m.id, gold }] : [];
+}
 /** Workers: keep raising; else walk to the best free site of the realm's land (nearer is better) and raise a work there. */
 function orderWorker(state: GameState, p: PlayerState, u: Unit, uo: UnitOrder, claims: Set<number>) {
   if (u.working && u.working.tile === u.tile) return;
@@ -906,7 +930,7 @@ function diplomacy(state: GameState, p: PlayerState, losing: boolean): DiploOrde
   // make at most one new offer per rival, every few turns
   const mine = new Set(knownResources(state, p));
   for (const rival of state.players) {
-    if (rival.id === p.id || !rival.alive || (state.turn + p.id + rival.id) % 6 !== 0) continue;
+    if (rival.id === p.id || !rival.alive || rival.minor || (state.turn + p.id + rival.id) % 6 !== 0) continue;
     if ((state.deals ?? []).some(d => d.from === p.id && d.to === rival.id)) continue;
     const stronger = might(state, rival.id) > might(state, p.id);
     const offer: Extract<DiploOrder, { kind: 'offer' }> = { kind: 'offer', to: rival.id, give: {}, take: {} };

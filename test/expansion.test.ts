@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
 import { GREAT_KINDS } from '../src/core/types';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
@@ -474,5 +474,39 @@ describe('religion', () => {
     for (let i = 0; i < 8 && n.faith === undefined; i++) resolveTurn(s, []);
     expect(n.faith).toBe(0);
     expect(faithGift(s, p, 'thought')).toBe(2);
+  });
+});
+
+describe('city-states', () => {
+  it('off: no city-states', () => {
+    const s = createGame({ seed: 7, players: two });
+    expect(s.players.some(p => p.minor)).toBe(false);
+    expect(s.events[0].text).not.toMatch(/city-states/);
+  });
+
+  it('places one-city realms at peace with all, never counted as rivals', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { cityStates: true, gold: true }, expansion: { cityStates: 3 } });
+    const minors = s.players.filter(p => p.minor);
+    expect(minors.length).toBeGreaterThan(0);
+    expect(s.events[0].text).toMatch(/city-states/);
+    for (const m of minors) {
+      expect(citiesOf(s, m.id)).toHaveLength(1);
+      expect(atWar(s, 0, m.id)).toBe(false);
+      expect(buildBlocker(s, m, citiesOf(s, m.id)[0], `unit:${s.content.settler}`)).toMatch(/never expands/);
+    }
+    expect(victoryConditions(s).find(c => c.id === 'conquest' || c.id === 'survival')!.progress).toHaveLength(2);
+  });
+
+  it('gold buys influence; friends and allies gain', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { cityStates: true, gold: true }, expansion: { cityStates: 3 } });
+    const p = s.players[0];
+    const m = s.players.find(x => x.minor && x.minor.kind !== 'militaristic') ?? s.players.find(x => x.minor)!;
+    p.gold = 200;
+    resolveTurn(s, [{ player: 0, units: [], cities: [], gifts: [{ to: m.id, gold: 140 }] }]);
+    expect(influenceOf(m, 0)).toBe(69); // 70, less 1 fading
+    expect(standing(m, 0)).toBe(2);
+    expect(m.minor!.ally).toBe(0);
+    const g = minorGiftKind(s, m.minor!.kind);
+    if (g !== 'units') expect(minorBonus(s, p, g)).toBe(4);
   });
 });

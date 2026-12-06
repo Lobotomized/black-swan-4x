@@ -7,7 +7,7 @@ import type {
   Action, Adjacency, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
   DieKind, KnowledgeDef, PlayerState, SpellCast, SpellMods, Terrain, Topic, Trigger, Unit, UnitOrder, UnitTypeDef, WorkDef,
 } from './types';
-import { GIFTS, type Gift, GREAT_KINDS, type GreatKind, CITY_FOCI, type CityFocus, SEASONS, DEFAULT_SEASON_LENGTH, type Season, type Lane, CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP, GOVERNMENT_COOLDOWN, AXES, AXIS_LIMIT, POLE_STEPS, type CivicDef, GOLD_PER_CITY, GOLD_CAPITAL, GOLD_PER_PRODUCTION, type SlotKind, type Character, STATS, STAT_MAX } from './types';
+import { type MinorKind, GIFTS, type Gift, GREAT_KINDS, type GreatKind, CITY_FOCI, type CityFocus, SEASONS, DEFAULT_SEASON_LENGTH, type Season, type Lane, CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP, GOVERNMENT_COOLDOWN, AXES, AXIS_LIMIT, POLE_STEPS, type CivicDef, GOLD_PER_CITY, GOLD_CAPITAL, GOLD_PER_PRODUCTION, type SlotKind, type Character, STATS, STAT_MAX } from './types';
 
 // ---------------------------------------------------------------- helpers
 
@@ -437,7 +437,7 @@ export function routeYield(state: GameState, from: City, to: City): number {
 /** Why city c can't send a caravan to that city; null if it can. */
 export function routeProblem(state: GameState, p: PlayerState, c: City, to: number): string | null {
   const t = state.cities[to];
-  if (!tradeRoutesOn(state) || !t || t.id === c.id) return 'unknown';
+  if (!tradeRoutesOn(state) || !t || t.id === c.id || p.minor) return 'unknown';
   const o = state.players[t.owner];
   if (!o?.alive || o.wild || !p.explored[t.tile]) return 'unknown';
   if (t.owner !== p.id && atWar(state, p.id, t.owner)) return `you are at war with ${o.name}`;
@@ -546,7 +546,7 @@ export function greatRates(state: GameState, p: PlayerState, terr = territory(st
 /** Phase 4: points gather; the first kind to reach the need is born. */
 function updateGreats(state: GameState, terr: Int32Array) {
   for (const p of state.players) {
-    if (!p.alive || p.wild || !citiesOf(state, p.id).length) continue;
+    if (!p.alive || p.wild || p.minor || !citiesOf(state, p.id).length) continue;
     const g = (p.greats ??= { points: { scholar: 0, architect: 0, merchant: 0, artist: 0 }, born: 0, waiting: [] });
     const r = greatRates(state, p, terr);
     for (const k of GREAT_KINDS) g.points[k] += r[k];
@@ -604,7 +604,7 @@ function useGreat(state: GameState, p: PlayerState, kind: GreatKind, cityId?: nu
 // city that does not follow it.
 export const religionOn = (state: GameState) => !!state.settings.mechanics?.religion;
 export const PANTHEON_COST = 20, FOUND_COST = 80, MISSION_COST = 50, PULL_RANGE = 6, CONVERT_AT = 20;
-export const maxReligions = (state: GameState) => Math.floor(state.players.filter(p => !p.wild).length / 2) + 1;
+export const maxReligions = (state: GameState) => Math.floor(state.players.filter(p => !p.wild && !p.minor).length / 2) + 1;
 export const religionsFounded = (state: GameState) => state.players.filter(p => p.faith?.founder).length;
 /** The gifts a realm can pick: production and thought always; culture and gold when they are in play. */
 export const giftsOpen = (state: GameState): Gift[] => GIFTS.filter(g => g === 'production' || g === 'thought' || (g === 'culture' && cultureOn(state)) || (g === 'gold' && goldOn(state)));
@@ -630,6 +630,7 @@ export function faithProduction(state: GameState, c: City): number {
 /** Why a realm can't take that pantheon or found that religion now; '' if it can. */
 export function faithProblem(state: GameState, p: PlayerState, what: 'pantheon' | 'found', g: Gift): string {
   const f = p.faith ?? { amount: 0 };
+  if (p.minor) return 'a city-state keeps no faith of its own';
   if (!giftsOpen(state).includes(g)) return 'not in this game';
   if (what === 'pantheon') return f.pantheon ? 'you already have a pantheon' : f.amount < PANTHEON_COST ? `needs ${PANTHEON_COST} faith` : '';
   if (!f.pantheon) return 'take a pantheon first';
@@ -683,11 +684,75 @@ function updateReligion(state: GameState) {
   }
 }
 
+// ---------------------------------------------------------------- City-states (optional)
+// Small one-city realms, at peace with every realm for good, that never expand. Realms win their friendship with gold
+// (2 gold a point of influence), trade routes to them (+2 a turn) and their religion in the city (+1 a turn); influence
+// fades by 1 a turn and tops out at 120. At 30 a realm is a friend; the realm with the most, at 60 or more, is the ally (twice the gift).
+// Cultured city-states give culture (thought without Culture), maritime production in the capital, mercantile gold
+// (production without Gold), militaristic a fighter every 12 turns (every 6 for the ally).
+export const cityStatesOn = (state: GameState) => !!state.settings.mechanics?.cityStates;
+export const MINOR_PEACE = 1e9, FRIEND_AT = 30, ALLY_AT = 60, MAX_INFLUENCE = 120, GOLD_PER_INFLUENCE = 2;
+export const isMinor = (p: PlayerState | undefined) => !!p?.minor;
+export const minorsOf = (state: GameState) => state.players.filter(p => p.alive && p.minor);
+export const influenceOf = (m: PlayerState, pid: number) => m.minor?.influence[pid] ?? 0;
+/** A realm's standing with a city-state: 0 nothing, 1 friend, 2 ally. */
+export function standing(m: PlayerState, pid: number): 0 | 1 | 2 {
+  if (!m.minor || !m.alive) return 0;
+  return m.minor.ally === pid ? 2 : influenceOf(m, pid) >= FRIEND_AT ? 1 : 0;
+}
+export type MinorGift = 'culture' | 'thought' | 'production' | 'gold' | 'units';
+/** What a city-state of this kind gives, in this game. */
+export function minorGiftKind(state: GameState, kind: MinorKind): MinorGift {
+  return kind === 'cultured' ? (cultureOn(state) ? 'culture' : 'thought') : kind === 'maritime' ? 'production' : kind === 'mercantile' ? (goldOn(state) ? 'gold' : 'production') : 'units';
+}
+/** What a realm gains of one kind from its city-state friends and allies each turn (2 a friend, 4 an ally). */
+export function minorBonus(state: GameState, p: PlayerState, g: MinorGift): number {
+  if (!cityStatesOn(state) || p.minor) return 0;
+  return minorsOf(state).reduce((s, m) => s + (minorGiftKind(state, m.minor!.kind) === g ? 2 * standing(m, p.id) : 0), 0);
+}
+/** Gold given to a city-state: influence, then friendship. */
+function giveToMinor(state: GameState, p: PlayerState, to: number, gold: number) {
+  const m = state.players[to];
+  if (!goldOn(state) || !m?.minor || !m.alive || p.minor || p.wild || gold < GOLD_PER_INFLUENCE || (p.gold ?? 0) < gold) return;
+  p.gold = (p.gold ?? 0) - gold;
+  m.minor.influence[p.id] = influenceOf(m, p.id) + Math.floor(gold / GOLD_PER_INFLUENCE);
+  event(state, 'minor', `${p.name} gives ${gold} gold to ${m.name}: influence ${m.minor.influence[p.id]}.`, [p.id]);
+}
+/** Phase 4: influence from routes and religion, fading, the ally, and militaristic gifts. */
+function updateCityStates(state: GameState) {
+  for (const m of minorsOf(state)) {
+    const inf = m.minor!.influence, city = citiesOf(state, m.id)[0];
+    for (const r of state.routes ?? []) if (state.cities[r.to]?.owner === m.id && !state.players[r.owner]?.minor) inf[r.owner] = (inf[r.owner] ?? 0) + 2;
+    if (city?.faith !== undefined && state.players[city.faith] && !state.players[city.faith].minor) inf[city.faith] = (inf[city.faith] ?? 0) + 1;
+    for (const k of Object.keys(inf)) { const pid = Number(k); inf[pid] = Math.min(MAX_INFLUENCE, Math.max(0, inf[pid] - 1)); if (!inf[pid] || !state.players[pid]?.alive) delete inf[pid]; }
+    const top = Object.entries(inf).map(([k, v]) => [Number(k), v] as [number, number]).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+    const was = m.minor!.ally;
+    const keep = was !== undefined && (inf[was] ?? 0) >= ALLY_AT && (inf[was] ?? 0) >= (top?.[1] ?? 0);
+    const ally = keep ? was : top && top[1] >= ALLY_AT ? top[0] : undefined;
+    if (ally !== was) {
+      if (ally === undefined) delete m.minor!.ally; else m.minor!.ally = ally;
+      event(state, 'minor', ally !== undefined ? `${state.players[ally].name} is now the ally of ${m.name}.` : `${m.name} has no ally any more.`, [...(ally !== undefined ? [ally] : []), ...(was !== undefined ? [was] : [])], city?.tile);
+    }
+    // militaristic: a fighter for every friend now and then, at its capital
+    if (m.minor!.kind === 'militaristic') for (const pid of Object.keys(inf).map(Number).sort((a, b) => a - b)) {
+      const st = standing(m, pid);
+      if (!st || state.turn % (st === 2 ? 6 : 12) !== 0) continue;
+      const p = state.players[pid], cap = citiesOf(state, pid).find(c => c.capital);
+      const type = Object.values(state.content.units).filter(d => !d.monster && !d.canFound && !d.canWork && !d.support && d.domain === 'land' && canBuildUnit(state, p, d.id)).sort((a, b) => b.tier - a.tier || a.cost - b.cost || a.id.localeCompare(b.id))[0];
+      const t = cap && type ? spawnTile(state, cap, type, pid) : undefined;
+      if (t === undefined || !type) continue;
+      spawnUnit(state, pid, type.id, t);
+      event(state, 'minor', `${m.name} sends ${p.name} a ${type.name}.`, [pid], t);
+    }
+  }
+}
+
 /** What a city adds to its build each turn: its production, amplified (just its production when the option is off). */
 export function cityOutput(state: GameState, c: City, tiles: number[]): number {
   let prod = cityProduction(state, c, tiles);
   if (tradeRoutesOn(state)) prod += routeProduction(state, c);
   if (religionOn(state)) prod += faithProduction(state, c);
+  if (cityStatesOn(state) && c.capital) prod += minorBonus(state, state.players[c.owner], 'production');
   if (happinessOn(state)) prod = Math.max(0, Math.round(prod * (100 + happinessProduction(state, c.owner)) / 100));
   if (amenitiesOn(state)) prod = Math.max(0, Math.round(prod * (100 + MOOD_PRODUCTION[cityAmenities(state, c).mood]) / 100));
   return productionOn(state) ? Math.round(prod * cityAmplifier(state, c).total / 100) : prod;
@@ -1641,6 +1706,7 @@ export function ponderBreakdown(state: GameState, p: PlayerState): { total: numb
   const ruler = rulerOf(state, p);
   if (ruler) addG(`${ruler.name}'s Wisdom`, Math.floor(ruler.stats[0] / 3));
   if (religionOn(state)) addG('faith', faithGift(state, p, 'thought'));
+  if (cityStatesOn(state)) addG('city-states', minorBonus(state, p, 'thought'));
   for (const [label, amount] of group) parts.push({ label, amount });
   const total = Math.max(0, parts.reduce((s, x) => s + x.amount, 0));
   return { total, parts };
@@ -2662,6 +2728,7 @@ export function cultureBreakdown(state: GameState, p: PlayerState): { total: num
   for (const c of cities) for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b].effects, 'culture')) if (e.action.kind === 'culture') addG(state.content.buildings[b].name, e.action.amount);
   for (const e of FOOD_PASSIVE(state, p.globalEffects, 'culture')) if (e.action.kind === 'culture') addG(e.name, e.action.amount);
   if (religionOn(state)) addG('faith', faithGift(state, p, 'culture'));
+  if (cityStatesOn(state)) addG('city-states', minorBonus(state, p, 'culture'));
   for (const [label, amount] of group) parts.push({ label, amount });
   return { total: Math.max(0, parts.reduce((s, x) => s + x.amount, 0)), parts };
 }
@@ -2740,6 +2807,8 @@ export function goldBreakdown(state: GameState, p: PlayerState): { income: GoldP
   if (trade) income.push({ label: 'trade routes', amount: trade });
   const tithe = religionOn(state) ? faithGift(state, p, 'gold') : 0;
   if (tithe) income.push({ label: 'faith', amount: tithe });
+  const minorGold = cityStatesOn(state) ? minorBonus(state, p, 'gold') : 0;
+  if (minorGold) income.push({ label: 'city-states', amount: minorGold });
   const units = unitsOf(state, p.id).reduce((n, u) => n + unitUpkeep(state, u.type), 0);
   if (units) upkeep.push({ label: 'units', amount: units });
   const blds = cities.reduce((n, c) => n + c.buildings.reduce((m, b) => m + buildingUpkeep(state, b), 0), 0);
@@ -3232,13 +3301,13 @@ const scienceTarget = (state: GameState) => Math.max(1, Math.ceil(baseKnowledge(
 const crownsOf = (p: PlayerState) => (p.policies ?? []).filter(x => x.startsWith('crown:')).length;
 const cultureTarget = (state: GameState) => Math.max(1, Math.min(vset(state).cultureBranches, Object.keys(state.content.policies?.branches ?? {}).length || 1));
 /** Diplomacy victory: how many other living realms this one is at peace with. */
-const friendsOf = (state: GameState, p: PlayerState) => state.players.filter(q => q.alive && !q.wild && q.id !== p.id && p.truces[q.id] > state.turn).length;
+const friendsOf = (state: GameState, p: PlayerState) => state.players.filter(q => q.alive && !q.wild && !q.minor && q.id !== p.id && p.truces[q.id] > state.turn).length;
 export function victoryConditions(state: GameState): VictoryCondition[] {
   const v = vset(state), out: VictoryCondition[] = [];
-  const alive = state.players.filter(p => p.alive);
+  const alive = state.players.filter(p => p.alive && !p.minor);
   const terr = territory(state);
-  const capitals = Object.values(state.cities).filter(c => c.capital).length;
-  const realms = state.players.filter(p => !p.wild);
+  const capitals = Object.values(state.cities).filter(c => c.capital && !state.players[c.owner]?.minor).length;
+  const realms = state.players.filter(p => !p.wild && !p.minor);
   if (conquestOn(state)) out.push({ id: 'conquest', name: 'Conquest', text: 'Take every rival capital: a realm whose capital falls is gone.', progress: alive.map(p => ({ player: p.id, value: realms.length - capitals, target: realms.length - 1, label: `${realms.filter(x => !x.alive).length} of ${realms.length - 1} rivals gone` })) });
   else out.push({ id: 'survival', name: 'Last realm standing', text: 'A realm ends when it loses its last city; a fallen capital just moves. The last realm left wins.', progress: alive.map(p => ({ player: p.id, value: citiesOf(state, p.id).length, target: 0, label: `${citiesOf(state, p.id).length} cities` })) });
   if (winOn(state, 'winDominion')) out.push({ id: 'dominion', name: 'Dominion', text: `Hold ${v.dominionPct}% of all land for ${v.holdTurns} rounds in a row.`, progress: alive.map(p => { const sh = landShare(state, p.id, terr); return { player: p.id, value: p.winTurns?.dominion ?? 0, target: v.holdTurns, label: `${sh}% of the land, held ${p.winTurns?.dominion ?? 0}/${v.holdTurns} rounds` }; }) });
@@ -3247,7 +3316,7 @@ export function victoryConditions(state: GameState): VictoryCondition[] {
   if (winOn(state, 'winFood') && foodOn(state)) out.push({ id: 'food', name: 'Food surplus', text: `Have ${v.foodSurplus} spare Food for ${v.holdTurns} rounds in a row.`, progress: alive.map(p => ({ player: p.id, value: p.winTurns?.food ?? 0, target: v.holdTurns, label: `${foodSpare(state, p.id, terr)} spare, ${p.winTurns?.food ?? 0}/${v.holdTurns} rounds` })) });
   if (winOn(state, 'winScience')) out.push({ id: 'science', name: 'Science', text: `Know ${v.sciencePct}% of the knowledge tree (${scienceTarget(state)} of its ${baseKnowledge(state).length} discoveries).`, progress: alive.map(p => ({ player: p.id, value: baseKnown(state, p), target: scienceTarget(state), label: `${baseKnown(state, p)}/${scienceTarget(state)} discoveries` })) });
   if (winOn(state, 'winCulture')) out.push({ id: 'culture', name: 'Culture', text: `Complete ${cultureTarget(state)} policy ${cultureTarget(state) === 1 ? 'branch' : 'branches'} (every policy in them adopted).`, progress: alive.map(p => ({ player: p.id, value: crownsOf(p), target: cultureTarget(state), label: `${crownsOf(p)}/${cultureTarget(state)} branches complete` })) });
-  if (winOn(state, 'winDiplo')) out.push({ id: 'diplo', name: 'Diplomacy', text: `Be at peace with every other realm at once, for ${v.diploTurns} rounds in a row.`, progress: alive.map(p => ({ player: p.id, value: p.winTurns?.diplo ?? 0, target: v.diploTurns, label: `at peace with ${friendsOf(state, p)} of ${alive.length - 1}, ${p.winTurns?.diplo ?? 0}/${v.diploTurns} rounds` })) });
+  if (winOn(state, 'winDiplo')) out.push({ id: 'diplo', name: 'Diplomacy', text: `Be at peace with every other realm at once${cityStatesOn(state) && minorsOf(state).length ? `, and the ally of ${Math.ceil(minorsOf(state).length / 2)} of the ${minorsOf(state).length} city-states,` : ''} for ${v.diploTurns} rounds in a row.`, progress: alive.map(p => ({ player: p.id, value: p.winTurns?.diplo ?? 0, target: v.diploTurns, label: `at peace with ${friendsOf(state, p)} of ${alive.length - 1}, ${p.winTurns?.diplo ?? 0}/${v.diploTurns} rounds` })) });
   if (winOn(state, 'winStock')) out.push({ id: 'stock', name: 'Resource stockpile', text: `Hold ${v.stockpile} resources in total.`, progress: alive.map(p => ({ player: p.id, value: stockOf(state, p), target: v.stockpile, label: `${stockOf(state, p)}/${v.stockpile}` })) });
   return out;
 }
@@ -3530,7 +3599,7 @@ function checkVictory(state: GameState) {
   // Start with a settler: a realm still settling lives on while it has a unit that can found its capital
   for (const p of state.players) if (p.alive && p.settling && !unitsOf(state, p.id).some(u => state.content.units[u.type]?.canFound)) { delete p.settling; if (!citiesOf(state, p.id).length) eliminate(state, p.id); }
   if (!conquestOn(state)) for (const p of state.players) if (p.alive && !p.settling && !citiesOf(state, p.id).length) eliminate(state, p.id);
-  const alive = state.players.filter(p => p.alive);
+  const alive = state.players.filter(p => p.alive && !p.minor);
   if (alive.length <= 1) {
     state.winner = alive[0]?.id ?? -1;
     state.winReason = conquestOn(state) ? 'conquest' : 'last standing';
@@ -3548,7 +3617,7 @@ function checkVictory(state: GameState) {
     if (winOn(state, 'winFood') && foodOn(state)) { w.food = foodSpare(state, p.id, terr) >= v.foodSurplus ? w.food + 1 : 0; if (w.food >= v.holdTurns) winners.push({ pid: p.id, reason: 'food', why: 'has a lasting Food surplus' }); }
     if (winOn(state, 'winScience') && baseKnown(state, p) >= scienceTarget(state)) winners.push({ pid: p.id, reason: 'science', why: `knows ${v.sciencePct}% of the knowledge tree` });
     if (winOn(state, 'winCulture') && crownsOf(p) >= cultureTarget(state)) winners.push({ pid: p.id, reason: 'culture', why: `has completed ${cultureTarget(state)} policy ${cultureTarget(state) === 1 ? 'branch' : 'branches'}` });
-    if (winOn(state, 'winDiplo')) { const others = alive.filter(q => !q.wild && q.id !== p.id).length; w.diplo = others > 0 && friendsOf(state, p) >= others ? (w.diplo ?? 0) + 1 : 0; if (w.diplo >= v.diploTurns) winners.push({ pid: p.id, reason: 'diplomacy', why: 'has kept the peace with every realm' }); }
+    if (winOn(state, 'winDiplo')) { const others = alive.filter(q => !q.wild && q.id !== p.id).length, allies = minorsOf(state).filter(m => m.minor!.ally === p.id).length; w.diplo = others > 0 && friendsOf(state, p) >= others && allies >= Math.ceil(minorsOf(state).length / 2) ? (w.diplo ?? 0) + 1 : 0; if (w.diplo >= v.diploTurns) winners.push({ pid: p.id, reason: 'diplomacy', why: allies ? 'has kept the peace with every realm, with the city-states as allies' : 'has kept the peace with every realm' }); }
     if (winOn(state, 'winStock') && stockOf(state, p) >= v.stockpile) winners.push({ pid: p.id, reason: 'stockpile', why: `has stockpiled ${v.stockpile} resources` });
   }
   if (!winners.length && winOn(state, 'winScore') && state.turn >= v.scoreTurns) for (const p of alive) winners.push({ pid: p.id, reason: 'score', why: `has the highest score when time ran out` });
@@ -3754,6 +3823,8 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
 
   // ---- phase 1a: social policies, in player order
   if (policiesOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.policy && state.players[pid].alive) adoptPolicy(state, state.players[pid], o.policy);
+  // ---- City-states: gold given
+  if (cityStatesOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.gifts?.length && state.players[pid].alive) for (const g of o.gifts) giveToMinor(state, state.players[pid], g.to, Math.floor(g.gold));
   // ---- Religion: pantheons taken, religions founded
   if (religionOn(state)) for (const [pid, o] of [...byPlayer].sort((a, b) => a[0] - b[0])) if (o.religion && state.players[pid].alive && state.players[pid].faith) takeFaith(state, state.players[pid], o.religion);
   // ---- Great people used this turn
@@ -3821,6 +3892,7 @@ function endRound(state: GameState) {
   if (workersOn(state)) updateWorkers(state, terr);
   if (greatPeopleOn(state)) updateGreats(state, terr);
   if (religionOn(state)) updateReligion(state);
+  if (cityStatesOn(state)) updateCityStates(state);
   if (populationOn(state)) growCities(state, terr);
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) {
     const p = state.players[c.owner];
@@ -4005,6 +4077,7 @@ export function buildBlocker(state: GameState, p: PlayerState, c: City, build: s
     const def = state.content.units[id];
     if (!def || !canBuildUnit(state, p, id)) return 'unknown';
     if (def.domain === 'water' && !isCoastal(state, c)) return 'needs a coastal city';
+    if (id === state.content.settler && p.minor) return 'a city-state never expands';
     if (id === state.content.settler && happinessOn(state) && happinessOf(state, p.id).total <= VERY_UNHAPPY) return 'your realm is too unhappy to send out settlers';
     const cap = id === state.content.settler ? cityCap(state) : undefined;
     if (cap !== undefined && citiesOf(state, p.id).length >= cap) return `your realm has reached its cap of ${cap} ${cap === 1 ? 'city' : 'cities'}`;
@@ -4078,6 +4151,7 @@ function termsProblem(state: GameState, giver: number, taker: number, t: DealTer
 export function dealProblem(state: GameState, d: Pick<Deal, 'from' | 'to' | 'peace' | 'give' | 'take'>): string | null {
   const a = state.players[d.from], b = state.players[d.to];
   if (!a || !b || a.id === b.id || !a.alive || !b.alive) return 'no such realm';
+  if (a.minor || b.minor) return 'city-states make no deals: give them gold instead';
   if (!anyDiplomacy(state)) return 'there is no diplomacy in this match';
   if (d.peace !== undefined) {
     if (!diploOn(state, 'peace')) return 'peace treaties are off in this match';
