@@ -3,7 +3,7 @@ import type { GridShape } from '../core/grid';
 import { defaultTopic, earlyFighters, foundCity, revealAround, spawnUnit, placeStartUnits, setupDynasties, gridOf, pickCentre, spawnMonster, unitAt, victoryConditions, visibleTiles } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { Content, Domain, GameSettings, GameState, PlayerState, SettingChoice, Terrain, TreeShape } from '../core/types';
-import { BREADTH_RANGE, clampTree, DEFAULT_MECHANICS, DEFAULT_TREE, DEPTH_RANGE, FOOD_RANGE, MECHANIC_IDS, TICK_RANGE, DEFAULT_VICTORY, DOMINION_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SURPLUS_RANGE, STOCK_RANGE, WIN_IDS, type VictorySettings, DEFAULT_MONSTERS, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type MonsterSettings, resolveChoice, SEASON_RANGE, MAP_SIZE_RANGE, DRAFT_RANGE, DRAFT_POOL, DEFAULT_SEASON_LENGTH, type Mechanics, type ToggleChoice, CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, BASIC_UNITS_RANGE, WIDE_COST_RANGE, DEFAULT_EXPANSION, type ExpansionSettings } from '../core/types';
+import { BREADTH_RANGE, clampTree, DEFAULT_MECHANICS, DEFAULT_TREE, DEPTH_RANGE, FOOD_RANGE, MECHANIC_IDS, TICK_RANGE, DEFAULT_VICTORY, DOMINION_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SURPLUS_RANGE, STOCK_RANGE, SCIENCE_PCT_RANGE, CULTURE_BRANCHES_RANGE, WIN_IDS, type VictorySettings, DEFAULT_MONSTERS, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type MonsterSettings, resolveChoice, SEASON_RANGE, MAP_SIZE_RANGE, DRAFT_RANGE, DRAFT_POOL, DEFAULT_SEASON_LENGTH, type Mechanics, type ToggleChoice, CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, BASIC_UNITS_RANGE, WIDE_COST_RANGE, DEFAULT_EXPANSION, type ExpansionSettings } from '../core/types';
 import { STATE_VERSION } from '../core/types';
 import { Grid } from '../core/grid';
 import { generateContent, validateContent } from './content';
@@ -61,7 +61,7 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
     food: clampFood(resolveChoice(opts.food, FOOD_RANGE, 1, 0.05, next)),
     mechanics: { ...DEFAULT_MECHANICS },
     tick: 10,
-    victory: { ...DEFAULT_VICTORY },
+    victory: { ...DEFAULT_VICTORY } as VictorySettings,
     monsters: { ...DEFAULT_MONSTERS },
     seasonLength: DEFAULT_SEASON_LENGTH,
     mapSize: 1,
@@ -111,6 +111,12 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
     basicUnits: roll(opts.expansion?.basicUnits, BASIC_UNITS_RANGE, DEFAULT_EXPANSION.basicUnits, 1),
     wideCost: roll(opts.expansion?.wideCost, WIDE_COST_RANGE, DEFAULT_EXPANSION.wideCost, 1),
   };
+  // the newer victory numbers, rolled after the expansion numbers so the earlier rolls stay as they were
+  // (kept only when their victory is in play, so a match without them is as before)
+  const sciencePct = roll(v.sciencePct, SCIENCE_PCT_RANGE, DEFAULT_VICTORY.sciencePct, 1);
+  const cultureBranches = roll(v.cultureBranches, CULTURE_BRANCHES_RANGE, DEFAULT_VICTORY.cultureBranches, 1);
+  if (out.mechanics.winScience) out.victory.sciencePct = sciencePct;
+  if (out.mechanics.winCulture) out.victory.cultureBranches = cultureBranches;
   // Draft mode: the deal, from its own seed. Every mechanic in the pool is off but the cards dealt.
   if (out.mechanics.draft) out.dealt = dealMechanics(opts.seed >>> 0, opts.draftCards, out.mechanics);
   // a pre-built tree (rolled from its own seed, so nothing else changes): it fixes the tree's shape too
@@ -118,6 +124,8 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
   const bp = blueprintOf(pick);
   if (bp) { (out as { blueprint?: TreeBlueprint }).blueprint = bp; out.tree = clampTree({ depth: bp.depth, breadth: bp.breadth }); }
   if (!out.mechanics.food) out.mechanics.winFood = false; // a Food surplus needs Food
+  if (!out.mechanics.policies) out.mechanics.winCulture = false; // completing branches needs policies
+  if (!out.mechanics.peace) out.mechanics.winDiplo = false; // a peace with all needs peace treaties
   // a match must be winnable: with every condition off, Conquest comes back on
   if (!WIN_IDS.some(id => out.mechanics[id])) out.mechanics.winConquest = true;
   // Science needs the visible tree

@@ -2809,7 +2809,7 @@ function simplifyAllDice(state: GameState) {
 export const winOn = (state: GameState, id: keyof Mechanics) => !!(state.settings.mechanics ?? DEFAULT_MECHANICS_FALLBACK)[id];
 const DEFAULT_MECHANICS_FALLBACK: Partial<Mechanics> = { winConquest: true };
 export const conquestOn = (state: GameState) => winOn(state, 'winConquest');
-export const vset = (state: GameState) => state.settings.victory ?? DEFAULT_VICTORY;
+export const vset = (state: GameState): Required<NonNullable<GameState['settings']['victory']>> => ({ ...DEFAULT_VICTORY, ...state.settings.victory });
 
 /** The land tile nearest the middle of the map, away from every capital. */
 export function pickCentre(state: GameState): number {
@@ -2863,6 +2863,15 @@ export interface VictoryCondition {
   progress: { player: number; value: number; target: number; label: string }[];
 }
 /** Every victory condition in play, with everyone's progress. All of it is public from the first turn. */
+/** Science victory: the discoveries of the knowledge tree proper (not the Culture or Magic trees), and how many it takes. */
+const baseKnowledge = (state: GameState) => Object.values(state.content.knowledge).filter(k => !k.tree);
+const baseKnown = (state: GameState, p: PlayerState) => p.known.filter(k => state.content.knowledge[k] && !state.content.knowledge[k].tree).length;
+const scienceTarget = (state: GameState) => Math.max(1, Math.ceil(baseKnowledge(state).length * vset(state).sciencePct / 100));
+/** Culture victory: completed policy branches (their crowns), and how many it takes (never more than there are). */
+const crownsOf = (p: PlayerState) => (p.policies ?? []).filter(x => x.startsWith('crown:')).length;
+const cultureTarget = (state: GameState) => Math.max(1, Math.min(vset(state).cultureBranches, Object.keys(state.content.policies?.branches ?? {}).length || 1));
+/** Diplomacy victory: how many other living realms this one is at peace with. */
+const friendsOf = (state: GameState, p: PlayerState) => state.players.filter(q => q.alive && !q.wild && q.id !== p.id && p.truces[q.id] > state.turn).length;
 export function victoryConditions(state: GameState): VictoryCondition[] {
   const v = vset(state), out: VictoryCondition[] = [];
   const alive = state.players.filter(p => p.alive);
@@ -2875,6 +2884,9 @@ export function victoryConditions(state: GameState): VictoryCondition[] {
   if (winOn(state, 'winScore')) out.push({ id: 'score', name: 'Score', text: `When turn ${v.scoreTurns} ends, the highest score wins (cities, discoveries, buildings, army, wealth).`, progress: alive.map(p => ({ player: p.id, value: scoreOf(state, p.id), target: 0, label: `score ${scoreOf(state, p.id)} · ${Math.max(0, v.scoreTurns - state.turn + 1)} turns left` })) });
   if (winOn(state, 'winCentre') && state.centreTile !== undefined) { const h = centreHolder(state, terr); out.push({ id: 'centre', name: 'Hold the centre', text: `Hold the marked centre tile (a unit on it, or inside your borders) for ${v.holdTurns} rounds in a row.`, progress: alive.map(p => ({ player: p.id, value: p.winTurns?.centre ?? 0, target: v.holdTurns, label: `${h === p.id ? 'holds it' : 'does not hold it'}, ${p.winTurns?.centre ?? 0}/${v.holdTurns} rounds` })) }); }
   if (winOn(state, 'winFood') && foodOn(state)) out.push({ id: 'food', name: 'Food surplus', text: `Have ${v.foodSurplus} spare Food for ${v.holdTurns} rounds in a row.`, progress: alive.map(p => ({ player: p.id, value: p.winTurns?.food ?? 0, target: v.holdTurns, label: `${foodSpare(state, p.id, terr)} spare, ${p.winTurns?.food ?? 0}/${v.holdTurns} rounds` })) });
+  if (winOn(state, 'winScience')) out.push({ id: 'science', name: 'Science', text: `Know ${v.sciencePct}% of the knowledge tree (${scienceTarget(state)} of its ${baseKnowledge(state).length} discoveries).`, progress: alive.map(p => ({ player: p.id, value: baseKnown(state, p), target: scienceTarget(state), label: `${baseKnown(state, p)}/${scienceTarget(state)} discoveries` })) });
+  if (winOn(state, 'winCulture')) out.push({ id: 'culture', name: 'Culture', text: `Complete ${cultureTarget(state)} policy ${cultureTarget(state) === 1 ? 'branch' : 'branches'} (every policy in them adopted).`, progress: alive.map(p => ({ player: p.id, value: crownsOf(p), target: cultureTarget(state), label: `${crownsOf(p)}/${cultureTarget(state)} branches complete` })) });
+  if (winOn(state, 'winDiplo')) out.push({ id: 'diplo', name: 'Diplomacy', text: `Be at peace with every other realm at once, for ${v.holdTurns} rounds in a row.`, progress: alive.map(p => ({ player: p.id, value: p.winTurns?.diplo ?? 0, target: v.holdTurns, label: `at peace with ${friendsOf(state, p)} of ${alive.length - 1}, ${p.winTurns?.diplo ?? 0}/${v.holdTurns} rounds` })) });
   if (winOn(state, 'winStock')) out.push({ id: 'stock', name: 'Resource stockpile', text: `Hold ${v.stockpile} resources in total.`, progress: alive.map(p => ({ player: p.id, value: stockOf(state, p), target: v.stockpile, label: `${stockOf(state, p)}/${v.stockpile}` })) });
   return out;
 }
@@ -3168,11 +3180,14 @@ function checkVictory(state: GameState) {
   const winners: { pid: number; why: string; reason: string }[] = [];
   for (const p of alive) {
     // the round counters exist only when a hold-for-rounds condition is in play
-    const holds = winOn(state, 'winDominion') || winOn(state, 'winCentre') || (winOn(state, 'winFood') && foodOn(state));
+    const holds = winOn(state, 'winDominion') || winOn(state, 'winCentre') || (winOn(state, 'winFood') && foodOn(state)) || winOn(state, 'winDiplo');
     const w = holds ? (p.winTurns ??= { dominion: 0, centre: 0, food: 0 }) : { dominion: 0, centre: 0, food: 0 };
     if (winOn(state, 'winDominion')) { w.dominion = landShare(state, p.id, terr) >= v.dominionPct ? w.dominion + 1 : 0; if (w.dominion >= v.holdTurns) winners.push({ pid: p.id, reason: 'dominion', why: `holds ${v.dominionPct}% of the land` }); }
     if (winOn(state, 'winCentre') && state.centreTile !== undefined) { w.centre = holder === p.id ? w.centre + 1 : 0; if (w.centre >= v.holdTurns) winners.push({ pid: p.id, reason: 'centre', why: 'holds the centre' }); }
     if (winOn(state, 'winFood') && foodOn(state)) { w.food = foodSpare(state, p.id, terr) >= v.foodSurplus ? w.food + 1 : 0; if (w.food >= v.holdTurns) winners.push({ pid: p.id, reason: 'food', why: 'has a lasting Food surplus' }); }
+    if (winOn(state, 'winScience') && baseKnown(state, p) >= scienceTarget(state)) winners.push({ pid: p.id, reason: 'science', why: `knows ${v.sciencePct}% of the knowledge tree` });
+    if (winOn(state, 'winCulture') && crownsOf(p) >= cultureTarget(state)) winners.push({ pid: p.id, reason: 'culture', why: `has completed ${cultureTarget(state)} policy ${cultureTarget(state) === 1 ? 'branch' : 'branches'}` });
+    if (winOn(state, 'winDiplo')) { const others = alive.filter(q => !q.wild && q.id !== p.id).length; w.diplo = others > 0 && friendsOf(state, p) >= others ? (w.diplo ?? 0) + 1 : 0; if (w.diplo >= v.holdTurns) winners.push({ pid: p.id, reason: 'diplomacy', why: 'has kept the peace with every realm' }); }
     if (winOn(state, 'winStock') && stockOf(state, p) >= v.stockpile) winners.push({ pid: p.id, reason: 'stockpile', why: `has stockpiled ${v.stockpile} resources` });
   }
   if (!winners.length && winOn(state, 'winScore') && state.turn >= v.scoreTurns) for (const p of alive) winners.push({ pid: p.id, reason: 'score', why: `has the highest score when time ran out` });

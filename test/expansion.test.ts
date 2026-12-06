@@ -177,3 +177,37 @@ describe('start with a settler', () => {
     expect(s.players[0].settling).toBeUndefined();
   });
 });
+
+describe('science, culture and diplomacy victories', () => {
+  const none = (p: number) => ({ player: p, units: [], cities: [], ponder: '' });
+  it('off: no trace in the settings', () => {
+    const s = createGame({ seed: 7, players: two });
+    expect(s.settings.victory!.sciencePct).toBeUndefined();
+    expect(s.settings.victory!.cultureBranches).toBeUndefined();
+  });
+  it('Science: knowing the share of the tree wins', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { winScience: true }, victory: { sciencePct: 50 } });
+    const base = Object.values(s.content.knowledge).filter(k => !k.tree).map(k => k.id);
+    s.players[1].known = base.slice(0, Math.ceil(base.length / 2));
+    resolveTurn(s, [none(0), none(1)]);
+    expect(s.winner).toBe(1);
+    expect(s.winReason).toBe('science');
+  });
+  it('Culture: completing the branches wins, and needs policies', () => {
+    expect(resolveSetup({ seed: 3, mechanics: { winCulture: true } }).mechanics.winCulture).toBe(false);
+    const s = createGame({ seed: 7, players: two, mechanics: { winCulture: true, policies: true }, victory: { cultureBranches: 2 } });
+    s.players[0].policies = ['crown:a', 'crown:b'];
+    resolveTurn(s, [none(0), none(1)]);
+    expect(s.winner).toBe(0);
+    expect(s.winReason).toBe('culture');
+  });
+  it('Diplomacy: peace with every realm for the rounds to hold wins', () => {
+    expect(resolveSetup({ seed: 3, mechanics: { winDiplo: true } }).mechanics.winDiplo).toBe(false);
+    const s = createGame({ seed: 7, players: [{ isAI: false }, { isAI: false }, { isAI: false }], mechanics: { winDiplo: true, peace: true }, victory: { holdTurns: 3 } });
+    const peace = (a: number, b: number) => { s.players[a].truces[b] = 999; s.players[b].truces[a] = 999; };
+    peace(0, 1); peace(0, 2);
+    for (let i = 0; i < 3; i++) resolveTurn(s, [none(0), none(1), none(2)]);
+    expect(s.winner).toBe(0);
+    expect(s.winReason).toBe('diplomacy');
+  });
+});

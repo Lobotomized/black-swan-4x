@@ -14,9 +14,11 @@ const allEffects = (s: GameState) => Object.values(s.content.effects);
 
 describe('victory setup', () => {
   it('defaults are the standard game: Conquest only, standard numbers', () => {
-    expect(WIN_IDS.map(id => DEFAULT_MECHANICS[id])).toEqual([true, false, false, false, false, false]);
+    expect(WIN_IDS.map(id => DEFAULT_MECHANICS[id])).toEqual([true, false, false, false, false, false, false, false, false]);
     const r = resolveSetup({ seed: 5 });
-    expect(r.victory).toEqual(DEFAULT_VICTORY);
+    // the Science and Culture numbers are kept only when their victory is on
+    const { sciencePct: _s, cultureBranches: _c, ...older } = DEFAULT_VICTORY;
+    expect(r.victory).toEqual(older);
     expect(r.mechanics.winConquest).toBe(true);
   });
   it('at least one way to win is always in play', () => {
