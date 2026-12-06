@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
 import { GREAT_KINDS } from '../src/core/types';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
@@ -508,5 +508,28 @@ describe('city-states', () => {
     expect(m.minor!.ally).toBe(0);
     const g = minorGiftKind(s, m.minor!.kind);
     if (g !== 'units') expect(minorBonus(s, p, g)).toBe(4);
+  });
+});
+
+describe('city-states at war, and the world congress', () => {
+  it('a realm can go to war with a city-state; it offers peace 10 turns later', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { cityStates: true }, expansion: { cityStates: 2 } });
+    const m = s.players.find(x => x.minor)!;
+    resolveTurn(s, [{ player: 0, units: [], cities: [], war: [m.id] }]);
+    expect(atWar(s, 0, m.id)).toBe(true);
+    expect(atWar(s, 1, m.id)).toBe(false);
+    for (let i = 0; i < 11; i++) resolveTurn(s, []);
+    expect(atWar(s, 0, m.id)).toBe(false);
+  });
+
+  it('the Diplomacy victory waits for a late discovery', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { peace: true, winDiplo: true, worldCongress: true } });
+    const p = s.players[0];
+    expect(congressOpen(s, p)).toBe(false);
+    const late = Object.keys(s.content.knowledge).find(k => s.content.knowledge[k].tier >= congressTier(s))!;
+    p.known.push(late);
+    expect(congressOpen(s, p)).toBe(true);
+    const off = createGame({ seed: 7, players: two, mechanics: { peace: true, winDiplo: true } });
+    expect(congressOpen(off, off.players[0])).toBe(true);
   });
 });

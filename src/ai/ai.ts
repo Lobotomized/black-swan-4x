@@ -1,6 +1,6 @@
 // A generic AI. It never reads hand-authored strategy: it judges generated content by its parts
 // (dice, movement, effect costs) and only uses information its player could know.
-import { cityStatesOn, minorsOf, influenceOf, FRIEND_AT, ALLY_AT, GOLD_PER_INFLUENCE, religionOn, faithProblem, greatPeopleOn, buildCost, workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
+import { minorWarProblem, cityStatesOn, minorsOf, influenceOf, FRIEND_AT, ALLY_AT, GOLD_PER_INFLUENCE, religionOn, faithProblem, greatPeopleOn, buildCost, workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
   buildBlocker, wonderCity, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
@@ -165,6 +165,13 @@ function planOrders(state: GameState, pid: number): Orders {
   if (policiesOn(state)) { const pol = choosePolicy(state, p); if (pol) orders.policy = pol; }
   // City-states: gold where it wins or keeps friendship
   if (cityStatesOn(state)) { const g = minorGifts(state, p); if (g.length) orders.gifts = g; }
+  // City-states: a strong realm may take a weak one next door (not one it befriends, nor while it fights another)
+  if (cityStatesOn(state) && !p.minor && state.turn > 50 && aimOf(state, p) !== 'culture' && !minorsOf(state).some(m => atWar(state, p.id, m.id))) {
+    const grid = gridOf(state), mine = citiesOf(state, p.id);
+    const prey = minorsOf(state).filter(m => !minorWarProblem(state, p, m.id) && influenceOf(m, p.id) < FRIEND_AT && might(state, p.id) > 3 * might(state, m.id)
+      && citiesOf(state, m.id).some(c => p.explored[c.tile] && mine.some(x => grid.distance(x.tile, c.tile) <= 6))).sort((a, b) => might(state, a.id) - might(state, b.id) || a.id - b.id)[0];
+    if (prey && (state.turn + p.id) % 10 === 0) orders.war = [prey.id];
+  }
   // Religion: a pantheon of production; a religion of gold (or thought) as soon as it can
   if (religionOn(state) && p.faith) {
     if (!faithProblem(state, p, 'pantheon', 'production')) orders.religion = { pantheon: 'production' };
@@ -591,6 +598,7 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   if (sageOpts.length && mySages < cities && state.turn > 8) return `unit:${[...sageOpts].sort((a, b) => b.ponderPower - a.ponderPower || a.id.localeCompare(b.id))[0].id}`;
   // a work outside the city (Buildings outside cities), if one is worth more than any building
   const work = worksOn(state) && !workersOn(state) ? bestWork(state, p, c, tight, res) : undefined;
+  const aim = aimOf(state, p);
   if (bOpts.length) {
     // Housing and Amenities: a city out of room, or unhappy, wants what fixes it
     const roomless = housingOn(state) && (c.size ?? 1) >= cityHousing(state, c).total - 1;
@@ -599,7 +607,8 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
     const score = (b: typeof bOpts[number]) => b.ponderPower * 1.5 + Object.entries(b.produces).reduce((s, [r, n]) => s + (r === 'food' ? 0 : n), 0) + buildingFood(state, b.id) * (tight ? 3 : 1.5) + b.effects.reduce((s, e) => s + (content.effects[e]?.cost ?? 0), 0) * 1.5
       + (b.waterProduction ? 1.5 : 0) + (b.navalDiscount ? 0.5 : 0) + adjacencyGain(state, b.adjacency, c.tile) * giveWeight(b.adjacency?.gives, tight)
       + (b.wonder ? 4 : 0) // a wonder takes no slot, scores well, and a rival may take it first
-      + needBonus(b.effects);
+      + needBonus(b.effects)
+      + (aim === 'science' ? b.ponderPower * 2 : 0) + (aim === 'culture' ? b.effects.reduce((s, e) => s + (content.effects[e]?.action.kind === 'culture' ? 4 : 0), 0) + (b.wonder ? 2 : 0) : 0);
     const best = bOpts.sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id))[0];
     if (work && work.score >= score(best)) return work.build;
     return `building:${best.id}`;
@@ -781,6 +790,14 @@ function chooseCast(state: GameState, p: PlayerState, enemies: Unit[], myCities:
 }
 
 /** Science: keep the goal while it holds; otherwise aim at what is worth most for the research it takes. */
+/** What this AI realm aims at, when the Science or Culture victories are in play: one of them, or a balanced game. Fixed per realm. */
+export function aimOf(state: GameState, p: PlayerState): 'science' | 'culture' | 'balanced' {
+  const aims: ('science' | 'culture' | 'balanced')[] = ['balanced'];
+  if (winOn(state, 'winScience')) aims.push('science');
+  if (winOn(state, 'winCulture') && policiesOn(state)) aims.push('culture');
+  if (aims.length === 1) return 'balanced';
+  return aims[(((state.seed >>> 0) % 7) + p.id) % aims.length];
+}
 function chooseResearch(state: GameState, p: PlayerState, rng: Rng): string | undefined {
   const cur = p.research?.target;
   if (cur && researchPath(state, p, cur)) return undefined;
@@ -797,11 +814,13 @@ function chooseResearch(state: GameState, p: PlayerState, rng: Rng): string | un
     return 1.6;
   };
   let best: string | undefined, bs = -1;
+  const scienceAim = aimOf(state, p) === 'science' && state.turn > 30;
   for (const id of [...Object.keys(c.knowledge).filter(id => !p.known.includes(id)), ...refinements(state, p)]) {
     const path = researchPath(state, p, id);
     if (!path) continue;
     const cost = path.reduce((s, x) => s + researchCost(state, p, x), 0);
-    const sc = worth(id) / Math.sqrt(cost) * (0.85 + rng.next() * 0.3);
+    // a realm aiming at Science wants discoveries, not refinements (they don't count)
+    const sc = (scienceAim && id.startsWith('tech:') ? 0.3 : worth(id)) / Math.sqrt(cost) * (0.85 + rng.next() * 0.3);
     if (sc > bs) { bs = sc; best = id; }
   }
   return best;

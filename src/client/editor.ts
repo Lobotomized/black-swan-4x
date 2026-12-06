@@ -190,7 +190,7 @@ const MECH_GROUPS: [string, (keyof Mechanics)[]][] = [
   ['Knowledge', ['evenEras', 'bundles', 'strictOrder', 'openTree', 'science', 'spells', 'cultureTree', 'magicTree']],
   ['Cities', ['food', 'population', 'production', 'works', 'workers', 'neighbourhood', 'wonders', 'policies', 'governments', 'civics', 'characters', 'gold', 'housing', 'amenities', 'happiness', 'tradeRoutes', 'greatPeople', 'religion', 'cityStates']],
   ['Diplomacy', ['peace', 'trade', 'lore']],
-  ['Victory', ['winConquest', 'winDominion', 'winCentre', 'winScore', 'winFood', 'winStock', 'winScience', 'winCulture', 'winDiplo']],
+  ['Victory', ['winConquest', 'winDominion', 'winCentre', 'winScore', 'winFood', 'winStock', 'winScience', 'winCulture', 'winDiplo', 'worldCongress']],
 ];
 function rulesTab(): string {
   const s = set()!, c = C(), m = { ...DEFAULT_MECHANICS, ...c.mechanics };
