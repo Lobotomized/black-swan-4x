@@ -3617,7 +3617,8 @@ function destroyCapital(state: GameState, city: City, by: number) {
 export function validPath(state: GameState, u: Unit, path: number[]): number[] {
   const grid = gridOf(state);
   const out: number[] = [];
-  let cur = u.tile, spent = 0;
+  // Moves at once: what the unit already spent this turn
+  let cur = u.tile, spent = state.spentNow?.[u.id] ?? 0;
   const max = moveAllowance(state, u);
   const terr = civPactsOn(state) ? territory(state) : undefined;
   for (const t of path) {
@@ -4034,7 +4035,7 @@ export const spendsAp = (uo: UnitOrder) => !!uo.found || !!uo.path?.length || uo
 export function affordableOrders(state: GameState, pid: number, units: UnitOrder[]): Set<number> {
   const out = new Set<number>();
   // Moves at once: units that already moved this turn have spent their point (and owe no other)
-  const done = new Set((state.movedNow ?? []).filter(id => state.units[id]?.owner === pid));
+  const done = new Set(Object.keys(state.spentNow ?? {}).map(Number).filter(id => state.units[id]?.owner === pid));
   const cap = actionPointsOn(state) ? actionPoints(state, state.players[pid]).total - done.size : Infinity;
   let n = 0;
   for (const uo of units) {
@@ -4219,11 +4220,11 @@ function resolveStep(state: GameState, allOrders: Orders[]): GameState {
   state.events = state.events.filter(e => (e.step ?? 0) > state.step! - n);
   const byPlayer = new Map<number, Orders>();
   const o = allOrders.find(x => x.player === pid);
-  // Moves at once: a unit that already moved this turn moves (or shoots) no more; it may still found a city or start a work
-  const done = new Set(state.movedNow ?? []);
-  if (o) byPlayer.set(pid, done.size ? { ...o, units: (o.units ?? []).map(uo => done.has(uo.unit) ? { unit: uo.unit, found: uo.found, work: uo.work } : uo) } : o);
+  // Moves at once: a unit that has acted this turn shoots no more (it moves on with what moves it has left); it may still found a city or start a work
+  const acted = new Set(Object.keys(state.spentNow ?? {}).map(Number));
+  if (o) byPlayer.set(pid, acted.size ? { ...o, units: (o.units ?? []).map(uo => acted.has(uo.unit) ? { unit: uo.unit, found: uo.found, work: uo.work, path: uo.path } : uo) } : o);
   act(state, byPlayer);
-  delete state.movedNow;
+  delete state.spentNow;
   // what everyone sees changes as soon as someone moves
   for (const p of state.players) if (p.alive) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
   for (const u of unitsOf(state, pid)) u.moved = false;
@@ -4276,29 +4277,65 @@ export function playTurn(state: GameState, humanOrders: Orders[], ai: (state: Ga
 // ---------------------------------------------------------------- moves at once (optional, turn by turn only)
 
 export const instantMovesOn = (state: GameState) => sequentialOn(state) && !!state.settings.mechanics?.instantMoves;
+/** Moves at once: the moves a unit has left this turn. */
+export function movesLeftNow(state: GameState, u: Unit): number {
+  return Math.max(0, moveAllowance(state, u) - (state.spentNow?.[u.id] ?? 0));
+}
 /**
  * Moves at once: the active player's move orders are carried out right away, as they are given, instead of
- * when the turn ends. Each unit moves once a turn (as far as its moves allow); battles on the way are fought there and then.
- * Only moves: founding, shots and everything else still wait for the end of the turn. Returns whether anything moved.
+ * when the turn ends. A unit moves as far as its moves allow and can move again while it has moves left;
+ * an attack (a step onto a foe) ends its turn. A unit held up on the way (by a unit it could not see, a closed
+ * border) keeps what it did not spend. Founding, shots and everything else still wait for the end of the turn.
+ * Returns whether anything happened.
  */
 export function moveNow(state: GameState, o: Orders): boolean {
   if (!instantMovesOn(state) || state.winner !== null) return false;
   const pid = activePlayer(state);
   if (o.player !== pid || !state.players[pid]?.alive) return false;
-  const done = new Set(state.movedNow ?? []);
-  const units = (o.units ?? []).filter(uo => uo.path?.length && !uo.found && uo.shoot === undefined && !done.has(uo.unit) && state.units[uo.unit]?.owner === pid)
-    .map(uo => ({ unit: uo.unit, path: uo.path }));
-  if (!units.length) return false;
-  const paid = affordableOrders(state, pid, units);
-  const go = actionPointsOn(state) ? units.filter(uo => paid.has(uo.unit)) : units;
+  const spent = (state.spentNow ??= {});
+  const plans: { u: Unit; path: number[]; costs: number[]; foeAt: boolean[] }[] = [];
+  for (const uo of o.units ?? []) {
+    const u = state.units[uo.unit];
+    if (!u || u.owner !== pid || !uo.path?.length || uo.found || uo.shoot !== undefined || plans.some(x => x.u === u)) continue;
+    if (movesLeftNow(state, u) <= 1e-9) continue;
+    const path = validPath(state, u, uo.path);
+    if (!path.length) continue;
+    // what each step costs, and which steps are attacks (a foe's unit or city there now)
+    const costs: number[] = [], foeAt: boolean[] = [];
+    let cur = u.tile;
+    for (const t of path) {
+      costs.push(stepCost(state, u, cur, t));
+      const fu = unitAt(state, t), fc = cityAt(state, t);
+      foeAt.push((!!fu && fu.owner !== pid) || (!!fc && fc.owner !== pid));
+      cur = t;
+    }
+    plans.push({ u, path, costs, foeAt });
+  }
+  const paid = affordableOrders(state, pid, plans.map(x => ({ unit: x.u.id, path: x.path })));
+  const go = actionPointsOn(state) ? plans.filter(x => paid.has(x.u.id)) : plans;
   if (!go.length) return false;
+  const from = new Map(go.map(x => [x.u.id, { tile: x.u.tile, carrier: x.u.carriedBy }]));
   // events are tagged with the turn this player is taking (the step it will be counted as)
   const step = state.step;
   state.step = (step ?? 0) + 1;
-  act(state, new Map([[pid, { player: pid, units: go, cities: [] }]]));
+  act(state, new Map([[pid, { player: pid, units: go.map(x => ({ unit: x.u.id, path: x.path })), cities: [] }]]));
   state.step = step;
-  for (const uo of go) done.add(uo.unit);
-  state.movedNow = [...done];
+  for (const x of go) {
+    const u = state.units[x.u.id];
+    if (!u) continue; // fell in battle
+    const start = from.get(u.id)!;
+    // how far along the path it got
+    const reached = x.path.lastIndexOf(u.tile);
+    let cost = 0;
+    for (let i = 0; i <= reached; i++) cost += x.costs[i];
+    // an attack (a step onto a foe, won or not), or a step off the path (boarding, a strike across the shore): the turn is over for it
+    const attacked = x.foeAt.slice(0, Math.min(reached + 2, x.path.length)).some(Boolean);
+    const moved = u.tile !== start.tile || u.carriedBy !== start.carrier;
+    const offPath = moved && reached < 0;
+    if (attacked || offPath) spent[u.id] = moveAllowance(state, u);
+    else if (moved) spent[u.id] = (spent[u.id] ?? 0) + cost;
+    // held up before its first step (and no attack): nothing spent
+  }
   for (const p of state.players) if (p.alive) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
   return true;
 }

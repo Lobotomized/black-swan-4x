@@ -7,7 +7,7 @@ import {
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, civFoodOn, civSupply, civRoadsOn, roadProblem, ROAD_WORKS, ROAD_COST, RAIL_COST, civWorkerActionsOn, clearingAt, clearProblem, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
   seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, borderGrowthOn, borderNeed, borderCulture, minorWarProblem, atWar, cityStatesOn, GOLD_PER_INFLUENCE, FRIEND_AT, ALLY_AT, minorGiftKind, influenceOf, standing, religionOn, CONVERT_AT, faithIncome, PANTHEON_COST, FOUND_COST, MISSION_COST, giftsOpen, GIFT_WORDS, faithProblem, religionsFounded, maxReligions, followersOf, greatPeopleOn, greatRates, greatNeed, GREAT_NAMES, greatText, workersOn, workerProblem, routeYield, TRADE_COST, tradeCost, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, civDeficitOn, DEBT_TURNS, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
-  anyDiplomacy, dealProblem, dealText, civPactsOn, PACT_KINDS, PACT_NAME, pactBetween, pactProblem, researchAgreementCost, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
+  anyDiplomacy, dealProblem, dealText, civPactsOn, PACT_KINDS, PACT_NAME, pactBetween, pactProblem, researchAgreementCost, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer, movesLeftNow,
 } from './engine';
 import type { GridSpec } from './grid';
 import { STATS, LAND_YIELD, LAND_NAMES, type LandKind, GREAT_KINDS, type GreatKind, type Gift, type MinorKind } from './types';
@@ -35,8 +35,8 @@ export interface ViewUnit {
   id: number; owner: number; type: string; tile: number; movement: number; shield: number; moved: boolean; domain: Domain;
   attack: (ViewFace | null)[]; defense: (ViewFace | null)[]; mine: boolean;
   upgrades: number; carriedBy?: number; cargo: number[]; penalty: number;
-  /** Moves at once: this unit of yours has already moved this turn */
-  movedNow?: boolean;
+  /** Moves at once: this unit of yours has acted this turn; the moves it has left (0: done for the turn) */
+  movesLeft?: number;
   /** Support units: it is a support unit; (a fighter) the support unit riding with it */
   support?: boolean; escort?: number;
   /** health battles only */
@@ -411,7 +411,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       attack: viewDie(u.attack, seen?.attack, mine || everything, canSee), defense: viewDie(u.defense, seen?.defense, mine || everything, canSee), mine,
       upgrades: mine || everything ? u.upgrades : 0, carriedBy: u.carriedBy, penalty: elementPenalty(state, u),
       cargo: mine || everything ? cargoOf(state, u).map(x => x.id) : [],
-      ...(mine && state.movedNow?.includes(u.id) ? { movedNow: true } : {}),
+      ...(mine && state.spentNow?.[u.id] !== undefined ? { movesLeft: movesLeftNow(state, u) } : {}),
     };
     if (healthOn(state)) { vu.hp = unitHp(state, u); vu.maxHp = maxHp(state, u); }
     if (mine) {

@@ -997,8 +997,8 @@ export interface GameState {
   active?: number;
   /** turn-by-turn mode: how many single-player turns have been played (events are tagged with it) */
   step?: number;
-  /** Moves at once: the units that already moved during the active player's turn */
-  movedNow?: number[];
+  /** Moves at once: the moves each unit has spent during the active player's turn (a unit is done when it has spent them all) */
+  spentNow?: Record<number, number>;
   /** false units shown to foes (decoy) */
   decoys?: { id: number; owner: number; type: string; tile: number; until: number }[];
 }

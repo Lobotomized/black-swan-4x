@@ -46,7 +46,7 @@ let buyingTile: { city: number; prices: Record<number, number> } | null = null;
 const cityFocus = new Map<number, CityFocus>();
 /** Action points: the units given an order this turn, in the order they were given (the engine pays for them in this order) */
 function acting(): number[] {
-  return [...new Set([...found, ...shots.keys(), ...[...paths].filter(([, p]) => p.length).map(([id]) => id), ...(view?.units.filter(u => u.movedNow).map(u => u.id) ?? [])])];
+  return [...new Set([...found, ...shots.keys(), ...[...paths].filter(([, p]) => p.length).map(([id]) => id), ...(view?.units.filter(u => u.movesLeft !== undefined).map(u => u.id) ?? [])])];
 }
 /** Moves at once (turn by turn): a move order is carried out as soon as it is given. */
 function instant(): boolean {
@@ -60,9 +60,9 @@ function moveNowAll(moves: { unit: number; path: number[] }[]) {
 }
 /** Action points: may this unit take an order (it already has one, or there is a point left)? Says why not. */
 function canOrder(uid: number, moving = true): boolean {
-  const moved = !!view?.units.find(u => u.id === uid)?.movedNow;
-  if (moved && moving) { toast('It has already moved this turn.', 2500); return false; }
-  if (moved) return true; // its action point is spent already
+  const left = view?.units.find(u => u.id === uid)?.movesLeft;
+  if (left !== undefined && left <= 0 && moving) { toast('It has no moves left this turn.', 2500); return false; }
+  if (left !== undefined) return true; // its action point is spent already
   const ap = view?.ap;
   if (!ap) return true;
   const a = acting();
@@ -591,7 +591,7 @@ function focusTile(t: number) {
 /** Your units with nothing to do this turn: no move, no destination, not founding a city. */
 function idleUnits(): ViewUnit[] {
   if (!view) return [];
-  return view.units.filter(u => u.mine && u.carriedBy === undefined && u.movement > 0 && !u.movedNow && !found.has(u.id) && !workOrder.get(u.id) && !(u.working && !workOrder.has(u.id)) && !shots.has(u.id) && !paths.get(u.id)?.length && !goals.has(u.id)).sort((a, b) => a.id - b.id);
+  return view.units.filter(u => u.mine && u.carriedBy === undefined && u.movement > 0 && !(u.movesLeft !== undefined && u.movesLeft <= 0) && !found.has(u.id) && !workOrder.get(u.id) && !(u.working && !workOrder.has(u.id)) && !shots.has(u.id) && !paths.get(u.id)?.length && !goals.has(u.id)).sort((a, b) => a.id - b.id);
 }
 function drawIdle() {
   const b = $<HTMLButtonElement>('btn-idle');
@@ -739,13 +739,13 @@ function marchAll(tile: number) {
     const p = planPath(u, tile);
     if (!p.length) { stuck++; continue; }
     // Moves at once: a unit that has moved this turn sets off next turn
-    if (u.movedNow) { if (canStand(u, tile)) goals.set(u.id, tile); noPoints++; continue; }
+    if (u.movesLeft !== undefined && u.movesLeft <= 0) { if (canStand(u, tile)) goals.set(u.id, tile); noPoints++; continue; }
     if (ap && !acting().includes(u.id) && acting().length >= ap.total) { noPoints++; goals.set(u.id, tile); continue; }
     paths.set(u.id, p);
     if (canStand(u, tile)) goals.set(u.id, tile); else goals.delete(u.id);
     sent++;
   }
-  if (instant()) moveNowAll([...paths].filter(([id, p]) => p.length && v.units.some(u => u.id === id && u.mine && !u.movedNow)).map(([unit, path]) => ({ unit, path })));
+  if (instant()) moveNowAll([...paths].filter(([id, p]) => p.length && v.units.some(u => u.id === id && u.mine && !(u.movesLeft !== undefined && u.movesLeft <= 0))).map(([unit, path]) => ({ unit, path })));
   toast(`${sent} ${sent === 1 ? 'unit heads' : 'units head'} there${noPoints ? `; ${noPoints} more set off as action points allow` : ''}${stuck ? `; ${stuck} can't find a way` : ''}.`, 4000);
   drawTop(); renderPanel();
 }
@@ -939,7 +939,7 @@ function unitPanel(u: ViewUnit): string {
     h += `<p class="muted">${st !== undefined ? `<b>Will shoot at ${esc(targetName(st))}</b> when the turn ends (tap it again to call the shot off).` : u.targets?.length ? `Shoots up to ${u.range} tiles. ${u.targets.length} ${u.targets.length === 1 ? 'foe is' : 'foes are'} in range (ringed in red): tap one to shoot instead of moving.` : `Shoots up to ${u.range} tiles; no foe in range and in sight now.`}</p>`;
   }
   const busy = !!u.workHere && !p?.length && (workOrder.has(u.id) ? !!workOrder.get(u.id) : !!u.working);
-  if (!shots.has(u.id) && !busy) h += `<p class="muted">${found.has(u.id) ? 'Will found a city here.' : p?.length ? `Moving ${p.length} step${p.length > 1 ? 's' : ''}${what ? ', ' + what : goals.get(u.id) !== last ? ' toward its destination' : ''}.` : u.movedNow ? 'Moved this turn.' : `Holding. Tap a tile to move${t.carry ? '' : u.domain === 'water' ? ', or an enemy on the shore to strike it' : ''}.`}</p>`;
+  if (!shots.has(u.id) && !busy) h += `<p class="muted">${found.has(u.id) ? 'Will found a city here.' : p?.length ? `Moving ${p.length} step${p.length > 1 ? 's' : ''}${what ? ', ' + what : goals.get(u.id) !== last ? ' toward its destination' : ''}.` : u.movesLeft !== undefined ? (u.movesLeft > 0 ? `${+u.movesLeft.toFixed(2)} ${u.movesLeft === 1 ? 'move' : 'moves'} left this turn. Tap a tile to move on.` : 'Done for this turn.') : `Holding. Tap a tile to move${t.carry ? '' : u.domain === 'water' ? ', or an enemy on the shore to strike it' : ''}.`}</p>`;
   h += `<div class="row">`;
   const gl = goals.get(u.id);
   if (u.mine && gl !== undefined && gl !== u.tile) { const r = routeTo(u, gl); if (r.length) h += `<p class="muted small">Arrives in ${turnWord(turnsFor(u, r))}. The numbered rings on the map show where each turn ends.</p>`; }

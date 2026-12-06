@@ -24,25 +24,60 @@ function match(instantMoves: boolean, extra: Partial<typeof DEFAULT_MECHANICS> =
 }
 
 describe('moves at once', () => {
-  it('a move happens as soon as it is given, without ending the turn; each unit moves once a turn', () => {
+  it('a move happens as soon as it is given, without ending the turn; a unit moves on while it has moves left', () => {
     const s = match(true);
-    const foot = Object.values(s.content.units).find(u => !u.canFound && u.domain === 'land' && !u.monster)!.id;
+    const foot = Object.values(s.content.units).find(u => !u.canFound && u.domain === 'land' && !u.monster && u.movement >= 2)!.id;
     const a = spawnUnit(s, 0, foot, at(1, 1)), b = spawnUnit(s, 0, foot, at(1, 5));
     expect(moveNow(s, move(0, a.id, [at(2, 1)]))).toBe(true);
     expect(a.tile).toBe(at(2, 1));
     expect(activePlayer(s)).toBe(0); expect(s.step ?? 0).toBe(0); // still player 0's turn
-    expect(viewFor(s, 0).units.find(u => u.id === a.id)?.movedNow).toBe(true);
-    // the same unit can't move again this turn, now or at the end of it
-    expect(moveNow(s, move(0, a.id, [at(3, 1)]))).toBe(false);
-    resolveTurn(s, [{ player: 0, units: [{ unit: a.id, path: [at(3, 1)] }, { unit: b.id, path: [at(2, 5)] }], cities: [] }]);
-    expect(a.tile).toBe(at(2, 1)); expect(b.tile).toBe(at(2, 5));
+    expect(viewFor(s, 0).units.find(u => u.id === a.id)?.movesLeft).toBe(a.movement - 1);
+    // the rest of its moves, now
+    expect(moveNow(s, move(0, a.id, Array.from({ length: a.movement - 1 }, (_, i) => at(3 + i, 1))))).toBe(true);
+    expect(a.tile).toBe(at(1 + a.movement, 1));
+    expect(viewFor(s, 0).units.find(u => u.id === a.id)?.movesLeft).toBe(0);
+    // no moves left: nothing more this turn, now or at the end of it
+    const there = a.tile;
+    expect(moveNow(s, move(0, a.id, [there + 1]))).toBe(false);
+    resolveTurn(s, [{ player: 0, units: [{ unit: a.id, path: [there + 1] }, { unit: b.id, path: [at(2, 5)] }], cities: [] }]);
+    expect(a.tile).toBe(there); expect(b.tile).toBe(at(2, 5));
     expect(activePlayer(s)).toBe(1);
     // not your turn: nothing moves
-    expect(moveNow(s, move(0, a.id, [at(3, 1)]))).toBe(false);
+    expect(moveNow(s, move(0, a.id, [there + 1]))).toBe(false);
     // the next turn the unit moves again
     resolveTurn(s, [{ player: 1, units: [], cities: [] }]);
-    expect(moveNow(s, move(0, a.id, [at(3, 1)]))).toBe(true);
-    expect(a.tile).toBe(at(3, 1));
+    expect(moveNow(s, move(0, a.id, [there + 1]))).toBe(true);
+    expect(a.tile).toBe(there + 1);
+  });
+  it('a unit attacks at once, from where it stands or after moving; the attack ends its turn', () => {
+    const s = match(true, { health: true });
+    const foot = Object.values(s.content.units).find(u => !u.canFound && u.domain === 'land' && !u.monster && u.movement >= 2)!.id;
+    const a = spawnUnit(s, 0, foot, at(2, 2)), d = spawnUnit(s, 1, foot, at(3, 2));
+    const fights = () => s.events.filter(e => e.tile !== undefined && /attack|battle|fight|struck|strike|wound|glance|fell|destroy|slain|kill/i.test(e.kind + e.text)).length;
+    const f0 = fights();
+    // attack the neighbour without moving first
+    expect(moveNow(s, move(0, a.id, [at(3, 2)]))).toBe(true);
+    expect(fights()).toBeGreaterThan(f0);
+    expect(viewFor(s, 0).units.find(u => u.id === a.id)?.movesLeft ?? 0).toBe(0);
+    expect(moveNow(s, move(0, a.id, [at(3, 2)]))).toBe(false);
+    // move one step, then attack with the move it has left
+    const b = spawnUnit(s, 0, foot, at(5, 5)), e = spawnUnit(s, 1, foot, at(7, 5));
+    expect(moveNow(s, move(0, b.id, [at(6, 5)]))).toBe(true);
+    expect(b.tile).toBe(at(6, 5));
+    const f1 = fights();
+    expect(moveNow(s, move(0, b.id, [at(7, 5)]))).toBe(true);
+    expect(fights()).toBeGreaterThan(f1);
+    expect(e.id).toBeGreaterThan(0);
+    expect(viewFor(s, 0).units.find(u => u.id === b.id)?.movesLeft ?? 0).toBe(0);
+  });
+  it('a unit held up before its first step keeps its moves', () => {
+    const s = match(true);
+    const foot = Object.values(s.content.units).find(u => !u.canFound && u.domain === 'land' && !u.monster)!.id;
+    const a = spawnUnit(s, 0, foot, at(2, 2));
+    s.terrain[at(3, 2)] = 'water';
+    moveNow(s, move(0, a.id, [at(3, 2)]));
+    expect(a.tile).toBe(at(2, 2));
+    expect(viewFor(s, 0).units.find(u => u.id === a.id)?.movesLeft).toBeUndefined();
   });
   it('off (the default), and with simultaneous turns, nothing moves until the turn ends', () => {
     const s = match(false);
