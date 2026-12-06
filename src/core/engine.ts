@@ -239,7 +239,9 @@ export function tileYield(state: GameState, t: number): { food: number; prod: nu
   const [f, p] = TILE_YIELD[state.terrain[t]] ?? [0, 0];
   return { food: f + ((state.foodDeposits?.[t] ?? 0) > 0 ? 1 : 0), prod: p + (state.deposits[t] ? 1 : 0) };
 }
-export const growthNeed = (size: number) => 6 + 4 * size;
+export const growthNeed = (size: number, state?: GameState) => state && civGrowthOn(state) ? Math.floor(15 + 6 * (size - 1) + Math.pow(size - 1, 1.8)) : 6 + 4 * size;
+/** Steep growth: the Food each new citizen takes rises on a curve (15, 22, 30, 40, 51, ...), and what is left over when a city grows is kept. */
+export const civGrowthOn = (state: GameState) => !!state.settings.mechanics?.civGrowth;
 export interface Citizens { size: number; worked: number[]; specialists: number; idle: number; food: number; prod: number; eats: number; net: number; grow: number; growth: number; need: number; focus: CityFocus }
 /** Where a city's citizens work and what they make (the city centre works itself: 2 Food, 1 production). */
 export function cityCitizens(state: GameState, c: City, tiles: number[]): Citizens {
@@ -264,7 +266,7 @@ export function cityCitizens(state: GameState, c: City, tiles: number[]): Citize
     else if (specialists < slots) specialists++;
     else idle++;
   }
-  return { size, worked: worked.sort((a, b) => a - b), specialists, idle, food, prod, eats, net: food - eats, grow, growth: c.growth ?? 0, need: growthNeed(size), focus };
+  return { size, worked: worked.sort((a, b) => a - b), specialists, idle, food, prod, eats, net: food - eats, grow, growth: c.growth ?? 0, need: growthNeed(size, state), focus };
 }
 /** Housing and Amenities: what of a city's Food surplus goes to growth (all of it when both are off). */
 export function growthShare(state: GameState, c: City, terr = territory(state)): { pct: number; why: string } {
@@ -292,7 +294,7 @@ function growCities(state: GameState, terr: Int32Array) {
     const grow = sad ? Math.floor(net / 2) : net;
     c.growth = (c.growth ?? 0) + grow;
     if (c.growth >= k.need) {
-      c.size++; c.growth = 0;
+      c.size++; c.growth = civGrowthOn(state) ? c.growth - k.need : 0;
       event(state, 'growth', `${c.name} grew to size ${c.size}.`, [c.owner], c.tile, { city: c.id });
     } else if (c.growth < 0) {
       c.growth = 0;
@@ -765,6 +767,41 @@ function updateCityStates(state: GameState) {
       spawnUnit(state, pid, type.id, t);
       event(state, 'minor', `${m.name} sends ${p.name} a ${type.name}.`, [pid], t);
     }
+  }
+}
+
+// ---------------------------------------------------------------- Growing borders (optional)
+// Each city gathers culture of its own (1, +1 for every building that makes culture, +2 for every wonder) and, when it
+// has enough (20, then more for every tile it has claimed), takes the best free tile next to its land, out to 3 tiles.
+export const borderGrowthOn = (state: GameState) => !!state.settings.mechanics?.borderGrowth;
+export const BORDER_REACH = 3;
+export const borderNeed = (claimed: number) => Math.floor(20 + Math.pow(10 * claimed, 1.1));
+export function borderCulture(state: GameState, c: City): number {
+  let n = 1;
+  for (const b of c.buildings) { const d = state.content.buildings[b]; if (!d) continue; if (d.wonder && !d.natural) n += 2; if (d.effects.some(e => state.content.effects[e]?.action.kind === 'culture')) n += 1; }
+  return n;
+}
+/** The tile a city would claim next (best Food and production, then nearest), or undefined. */
+export function nextBorderTile(state: GameState, c: City, terr = territory(state)): number | undefined {
+  const g = gridOf(state), own = new Set(cityTiles(state, c, terr));
+  let best: number | undefined, bs = -Infinity;
+  for (const t of g.within(c.tile, BORDER_REACH)) {
+    if (own.has(t) || terr[t] >= 0 || cityAt(state, t) || !g.neighbors(t).some(n => own.has(n))) continue;
+    const y = tileYield(state, t), sc = y.food * 2 + y.prod * 2 + (state.deposits[t] ? 3 : 0) - g.distance(c.tile, t) * 0.5;
+    if (sc > bs || (sc === bs && t < (best ?? Infinity))) { bs = sc; best = t; }
+  }
+  return best;
+}
+function growBorders(state: GameState) {
+  for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) {
+    const b = (c.border ??= { points: 0, claimed: 0 });
+    b.points += borderCulture(state, c);
+    if (b.points < borderNeed(b.claimed)) continue;
+    const t = nextBorderTile(state, c);
+    if (t === undefined) continue;
+    b.points -= borderNeed(b.claimed); b.claimed++;
+    (c.bought ??= []).push(t);
+    revealAround(state, state.players[c.owner], t, 1);
   }
 }
 
@@ -3921,6 +3958,7 @@ function endRound(state: GameState) {
   if (greatPeopleOn(state)) updateGreats(state, terr);
   if (religionOn(state)) updateReligion(state);
   if (cityStatesOn(state)) updateCityStates(state);
+  if (borderGrowthOn(state)) growBorders(state);
   if (populationOn(state)) growCities(state, terr);
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) {
     const p = state.players[c.owner];

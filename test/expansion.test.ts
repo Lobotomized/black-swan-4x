@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
 import { GREAT_KINDS } from '../src/core/types';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
@@ -531,5 +531,26 @@ describe('city-states at war, and the world congress', () => {
     expect(congressOpen(s, p)).toBe(true);
     const off = createGame({ seed: 7, players: two, mechanics: { peace: true, winDiplo: true } });
     expect(congressOpen(off, off.players[0])).toBe(true);
+  });
+});
+
+describe('steep growth and growing borders', () => {
+  it('steep growth follows the curve; off keeps 6 + 4n', () => {
+    const on = createGame({ seed: 7, players: two, mechanics: { population: true, civGrowth: true } });
+    const off = createGame({ seed: 7, players: two, mechanics: { population: true } });
+    expect([1, 2, 3, 5].map(n => growthNeed(n, on))).toEqual([15, 22, 30, 51]);
+    expect(growthNeed(3, off)).toBe(18);
+    expect(on.events[0].text).toMatch(/steep growth/);
+  });
+
+  it('a city claims tiles with its culture; off claims none', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { borderGrowth: true } });
+    const c = citiesOf(s, 0)[0], before = cityTiles(s, c).length;
+    for (let i = 0; i < 25; i++) resolveTurn(s, []);
+    expect(c.border!.claimed).toBeGreaterThan(0);
+    expect(cityTiles(s, c).length).toBe(before + c.border!.claimed);
+    const off = createGame({ seed: 7, players: two });
+    for (let i = 0; i < 25; i++) resolveTurn(off, []);
+    expect(citiesOf(off, 0)[0].border).toBeUndefined();
   });
 });

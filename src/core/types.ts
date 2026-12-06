@@ -582,6 +582,10 @@ export interface Mechanics {
   cityStates: boolean;
   /** A world congress: the Diplomacy victory only counts once a realm knows a discovery of the last third of the tree */
   worldCongress: boolean;
+  /** Steep growth: each citizen takes more Food than the last (15, 22, 30, 40, 51: a steep curve), and Food left over when a city grows is kept */
+  civGrowth: boolean;
+  /** Growing borders: each city gathers culture of its own and claims one more tile at a time, out to 3 tiles away */
+  borderGrowth: boolean;
 }
 export const DEFAULT_MECHANICS: Mechanics = {
   food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false,
@@ -589,7 +593,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -841,6 +845,8 @@ export interface City {
   bought?: number[];
   /** Religion: the realm whose religion it follows, and the pull of another religion building up */
   faith?: number; pull?: { by: number; points: number };
+  /** Growing borders: culture gathered toward the next tile, and how many tiles it has claimed */
+  border?: { points: number; claimed: number };
 }
 /** Population: what a city's citizens favour when they pick their tiles. */
 export type CityFocus = 'balanced' | 'food' | 'production' | 'knowledge';
