@@ -1,0 +1,255 @@
+// The client: the start menu.
+import type { GridShape } from '../core/grid';
+import { blockedBy } from '../core/mechanics';
+import { type Preset as ModePreset, PRESETS, presetMechanics, presetTree } from '../core/presets';
+import { TREE_BLUEPRINTS, blueprintOf } from '../core/trees';
+import { DEFAULT_MECHANICS, MECHANIC_IDS, type Mechanics, type SettingChoice, type ToggleChoice, isChoice, isToggle } from '../core/types';
+import { type CustomSet, checkCustomSet } from '../gen/custom';
+import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
+import { esc } from './cards';
+import { loadSets, openEditor } from './editor';
+import { startSession } from './game';
+import { SETTINGS, type SettingKey, TOGGLES, needsWords } from './options';
+import { showOverlay } from './overlays';
+import { closeScreen } from './screens';
+import { LocalSession, RemoteSession } from './session';
+import { $, overlay, panel, topbar, ui } from './state';
+import { toast } from './toast';
+
+export const PREBUILT_KEY = 'blackswan.prebuilt';
+export const CUSTOM_KEY = 'blackswan.custom';
+export interface SeatSetup { name: string; isAI: boolean }
+export const SETUP_KEY = 'blackswan.setup';
+export const setup: Record<SettingKey, SettingChoice> = (() => {
+  const out = Object.fromEntries((Object.keys(SETTINGS) as SettingKey[]).map(k => [k, SETTINGS[k].dflt])) as Record<SettingKey, SettingChoice>;
+  try { const saved = JSON.parse(localStorage.getItem(SETUP_KEY) ?? '{}'); for (const k of Object.keys(out) as SettingKey[]) if (isChoice(saved[k])) out[k] = saved[k]; } catch { /* keep defaults */ }
+  return out;
+})();
+export const saveSetup = () => localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
+export const TOGGLE_KEY = 'blackswan.mechanics';
+export const toggles: Record<keyof Mechanics, ToggleChoice> = (() => {
+  const out = { ...DEFAULT_MECHANICS } as Record<keyof Mechanics, ToggleChoice>;
+  try { const saved = JSON.parse(localStorage.getItem(TOGGLE_KEY) ?? '{}'); for (const id of MECHANIC_IDS) if (isToggle(saved[id])) out[id] = saved[id]; } catch { /* keep defaults */ }
+  return out;
+})();
+/** Turn order is one choice of three (plus Random over all three); it sets the sequential and realtime toggles. */
+export const TURN_ORDERS = [
+  { id: 'simultaneous', label: 'Simultaneous', seq: false, rt: false, now: 'Everyone plans at once; orders resolve together when all have ended their turn.' },
+  { id: 'sequential', label: 'One after another', seq: true, rt: false, now: 'Each player moves in turn and sees the moves before theirs; production and pondering happen at the end of each round.' },
+  { id: 'realtime', label: 'Real time', seq: false, rt: true, now: 'Like simultaneous, but the turn resolves on a timer whether or not everyone is done.' },
+  { id: 'random', label: 'Random', seq: 'random', rt: 'random', now: 'One of the three, decided when the match starts.' },
+] as const;
+export function turnOrderRow(): string {
+  const cur = TURN_ORDERS.find(o => o.seq === toggles.sequential && o.rt === toggles.realtime) ?? TURN_ORDERS[0];
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">Turn order</span><span class="setting-help">How players take their turns.</span></div>
+    <div class="chips">${TURN_ORDERS.map(o => `<button class="chip-opt ${o === cur ? 'on' : ''}" data-turn-order="${o.id}">${o.label}</button>`).join('')}</div>
+    <div class="setting-now">${esc(cur.now)}</div>
+  </div>`;
+}
+/** A number that belongs to an option: greyed out with it. */
+export const dependent = (id: keyof Mechanics, html: string) => (blockedBy(toggles, id) ? `<div class="disabled-setting">${html}</div>` : html);
+export function toggleRow(id: keyof Mechanics): string {
+  const d = TOGGLES[id], c = toggles[id];
+  const opt = (v: ToggleChoice, label: string) => `<button class="chip-opt ${c === v ? 'on' : ''}" data-toggle="${id}" data-v="${v}">${label}</button>`;
+  const blocked = blockedBy(toggles, id), needs = needsWords(id);
+  return `<div class="setting ${ui.customChoice || blocked ? 'disabled-setting' : ''}">
+    <div class="setting-head"><span class="setting-title">${d.title}</span><span class="setting-help">${esc(d.help)}${needs ? ` <i>${esc(needs)}</i>` : ''}</span></div>
+    <div class="chips">${opt(true, d.labels?.[0] ?? 'On')}${opt(false, d.labels?.[1] ?? 'Off')}${opt('random', 'Random')}</div>
+    <div class="setting-now">${esc(c === true ? d.on ?? 'On.' : c === false ? d.off : d.labels ? `${d.labels[0]} or ${d.labels[1].toLowerCase()}, decided when the match starts.` : 'On or off, decided when the match starts.')}</div>
+  </div>`;
+}
+export const sameChoice = (a: SettingChoice, b: SettingChoice) => JSON.stringify(a) === JSON.stringify(b);
+/** Preset modes: the numbers a preset sets (the rest back to their defaults, or all Random). */
+export const presetSetting = (p: ModePreset, k: SettingKey): SettingChoice => (p.allRandom ? 'random' : p.settings?.[k] ?? SETTINGS[k].dflt);
+/** The preset the menu matches right now, if any. */
+export function activePreset(): ModePreset | undefined {
+  return PRESETS.find(p => {
+    const m = presetMechanics(p);
+    return presetTree(p) === ui.prebuilt && MECHANIC_IDS.every(id => m[id] === toggles[id]) && (Object.keys(SETTINGS) as SettingKey[]).every(k => sameChoice(presetSetting(p, k), setup[k]));
+  });
+}
+export function applyPreset(p: ModePreset) {
+  Object.assign(toggles, presetMechanics(p));
+  for (const k of Object.keys(SETTINGS) as SettingKey[]) setup[k] = presetSetting(p, k);
+  setPrebuilt(presetTree(p));
+  if (p.shape) ui.shape = p.shape;
+  localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); saveSetup();
+}
+export function setPrebuilt(v: string) { ui.prebuilt = v; localStorage.setItem(PREBUILT_KEY, v); }
+export function prebuiltRow(): string {
+  const opts: [string, string, string][] = [['generated', 'Generated', 'A new tree every match, made from the seed (the standard).'], ...TREE_BLUEPRINTS.map(b => [b.id, b.name, b.blurb] as [string, string, string]), ['random', 'Random', 'Any of these, chosen when the match starts.']];
+  const now = opts.find(o => o[0] === ui.prebuilt) ?? opts[0];
+  const bp = blueprintOf(ui.prebuilt);
+  return `<div class="setting"><div class="setting-head"><span class="setting-title">Tree</span><span class="setting-help">A generated tree, or a pre-built one: the same tree in every match that picks it, chosen for balance. A pre-built tree sets its own depth and breadth.</span></div>
+    <div class="chips">${opts.map(([id, name, blurb]) => `<button class="chip-opt ${ui.prebuilt === id ? 'on' : ''}" data-prebuilt="${esc(id)}" title="${esc(blurb)}">${esc(name)}</button>`).join('')}</div>
+    <div class="setting-now">${esc(now[1])}: ${esc(now[2])}${bp ? ` ${bp.depth} tiers, breadth ×${bp.breadth}.` : ''}</div></div>`;
+}
+export function setCustom(v: string) { ui.customChoice = v; localStorage.setItem(CUSTOM_KEY, v); }
+export function customRow(): string {
+  const sets = loadSets();
+  if (ui.customChoice && ui.customChoice !== 'random' && !sets.some(s => s.name === ui.customChoice)) setCustom('');
+  if (ui.customChoice === 'random' && !sets.length) setCustom('');
+  const chosen = sets.find(s => s.name === ui.customChoice);
+  const now = !ui.customChoice ? 'None: content is generated (or pre-built) as usual.' : ui.customChoice === 'random' ? `Random: one of your ${sets.length} sets, picked from the seed when the match starts.` : `${chosen!.name}: its knowledge tree, units, abilities, spells, buildings and techs, and its rules (the toggles below are set by it).`;
+  const c = chosen ? checkCustomSet(chosen) : null;
+  return `<div class="setting"><div class="setting-head"><span class="setting-title">Custom set</span><span class="setting-help">Hand-made content from the editor, to test the engine under rules of your own. A set replaces the generated tree and every rule toggle; the map, Food abundance, monster numbers and victory numbers still come from this menu.</span></div>
+    <div class="chips"><button class="chip-opt ${!ui.customChoice ? 'on' : ''}" data-custom="">None</button>${sets.map(s => `<button class="chip-opt ${ui.customChoice === s.name ? 'on' : ''}" data-custom="${esc(s.name)}">${esc(s.name)}</button>`).join('')}${sets.length ? `<button class="chip-opt ${ui.customChoice === 'random' ? 'on' : ''}" data-custom="random">Random</button>` : ''}<button class="chip-opt" id="m-editor">Open the editor…</button></div>
+    <div class="setting-now">${esc(now)}${c?.broken.length ? ` <b class="bad">${c.broken.length} broken references: fix them in the editor before starting.</b>` : ''}</div></div>`;
+}
+/** The set a new match uses (Random picks one from the seed), or undefined. */
+export function customFor(seed: number): CustomSet | undefined {
+  if (!ui.customChoice) return undefined;
+  const sets = loadSets();
+  if (ui.customChoice === 'random') return sets.length ? sets[(Math.imul(seed >>> 0, 2654435761) >>> 0) % sets.length] : undefined;
+  return sets.find(s => s.name === ui.customChoice);
+}
+export function showEditor(pick?: string) {
+  closeScreen();
+  openEditor({ root: overlay, back: showMenu, labels: TOGGLES, choose: setCustom, menuChoices: () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, mechanics: { ...toggles } }) }, pick);
+}
+export function presetRow(): string {
+  const on = activePreset();
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">Mode</span><span class="setting-help">One click sets every option below to a ready-made mix. Each of them can still be changed afterwards.</span></div>
+    <div class="chips">${PRESETS.map(p => `<button class="chip-opt ${on?.id === p.id ? 'on' : ''}" data-preset-mode="${p.id}" title="${esc(p.blurb)}">${esc(p.name)}</button>`).join('')}</div>
+    <div class="setting-now">${on ? `${esc(on.name)}: ${esc(on.blurb)}` : 'Custom: your own mix.'}</div>
+  </div>`;
+}
+export const isExact = (k: SettingKey) => typeof setup[k] === 'number' && !SETTINGS[k].presets.some(p => sameChoice(p.value, setup[k]));
+export function describeChoice(k: SettingKey): string {
+  const d = SETTINGS[k], c = setup[k];
+  if (c === 'random') return `Random: anywhere in ${d.range(d.full[0], d.full[1])}, rolled when the match starts.`;
+  if (Array.isArray(c)) return `Rolled in ${d.range(c[0], c[1])} when the match starts.`;
+  return `Exactly ${d.fmt(c)}.`;
+}
+export function settingRow(k: SettingKey): string {
+  const d = SETTINGS[k], c = setup[k];
+  const exact = isExact(k);
+  const chips = d.presets.map((p, i) => `<button class="chip-opt ${sameChoice(p.value, c) ? 'on' : ''}" data-set="${k}" data-preset="${i}" title="${esc(p.tip)}">${p.label}${p.tip.length <= 12 ? `<small>${esc(p.tip)}</small>` : ''}</button>`).join('');
+  const val = typeof c === 'number' ? c : Array.isArray(c) ? c[0] : d.full[0];
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">${d.title}</span><span class="setting-help">${esc(d.help)}</span></div>
+    <div class="chips">${chips}
+      <button class="chip-opt ${c === 'random' ? 'on' : ''}" data-set="${k}" data-random="1" title="Anything in ${esc(d.range(d.full[0], d.full[1]))}">Random<small>${esc(d.range(d.full[0], d.full[1]))}</small></button>
+      <label class="chip-opt exact ${exact ? 'on' : ''}">Exact <input type="number" data-exact="${k}" min="${d.full[0]}" max="${d.full[1]}" step="${d.step}" value="${val}" /></label>
+    </div>
+    <div class="setting-now">${esc(describeChoice(k))}</div>
+  </div>`;
+}
+export function defaultServer(): string {
+  const saved = localStorage.getItem('blackswan.server');
+  if (saved) return saved;
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  // in development the client runs on Vite and the server on 8787; in production the server serves the client
+  return import.meta.env.DEV || !location.host ? `${proto}://${location.hostname || 'localhost'}:8787` : `${proto}://${location.host}`;
+}
+export function showMenu() {
+  topbar.hidden = true; panel.hidden = true; $("rules").hidden = true; ui.rulesKey = "";
+  const saved = LocalSession.saved();
+  const seatHtml = ui.seats.map((s, i) => `<div class="seat"><span class="swatch" style="background:${PLAYER_COLORS[i]}"></span>
+    <input class="ink" data-seat-name="${i}" value="${esc(s.name)}" maxlength="16" aria-label="Player ${i + 1} name" />
+    <span class="chips tight"><button class="chip-opt ${s.isAI ? '' : 'on'}" data-seat-kind="${i}" data-ai="0">Human</button><button class="chip-opt ${s.isAI ? 'on' : ''}" data-seat-kind="${i}" data-ai="1">AI</button></span>
+    ${ui.seats.length > 2 ? `<button class="ink-btn small" data-seat-del="${i}" aria-label="Remove player">×</button>` : ''}</div>`).join('');
+  const shapes = (['random', 'hex', 'square', 'tri', 'pent', 'hept', 'oct'] as const).map(sh => `<button class="chip-opt ${ui.shape === sh ? 'on' : ''}" data-shape="${sh}">${({ random: 'Random', hex: 'Hexes', square: 'Squares', tri: 'Triangles', pent: 'Pentagons', hept: 'Heptagons', oct: 'Octagons' } as Record<string, string>)[sh]}</button>`).join('');
+  const seedVal = (document.getElementById('m-seed') as HTMLInputElement | null)?.value ?? '';
+  showOverlay(`<div class="menu">
+    <header class="menu-head"><h1>BLACK SWAN</h1><div class="tag">a chart of what cannot be known</div></header>
+    ${saved && saved.winner === null ? `<div class="center"><button class="ink-btn primary" id="m-continue">Continue saved match (turn ${saved.turn})</button></div>` : ''}
+    <section class="menu-sec"><h2>Modes</h2>${presetRow()}</section>
+    <section class="menu-sec"><h2>Custom content</h2>${customRow()}</section>
+    <section class="menu-sec"><h2>Players</h2>${seatHtml}
+      ${ui.seats.length < 6 ? '<button class="ink-btn small" id="m-add">+ Add player</button>' : ''}</section>
+    <section class="menu-sec"><h2>Draft</h2>${toggleRow('draft')}${toggles.draft !== false && !ui.customChoice ? settingRow('draftCards') : ''}</section>
+    <section class="menu-sec"><h2>Map</h2>
+      <div class="setting"><div class="setting-head"><span class="setting-title">Grid</span><span class="setting-help">The shape of every tile.</span></div><div class="chips">${shapes}</div></div>
+      <div class="setting"><div class="setting-head"><span class="setting-title">Seed</span><span class="setting-help">Leave empty for a random world. The same seed and settings make the same world.</span></div>
+        <input class="ink" id="m-seed" placeholder="random" inputmode="numeric" value="${esc(seedVal)}" /></div>
+      ${settingRow('mapSize')}
+      ${toggleRow('twoWorlds')}
+      ${toggleRow('fog')}
+    </section>
+    <section class="menu-sec"><h2>Knowledge tree</h2><div class="${ui.customChoice ? 'disabled-setting' : ''}">${prebuiltRow()}</div><div class="${blueprintOf(ui.prebuilt) || ui.customChoice ? 'disabled-setting' : ''}">${settingRow('depth')}${settingRow('breadth')}</div>${toggleRow('evenEras')}${toggleRow('bundles')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}${toggleRow('science')}${toggleRow('civTech')}${toggleRow('civTree')}${toggleRow('civTechYields')}${toggleRow('civEmbark')}${toggleRow('civRoads')}${toggleRow('civWorkerActions')}</section>
+    <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('civGrowth')}${toggleRow('civFood')}${toggleRow('borderGrowth')}${toggleRow('production')}${toggleRow('works')}${toggleRow('workers')}${toggleRow('neighbourhood')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civics')}${toggleRow('characters')}${toggleRow('gold')}${toggleRow('civUpkeep')}${toggles.civUpkeep !== false ? dependent('civUpkeep', settingRow('freeUnits')) : ''}${toggleRow('civDeficit')}${toggleRow('housing')}${toggleRow('amenities')}${toggleRow('happiness')}${toggleRow('tradeRoutes')}${toggleRow('greatPeople')}${toggleRow('religion')}</section>
+    <section class="menu-sec"><h2>Expansion</h2>${toggleRow('settlerStart')}${toggleRow('startUnits')}${toggles.startUnits !== false ? settingRow('startUnits') : ''}${toggleRow('basicUnits')}${toggles.basicUnits !== false ? settingRow('basicUnits') : ''}${toggleRow('wideCost')}${toggles.wideCost !== false ? settingRow('wideCost') : ''}${toggleRow('cityCap')}${toggles.cityCap !== false ? settingRow('cityCap') : ''}${toggleRow('settlerCost')}${toggles.settlerCost !== false ? settingRow('settlerGrowth') : ''}</section>
+    <section class="menu-sec"><h2>World</h2>${toggleRow('civTerrain')}${toggleRow('civPace')}${toggleRow('civBuildings')}${toggleRow('civWorks')}${toggleRow('civWonders')}${toggleRow('strategic')}${toggles.strategic !== false ? settingRow('strategic') : ''}${toggleRow('cityStates')}${toggles.cityStates !== false ? settingRow('cityStates') : ''}${toggleRow('ruins')}${toggleRow('naturalWonders')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
+    <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
+    <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('instantMoves')}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}${toggleRow('health')}${toggleRow('civCombat')}${toggleRow('civUnits')}${toggleRow('ranged')}${toggleRow('onePower')}${toggleRow('terrainDefense')}${toggleRow('flanking')}${toggleRow('fortifying')}${toggleRow('promotions')}${toggleRow('generals')}${toggleRow('support')}${toggleRow('siegeEngines')}${toggleRow('razeCities')}</section>
+    <section class="menu-sec"><h2>Diplomacy</h2>
+      <div class="setting"><div class="setting-head"><span class="setting-title">Quick pick</span><span class="setting-help">Each part below is its own On / Off / Random.</span></div>
+        <div class="chips"><button class="chip-opt" data-diplo="true">All on</button><button class="chip-opt" data-diplo="false">All off</button><button class="chip-opt" data-diplo="random">Random subset</button></div></div>
+      ${toggleRow('peace')}${toggleRow('trade')}${toggleRow('lore')}${toggleRow('civPacts')}
+    </section>
+    <section class="menu-sec"><h2>Monsters</h2>
+      <div class="setting-help">Roaming beasts belong to no one. They wander near their lairs and attack nearby units. With any of them on, abilities deal with them: hunt them better (bane), tame one you beat (tame), keep them off your land (ward), call one over to your side (beckon), turn them on your rivals so they hunt their units and raid their cities (rouse), and gain thought for each one slain (bounty).</div>
+      ${toggleRow('monstersLand')}${toggleRow('monstersWater')}${toggleRow('monstersAmphibious')}
+      ${toggles.monstersLand !== false || toggles.monstersWater !== false || toggles.monstersAmphibious !== false ? settingRow('monsterDensity') + settingRow('monsterStrength') : ''}
+    </section>
+    <section class="menu-sec"><h2>Victory</h2>
+      <div class="setting-help">At least one way to win is always in play: if all are off or roll off, Conquest is used. Every match shows what is in play from turn one.</div>
+      ${toggleRow('winConquest')}${toggleRow('civDomination')}
+      ${toggleRow('winDominion')}${toggles.winDominion !== false ? settingRow('dominionPct') : ''}
+      ${toggleRow('winCentre')}
+      ${toggleRow('winScore')}${toggles.winScore !== false ? settingRow('scoreTurns') : ''}
+      ${toggleRow('winFood')}${toggles.winFood !== false ? dependent('winFood', settingRow('foodSurplus')) : ''}
+      ${toggleRow('winStock')}${toggles.winStock !== false ? settingRow('stockpile') : ''}
+      ${toggleRow('winScience')}${toggles.winScience !== false ? settingRow('sciencePct') : ''}
+      ${toggleRow('winCulture')}${toggles.winCulture !== false ? dependent('winCulture', settingRow('cultureBranches')) : ''}
+      ${toggleRow('winDiplo')}${toggles.winDiplo !== false ? dependent('winDiplo', settingRow('diploTurns')) + toggleRow('worldCongress') : ''}
+      ${toggles.winDominion !== false || toggles.winCentre !== false || toggles.winFood !== false ? settingRow('holdTurns') : ''}
+    </section>
+    <div class="menu-start"><button class="ink-btn primary big" id="m-start">Start on this device</button>
+      <div class="setting-help center">Two or more humans here play hotseat, passing the device each turn.</div></div>
+    <details class="menu-sec online"><summary><h2>Online</h2></summary>
+      <div class="setting-help">Online play needs the Black Swan server running (npm run server). Hosting uses the settings above.</div>
+      <div class="row"><input class="ink" id="m-server" value="${esc(defaultServer())}" style="flex:1;min-width:200px" aria-label="Server address" /></div>
+      <div class="row"><button class="ink-btn" id="m-host">Host these seats online</button></div>
+      <div class="row"><input class="ink" id="m-code" placeholder="code" style="width:96px;text-transform:uppercase" aria-label="Match code" /><input class="ink" id="m-name" placeholder="your name" style="width:140px" aria-label="Your name" /><button class="ink-btn" id="m-join">Join</button></div>
+    </details>
+  </div>`, 'wide', true);
+  overlay.querySelectorAll<HTMLInputElement>('[data-seat-name]').forEach(inp => { inp.oninput = () => { ui.seats[Number(inp.dataset.seatName)].name = inp.value; }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-seat-kind]').forEach(b => { b.onclick = () => { ui.seats[Number(b.dataset.seatKind)].isAI = b.dataset.ai === '1'; showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-seat-del]').forEach(b => { b.onclick = () => { ui.seats.splice(Number(b.dataset.seatDel), 1); showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-custom]').forEach(b => { b.onclick = () => { setCustom(b.dataset.custom!); showMenu(); }; });
+  $('m-editor').onclick = () => showEditor(ui.customChoice && ui.customChoice !== 'random' ? ui.customChoice : undefined);
+  overlay.querySelectorAll<HTMLButtonElement>('[data-prebuilt]').forEach(b => { b.onclick = () => { setPrebuilt(b.dataset.prebuilt!); showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(b => { b.onclick = () => { ui.shape = b.dataset.shape as GridShape | 'random'; showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach(b => { b.onclick = () => { const k = b.dataset.set as SettingKey; setup[k] = SETTINGS[k].presets[Number(b.dataset.preset)].value; saveSetup(); showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-diplo]').forEach(b => {
+    b.onclick = () => { const v = b.dataset.diplo; for (const id of ['peace', 'trade', 'lore'] as const) toggles[id] = v === 'random' ? 'random' : v === 'true'; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
+  });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-turn-order]').forEach(b => {
+    b.onclick = () => { const o = TURN_ORDERS.find(x => x.id === b.dataset.turnOrder)!; toggles.sequential = o.seq; toggles.realtime = o.rt; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
+  });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-preset-mode]').forEach(b => { b.onclick = () => { applyPreset(PRESETS.find(p => p.id === b.dataset.presetMode)!); showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach(b => {
+    b.onclick = () => { const v = b.dataset.v; toggles[b.dataset.toggle as keyof Mechanics] = v === 'random' ? 'random' : v === 'true'; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
+  });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-random]').forEach(b => { b.onclick = () => { setup[b.dataset.set as SettingKey] = 'random'; saveSetup(); showMenu(); }; });
+  overlay.querySelectorAll<HTMLInputElement>('[data-exact]').forEach(inp => {
+    const k = inp.dataset.exact as SettingKey, d = SETTINGS[k];
+    const apply = () => { const n = Number(inp.value); if (!Number.isFinite(n) || inp.value === '') return; setup[k] = Math.round(Math.min(d.full[1], Math.max(d.full[0], n)) / d.step) * d.step; setup[k] = Math.round((setup[k] as number) * 100) / 100; saveSetup(); showMenu(); };
+    inp.onchange = apply;
+    inp.onfocus = () => { if (!isExact(k)) { setup[k] = Number(inp.value); saveSetup(); inp.closest('.chip-opt')?.classList.add('on'); inp.closest('.chips')?.querySelectorAll('button.chip-opt').forEach(x => x.classList.remove('on')); const now = inp.closest('.setting')?.querySelector('.setting-now'); if (now) now.textContent = describeChoice(k); } };
+  });
+  document.getElementById('m-add')?.addEventListener('click', () => { ui.seats.push({ name: PLAYER_NAMES[ui.seats.length], isAI: true }); showMenu(); });
+  document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
+  const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
+  const choices = () => ({ prebuilt: ui.prebuilt, tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mapSize: setup.mapSize, draftCards: setup.draftCards, expansion: { freeUnits: setup.freeUnits, cityStates: setup.cityStates, strategic: setup.strategic, wideCost: setup.wideCost, basicUnits: setup.basicUnits, cityCap: setup.cityCap, settlerGrowth: setup.settlerGrowth, startUnits: setup.startUnits }, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile, sciencePct: setup.sciencePct, cultureBranches: setup.cultureBranches, diploTurns: setup.diploTurns } });
+  /** the chosen custom set, unless it has broken references (then the match is not started) */
+  const customOk = (seed: number): { custom?: CustomSet } | null => {
+    const custom = customFor(seed);
+    if (custom && checkCustomSet(custom).broken.length) { toast(`The custom set ${custom.name} has broken references: fix them in the editor first.`, 4000); return null; }
+    return custom ? { custom } : {};
+  };
+  $('m-start').onclick = () => {
+    if (!ui.seats.some(s => !s.isAI)) ui.seats[0].isAI = false;
+    const seed = seedOf(), cu = customOk(seed);
+    if (!cu) return;
+    startSession(new LocalSession({ seed, players: ui.seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: ui.shape === 'random' ? undefined : ui.shape, ...choices(), ...cu }));
+  };
+  const server = () => { const u = $<HTMLInputElement>('m-server').value.trim(); localStorage.setItem('blackswan.server', u); return u; };
+  $('m-host').onclick = () => { const seed = seedOf(), cu = customOk(seed); if (!cu) return; startSession(new RemoteSession(server(), { t: 'create', seed, shape: ui.shape === 'random' ? undefined : ui.shape, ...choices(), ...cu, players: ui.seats.map(s => ({ name: s.name, isAI: s.isAI })) })); };
+  $('m-join').onclick = () => startSession(new RemoteSession(server(), { t: 'join', code: $<HTMLInputElement>('m-code').value.trim().toUpperCase(), name: $<HTMLInputElement>('m-name').value.trim() || 'Guest' }));
+}
+export function hashStr(s: string) { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) >>> 0; return h; }

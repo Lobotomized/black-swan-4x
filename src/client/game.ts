@@ -1,0 +1,94 @@
+// The client: the session and the view it sends.
+import { Grid } from '../core/grid';
+import type { PlayerView } from '../core/view';
+import { collectFound, unseenFound } from './found';
+import { acting, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, diploAnswers, foeOn, found, goals, instant, laneChoices, moveNowAll, paths, pendingCivics, promoOrder, setLane, shots, workOrder } from './orders';
+import { showDefeat, showGameOver, showHandoff, showLobby } from './overlays';
+import { planPath } from './pathing';
+import { closeScreen, renderScreen } from './screens';
+import type { Session, SessionEvent } from './session';
+import { renderPanel } from './sidepanel';
+import { overlay, renderer, topbar, ui } from './state';
+import { hideToast, toast } from './toast';
+import { drawTop, idleCities, laneNeedingPick, needsPonder } from './topbar';
+
+// ---------------------------------------------------------------- loop
+export function frame(now: number) {
+  renderer.draw(now);
+  requestAnimationFrame(frame);
+}
+export function resize() { renderer.resize(); }
+// ---------------------------------------------------------------- session wiring
+export function startSession(s: Session) {
+  ui.session?.close?.();
+  ui.session = s;
+  goals.clear(); paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingGifts = []; ui.pendingWar = []; ui.aiming = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
+  ui.view = null; unseenFound.clear();
+  closeScreen();
+  s.subscribe(onSessionEvent);
+}
+export function onSessionEvent(e: SessionEvent) {
+  if (e.type === 'view') { ui.clockTick = e.clock?.tick ?? 0; ui.clockEndsAt = Date.now() + (e.clock?.ms ?? 0); return applyView(e.view); }
+  if (e.type === 'handoff') return showHandoff(e.name, e.color);
+  if (e.type === 'waiting') return toast(`Waiting for ${e.waitingFor.join(', ')}…`, 0);
+  if (e.type === 'lobby') return showLobby(e);
+  if (e.type === 'error') return toast(e.message, 5000);
+}
+export function applyView(v: PlayerView) {
+  const animate = !!ui.view && ui.view.me === v.me && (v.turn !== ui.view.turn || (!!v.mechanics.sequential && !!v.mechanics.instantMoves));
+  const newTurn = !ui.view || v.turn !== ui.view.turn || v.me !== ui.view.me || (v.turnOrder?.step ?? 0) !== (ui.view.turnOrder?.step ?? 0);
+  const hadView = !!ui.view;
+  // Moves at once: what a move just now led to (a battle, a ruin, a city taken) is told at once
+  const told = !newTurn && ui.view && ui.view.me === v.me && v.mechanics.sequential && v.mechanics.instantMoves
+    ? v.events.filter(e => !ui.view!.events.some(o => o.text === e.text && o.step === e.step && o.tile === e.tile)) : [];
+  ui.view = v;
+  ui.grid = new Grid(v.grid);
+  overlay.hidden = true;
+  topbar.hidden = false;
+  renderer.setView(v, animate);
+  if (newTurn) {
+    ui.submitted = false;
+    paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingGifts = []; ui.pendingWar = []; ui.aiming = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
+    diploAnswers.clear(); ui.draftOffers = [];
+    // a pondering found something: say so (not when a saved match is opened)
+    if (hadView) collectFound(v);
+    // keep marching toward stored destinations
+    for (const [uid, goal] of [...goals]) {
+      const u = v.units.find(x => x.id === uid && x.mine);
+      if (!u || u.tile === goal) { goals.delete(uid); continue; }
+      const p = planPath(u, goal);
+      if (!p.length) { goals.delete(uid); continue; }
+      if (v.ap && acting().length >= v.ap.total) continue; // no point left this turn: it marches on next turn
+      paths.set(uid, p);
+    }
+    // Moves at once: on your own turn, units marching somewhere carry on at once
+    if (instant() && v.turnOrder?.active === v.me && v.winner === null) {
+      // a march never walks into a fight on its own: a foe in the way calls it off
+      for (const [uid, p] of [...paths]) if (p.some(foeOn)) { paths.delete(uid); goals.delete(uid); }
+      moveNowAll([...paths].filter(([, p]) => p.length).map(([unit, path]) => ({ unit, path })));
+    }
+    if (!renderer.selectedUnit && !renderer.selectedCity) {
+      // the first turn opens on the capital (or, with Start with a settler, on the settler that will found it)
+      const home = v.cities.find(c => c.mine && c.capital)?.tile ?? (v.cities.some(c => c.mine) ? undefined : v.units.find(u => u.mine && u.canFoundHere !== undefined)?.tile ?? v.units.find(u => u.mine)?.tile);
+      if (home !== undefined && v.turn <= 1) { renderer.cam.scale = Math.max(renderer.cam.scale, Math.min(70, window.innerWidth / 12)); renderer.centerOn(home); }
+    }
+    hideToast();
+  }
+  const sel = ui.selection;
+  if (sel?.kind === 'unit' && !v.units.some(u => u.id === sel.id)) ui.selection = null;
+  if (sel?.kind === 'city' && !v.cities.some(c => c.id === sel.id)) ui.selection = null;
+  renderer.plannedPaths = paths;
+  drawTop();
+  if (told.length) toast(told.map(e => e.text).join(' '), 6000);
+  if (newTurn && v.events.length && v.turn > 1 && (!ui.selection || ui.selection.kind === 'log')) ui.selection = { kind: 'log' };
+  // nothing chosen to ponder: ask, and explain how it works
+  if (newTurn && v.dealt && v.turn <= 1 && ui.dealSeen !== v.seed) ui.selection = { kind: 'deal' };
+  // Start with a settler: before the capital stands, the settler comes first
+  else if (newTurn && !v.cities.some(c => c.mine) && v.units.some(u => u.mine && u.canFoundHere !== undefined)) ui.selection = { kind: 'unit', id: v.units.find(u => u.mine && u.canFoundHere !== undefined)!.id };
+  else if (newTurn && needsPonder()) { setLane(laneNeedingPick()!); ui.selection = { kind: 'ponder' }; }
+  else if (newTurn && v.turn > 1 && idleCities().length && (!ui.selection || ui.selection.kind === 'log')) { const c = idleCities()[0]; ui.selection = { kind: 'city', id: c.id }; }
+  renderPanel();
+  if (ui.openScreen) renderScreen();
+  if (v.winner !== null) showGameOver();
+  else if (!v.players[v.me].alive) showDefeat();
+}

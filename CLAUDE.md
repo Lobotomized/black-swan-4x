@@ -13,7 +13,7 @@ Ivan's standing rule: anything that changes how a match plays must be choosable 
 
 - **Optional mechanics** (whole systems, such as Food and Fog of war) get **On / Off / Random**.
   - Add the flag to `Mechanics` and `DEFAULT_MECHANICS` in `src/core/types.ts`.
-  - Add the toggle to `TOGGLES` in `src/client/main.ts` and place its row on the menu. The server passes `mechanics` through.
+  - Add the toggle to `TOGGLES` in `src/client/options.ts` and place its row on the menu (`showMenu` in `src/client/menu.ts`). Its panel, if it has one, goes in its own file in `src/client/panels/`. The server passes `mechanics` through.
   - **Off must leave no trace.** The match plays like the game before the mechanic existed:
     - no generated content for it (buildings, techs, unit traits);
     - no grammar verbs or conditions (list them in `MECHANIC_VERBS` and `MECHANIC_CONDITIONS` in `src/gen/effects.ts`, and only roll a condition when its mechanic is on);
@@ -28,7 +28,7 @@ Ivan's standing rule: anything that changes how a match plays must be choosable 
   - **presets** that are ranges rolled at match start (the "soft" choices);
   - **Random**, which covers the full range;
   - **Exact**, a typed number (the "strong" choice).
-  - Use `SettingChoice` and `resolveChoice`. Ranges such as `DEPTH_RANGE` live in `src/core/types.ts`; the menu entries are in `SETTINGS` in `src/client/main.ts`.
+  - Use `SettingChoice` and `resolveChoice`. Ranges such as `DEPTH_RANGE` live in `src/core/types.ts`; the menu entries are in `SETTINGS` in `src/client/options.ts`.
 - **All rolling happens in `resolveSetup`** (`src/gen/game.ts`), seeded from the match seed:
   - The same seed and choices always give the same world, so online players agree.
   - Roll new settings **after** the existing ones, so adding a setting never changes what older settings roll for a seed.

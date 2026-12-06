@@ -1,0 +1,223 @@
+// The client: pointer and keyboard input on the map.
+import type { ViewUnit } from '../core/view';
+import { esc, foodSVG } from './cards';
+import { resourceSVG } from './ink';
+import { acting, canOrder, cityShots, foeOn, found, goals, instant, moveNowAll, paths, shots, workOrder } from './orders';
+import { buyTileAt } from './panels/gold';
+import { aimAt } from './panels/spells';
+import { canStand, planPath, routeTo, specialStep, turnWord, turnsFor } from './pathing';
+import { placeAt, renderPanel } from './sidepanel';
+import { $, canvas, panel, renderer, topbar, ui } from './state';
+import { hideToast, toast } from './toast';
+import { drawTop, targetName } from './topbar';
+
+// ---------------------------------------------------------------- route preview
+/** The selected unit of yours that a tap on this tile would send moving, if any. */
+export function moverFor(tile: number): ViewUnit | null {
+  if (!ui.view || ui.submitted || ui.aiming || ui.placing || ui.buyingTile || ui.marching || ui.selection?.kind !== 'unit') return null;
+  const sid = ui.selection.id;
+  const sel = ui.view.units.find(u => u.id === sid);
+  if (!sel || !sel.mine || tile === sel.tile) return null;
+  const unit = ui.view.units.find(u => u.tile === tile && u.carriedBy === undefined);
+  const boarding = unit?.mine && specialStep(sel, tile) === 'board';
+  return !(unit && unit.mine) || boarding ? sel : null;
+}
+/** Show the route the selected unit already follows (to its destination), or nothing. */
+export function showRoute() {
+  renderer.preview = null;
+  if (!ui.view || ui.selection?.kind !== 'unit') return;
+  const sid = ui.selection.id;
+  const u = ui.view.units.find(x => x.id === sid);
+  const gl = u && goals.get(u.id);
+  if (!u || !u.mine || gl === undefined || gl === u.tile) return;
+  const r = routeTo(u, gl);
+  if (r.length) renderer.preview = { unit: u.id, path: r, perTurn: u.movement, firm: true };
+}
+/** Preview the way to a tile for the selected unit (on hover, or on a first tap). Returns the route. */
+export function previewTo(tile: number): number[] {
+  const u = moverFor(tile);
+  if (!u) { showRoute(); return []; }
+  const r = routeTo(u, tile);
+  if (r.length) renderer.preview = { unit: u.id, path: r, perTurn: u.movement, firm: false };
+  else showRoute();
+  return r;
+}
+// ---------------------------------------------------------------- next idle unit
+/** Centre a tile in the part of the map the panel and top bar leave open (the panel is a bottom sheet on a phone, a side card on a desktop). */
+export function focusTile(t: number) {
+  if (!ui.grid) return;
+  renderer.centerOn(t);
+  const cr = canvas.getBoundingClientRect(), pr = panel.hidden ? null : panel.getBoundingClientRect();
+  let x0 = cr.left, x1 = cr.right, y1 = cr.bottom;
+  const y0 = Math.max(cr.top, topbar.getBoundingClientRect().bottom);
+  if (pr && pr.width) {
+    if (pr.top > cr.top + cr.height * 0.3) y1 = Math.min(y1, pr.top);
+    else if (pr.left > cr.left + cr.width / 2) x1 = Math.min(x1, pr.left);
+    else x0 = Math.max(x0, pr.right);
+  }
+  renderer.pan((x0 + x1) / 2 - (cr.left + cr.width / 2), (y0 + y1) / 2 - (cr.top + cr.height / 2));
+}
+/** Your units with nothing to do this turn: no move, no destination, not founding a city. */
+export function idleUnits(): ViewUnit[] {
+  if (!ui.view) return [];
+  return ui.view.units.filter(u => u.mine && u.carriedBy === undefined && u.movement > 0 && !(u.movesLeft !== undefined && u.movesLeft <= 0) && !found.has(u.id) && !workOrder.get(u.id) && !(u.working && !workOrder.has(u.id)) && !shots.has(u.id) && !paths.get(u.id)?.length && !goals.has(u.id)).sort((a, b) => a.id - b.id);
+}
+export function drawIdle() {
+  const b = $<HTMLButtonElement>('btn-idle');
+  const n = ui.view && !ui.submitted && ui.view.players[ui.view.me]?.alive ? idleUnits().length : 0;
+  b.hidden = n === 0;
+  b.textContent = `◎ Next unit (${n})`;
+}
+/** Select the next (or, going back, the previous) unit with no orders and bring it into view. */
+export function nextIdleUnit(back = false) {
+  if (!ui.view) return;
+  const list = idleUnits();
+  if (!list.length) { toast('Every unit has its orders.', 1800); return; }
+  const cur = ui.selection?.kind === 'unit' ? ui.selection.id : back ? Infinity : -1;
+  const u = back ? [...list].reverse().find(x => x.id < cur) ?? list[list.length - 1] : list.find(x => x.id > cur) ?? list[0];
+  ui.aiming = null; ui.placing = null; ui.buyingTile = null; ui.marching = false; ui.pendingMove = null; hideToast();
+  ui.selection = { kind: 'unit', id: u.id };
+  renderPanel(); drawTop();
+  focusTile(u.tile);
+}
+export function reachableFrom(u: ViewUnit): Set<number> {
+  const out = new Set<number>();
+  if (!ui.grid || !ui.view) return out;
+  let frontier = [u.tile];
+  const seen = new Set([u.tile]);
+  for (let d = 0; d < u.movement; d++) {
+    const next: number[] = [];
+    for (const t of frontier) for (const n of ui.grid.neighbors(t)) {
+      if (seen.has(n)) continue;
+      seen.add(n);
+      if (canStand(u, n)) { out.add(n); next.push(n); }
+      else if (specialStep(u, n)) out.add(n);
+    }
+    frontier = next;
+  }
+  return out;
+}
+// ---------------------------------------------------------------- input: pan, zoom, tap
+export const pointers = new Map<number, { x: number; y: number }>();
+export const depositTip = document.createElement('div');
+export function showDepositTip(tile: number | null, x: number, y: number) {
+  const v = ui.view;
+  const d = v && tile !== null ? v.deposits[tile] : null;
+  const r = v && d ? v.resources[d] : undefined;
+  const food = v && tile !== null ? v.foodDeposits[tile] : 0;
+  const nw = v && tile !== null ? v.naturalWonders?.find(x => x.tile === tile) : undefined;
+  if (!v || tile === null || (!r && !food && !nw)) { depositTip.hidden = true; return; }
+  const city = v.cities.find(c => c.id === v.owner[tile]);
+  let html = '';
+  if (r) {
+    const who = city?.mine ? `${esc(city.name)} gathers it: +2 each turn` : city ? `held by ${esc(v.players[city.owner].name)}` : 'no city works it';
+    const need = r.neededBy.length ? `<br><span class="muted">Needed by ${r.neededBy.map(n => esc(n.name)).join(', ')}</span>` : '';
+    html += `${resourceSVG(r.glyph, 16)} <b>${esc(r.name)}</b> deposit<br><span class="muted">${who}. You have ${r.amount}.</span>${need}`;
+  }
+  if (food) {
+    const who = city?.mine ? `${esc(city.name)} works it: +${v.foodPerDeposit} Food limit` : city ? `held by ${esc(v.players[city.owner].name)}` : 'no city works it yet';
+    const left = city ? `${food} turn${food === 1 ? '' : 's'} of harvest left${v.visible[tile] ? '' : ' when last seen'}` : `${food} turns of harvest; it runs down only while a city works it`;
+    html += `${r ? '<hr>' : ''}${foodSVG(16, food <= 5)} <b>Food</b> deposit<br><span class="muted">${who}. ${left}.</span>`;
+  }
+  if (nw) html = `✺ <b>${esc(nw.name)}</b>, a natural wonder<br><span class="muted">${nw.foundBy !== null ? `Found by ${esc(v.players[nw.foundBy]?.name ?? 'a realm')}` : `The first to come near gains: ${esc(nw.find)}`}. Cities beside it gain: ${nw.gift.map(esc).join(' ')}</span>${html ? '<hr>' + html : ''}`;
+  depositTip.innerHTML = html;
+  depositTip.hidden = false;
+  const w = depositTip.offsetWidth, ht = depositTip.offsetHeight;
+  depositTip.style.left = `${Math.min(x + 14, window.innerWidth - w - 8)}px`;
+  depositTip.style.top = `${Math.min(y + 14, window.innerHeight - ht - 8)}px`;
+}
+export const up = (e: PointerEvent) => {
+  const had = pointers.has(e.pointerId);
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) ui.pinchDist = 0;
+  if (had && pointers.size === 0 && !ui.dragged) {
+    const r = canvas.getBoundingClientRect();
+    const t = renderer.tileAt(e.clientX - r.left, e.clientY - r.top);
+    ui.lastPointer = e.pointerType;
+    if (t !== null) onTap(t);
+  }
+};
+/** Quick order: every unit of yours (settlers too, but not a unit told to found a city) heads for this tile, and keeps going on the turns after. */
+export function marchAll(tile: number) {
+  const v = ui.view!;
+  ui.marching = false;
+  let sent = 0, stuck = 0, noPoints = 0;
+  const ap = v.ap;
+  for (const u of v.units.filter(x => x.mine && x.carriedBy === undefined && !found.has(x.id) && !shots.has(x.id) && x.tile !== tile).sort((a, b) => a.id - b.id)) {
+    const p = planPath(u, tile);
+    if (!p.length) { stuck++; continue; }
+    // Moves at once: a unit that has moved this turn sets off next turn
+    if (u.movesLeft !== undefined && u.movesLeft <= 0) { if (canStand(u, tile)) goals.set(u.id, tile); noPoints++; continue; }
+    if (ap && !acting().includes(u.id) && acting().length >= ap.total) { noPoints++; goals.set(u.id, tile); continue; }
+    paths.set(u.id, p);
+    if (canStand(u, tile) && !(instant() && foeOn(tile))) goals.set(u.id, tile); else goals.delete(u.id);
+    sent++;
+  }
+  if (instant()) moveNowAll([...paths].filter(([id, p]) => p.length && v.units.some(u => u.id === id && u.mine && !(u.movesLeft !== undefined && u.movesLeft <= 0))).map(([unit, path]) => ({ unit, path })));
+  toast(`${sent} ${sent === 1 ? 'unit heads' : 'units head'} there${noPoints ? `; ${noPoints} more set off as action points allow` : ''}${stuck ? `; ${stuck} can't find a way` : ''}.`, 4000);
+  drawTop(); renderPanel();
+}
+export function onTap(tile: number) {
+  if (!ui.view) return;
+  const v = ui.view;
+  if (ui.aiming) { aimAt(tile); return; }
+  if (ui.placing) { placeAt(tile); return; }
+  if (ui.buyingTile) { buyTileAt(tile); return; }
+  if (ui.marching) { marchAll(tile); return; }
+  const unit = v.units.find(u => u.tile === tile && u.carriedBy === undefined);
+  const city = v.cities.find(c => c.tile === tile);
+  // Ranged attacks: with a shooter selected, a marked foe in range is shot (again: the shot is called off)
+  if (!ui.submitted && ui.selection?.kind === 'unit') {
+    const sid = ui.selection.id, su = v.units.find(u => u.id === sid);
+    if (su?.mine && su.targets?.includes(tile)) {
+      if (shots.get(su.id) === tile) { shots.delete(su.id); toast('Shot called off.', 1500); }
+      else { if (!canOrder(su.id)) return; shots.set(su.id, tile); paths.delete(su.id); goals.delete(su.id); found.delete(su.id); toast(`${v.unitTypes[su.type]?.name ?? 'It'} will shoot at ${targetName(tile)} when the turn ends (instead of moving).`, 3000); }
+      renderPanel(); return;
+    }
+  }
+  if (!ui.submitted && ui.selection?.kind === 'city') {
+    const cid = ui.selection.id, sc = v.cities.find(c => c.id === cid);
+    if (sc?.mine && sc.targets?.includes(tile)) {
+      if (cityShots.get(sc.id) === tile) { cityShots.delete(sc.id); toast('Shot called off.', 1500); }
+      else { cityShots.set(sc.id, tile); toast(`${sc.name} will shoot at ${targetName(tile)} when the turn ends.`, 3000); }
+      renderPanel(); return;
+    }
+  }
+  if (ui.selection?.kind === 'unit') {
+    const sel = v.units.find(u => u.id === (ui.selection as { id: number }).id);
+    const boarding = sel && unit?.mine && specialStep(sel, tile) === 'board';
+    // Support units: a support unit joins a fighter, or a fighter takes a lone support unit along
+    const fighter = (x: ViewUnit) => !x.support && x.domain !== 'water' && !x.carrySpace && !v.unitTypes[x.type]?.canFound && x.escort === undefined;
+    const joining = !!sel && !!unit?.mine && unit.id !== sel.id && ((!!sel.support && fighter(unit)) || (!!unit.support && fighter(sel)));
+    if (sel && sel.mine && tile !== sel.tile && (!(unit && unit.mine) || boarding || joining) && !ui.submitted) {
+      // order a move; on a touch screen the first tap shows the way and how long it takes
+      if (ui.lastPointer !== 'mouse' && ui.pendingMove !== tile) {
+        const r = previewTo(tile);
+        if (r.length) { ui.pendingMove = tile; toast(`${turnWord(turnsFor(sel, r))} to get there. Tap again to go.`, 0); }
+        else { ui.pendingMove = null; toast(sel.domain === 'water' ? 'No known waterway there.' : 'No known way there.', 2000); }
+        return;
+      }
+      if (ui.pendingMove !== null) { ui.pendingMove = null; hideToast(); }
+      if (!canOrder(sel.id)) return;
+      // Moves at once: no attack on a realm you are at peace with (say so, rather than nothing happening)
+      if (instant()) {
+        const foe = v.units.find(x => x.tile === tile && !x.mine)?.owner ?? v.cities.find(c => c.tile === tile && !c.mine)?.owner;
+        const until = foe !== undefined ? v.players[foe]?.truceUntil : undefined;
+        if (foe !== undefined && until !== undefined && until > v.turn) { toast(`You are at peace with ${v.players[foe].name}${until < 1e8 ? ` until turn ${until}` : ''}: no attacks on them.`, 4000); return; }
+      }
+      found.delete(sel.id); workOrder.delete(sel.id);
+      const p = planPath(sel, tile);
+      // Moves at once: an attack is a one-off, not a destination to keep marching on next turn
+      if (p.length) { paths.set(sel.id, p); if (canStand(sel, tile) && !(instant() && foeOn(tile))) goals.set(sel.id, tile); else goals.delete(sel.id); if (instant()) moveNowAll([{ unit: sel.id, path: p }]); }
+      else toast(sel.domain === 'water' ? 'No known waterway there.' : 'No known way there.', 2000);
+      renderPanel();
+      return;
+    }
+    if (sel && tile === sel.tile && city?.mine) { ui.selection = { kind: 'city', id: city.id }; renderPanel(); return; }
+  }
+  if (ui.pendingMove !== null) { ui.pendingMove = null; hideToast(); }
+  if (unit) ui.selection = { kind: 'unit', id: unit.id };
+  else if (city) ui.selection = { kind: 'city', id: city.id };
+  else ui.selection = { kind: 'tile', tile };
+  renderPanel();
+}

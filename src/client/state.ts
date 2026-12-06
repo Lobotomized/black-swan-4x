@@ -1,0 +1,83 @@
+// The client: the client's state, and the page's fixed elements.
+import { Grid, type GridShape } from '../core/grid';
+import { TREE_CHOICES } from '../core/trees';
+import type { DiploOrder, Gift, GreatKind, SpellCast, Topic } from '../core/types';
+import type { PlayerView } from '../core/view';
+import { PLAYER_NAMES } from '../gen/game';
+import { CUSTOM_KEY, PREBUILT_KEY, type SeatSetup } from './menu';
+import type { Selection, UILane } from './orders';
+import { MapRenderer } from './render';
+import type { Session } from './session';
+
+export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+export const canvas = $<HTMLCanvasElement>('map');
+export const renderer = new MapRenderer(canvas);
+export const panel = $('panel');
+export const overlay = $('overlay');
+export const screen = $('screen');
+export const topbar = $('topbar');
+/** Everything the client changes as it runs (the rest of its state is in Maps and Sets that are changed in place). */
+export const ui = {
+  session: null as Session | null,
+  view: null as PlayerView | null,
+  grid: null as Grid | null,
+  buyingTile: null as { city: number; prices: Record<number, number> } | null,
+  ponderChoice: null as Topic | null,
+  /** Science: the goal picked this turn (sent with the orders) */
+  researchChoice: null as string | null,
+  uiLane: 'knowledge' as UILane,
+  /** Global Effects: spells to cast when the turn ends, and the spell waiting for a target */
+  pendingCasts: [] as SpellCast[],
+  /** Great people to use this turn */
+  pendingGreats: [] as { kind: GreatKind; city?: number }[],
+  /** Religion: the pantheon to take or the religion to found this turn */
+  pendingFaith: null as { pantheon?: Gift; found?: Gift } | null,
+  /** City-states: gold to give this turn */
+  pendingGifts: [] as { to: number; gold: number }[],
+  /** City-states: the ones to go to war with this turn */
+  pendingWar: [] as number[],
+  aiming: null as string | null,
+  /** Buildings outside cities: a work waiting for its tile */
+  placing: null as { city: number; work: string; sites: number[] } | null,
+  /** Quick order: the next tap on the map sends every unit there */
+  marching: false,
+  /** Social policies: the policy (or branch) to adopt when the turn ends */
+  pendingPolicy: null as string | null,
+  /** Social policies: the turn on which you chose to keep your culture for later (Next stops asking until the next turn) */
+  policyLater: 0,
+  /** Governments: the government to take and the cards to slot when the turn ends (null: no change) */
+  pendingGov: null as { id?: string; cards: string[] } | null,
+  submitted: false,
+  draftOffers: [] as Extract<DiploOrder, { kind: 'offer' }>[],
+  offerTo: null as number | null,
+  selection: null as Selection,
+  openScreen: null as 'tree' | 'tech' | 'diplo' | null,
+  /** the diplomacy screen: the realm picked on the ring (its deals only), or null for all */
+  diploFocus: null as number | null,
+  rulesKey: '',
+  clockEndsAt: 0,
+  clockTick: 0,
+  /** On a touch screen the first tap on a destination previews it; a second tap on it gives the order. */
+  pendingMove: null as number | null,
+  lastPointer: 'mouse',
+  dragged: false,
+  pinchDist: 0,
+  downAt: { x: 0, y: 0 },
+  dynastyPick: null as number | null,
+  dynastyScroll: null as [number, number] | null,
+  victorySeen: false,
+  /** Draft mode: the match whose deal has been shown (by seed) */
+  dealSeen: -1,
+  /** Visible tree: the whole tree, or the story of what you found. */
+  treeTab: 'atlas' as 'atlas' | 'history',
+  /** The open tree: the discovery in focus (its card is open), shown with its links. */
+  atlasFocus: null as string | null,
+  atlasHoverOut: 0,
+  toastTimer: 0,
+  seats: [{ name: PLAYER_NAMES[0], isAI: false }, { name: PLAYER_NAMES[1], isAI: true }] as SeatSetup[],
+  shape: 'random' as GridShape | 'random',
+  /** The tree: generated each match (standard), one of the pre-built trees, or Random. */
+  prebuilt: (() => { const s = localStorage.getItem(PREBUILT_KEY) ?? 'generated'; return [...TREE_CHOICES(), 'random'].includes(s) ? s : 'generated'; })() as string,
+  // Custom content (the editor): '' = none (the standard game), a set's name, or 'random' (any saved set, from the seed)
+  customChoice: localStorage.getItem(CUSTOM_KEY) ?? '' as string,
+};
