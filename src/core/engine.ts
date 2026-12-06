@@ -2274,6 +2274,8 @@ export function refinements(state: GameState, p: PlayerState): string[] {
 function researchPlanner(state: GameState, p: PlayerState, keepFailures: boolean) {
   const c = state.content;
   const memo = new Map<string, string[] | null>(), civTech = civTechOn(state);
+  // a branch cut short by a loop back to a step still being planned says nothing about the step on its own: such results are not kept
+  let cuts = 0;
   const plan = (id: string, stack: Set<string>): string[] | null => {
     if (p.known.includes(id)) return [];
     // a bundle's member is reached through its bundle
@@ -2282,8 +2284,9 @@ function researchPlanner(state: GameState, p: PlayerState, keepFailures: boolean
     // a step in another tree can't be researched from this one
     if (!inLane(c.knowledge[id])) return null;
     if (memo.has(id)) return memo.get(id)!;
-    if (stack.has(id)) return null;
+    if (stack.has(id)) { cuts++; return null; }
     stack.add(id);
+    const cutsBefore = cuts;
     const k = c.knowledge[id];
     const parts: string[][] = [];
     // what it needs (the resources a unit or building is made of; with Learn in order, all its effect names) comes first
@@ -2291,19 +2294,20 @@ function researchPlanner(state: GameState, p: PlayerState, keepFailures: boolean
     for (const n of knowledgeNeeds(state, id)) { const pl = plan(n, stack); if (!pl) { ok = false; break; } parts.push(pl); }
     // Civ 5 tech tree: every prerequisite first
     if (ok && civTech) for (const n of civPrereqs(state, id)) { const pl = plan(n, stack); if (!pl) { ok = false; break; } parts.push(pl); }
-    // then the cheapest open source
+    // then the cheapest open source (Civ 5 tech tree: only through earlier eras, the way its prerequisites run)
+    const down = (n: string | undefined) => !n || (civTech && (c.knowledge[n]?.tier ?? 0) >= k.tier) ? null : plan(n, stack);
     let best: string[] | null = null;
     if (ok) for (const t of k.sources) {
       const [kind, sid] = t.split(':');
-      const via = kind === 'terrain' || t === 'everything' ? [] : kind === 'knowledge' ? plan(sid, stack)
-        : kind === 'unit' ? (sid === c.settler || isBasicUnit(state, sid) ? [] : (u => u ? plan(u, stack) : null)(unlockerOf(state, 'unit', sid)))
-        : kind === 'building' ? (b => b ? plan(b, stack) : null)(unlockerOf(state, 'building', sid))
-        : kind === 'spell' ? (b => b ? plan(b, stack) : null)(unlockerOf(state, 'spell', sid)) : null;
+      const via = kind === 'terrain' || t === 'everything' ? [] : kind === 'knowledge' ? down(sid)
+        : kind === 'unit' ? (sid === c.settler || isBasicUnit(state, sid) ? [] : down(unlockerOf(state, 'unit', sid)))
+        : kind === 'building' ? down(unlockerOf(state, 'building', sid))
+        : kind === 'spell' ? down(unlockerOf(state, 'spell', sid)) : null;
       if (via && (!best || cost(via) < cost(best))) best = via;
     }
     stack.delete(id);
     const out = ok && best ? [...new Set([...parts.flat(), ...best, id])] : null;
-    if (out || keepFailures) memo.set(id, out);
+    if ((out || keepFailures) && (!civTech || cuts === cutsBefore)) memo.set(id, out);
     return out;
   };
   const cost = (ids: string[]) => ids.reduce((s, id) => s + TIER_COST[c.knowledge[id].tier], 0);

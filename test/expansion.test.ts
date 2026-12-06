@@ -5,6 +5,7 @@ import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
 import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs, civPrereqs, civTierCost, civB, ponderBreakdown, refinements, tileGold } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
+import { PRESETS } from '../src/core/presets';
 import { GREAT_KINDS } from '../src/core/types';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
 import type { GameState } from '../src/core/types';
@@ -643,6 +644,17 @@ describe('Civ 5 tech costs', () => {
     expect(researchPath(s, p, k.id)!.some(x => civPrereqs(s, k.id).includes(x))).toBe(true);
     expect(s.events[0].text).toMatch(/Civ 5 tech costs/);
   });
+  it('in the Civilization mode every discovery has a path, and a far goal is researched step by step', () => {
+    const civ = PRESETS.find(x => x.id === 'civilization')!;
+    const s = createGame({ seed: 1, players: [{ isAI: false }, { isAI: true }, { isAI: true }], prebuilt: 'civ', mechanics: civ.mechanics, expansion: civ.settings } as any);
+    const p = s.players[0], K = s.content.knowledge;
+    const leads = Object.keys(K).filter(id => !K[id].partOf && !K[id].tree);
+    for (const id of leads) expect(researchPath(s, p, id), K[id].name).not.toBeNull();
+    const goal = leads.filter(id => K[id].tier === 4)[0];
+    for (let t = 0; s.turn < 10; t++) resolveTurn(s, s.players.filter(q => q.alive && !q.wild).map(q => q.id === 0 ? { ...decideOrders(s, 0), research: t === 0 ? goal : undefined } : decideOrders(s, q.id)) as any);
+    expect(p.research?.target).toBe(goal);
+    expect(p.known.length).toBeGreaterThan(3);
+  }, 60000);
   it('off: the gentle tier costs, 2 thought a city, refinements open', () => {
     const s = createGame({ seed: 7, players: two, mechanics: { ...sci, civTech: false }, prebuilt: 'civ' });
     expect(ponderBreakdown(s, s.players[0]).parts[0].label).toMatch(/city/);
