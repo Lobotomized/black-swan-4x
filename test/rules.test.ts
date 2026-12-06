@@ -13,6 +13,18 @@ describe('hook points', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(() => defineMechanic({ id: 'core', on: () => true })).toThrow();
   });
+  it('no two hooks share an order at a point, so the turn never depends on which file loaded first', () => {
+    const seen = new Map<string, string>();
+    for (const d of definedMechanics()) {
+      for (const [point, h] of Object.entries(d.hooks ?? {})) for (const x of Array.isArray(h) ? h : [h]) {
+        const k = `${point} ${x.order}`;
+        expect(seen.get(k), `${d.id} and ${seen.get(k)} both at ${k}`).toBeUndefined();
+        seen.set(k, d.id);
+      }
+      for (const [point, m] of Object.entries(d.mods ?? {})) { const k = `${point} ${m.order}`; expect(seen.get(k), k).toBeUndefined(); seen.set(k, d.id); }
+      if (d.battle) { const k = `battle ${d.battle.order}`; expect(seen.get(k), k).toBeUndefined(); seen.set(k, d.id); }
+    }
+  });
   it('a plugged-in mechanic runs at its point, in order, only while on', () => {
     const log: string[] = [];
     let on = false;

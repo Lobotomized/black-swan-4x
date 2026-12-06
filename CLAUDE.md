@@ -1,5 +1,12 @@
 # Black Swan: working rules
 
+## Where the rules live
+
+- `src/core/engine.ts` only gathers the rules; import from it as before.
+- `src/core/base/` is the core game: the map and units (`world.ts`), effects and verbs, pondering, combat, movement, costs and yields, victory, and the turn itself (`turn.ts`).
+- `src/core/mech/` holds one file per optional mechanic: its `xOn` check, its rules, and its `defineMechanic` hooks. A new mechanic gets a new file here (and an `export *` line in `engine.ts`).
+- `src/core/mechanics.ts` is the list of how options depend on each other; `src/core/rules.ts` the turn's hook points.
+
 ## Every mechanic and option is set from the start menu
 
 Ivan's standing rule: anything that changes how a match plays must be choosable on the start menu, and must offer **Random**. New features follow the same pattern without being asked.
