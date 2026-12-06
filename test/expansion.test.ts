@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs, civPrereqs, civTierCost, civB, ponderBreakdown, refinements, tileGold, civSupply, cityCitizens } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs, civPrereqs, civTierCost, civB, ponderBreakdown, refinements, tileGold, civSupply, cityCitizens, grantKnowledge, validPath, embarked } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
 import { PRESETS } from '../src/core/presets';
 import { GREAT_KINDS } from '../src/core/types';
@@ -836,7 +836,7 @@ describe('Civ 5 tech yields', () => {
   it('Civil Service and Fertilizer add Food to farms, Economics Gold to trading posts', () => {
     for (const on of [true, false]) {
       const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...civ.mechanics, civTechYields: on }, expansion: civ.settings } as any);
-      const c = citiesOf(s, 0)[0] ?? foundCity(s, 0, unitsOf(s, 0).find(u => u.type === s.content.settler)!.tile);
+      const c = citiesOf(s, 0)[0] ?? foundCity(s, 0, unitsOf(s, 0).find(u => u.type === s.content.settler)!.tile, false);
       const farm = Object.values(s.content.works!).find(w => w.name === 'Farm')!, post = Object.values(s.content.works!).find(w => w.name === 'Trading Post')!;
       const tiles = cityTiles(s, c).filter(t => t !== c.tile && s.terrain[t] !== 'water');
       const [a, b] = tiles;
@@ -848,5 +848,26 @@ describe('Civ 5 tech yields', () => {
       expect(tileGold(s, b, 0) - g0).toBe(on ? 1 : 0);
       expect(tileYield(s, a).food).toBe(f0);
     }
+  });
+});
+
+describe('Embarking', () => {
+  const civ = PRESETS.find(x => x.id === 'civilization')!;
+  it('Optics lets land units onto the water, where stepping ends the move and they cannot attack', () => {
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: civ.mechanics, expansion: civ.settings } as any);
+    const g = gridOf(s);
+    const shore = [...Array(s.terrain.length).keys()].find(t => s.terrain[t] !== 'water' && !unitAt(s, t) && g.neighbors(t).some(n => s.terrain[n] === 'water' && g.neighbors(n).some(m => s.terrain[m] === 'water' && m !== t)))!;
+    const sea = g.neighbors(shore).find(n => s.terrain[n] === 'water')!;
+    const fighter = Object.values(s.content.units).find(x => x.name === 'Bowmen')!;
+    const u = spawnUnit(s, 0, fighter.id, shore);
+    expect(validPath(s, u, [sea])).toEqual([]);
+    const optics = Object.values(s.content.knowledge).find(k => k.model === 'Optics')!.id;
+    grantKnowledge(s, s.players[0], optics, 'science');
+    expect(u.domain).toBe('amphibious');
+    const further = g.neighbors(sea).find(m => s.terrain[m] === 'water' && m !== shore)!;
+    expect(validPath(s, u, [sea, further])).toEqual([sea]);
+    u.tile = sea;
+    expect(embarked(s, u)).toBe(true);
+    expect(spawnUnit(s, 0, fighter.id, g.neighbors(shore).find(n => s.terrain[n] !== 'water' && !unitAt(s, n)) ?? shore).domain).toBe('amphibious');
   });
 });

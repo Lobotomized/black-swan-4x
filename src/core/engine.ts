@@ -199,7 +199,24 @@ export function cityTiles(state: GameState, city: City, terr = territory(state))
 export function playerUnitStats(state: GameState, p: PlayerState, typeId: string): { attack: Die; defense: Die; movement: number; domain: Domain } {
   const mod = p.unitMods[typeId];
   const def = state.content.units[typeId];
-  return mod ? { ...mod, domain: mod.domain ?? def.domain } : { attack: def.attack, defense: def.defense, movement: def.movement, domain: def.domain };
+  const out = mod ? { ...mod, domain: mod.domain ?? def.domain } : { attack: def.attack, defense: def.defense, movement: def.movement, domain: def.domain };
+  // Embarking: once the realm knows Optics, its land units may go out on the water
+  return out.domain === 'land' && embarks(state, p) ? { ...out, domain: 'amphibious' } : out;
+}
+/**
+ * Embarking (with the Civ 5 tech tree): as in Civ 5, once a realm knows Optics its land units may embark and move on
+ * the water. Stepping between land and water ends the move; an embarked unit cannot attack, nor can a unit attack
+ * across the shore, and it defends at a third of its strength.
+ */
+export const civEmbarkOn = (state: GameState) => !!state.settings.mechanics?.civEmbark && !!state.content.knowledge.cv0?.model;
+export function embarks(state: GameState, p: PlayerState): boolean {
+  if (!civEmbarkOn(state)) return false;
+  const id = civTechId(state, 'Optics');
+  return !!id && p.known.includes(id);
+}
+/** Embarking: a land unit out on the water. */
+export function embarked(state: GameState, u: Unit): boolean {
+  return civEmbarkOn(state) && state.content.units[u.type]?.domain === 'land' && u.carriedBy === undefined && isWater(state, u.tile);
 }
 
 export function isCoastal(state: GameState, city: City, terr = territory(state)): boolean {
@@ -2016,13 +2033,15 @@ export function knownResources(state: GameState, p: PlayerState): string[] {
   return p.known.map(k => state.content.knowledge[k].unlocks.resource).filter((x): x is string => !!x);
 }
 
-function grantKnowledge(state: GameState, p: PlayerState, kid: string, topic: Topic) {
+export function grantKnowledge(state: GameState, p: PlayerState, kid: string, topic: Topic) {
   const k = state.content.knowledge[kid];
   if (p.known.includes(kid)) return;
   p.known.push(kid);
   p.found[kid] = { from: topic, turn: state.turn };
   if (p.known.length % 3 === 0) p.barren = [];
   if (k.unlocks.resource) p.resources[k.unlocks.resource] ??= 0;
+  // Embarking: learning Optics lets the realm's land units out on the water
+  if (civEmbarkOn(state) && kid === civTechId(state, 'Optics')) for (const u of unitsOf(state, p.id)) if (u.domain === 'land') u.domain = 'amphibious';
   if (k.unlocks.effects) for (const e of k.unlocks.effects) if (!p.globalEffects.includes(e)) p.globalEffects.push(e);
   if (k.unlocks.unit && !p.seenUnitTypes.includes(k.unlocks.unit)) p.seenUnitTypes.push(k.unlocks.unit);
   if (k.unlocks.unit) {
@@ -2498,7 +2517,8 @@ export function civDamage(state: GameState, sa: number, sd: number): { toDef: nu
 /** A combatant's strength: its die's mean, what this fight's modifiers add, less up to a third for wounds. */
 function civStrength(state: GameState, u: Unit, die: Die, r: Roll): number {
   const wounded = 1 - (1 - unitHp(state, u) / maxHp(state, u)) / 3;
-  return Math.max(0.5, (dieMean(die) + (r.value - r.face.value)) * wounded);
+  // Embarking: out on the water a land unit defends at a third of its strength
+  return Math.max(0.5, (dieMean(die) + (r.value - r.face.value)) * wounded * (embarked(state, u) ? 1 / 3 : 1));
 }
 /** Civ 5 roster (with Strength battles): the army is the fixed roster; cities and barbarians stand on its scale. */
 export const civUnitsOn = (state: GameState) => civCombatOn(state) && !!state.settings.mechanics?.civUnits;
@@ -3448,6 +3468,14 @@ export function validPath(state: GameState, u: Unit, path: number[]): number[] {
   for (const t of path) {
     if (out.length >= max) break;
     if (!grid.isAdjacent(cur, t)) break;
+    // Embarking: no attack from the water or across the shore, and stepping between land and water ends the move
+    if (civEmbarkOn(state) && state.content.units[u.type]?.domain === 'land' && u.domain === 'amphibious' && isWater(state, cur) !== isWater(state, t)) {
+      const foe = unitAt(state, t), city = cityAt(state, t);
+      if ((foe && foe.owner !== u.owner) || (city && city.owner !== u.owner)) break;
+      if (terrainOk(state, u.domain, t)) out.push(t);
+      break;
+    }
+    if (embarked(state, u) && (unitAt(state, t)?.owner ?? u.owner) !== u.owner) break;
     if (terrainOk(state, u.domain, t)) { out.push(t); cur = t; continue; }
     const water = isWater(state, t);
     if (u.domain === 'land' && water) {
