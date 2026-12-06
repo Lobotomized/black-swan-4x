@@ -116,6 +116,8 @@ export interface ViewSpell {
 }
 export interface AtlasNode {
   id: string; name: string; kind: string; tier: number; text: string; detail: string;
+  /** Civ 5 tech tree: its place on the tree (column, row) */
+  col?: number; row?: number;
   /** Several unlocks a discovery: what else comes with it */
   bundle?: { id: string; name: string; kind: string; text: string; detail: string }[];
   /** a unit: its two dice, drawn as dice (the abilities on their faces are listed in faceEffects) */
@@ -869,7 +871,7 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
       defense: u.defense.map(f => ({ value: f.value, ...(f.effect ? { effect: f.effect } : {}) })),
       faceEffects: Object.fromEntries([...u.attack, ...u.defense].flatMap(f => f.effect && c.effects[f.effect] ? [[f.effect, { id: f.effect, name: c.effects[f.effect].name, text: c.effects[f.effect].text, kind: c.effects[f.effect].action.kind, gatedBy: [] }]] : [])),
     } : undefined;
-    return { id: k.id, name: k.name, kind: k.kind, tier: k.tier, text: k.text, detail, ...(dice ? { dice } : {}), ...(odds.get(k.id) ? { odds: odds.get(k.id)!.sort((a, b) => b.chance - a.chance || a.label.localeCompare(b.label)) } : {}), does: group.flatMap(g => unlockDoes(state, g)), ...(group.length > 1 ? { bundle: group.slice(1).map(g => ({ id: g.id, name: g.name, kind: g.kind, text: g.text, detail: detailOf(g) })) } : {}), sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id), ...(needs?.length ? { needs } : {}), ...(path !== undefined ? { path } : {}) };
+    return { id: k.id, name: k.name, kind: k.kind, tier: k.tier, ...(k.col !== undefined ? { col: k.col, row: k.row ?? 0 } : {}), text: k.text, detail, ...(dice ? { dice } : {}), ...(odds.get(k.id) ? { odds: odds.get(k.id)!.sort((a, b) => b.chance - a.chance || a.label.localeCompare(b.label)) } : {}), does: group.flatMap(g => unlockDoes(state, g)), ...(group.length > 1 ? { bundle: group.slice(1).map(g => ({ id: g.id, name: g.name, kind: g.kind, text: g.text, detail: detailOf(g) })) } : {}), sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id), ...(needs?.length ? { needs } : {}), ...(path !== undefined ? { path } : {}) };
   });
 }
 function researchView(state: GameState, p: PlayerState): NonNullable<PlayerView['research']> {

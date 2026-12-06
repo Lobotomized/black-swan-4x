@@ -1175,7 +1175,7 @@ export function validateContent(c: Content): string[] {
   // a knowledge node is reachable if any source is 'everything' or a terrain or settler, or a reachable knowledge/unit/building
   let changed = true;
   const topicReachable = (t: string) => {
-    if (t.startsWith('terrain:') || t === 'unit:settler') return true;
+    if (t.startsWith('terrain:') || t === 'unit:settler' || t === 'everything') return true;
     const [kind, id] = t.split(':');
     if (kind === 'knowledge') return reach.has(id);
     if (kind === 'unit') return [...reach].some(k => c.knowledge[k].unlocks.unit === id);
@@ -1189,7 +1189,8 @@ export function validateContent(c: Content): string[] {
       const req = k.unlocks.unit ? c.units[k.unlocks.unit].resources : k.unlocks.building ? c.buildings[k.unlocks.building].resources : k.unlocks.work ? c.works![k.unlocks.work].resources : {};
       if (!Object.keys(req).every(r => [...reach].some(x => c.knowledge[x].unlocks.resource === r))) continue;
       // Learn in order: everything it needs must be reachable first
-      if (c.mechanics?.strictOrder && !knowledgeNeedsIn(c, k.id, true, !!c.mechanics.neighbourhood).every(n => reach.has(n))) continue;
+      // (not on the Civ 5 tech tree, where a tech needs only its prerequisites)
+      if (c.mechanics?.strictOrder && (k.col ?? c.knowledge[k.partOf ?? '']?.col) === undefined && !knowledgeNeedsIn(c, k.id, true, !!c.mechanics.neighbourhood).every(n => reach.has(n))) continue;
       reach.add(k.id); changed = true;
     }
   }

@@ -800,3 +800,33 @@ describe('Civ 5 food', () => {
     expect(civSupply(s, 0).penalty).toBe(0);
   });
 });
+
+describe('Civ 5 tech tree', () => {
+  const civ = PRESETS.find(x => x.id === 'civilization')!;
+  it('the 74 Civ 5 techs in their places, with their prerequisites, costs and unlocks; the root is known from the start', () => {
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: civ.mechanics, expansion: civ.settings } as any);
+    expect(validateContent(s.content)).toEqual([]);
+    const K = s.content.knowledge, p = s.players[0];
+    const leads = Object.values(K).filter(k => !k.tree && !k.partOf);
+    expect(leads.length).toBe(74);
+    expect(leads.every(k => k.col !== undefined && k.row !== undefined && k.cost! > 0)).toBe(true);
+    const by = (n: string) => leads.find(k => k.name === n)!;
+    expect(p.known).toContain(by('Tilling').id);
+    // Chivalry (Knighthood) needs Civil Service, Horseback Riding and Currency, all of them
+    expect(civPrereqs(s, by('Knighthood').id).sort()).toEqual([by('Administration').id, by('Riding').id, by('Coinage').id].sort());
+    expect(researchable(s, p, by('Kilnwork').id)).toBe(true);
+    expect(researchable(s, p, by('Letters').id)).toBe(false);
+    expect(researchPath(s, p, by('Knighthood').id)!.length).toBe(12);
+    // costs keep Civ 5's proportions (a Medieval tech costs about 9 times an Ancient one)
+    expect(researchCost(s, p, by('Doctrine').id) / researchCost(s, p, by('Kilnwork').id)).toBeGreaterThan(7);
+    // the roster comes with its Civ 5 tech: Riders with Horseback Riding, the Granary with Pottery
+    const unitOf = (k: typeof leads[0]) => [k, ...(k.bundle ?? []).map(m => K[m])].map(x => x.unlocks.unit ? s.content.units[x.unlocks.unit].name : x.unlocks.building ? s.content.buildings[x.unlocks.building].name : '');
+    expect(unitOf(by('Riding'))).toContain('Riders');
+    expect(unitOf(by('Kilnwork'))).toContain('Granary');
+    expect(viewFor(s, 0).atlas!.find(n => n.id === by('Knighthood').id)!.col).toBe(5);
+  });
+  it('off: the generated tree', () => {
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...civ.mechanics, civTree: false }, expansion: civ.settings } as any);
+    expect(Object.values(s.content.knowledge).some(k => k.col !== undefined)).toBe(false);
+  });
+});

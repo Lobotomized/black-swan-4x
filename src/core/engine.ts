@@ -2232,7 +2232,8 @@ export function civPrereqs(state: GameState, id: string): string[] {
   for (const g of group) for (const src of g.sources) {
     if (!src.startsWith('knowledge:')) continue;
     const n = c.knowledge[src.slice(10)];
-    if (n && n.tier < k.tier && n.tree === k.tree) out.add(lead(n.id));
+    // Civ 5 tech tree: a tech's prerequisites are just what leads to it (in its own era too)
+    if (n && (k.col !== undefined ? lead(n.id) !== k.id : n.tier < k.tier) && n.tree === k.tree) out.add(lead(n.id));
   }
   if (!out.size && k.tier > 1) {
     const prev = Object.values(c.knowledge).filter(x => x.tier === k.tier - 1 && x.tree === k.tree && !x.partOf);
@@ -2255,7 +2256,8 @@ export function researchCost(state: GameState, p: PlayerState, id: string): numb
   const wide = wideFactor(state, p.id);
   if (id.startsWith('tech:')) return Math.round(TIER_COST[Math.min(4, 1 + Number(id.split(':').pop()))] * SCIENCE_FACTOR * wide * paceMul(state));
   const k = state.content.knowledge[id];
-  let cost = Math.round((civTechOn(state) ? civTierCost(state, k.tier) : TIER_COST[k.tier]) * SCIENCE_FACTOR * wide * paceMul(state));
+  const own = state.content.knowledge[k.partOf ?? id]?.cost;
+  let cost = Math.round((own !== undefined ? own : civTechOn(state) ? civTierCost(state, k.tier) : TIER_COST[k.tier]) * SCIENCE_FACTOR * wide * paceMul(state));
   if (k.related.some(r => p.known.includes(r))) for (const e of FOOD_PASSIVE(state, p.globalEffects, 'mentor')) if (e.action.kind === 'mentor') cost -= e.action.amount;
   return Math.max(2, cost);
 }
@@ -2275,7 +2277,8 @@ export function researchable(state: GameState, p: PlayerState, id: string): bool
   const k = state.content.knowledge[id];
   if (!k || p.known.includes(id) || !inLane(k) || k.partOf) return false;
   if (civTechOn(state) && !civPrereqs(state, id).every(n => p.known.includes(n))) return false;
-  return tierAllowed(p, k.tier) && requirementsKnown(state, p, k) && k.sources.some(t => sourceOpen(state, p, t));
+  // Civ 5 tech tree: no tier gate (the prerequisites are the gate)
+  return (k.col !== undefined || (tierAllowed(p, k.tier) && requirementsKnown(state, p, k))) && k.sources.some(t => sourceOpen(state, p, t));
 }
 /** Refinements open to research: the next level of every topic whose subject the realm has. */
 export function refinements(state: GameState, p: PlayerState): string[] {
@@ -2313,11 +2316,12 @@ function researchPlanner(state: GameState, p: PlayerState, keepFailures: boolean
     const parts: string[][] = [];
     // what it needs (the resources a unit or building is made of; with Learn in order, all its effect names) comes first
     let ok = true;
-    for (const n of knowledgeNeeds(state, id)) { const pl = plan(n, stack); if (!pl) { ok = false; break; } parts.push(pl); }
+    // (Civ 5 tech tree: a tech needs only its prerequisites; what its units are made of is the units' own business)
+    if (k.col === undefined) for (const n of knowledgeNeeds(state, id)) { const pl = plan(n, stack); if (!pl) { ok = false; break; } parts.push(pl); }
     // Civ 5 tech tree: every prerequisite first
     if (ok && civTech) for (const n of civPrereqs(state, id)) { const pl = plan(n, stack); if (!pl) { ok = false; break; } parts.push(pl); }
     // then the cheapest open source (Civ 5 tech tree: only through earlier eras, the way its prerequisites run)
-    const down = (n: string | undefined) => !n || (civTech && (c.knowledge[n]?.tier ?? 0) >= k.tier) ? null : plan(n, stack);
+    const down = (n: string | undefined) => !n || (civTech && (k.col !== undefined ? (c.knowledge[n]?.col ?? 0) >= k.col : (c.knowledge[n]?.tier ?? 0) >= k.tier)) ? null : plan(n, stack);
     let best: string[] | null = null;
     if (ok) for (const t of k.sources) {
       const [kind, sid] = t.split(':');

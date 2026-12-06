@@ -206,13 +206,18 @@ export function atlasSVG(v: PlayerView, goal = '', path: string[] = []): string 
     }
   }
   // columns are centred on the tallest, so short tiers sit in the middle of what they link to
-  const maxRows = Math.max(1, ...cols.map(c => c.length));
+  // Civ 5 tech tree: every tech in its own place (column and row), an era's name over its first column
+  const placed = nodes.length > 0 && nodes.every(n => n.col !== undefined);
+  const maxRows = placed ? 1 + Math.max(...nodes.map(n => n.row ?? 0)) : Math.max(1, ...cols.map(c => c.length));
   const pos = new Map<string, { x: number; y: number }>();
-  cols.forEach((c, ci) => { const off = ((maxRows - c.length) * ROW) / 2; c.forEach((id, i) => pos.set(id, { x: ci * COL, y: 30 + off + i * ROW })); });
-  const width = tiers.length * COL, height = 30 + maxRows * ROW;
+  if (placed) for (const n of nodes) pos.set(n.id, { x: n.col! * COL, y: 30 + n.row! * ROW });
+  else cols.forEach((c, ci) => { const off = ((maxRows - c.length) * ROW) / 2; c.forEach((id, i) => pos.set(id, { x: ci * COL, y: 30 + off + i * ROW })); });
+  const nCols = placed ? 1 + Math.max(...nodes.map(n => n.col!)) : tiers.length;
+  const width = nCols * COL, height = 30 + maxRows * ROW;
+  const headX = (t: number, ci: number) => placed ? Math.min(...nodes.filter(n => n.tier === t).map(n => n.col!)) * COL : ci * COL;
   const onPath = new Set(path);
   const out: string[] = [`<svg class="tree atlas" xmlns="http://www.w3.org/2000/svg" viewBox="-60 -30 ${width + 80} ${height + 40}" width="${width + 80}" height="${height + 40}"><g class="tree-g">`];
-  tiers.forEach((t, ci) => out.push(`<text x="${ci * COL + BW / 2}" y="-6" text-anchor="middle" font-size="13" fill="#6b4a2b" font-family="Georgia,serif" letter-spacing="2">${v.eras?.[t - 1] ? esc(v.eras[t - 1].toUpperCase()) : `TIER ${t}`}</text>`));
+  tiers.forEach((t, ci) => out.push(`<text x="${headX(t, ci) + BW / 2}" y="-6" text-anchor="middle" font-size="13" fill="#6b4a2b" font-family="Georgia,serif" letter-spacing="2">${v.eras?.[t - 1] ? esc(v.eras[t - 1].toUpperCase()) : `TIER ${t}`}</text>`));
   // links: faint by default (stronger into what you know or can reach); a link inside one tier or back to an
   // earlier one is drawn only when its node is in focus; the way to your goal is gold
   const gold: string[] = [];
