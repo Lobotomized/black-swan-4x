@@ -1348,7 +1348,7 @@ function ponderCandidates(state: GameState, p: PlayerState, topic: Topic): { id:
   const knownSet = new Set(p.known);
   const cands: { id: string; w: number; tier: number }[] = [];
   for (const k of Object.values(c.knowledge)) {
-    if (knownSet.has(k.id) || !inLane(k)) continue;
+    if (knownSet.has(k.id) || !inLane(k) || k.partOf) continue; // a bundle's member comes only with its bundle
     if (!k.sources.includes(topic)) continue;
     if (!tierAllowed(p, k.tier)) continue;
     if (!requirementsKnown(state, p, k)) continue;
@@ -1390,6 +1390,17 @@ export function knowledgeNeeds(state: GameState, kid: string): string[] {
 }
 /** knowledgeNeeds, from the content alone (used to check generated content). */
 export function knowledgeNeedsIn(c: Content, kid: string, strict: boolean, nbhd: boolean): string[] {
+  // Several unlocks a discovery: a bundle needs what all its members need, asked of the bundles they are in
+  const k0 = c.knowledge[kid];
+  if (k0?.partOf) return knowledgeNeedsIn(c, k0.partOf, strict, nbhd);
+  if (k0?.bundle?.length) {
+    const group = new Set([kid, ...k0.bundle]), out: string[] = [];
+    for (const m of group) for (const n of needsOne(c, m, strict, nbhd)) { const lead = c.knowledge[n]?.partOf ?? n; if (!group.has(lead) && !out.includes(lead)) out.push(lead); }
+    return out;
+  }
+  return needsOne(c, kid, strict, nbhd).map(n => c.knowledge[n]?.partOf ?? n).filter((n, i, a) => n !== kid && a.indexOf(n) === i);
+}
+function needsOne(c: Content, kid: string, strict: boolean, nbhd: boolean): string[] {
   let cache = needsCache.get(c);
   if (!cache) needsCache.set(c, cache = new Map());
   const key = `${strict ? 1 : 0}${nbhd ? 1 : 0}${kid}`;
@@ -1489,7 +1500,21 @@ function grantKnowledge(state: GameState, p: PlayerState, kid: string, topic: To
     p.seenFaces[u.id] = { attack: u.attack.map((_, i) => i), defense: u.defense.map((_, i) => i) };
   }
   const pondered = !!topic && topic !== 'science' && !topic.startsWith('deal:');
-  event(state, 'discovery', `${p.name} discovered ${k.name}${pondered ? ` by pondering ${topicLabel(state, topic)}` : ''}.`, [p.id], undefined, { knowledge: kid, topic, ...(pondered ? { via: topicLabel(state, topic) } : {}) });
+  const along = (k.bundle ?? []).filter(m => !p.known.includes(m) && state.content.knowledge[m]);
+  event(state, 'discovery', `${p.name} discovered ${k.name}${along.length ? ` (with ${along.map(m => state.content.knowledge[m].name).join(', ')})` : ''}${pondered ? ` by pondering ${topicLabel(state, topic)}` : ''}.`, [p.id], undefined, { knowledge: kid, topic, ...(pondered ? { via: topicLabel(state, topic) } : {}), ...(along.length ? { along } : {}) });
+  // Several unlocks a discovery: the rest of the bundle comes with it (quietly: the event above names them)
+  for (const m of along) grantMember(state, p, m, topic);
+}
+/** A bundle's member, learned along with its bundle. */
+function grantMember(state: GameState, p: PlayerState, kid: string, topic: Topic) {
+  const k = state.content.knowledge[kid];
+  if (p.known.includes(kid)) return;
+  p.known.push(kid);
+  p.found[kid] = { from: topic, turn: state.turn };
+  if (k.unlocks.resource) p.resources[k.unlocks.resource] ??= 0;
+  if (k.unlocks.effects) for (const e of k.unlocks.effects) if (!p.globalEffects.includes(e)) p.globalEffects.push(e);
+  if (k.unlocks.unit && !p.seenUnitTypes.includes(k.unlocks.unit)) p.seenUnitTypes.push(k.unlocks.unit);
+  if (k.unlocks.unit) { const u = state.content.units[k.unlocks.unit]; p.seenFaces[u.id] = { attack: u.attack.map((_, i) => i), defense: u.defense.map((_, i) => i) }; }
 }
 
 function dieName(d: 'attack' | 'defense') { return d === 'attack' ? 'Attack' : 'Defense'; }
@@ -1677,7 +1702,8 @@ export const scienceOn = (state: GameState) => !!state.settings.mechanics?.scien
 
 /** The discovery that unlocks a unit or building. */
 function unlockerOf(state: GameState, key: 'unit' | 'building' | 'resource' | 'spell', id: string): string | undefined {
-  return Object.values(state.content.knowledge).find(k => k.unlocks[key] === id)?.id;
+  const k = Object.values(state.content.knowledge).find(x => x.unlocks[key] === id);
+  return k?.partOf ?? k?.id;
 }
 /** Science aims straight at what it wants (no dead ends, no luck), so each step costs more than a ponder. */
 export const SCIENCE_FACTOR = 1.8;
@@ -1704,7 +1730,7 @@ function sourceOpen(state: GameState, p: PlayerState, topic: Topic): boolean {
 export function researchable(state: GameState, p: PlayerState, id: string): boolean {
   if (id.startsWith('tech:')) return refinements(state, p).includes(id);
   const k = state.content.knowledge[id];
-  if (!k || p.known.includes(id) || !inLane(k)) return false;
+  if (!k || p.known.includes(id) || !inLane(k) || k.partOf) return false;
   return tierAllowed(p, k.tier) && requirementsKnown(state, p, k) && k.sources.some(t => sourceOpen(state, p, t));
 }
 /** Refinements open to research: the next level of every topic whose subject the realm has. */
@@ -1726,6 +1752,9 @@ function researchPlanner(state: GameState, p: PlayerState, keepFailures: boolean
   const memo = new Map<string, string[] | null>();
   const plan = (id: string, stack: Set<string>): string[] | null => {
     if (p.known.includes(id)) return [];
+    // a bundle's member is reached through its bundle
+    const lead = c.knowledge[id]?.partOf;
+    if (lead) return plan(lead, stack);
     // a step in another tree can't be researched from this one
     if (!inLane(c.knowledge[id])) return null;
     if (memo.has(id)) return memo.get(id)!;
@@ -1763,7 +1792,7 @@ export function researchPath(state: GameState, p: PlayerState, target: string): 
 export function researchPaths(state: GameState, p: PlayerState): Map<string, string[] | null> {
   const plan = researchPlanner(state, p, false);
   const out = new Map<string, string[] | null>();
-  for (const id of Object.keys(state.content.knowledge)) if (!p.known.includes(id) && inLane(state.content.knowledge[id])) out.set(id, plan(id));
+  for (const id of Object.keys(state.content.knowledge)) if (!p.known.includes(id) && inLane(state.content.knowledge[id]) && !state.content.knowledge[id].partOf) out.set(id, plan(id));
   return out;
 }
 /** What the research works on now: the first open step toward the goal, or (while a tier is still closed) the cheapest open discovery. */
@@ -2612,7 +2641,7 @@ export function withLane<T>(state: GameState, p: PlayerState, lane: Lane, fn: ()
 /** Could pondering this topic lead anywhere in the tree being worked? (Every topic counts in the Knowledge tree.) */
 export function topicUseful(state: GameState, p: PlayerState, topic: Topic): boolean {
   if (LANE === 'knowledge') return true;
-  if (Object.values(state.content.knowledge).some(k => inLane(k) && !p.known.includes(k.id) && k.sources.includes(topic))) return true;
+  if (Object.values(state.content.knowledge).some(k => inLane(k) && !k.partOf && !p.known.includes(k.id) && k.sources.includes(topic))) return true;
   return techLane(state, topic) === LANE && !!techFor(state.content, topic, p.techLevels[topic] ?? 0);
 }
 /** Magic per turn: every city makes 1, and buildings and abilities that make magic add more. */
@@ -2903,7 +2932,7 @@ export function victoryConditions(state: GameState): VictoryCondition[] {
   if (winOn(state, 'winFood') && foodOn(state)) out.push({ id: 'food', name: 'Food surplus', text: `Have ${v.foodSurplus} spare Food for ${v.holdTurns} rounds in a row.`, progress: alive.map(p => ({ player: p.id, value: p.winTurns?.food ?? 0, target: v.holdTurns, label: `${foodSpare(state, p.id, terr)} spare, ${p.winTurns?.food ?? 0}/${v.holdTurns} rounds` })) });
   if (winOn(state, 'winScience')) out.push({ id: 'science', name: 'Science', text: `Know ${v.sciencePct}% of the knowledge tree (${scienceTarget(state)} of its ${baseKnowledge(state).length} discoveries).`, progress: alive.map(p => ({ player: p.id, value: baseKnown(state, p), target: scienceTarget(state), label: `${baseKnown(state, p)}/${scienceTarget(state)} discoveries` })) });
   if (winOn(state, 'winCulture')) out.push({ id: 'culture', name: 'Culture', text: `Complete ${cultureTarget(state)} policy ${cultureTarget(state) === 1 ? 'branch' : 'branches'} (every policy in them adopted).`, progress: alive.map(p => ({ player: p.id, value: crownsOf(p), target: cultureTarget(state), label: `${crownsOf(p)}/${cultureTarget(state)} branches complete` })) });
-  if (winOn(state, 'winDiplo')) out.push({ id: 'diplo', name: 'Diplomacy', text: `Be at peace with every other realm at once, for ${v.holdTurns} rounds in a row.`, progress: alive.map(p => ({ player: p.id, value: p.winTurns?.diplo ?? 0, target: v.holdTurns, label: `at peace with ${friendsOf(state, p)} of ${alive.length - 1}, ${p.winTurns?.diplo ?? 0}/${v.holdTurns} rounds` })) });
+  if (winOn(state, 'winDiplo')) out.push({ id: 'diplo', name: 'Diplomacy', text: `Be at peace with every other realm at once, for ${v.diploTurns} rounds in a row.`, progress: alive.map(p => ({ player: p.id, value: p.winTurns?.diplo ?? 0, target: v.diploTurns, label: `at peace with ${friendsOf(state, p)} of ${alive.length - 1}, ${p.winTurns?.diplo ?? 0}/${v.diploTurns} rounds` })) });
   if (winOn(state, 'winStock')) out.push({ id: 'stock', name: 'Resource stockpile', text: `Hold ${v.stockpile} resources in total.`, progress: alive.map(p => ({ player: p.id, value: stockOf(state, p), target: v.stockpile, label: `${stockOf(state, p)}/${v.stockpile}` })) });
   return out;
 }
@@ -3204,7 +3233,7 @@ function checkVictory(state: GameState) {
     if (winOn(state, 'winFood') && foodOn(state)) { w.food = foodSpare(state, p.id, terr) >= v.foodSurplus ? w.food + 1 : 0; if (w.food >= v.holdTurns) winners.push({ pid: p.id, reason: 'food', why: 'has a lasting Food surplus' }); }
     if (winOn(state, 'winScience') && baseKnown(state, p) >= scienceTarget(state)) winners.push({ pid: p.id, reason: 'science', why: `knows ${v.sciencePct}% of the knowledge tree` });
     if (winOn(state, 'winCulture') && crownsOf(p) >= cultureTarget(state)) winners.push({ pid: p.id, reason: 'culture', why: `has completed ${cultureTarget(state)} policy ${cultureTarget(state) === 1 ? 'branch' : 'branches'}` });
-    if (winOn(state, 'winDiplo')) { const others = alive.filter(q => !q.wild && q.id !== p.id).length; w.diplo = others > 0 && friendsOf(state, p) >= others ? (w.diplo ?? 0) + 1 : 0; if (w.diplo >= v.holdTurns) winners.push({ pid: p.id, reason: 'diplomacy', why: 'has kept the peace with every realm' }); }
+    if (winOn(state, 'winDiplo')) { const others = alive.filter(q => !q.wild && q.id !== p.id).length; w.diplo = others > 0 && friendsOf(state, p) >= others ? (w.diplo ?? 0) + 1 : 0; if (w.diplo >= v.diploTurns) winners.push({ pid: p.id, reason: 'diplomacy', why: 'has kept the peace with every realm' }); }
     if (winOn(state, 'winStock') && stockOf(state, p) >= v.stockpile) winners.push({ pid: p.id, reason: 'stockpile', why: `has stockpiled ${v.stockpile} resources` });
   }
   if (!winners.length && winOn(state, 'winScore') && state.turn >= v.scoreTurns) for (const p of alive) winners.push({ pid: p.id, reason: 'score', why: `has the highest score when time ran out` });

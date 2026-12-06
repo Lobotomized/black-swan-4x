@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor } from '../src/core/engine';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
 import type { GameState } from '../src/core/types';
 
@@ -204,10 +204,12 @@ describe('science, culture and diplomacy victories', () => {
   });
   it('Diplomacy: peace with every realm for the rounds to hold wins', () => {
     expect(resolveSetup({ seed: 3, mechanics: { winDiplo: true } }).mechanics.winDiplo).toBe(false);
-    const s = createGame({ seed: 7, players: [{ isAI: false }, { isAI: false }, { isAI: false }], mechanics: { winDiplo: true, peace: true }, victory: { holdTurns: 3 } });
+    const s = createGame({ seed: 7, players: [{ isAI: false }, { isAI: false }, { isAI: false }], mechanics: { winDiplo: true, peace: true }, victory: { diploTurns: 10 } });
     const peace = (a: number, b: number) => { s.players[a].truces[b] = 999; s.players[b].truces[a] = 999; };
     peace(0, 1); peace(0, 2);
-    for (let i = 0; i < 3; i++) resolveTurn(s, [none(0), none(1), none(2)]);
+    for (let i = 0; i < 9; i++) resolveTurn(s, [none(0), none(1), none(2)]);
+    expect(s.winner).toBeNull();
+    resolveTurn(s, [none(0), none(1), none(2)]);
     expect(s.winner).toBe(0);
     expect(s.winReason).toBe('diplomacy');
   });
@@ -259,5 +261,38 @@ describe('strategic resources', () => {
     s.players[0].resources[r] = n;
     expect(unitShortfall(s, s.players[0], u.id)).toEqual([]);
     expect(s.settings.strategicPer).toBeUndefined();
+  });
+});
+
+describe('several unlocks a discovery', () => {
+  it('bundles each tier in twos and threes; off changes nothing', () => {
+    const off = generateContent(41, { depth: 5, breadth: 1 });
+    const on = generateContent(41, { depth: 5, breadth: 1 }, { bundles: true });
+    expect(validateContent(on)).toEqual([]);
+    expect(Object.values(off.knowledge).some(k => k.bundle || k.partOf)).toBe(false);
+    const leads = Object.values(on.knowledge).filter(k => k.bundle);
+    expect(leads.length).toBeGreaterThan(5);
+    for (const L of leads) {
+      expect(L.bundle!.length).toBeGreaterThanOrEqual(1);
+      expect(L.bundle!.length).toBeLessThanOrEqual(2);
+      for (const m of L.bundle!) { expect(on.knowledge[m].partOf).toBe(L.id); expect(on.knowledge[m].tier).toBe(L.tier); }
+    }
+  });
+  it('learning the bundle learns all of it; a member is never researched alone', () => {
+    const s = createGame({ seed: 41, players: two, mechanics: { bundles: true, openTree: true, science: true } });
+    const L = Object.values(s.content.knowledge).find(k => k.bundle && k.tier === 2)!;
+    const m = L.bundle![0];
+    const p = s.players[0];
+    expect(researchable(s, p, m)).toBe(false);
+    const path = researchPath(s, p, m)!;
+    expect(path).toContain(L.id);
+    expect(path).not.toContain(m);
+    p.research = { target: L.id, progress: 0 };
+    p.known.push(...path.filter(x => x !== L.id));
+    for (const x of path.filter(x => x !== L.id)) for (const b of s.content.knowledge[x].bundle ?? []) p.known.push(b);
+    p.research.progress = 9999;
+    resolveTurn(s, [{ player: 0, units: [], cities: [], ponder: '', research: L.id } as never, { player: 1, units: [], cities: [], ponder: '' }]);
+    expect(p.known).toContain(L.id);
+    for (const b of L.bundle!) expect(p.known).toContain(b);
   });
 });

@@ -1111,6 +1111,47 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     }
   }
 
+  // ---------------- Several unlocks a discovery: each tier's discoveries are bundled in twos and threes, like the techs of a history tree.
+  // The leader stands for the bundle: it takes every member's sources and links, and learning it learns them all (own seed).
+  if (mechanics.bundles) {
+    const br = Rng.derive(seed, 'bundles');
+    // what each discovery needs first (resources a unit is made of, or with Learn in order all it names), and its depth in
+    // that chain: bundles only join discoveries of one tier and one depth, so no bundle ever needs itself
+    const tmp = { knowledge, units, buildings, effects, resources, works, spells } as unknown as Content;
+    const level = new Map<string, number>();
+    const lv = (id: string, seen = new Set<string>()): number => {
+      if (level.has(id)) return level.get(id)!;
+      if (seen.has(id)) return 0;
+      seen.add(id);
+      const n = knowledgeNeedsIn(tmp, id, !!mechanics.strictOrder, !!mechanics.neighbourhood).filter(x => knowledge[x]);
+      const out = n.length ? 1 + Math.max(...n.map(x => lv(x, seen))) : 0;
+      level.set(id, out);
+      return out;
+    };
+    const keys: [number, number][] = [];
+    for (const k of Object.values(knowledge)) if (!k.tree) { const key: [number, number] = [k.tier, lv(k.id)]; if (!keys.some(x => x[0] === key[0] && x[1] === key[1])) keys.push(key); }
+    keys.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    for (const [t, l] of keys) {
+      const here = br.shuffle(Object.values(knowledge).filter(k => !k.tree && k.tier === t && level.get(k.id) === l).map(k => k.id).sort());
+      for (let i = 0; i < here.length;) {
+        const left = here.length - i, size = left <= 3 ? left : br.chance(0.5) ? 2 : 3;
+        const group = here.slice(i, i + size); i += size;
+        if (group.length < 2) continue;
+        // an idea or a unit leads (its name reads like a tech); then anything
+        const lead = group.find(id => knowledge[id].kind === 'bonus') ?? group.find(id => knowledge[id].kind === 'unit') ?? group[0];
+        const L = knowledge[lead], members = group.filter(id => id !== lead);
+        L.bundle = members;
+        for (const m of members) {
+          const M = knowledge[m];
+          M.partOf = lead;
+          for (const src of M.sources) if (!L.sources.includes(src) && src !== `knowledge:${lead}`) L.sources.push(src);
+          for (const r of M.related) if (!L.related.includes(r) && r !== lead && !group.includes(r)) L.related.push(r);
+        }
+        L.sources = L.sources.filter(src => !group.some(g => src === `knowledge:${g}`));
+      }
+    }
+  }
+
   // every die in its simplest form (2 2 6 6 8 8 rolls as 2 6 8)
   for (const u of Object.values(units)) { simplifyDie(u.attack); simplifyDie(u.defense); }
 

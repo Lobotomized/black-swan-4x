@@ -7,7 +7,7 @@ import { createGame, resolveSetup } from '../src/gen/game';
 import { validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
 
-const KEYS = ['draftCards', 'mapSize', 'depth', 'breadth', 'food', 'tick', 'seasons', 'monsterDensity', 'monsterStrength', 'cityCap', 'settlerGrowth', 'startUnits', 'basicUnits', 'wideCost', 'strategic', 'sciencePct', 'cultureBranches', ...Object.keys(DEFAULT_VICTORY)];
+const KEYS = ['draftCards', 'mapSize', 'depth', 'breadth', 'food', 'tick', 'seasons', 'monsterDensity', 'monsterStrength', 'cityCap', 'settlerGrowth', 'startUnits', 'basicUnits', 'wideCost', 'strategic', 'sciencePct', 'cultureBranches', 'diploTurns', ...Object.keys(DEFAULT_VICTORY)];
 const optionsOf = (id: string, seed: number) => {
   const p = PRESETS.find(x => x.id === id)!;
   const st = (k: string) => (p.allRandom ? 'random' : p.settings?.[k]);

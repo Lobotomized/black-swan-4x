@@ -187,7 +187,7 @@ const MECH_GROUPS: [string, (keyof Mechanics)[]][] = [
   ['Turns and battles', ['sequential', 'realtime', 'health', 'ranged', 'actionPoints', 'support', 'siegeEngines', 'razeCities']],
   ['Expansion', ['settlerStart', 'startUnits', 'basicUnits', 'cityCap', 'settlerCost', 'wideCost']],
   ['Map and world', ['strategic', 'fog', 'twoWorlds', 'ruins', 'naturalWonders', 'seasons', 'monstersLand', 'monstersWater', 'monstersAmphibious']],
-  ['Knowledge', ['evenEras', 'strictOrder', 'openTree', 'science', 'spells', 'cultureTree', 'magicTree']],
+  ['Knowledge', ['evenEras', 'bundles', 'strictOrder', 'openTree', 'science', 'spells', 'cultureTree', 'magicTree']],
   ['Cities', ['food', 'population', 'production', 'works', 'neighbourhood', 'wonders', 'policies', 'governments', 'civics', 'characters', 'gold', 'housing', 'amenities']],
   ['Diplomacy', ['peace', 'trade', 'lore']],
   ['Victory', ['winConquest', 'winDominion', 'winCentre', 'winScore', 'winFood', 'winStock', 'winScience', 'winCulture', 'winDiplo']],

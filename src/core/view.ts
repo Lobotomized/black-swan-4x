@@ -11,7 +11,7 @@ import {
 } from './engine';
 import type { GridSpec } from './grid';
 import { STATS } from './types';
-import type { Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
+import type { Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
 import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOWN, AXES, POLE_STEPS, type SlotKind, type CardKind, type CityFocus, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
 
@@ -106,6 +106,8 @@ export interface ViewSpell {
 }
 export interface AtlasNode {
   id: string; name: string; kind: string; tier: number; text: string; detail: string;
+  /** Several unlocks a discovery: what else comes with it */
+  bundle?: { id: string; name: string; kind: string; text: string; detail: string }[];
   /** a unit: its two dice, drawn as dice (the abilities on their faces are listed in faceEffects) */
   dice?: { attack: ViewFace[]; defense: ViewFace[]; faceEffects: Record<string, ViewEffect> };
   /** pondering: each topic you can ponder now that may find it next, and the chance (0 to 1) */
@@ -780,21 +782,28 @@ function unlockDoes(state: GameState, k: GameState['content']['knowledge'][strin
 }
 function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
   const c = state.content;
-  const by = (key: 'unit' | 'building' | 'spell', id: string) => Object.values(c.knowledge).find(k => k.unlocks[key] === id)?.id;
+  // a bundle's member is drawn as its bundle
+  const lead = (id?: string) => (id && c.knowledge[id]?.partOf) || id;
+  const by = (key: 'unit' | 'building' | 'spell', id: string) => lead(Object.values(c.knowledge).find(k => k.unlocks[key] === id)?.id);
   const paths = scienceOn(state) ? researchPaths(state, p) : undefined;
   // pondering: for each topic you can ponder now, the chance of each thing it may find next
   const odds = new Map<string, { topic: string; label: string; chance: number }[]>();
   if (!scienceOn(state)) for (const t of topicsFor(state, p.id)) for (const [id, ch] of ponderOdds(state, p, t.topic)) (odds.get(id) ?? odds.set(id, []).get(id)!).push({ topic: t.topic, label: t.label, chance: ch });
-  return Object.values(c.knowledge).filter(k => inLane(k)).map(k => {
+  const need = (r: Record<string, number>) => Object.entries(r).map(([id, n]) => `${n} ${c.resources[id]?.name ?? id}`).join(', ');
+  const detailOf = (k: KnowledgeDef) => {
     const u = k.unlocks.unit ? c.units[k.unlocks.unit] : undefined, b = k.unlocks.building ? c.buildings[k.unlocks.building] : undefined;
-    const need = (r: Record<string, number>) => Object.entries(r).map(([id, n]) => `${n} ${c.resources[id]?.name ?? id}`).join(', ');
-    const detail = u ? `${u.name}: Movement ${u.movement}${u.domain !== 'land' ? `, ${u.domain === 'water' ? 'a ship' : 'goes on land and water'}` : ''}. Costs ${u.cost} production${Object.keys(u.resources).length ? ` and ${need(u.resources)}` : ''}.`
+    return u ? `${u.name}: Movement ${u.movement}${u.domain !== 'land' ? `, ${u.domain === 'water' ? 'a ship' : 'goes on land and water'}` : ''}. Costs ${u.cost} production${Object.keys(u.resources).length ? ` and ${need(u.resources)}` : ''}.`
       : b ? `${b.name}: costs ${b.cost} production${Object.keys(b.resources).length ? ` and ${need(b.resources)}` : ''}${b.ponderPower ? `; ponder power ${b.ponderPower > 0 ? '+' : ''}${b.ponderPower}` : ''}.`
       : k.unlocks.work && c.works?.[k.unlocks.work] ? `${c.works[k.unlocks.work].name}: costs ${c.works[k.unlocks.work].cost} production${Object.keys(c.works[k.unlocks.work].resources).length ? ` and ${need(c.works[k.unlocks.work].resources)}` : ''}.`
       : k.unlocks.resource ? `Found in ${c.resources[k.unlocks.resource].terrains.join(' and ')} land.` : '';
+  };
+  return Object.values(c.knowledge).filter(k => inLane(k) && !k.partOf).map(k => {
+    const group = [k, ...(k.bundle ?? []).map(m => c.knowledge[m]).filter(Boolean)];
+    const uk = group.find(g => g.unlocks.unit), u = uk ? c.units[uk.unlocks.unit!] : undefined;
+    const detail = detailOf(k);
     const sources = k.sources.map(t => {
       const [kind, id] = t.split(':');
-      const via = kind === 'knowledge' ? id : kind === 'unit' ? by('unit', id) : kind === 'building' ? by('building', id) : kind === 'spell' ? by('spell', id) : undefined;
+      const via = kind === 'knowledge' ? lead(id) : kind === 'unit' ? by('unit', id) : kind === 'building' ? by('building', id) : kind === 'spell' ? by('spell', id) : undefined;
       return { topic: t, label: topicLabel(state, t), ...(via ? { via } : {}) };
     });
     const open = scienceOn(state) ? researchable(state, p, k.id)
@@ -806,7 +815,7 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
       defense: u.defense.map(f => ({ value: f.value, ...(f.effect ? { effect: f.effect } : {}) })),
       faceEffects: Object.fromEntries([...u.attack, ...u.defense].flatMap(f => f.effect && c.effects[f.effect] ? [[f.effect, { id: f.effect, name: c.effects[f.effect].name, text: c.effects[f.effect].text, kind: c.effects[f.effect].action.kind, gatedBy: [] }]] : [])),
     } : undefined;
-    return { id: k.id, name: k.name, kind: k.kind, tier: k.tier, text: k.text, detail, ...(dice ? { dice } : {}), ...(odds.get(k.id) ? { odds: odds.get(k.id)!.sort((a, b) => b.chance - a.chance || a.label.localeCompare(b.label)) } : {}), does: unlockDoes(state, k), sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id), ...(needs?.length ? { needs } : {}), ...(path !== undefined ? { path } : {}) };
+    return { id: k.id, name: k.name, kind: k.kind, tier: k.tier, text: k.text, detail, ...(dice ? { dice } : {}), ...(odds.get(k.id) ? { odds: odds.get(k.id)!.sort((a, b) => b.chance - a.chance || a.label.localeCompare(b.label)) } : {}), does: group.flatMap(g => unlockDoes(state, g)), ...(group.length > 1 ? { bundle: group.slice(1).map(g => ({ id: g.id, name: g.name, kind: g.kind, text: g.text, detail: detailOf(g) })) } : {}), sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id), ...(needs?.length ? { needs } : {}), ...(path !== undefined ? { path } : {}) };
   });
 }
 function researchView(state: GameState, p: PlayerState): NonNullable<PlayerView['research']> {

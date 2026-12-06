@@ -373,6 +373,10 @@ export interface KnowledgeDef {
   related: string[]; // other knowledge ids
   sources: string[]; // topic keys that can lead here
   text: string;
+  /** Several unlocks a discovery: the other discoveries learned along with this one (it leads the bundle) */
+  bundle?: string[];
+  /** Several unlocks a discovery: the discovery this one comes with (it is never learned, pondered or researched on its own) */
+  partOf?: string;
 }
 
 /**
@@ -560,6 +564,8 @@ export interface Mechanics {
   evenEras: boolean;
   /** Strategic resources: units no longer use up resources; each source of a resource supports a few units that need it, while they live */
   strategic: boolean;
+  /** Several unlocks a discovery: discoveries of a tier are bundled in twos or threes; learning one learns them all */
+  bundles: boolean;
 }
 export const DEFAULT_MECHANICS: Mechanics = {
   food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false,
@@ -567,7 +573,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -584,6 +590,7 @@ export const SURPLUS_RANGE: [number, number] = [5, 40];
 export const STOCK_RANGE: [number, number] = [100, 2000];
 export const SCIENCE_PCT_RANGE: [number, number] = [50, 100]; // % of the knowledge tree
 export const CULTURE_BRANCHES_RANGE: [number, number] = [1, 7];
+export const DIPLO_TURNS_RANGE: [number, number] = [10, 100]; // rounds of peace with all
 /** Expansion: the city cap, the settler price growth (% of the base price per city past the first), and how many starting units. */
 export const CITY_CAP_RANGE: [number, number] = [1, 15];
 export const SETTLER_GROWTH_RANGE: [number, number] = [10, 100];
@@ -593,8 +600,8 @@ export const WIDE_COST_RANGE: [number, number] = [1, 20];
 export const STRATEGIC_RANGE: [number, number] = [1, 6]; // units per source
 export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number }
 export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2 };
-export interface VictorySettings { dominionPct: number; holdTurns: number; scoreTurns: number; foodSurplus: number; stockpile: number; /** Science victory only */ sciencePct?: number; /** Culture victory only */ cultureBranches?: number }
-export const DEFAULT_VICTORY: Required<VictorySettings> = { dominionPct: 50, holdTurns: 10, scoreTurns: 150, foodSurplus: 20, stockpile: 500, sciencePct: 90, cultureBranches: 5 };
+export interface VictorySettings { dominionPct: number; holdTurns: number; scoreTurns: number; foodSurplus: number; stockpile: number; /** Science victory only */ sciencePct?: number; /** Culture victory only */ cultureBranches?: number; /** Diplomacy victory only */ diploTurns?: number }
+export const DEFAULT_VICTORY: Required<VictorySettings> = { dominionPct: 50, holdTurns: 10, scoreTurns: 150, foodSurplus: 20, stockpile: 500, sciencePct: 90, cultureBranches: 5, diploTurns: 40 };
 /** Real time: seconds between turns. */
 export const TICK_RANGE: [number, number] = [5, 30];
 /** Health battles: base health of units and cities. */
