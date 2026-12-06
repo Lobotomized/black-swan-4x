@@ -2521,6 +2521,7 @@ function applyPreset(p: ModePreset) {
   Object.assign(toggles, presetMechanics(p));
   for (const k of Object.keys(SETTINGS) as SettingKey[]) setup[k] = presetSetting(p, k);
   setPrebuilt(presetTree(p));
+  if (p.shape) shape = p.shape;
   localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); saveSetup();
 }
 /** The tree: generated each match (standard), one of the pre-built trees, or Random. */
