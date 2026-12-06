@@ -35,6 +35,8 @@ export interface ViewUnit {
   id: number; owner: number; type: string; tile: number; movement: number; shield: number; moved: boolean; domain: Domain;
   attack: (ViewFace | null)[]; defense: (ViewFace | null)[]; mine: boolean;
   upgrades: number; carriedBy?: number; cargo: number[]; penalty: number;
+  /** Moves at once: this unit of yours has already moved this turn */
+  movedNow?: boolean;
   /** Support units: it is a support unit; (a fighter) the support unit riding with it */
   support?: boolean; escort?: number;
   /** health battles only */
@@ -409,6 +411,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       attack: viewDie(u.attack, seen?.attack, mine || everything, canSee), defense: viewDie(u.defense, seen?.defense, mine || everything, canSee), mine,
       upgrades: mine || everything ? u.upgrades : 0, carriedBy: u.carriedBy, penalty: elementPenalty(state, u),
       cargo: mine || everything ? cargoOf(state, u).map(x => x.id) : [],
+      ...(mine && state.movedNow?.includes(u.id) ? { movedNow: true } : {}),
     };
     if (healthOn(state)) { vu.hp = unitHp(state, u); vu.maxHp = maxHp(state, u); }
     if (mine) {

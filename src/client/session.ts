@@ -1,6 +1,6 @@
 // Sessions connect the UI to a game: locally (single player / hotseat) or through the server.
 import { decideOrders } from '../ai/ai';
-import { activePlayer, awaiting, playTurn, realtimeOn, sequentialOn } from '../core/engine';
+import { activePlayer, awaiting, moveNow, playTurn, realtimeOn, sequentialOn } from '../core/engine';
 import type { GameState, Orders } from '../core/types';
 import { STATE_VERSION } from '../core/types';
 import { viewFor, type PlayerView } from '../core/view';
@@ -17,6 +17,8 @@ export interface Session {
   readonly kind: 'local' | 'remote';
   submit(orders: Orders): void;
   subscribe(fn: (e: SessionEvent) => void): void;
+  /** Moves at once (turn by turn): carry out these move orders now, without ending the turn */
+  move?(orders: Orders): void;
   /** real time: the orders as they stand right now (used if the clock runs out before End turn) */
   draft?(orders: Orders): void;
   /** local only: let AIs play out the rest of the game (after the humans are gone) */
@@ -106,6 +108,11 @@ export class LocalSession implements Session {
     this.timer = setTimeout(() => { this.timer = undefined; this.resolve(); }, ms);
   }
   draft(orders: Orders) { this.drafts.set(orders.player, orders); }
+  move(orders: Orders) {
+    if (this.pending.has(orders.player) || !moveNow(this.state, orders)) return;
+    this.save();
+    this.emitView(orders.player);
+  }
   close() { if (this.timer) clearTimeout(this.timer); this.timer = undefined; }
 
   submit(orders: Orders) {
@@ -185,6 +192,7 @@ export class RemoteSession implements Session {
     for (const e of this.queue.splice(0)) fn(e);
   }
   submit(orders: Orders) { this.ws.send(JSON.stringify({ t: 'orders', orders })); }
+  move(orders: Orders) { this.ws.send(JSON.stringify({ t: 'move', orders })); }
   private lastDraft = '';
   draft(orders: Orders) {
     const j = JSON.stringify(orders);

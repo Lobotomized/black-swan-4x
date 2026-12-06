@@ -4033,12 +4033,16 @@ export const spendsAp = (uo: UnitOrder) => !!uo.found || !!uo.path?.length || uo
 /** The unit orders a realm can pay for: the first ones, in the order given. */
 export function affordableOrders(state: GameState, pid: number, units: UnitOrder[]): Set<number> {
   const out = new Set<number>();
-  const cap = actionPointsOn(state) ? actionPoints(state, state.players[pid]).total : Infinity;
+  // Moves at once: units that already moved this turn have spent their point (and owe no other)
+  const done = new Set((state.movedNow ?? []).filter(id => state.units[id]?.owner === pid));
+  const cap = actionPointsOn(state) ? actionPoints(state, state.players[pid]).total - done.size : Infinity;
+  let n = 0;
   for (const uo of units) {
     const u = state.units[uo.unit];
     if (!u || u.owner !== pid || !spendsAp(uo) || out.has(u.id)) continue;
-    if (out.size >= cap) break;
-    out.add(u.id);
+    if (done.has(u.id)) { out.add(u.id); continue; }
+    if (n >= cap) continue;
+    out.add(u.id); n++;
   }
   return out;
 }
@@ -4215,8 +4219,11 @@ function resolveStep(state: GameState, allOrders: Orders[]): GameState {
   state.events = state.events.filter(e => (e.step ?? 0) > state.step! - n);
   const byPlayer = new Map<number, Orders>();
   const o = allOrders.find(x => x.player === pid);
-  if (o) byPlayer.set(pid, o);
+  // Moves at once: a unit that already moved this turn moves (or shoots) no more; it may still found a city or start a work
+  const done = new Set(state.movedNow ?? []);
+  if (o) byPlayer.set(pid, done.size ? { ...o, units: (o.units ?? []).map(uo => done.has(uo.unit) ? { unit: uo.unit, found: uo.found, work: uo.work } : uo) } : o);
   act(state, byPlayer);
+  delete state.movedNow;
   // what everyone sees changes as soon as someone moves
   for (const p of state.players) if (p.alive) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
   for (const u of unitsOf(state, pid)) u.moved = false;
@@ -4264,6 +4271,36 @@ export function playTurn(state: GameState, humanOrders: Orders[], ai: (state: Ga
     }
   }
   return state;
+}
+
+// ---------------------------------------------------------------- moves at once (optional, turn by turn only)
+
+export const instantMovesOn = (state: GameState) => sequentialOn(state) && !!state.settings.mechanics?.instantMoves;
+/**
+ * Moves at once: the active player's move orders are carried out right away, as they are given, instead of
+ * when the turn ends. Each unit moves once a turn (as far as its moves allow); battles on the way are fought there and then.
+ * Only moves: founding, shots and everything else still wait for the end of the turn. Returns whether anything moved.
+ */
+export function moveNow(state: GameState, o: Orders): boolean {
+  if (!instantMovesOn(state) || state.winner !== null) return false;
+  const pid = activePlayer(state);
+  if (o.player !== pid || !state.players[pid]?.alive) return false;
+  const done = new Set(state.movedNow ?? []);
+  const units = (o.units ?? []).filter(uo => uo.path?.length && !uo.found && uo.shoot === undefined && !done.has(uo.unit) && state.units[uo.unit]?.owner === pid)
+    .map(uo => ({ unit: uo.unit, path: uo.path }));
+  if (!units.length) return false;
+  const paid = affordableOrders(state, pid, units);
+  const go = actionPointsOn(state) ? units.filter(uo => paid.has(uo.unit)) : units;
+  if (!go.length) return false;
+  // events are tagged with the turn this player is taking (the step it will be counted as)
+  const step = state.step;
+  state.step = (step ?? 0) + 1;
+  act(state, new Map([[pid, { player: pid, units: go, cities: [] }]]));
+  state.step = step;
+  for (const uo of go) done.add(uo.unit);
+  state.movedNow = [...done];
+  for (const p of state.players) if (p.alive) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
+  return true;
 }
 
 export const realtimeOn = (state: GameState) => !sequentialOn(state) && !!state.settings.mechanics?.realtime;

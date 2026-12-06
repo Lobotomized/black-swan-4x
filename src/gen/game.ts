@@ -150,6 +150,8 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
   if (!out.mechanics.sequential) out.mechanics.health = false;
   // ranged attacks too
   if (!out.mechanics.sequential) out.mechanics.ranged = false;
+  // and moves at once
+  if (!out.mechanics.sequential) out.mechanics.instantMoves = false;
   // housing caps how far cities grow: it needs Population
   if (!out.mechanics.population) out.mechanics.housing = false;
   return out;
@@ -330,7 +332,7 @@ function diplomacyWords(m: Mechanics, tick = 10): string {
   const parts = [m.peace && 'peace treaties', m.trade && 'resource trade', m.lore && 'knowledge trade'].filter(Boolean) as string[];
   if (parts.length && m.civPacts && m.civTree && m.civTech && m.science && m.openTree) parts.push('Civ 5 agreements (open borders with Writing, research agreements with Philosophy, defensive pacts with Chivalry; without open borders no entering another realm\'s land in peace)');
   const diplo = parts.length ? `diplomacy: ${parts.join(', ')}` : 'no diplomacy';
-  return `${diplo}; ${m.sequential ? `turn by turn, ${m.health ? (m.civCombat ? `strength battles: 100 health, both sides hurt by the ratio of their strengths${m.civUnits ? '; the Civ 5 roster: a fixed army by era with its strengths, ranges, moves, costs and class bonuses' : ''}` : 'battles wear down health') : 'battles kill outright'}` : m.realtime ? `real time, a turn every ${tick} seconds` : 'everyone moves at once'}`;
+  return `${diplo}; ${m.sequential ? `turn by turn${m.instantMoves ? ' (moves happen at once)' : ''}, ${m.health ? (m.civCombat ? `strength battles: 100 health, both sides hurt by the ratio of their strengths${m.civUnits ? '; the Civ 5 roster: a fixed army by era with its strengths, ranges, moves, costs and class bonuses' : ''}` : 'battles wear down health') : 'battles kill outright'}` : m.realtime ? `real time, a turn every ${tick} seconds` : 'everyone moves at once'}`;
 }
 
 export function createGame(opts: NewGameOptions): GameState {

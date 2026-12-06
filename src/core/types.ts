@@ -492,6 +492,8 @@ export interface Mechanics {
   lore: boolean;
   /** Turn order: players act one after another (off = everyone plans at once, orders resolve together) */
   sequential: boolean;
+  /** Moves at once (only with turn-by-turn): a move order is carried out as soon as it is given, not when the turn ends */
+  instantMoves: boolean;
   /** Health battles (only with turn-by-turn): units and cities have health; a blow does attack roll minus defense roll */
   health: boolean;
   /** Real time: like simultaneous turns, but each turn resolves on a timer (never together with turn by turn) */
@@ -655,7 +657,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -995,6 +997,8 @@ export interface GameState {
   active?: number;
   /** turn-by-turn mode: how many single-player turns have been played (events are tagged with it) */
   step?: number;
+  /** Moves at once: the units that already moved during the active player's turn */
+  movedNow?: number[];
   /** false units shown to foes (decoy) */
   decoys?: { id: number; owner: number; type: string; tile: number; until: number }[];
 }

@@ -46,10 +46,23 @@ let buyingTile: { city: number; prices: Record<number, number> } | null = null;
 const cityFocus = new Map<number, CityFocus>();
 /** Action points: the units given an order this turn, in the order they were given (the engine pays for them in this order) */
 function acting(): number[] {
-  return [...new Set([...found, ...shots.keys(), ...[...paths].filter(([, p]) => p.length).map(([id]) => id)])];
+  return [...new Set([...found, ...shots.keys(), ...[...paths].filter(([, p]) => p.length).map(([id]) => id), ...(view?.units.filter(u => u.movedNow).map(u => u.id) ?? [])])];
+}
+/** Moves at once (turn by turn): a move order is carried out as soon as it is given. */
+function instant(): boolean {
+  return !!view?.mechanics.sequential && !!view.mechanics.instantMoves && !!session?.move;
+}
+/** Moves at once: send these moves now (and forget them as plans). */
+function moveNowAll(moves: { unit: number; path: number[] }[]) {
+  if (!view || !session?.move || !moves.length) return;
+  for (const m of moves) paths.delete(m.unit);
+  session.move({ player: view.me, units: moves, cities: [] });
 }
 /** Action points: may this unit take an order (it already has one, or there is a point left)? Says why not. */
-function canOrder(uid: number): boolean {
+function canOrder(uid: number, moving = true): boolean {
+  const moved = !!view?.units.find(u => u.id === uid)?.movedNow;
+  if (moved && moving) { toast('It has already moved this turn.', 2500); return false; }
+  if (moved) return true; // its action point is spent already
   const ap = view?.ap;
   if (!ap) return true;
   const a = acting();
@@ -151,7 +164,7 @@ function onSessionEvent(e: SessionEvent) {
 }
 
 function applyView(v: PlayerView) {
-  const animate = !!view && view.me === v.me && v.turn !== view.turn;
+  const animate = !!view && view.me === v.me && (v.turn !== view.turn || (!!v.mechanics.sequential && !!v.mechanics.instantMoves));
   const newTurn = !view || v.turn !== view.turn || v.me !== view.me || (v.turnOrder?.step ?? 0) !== (view.turnOrder?.step ?? 0);
   const hadView = !!view;
   view = v;
@@ -174,6 +187,8 @@ function applyView(v: PlayerView) {
       if (v.ap && acting().length >= v.ap.total) continue; // no point left this turn: it marches on next turn
       paths.set(uid, p);
     }
+    // Moves at once: on your own turn, units marching somewhere carry on at once
+    if (instant() && v.turnOrder?.active === v.me && v.winner === null) moveNowAll([...paths].filter(([, p]) => p.length).map(([unit, path]) => ({ unit, path })));
     if (!renderer.selectedUnit && !renderer.selectedCity) {
       // the first turn opens on the capital (or, with Start with a settler, on the settler that will found it)
       const home = v.cities.find(c => c.mine && c.capital)?.tile ?? (v.cities.some(c => c.mine) ? undefined : v.units.find(u => u.mine && u.canFoundHere !== undefined)?.tile ?? v.units.find(u => u.mine)?.tile);
@@ -218,7 +233,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁', winScience: '⚛', winCulture: '❦', winDiplo: '☮', evenEras: '☰', strategic: '⛓', bundles: '⧉',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪', religion: '☼', cityStates: '♖', worldCongress: '⚖', civGrowth: '⤴', civTerrain: '▦', civCombat: '⚔', civUnits: '♙', civTech: '⚗', civBuildings: '⌂', civWorks: '⚘', civDomination: '♛', civWonders: '⛩', civPace: '⏳', civFood: '❦', civTree: '⚛', civTechYields: '⊕', civEmbark: '⛵', civRoads: '═', civWorkerActions: '⚒', civPacts: '✍', civUpkeep: '⚖', civDeficit: '⚠', borderGrowth: '⛶',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪', religion: '☼', cityStates: '♖', worldCongress: '⚖', civGrowth: '⤴', civTerrain: '▦', civCombat: '⚔', civUnits: '♙', civTech: '⚗', civBuildings: '⌂', civWorks: '⚘', civDomination: '♛', civWonders: '⛩', civPace: '⏳', civFood: '❦', civTree: '⚛', civTechYields: '⊕', civEmbark: '⛵', civRoads: '═', civWorkerActions: '⚒', civPacts: '✍', civUpkeep: '⚖', civDeficit: '⚠', instantMoves: '➔', borderGrowth: '⛶',
 };
 let rulesKey = '';
 function drawRules() {
@@ -576,7 +591,7 @@ function focusTile(t: number) {
 /** Your units with nothing to do this turn: no move, no destination, not founding a city. */
 function idleUnits(): ViewUnit[] {
   if (!view) return [];
-  return view.units.filter(u => u.mine && u.carriedBy === undefined && u.movement > 0 && !found.has(u.id) && !workOrder.get(u.id) && !(u.working && !workOrder.has(u.id)) && !shots.has(u.id) && !paths.get(u.id)?.length && !goals.has(u.id)).sort((a, b) => a.id - b.id);
+  return view.units.filter(u => u.mine && u.carriedBy === undefined && u.movement > 0 && !u.movedNow && !found.has(u.id) && !workOrder.get(u.id) && !(u.working && !workOrder.has(u.id)) && !shots.has(u.id) && !paths.get(u.id)?.length && !goals.has(u.id)).sort((a, b) => a.id - b.id);
 }
 function drawIdle() {
   const b = $<HTMLButtonElement>('btn-idle');
@@ -723,11 +738,14 @@ function marchAll(tile: number) {
   for (const u of v.units.filter(x => x.mine && x.carriedBy === undefined && !found.has(x.id) && !shots.has(x.id) && x.tile !== tile).sort((a, b) => a.id - b.id)) {
     const p = planPath(u, tile);
     if (!p.length) { stuck++; continue; }
+    // Moves at once: a unit that has moved this turn sets off next turn
+    if (u.movedNow) { if (canStand(u, tile)) goals.set(u.id, tile); noPoints++; continue; }
     if (ap && !acting().includes(u.id) && acting().length >= ap.total) { noPoints++; goals.set(u.id, tile); continue; }
     paths.set(u.id, p);
     if (canStand(u, tile)) goals.set(u.id, tile); else goals.delete(u.id);
     sent++;
   }
+  if (instant()) moveNowAll([...paths].filter(([id, p]) => p.length && v.units.some(u => u.id === id && u.mine && !u.movedNow)).map(([unit, path]) => ({ unit, path })));
   toast(`${sent} ${sent === 1 ? 'unit heads' : 'units head'} there${noPoints ? `; ${noPoints} more set off as action points allow` : ''}${stuck ? `; ${stuck} can't find a way` : ''}.`, 4000);
   drawTop(); renderPanel();
 }
@@ -776,7 +794,7 @@ function onTap(tile: number) {
       if (!canOrder(sel.id)) return;
       found.delete(sel.id); workOrder.delete(sel.id);
       const p = planPath(sel, tile);
-      if (p.length) { paths.set(sel.id, p); if (canStand(sel, tile)) goals.set(sel.id, tile); else goals.delete(sel.id); }
+      if (p.length) { paths.set(sel.id, p); if (canStand(sel, tile)) goals.set(sel.id, tile); else goals.delete(sel.id); if (instant()) moveNowAll([{ unit: sel.id, path: p }]); }
       else toast(sel.domain === 'water' ? 'No known waterway there.' : 'No known way there.', 2000);
       renderPanel();
       return;
@@ -921,7 +939,7 @@ function unitPanel(u: ViewUnit): string {
     h += `<p class="muted">${st !== undefined ? `<b>Will shoot at ${esc(targetName(st))}</b> when the turn ends (tap it again to call the shot off).` : u.targets?.length ? `Shoots up to ${u.range} tiles. ${u.targets.length} ${u.targets.length === 1 ? 'foe is' : 'foes are'} in range (ringed in red): tap one to shoot instead of moving.` : `Shoots up to ${u.range} tiles; no foe in range and in sight now.`}</p>`;
   }
   const busy = !!u.workHere && !p?.length && (workOrder.has(u.id) ? !!workOrder.get(u.id) : !!u.working);
-  if (!shots.has(u.id) && !busy) h += `<p class="muted">${found.has(u.id) ? 'Will found a city here.' : p?.length ? `Moving ${p.length} step${p.length > 1 ? 's' : ''}${what ? ', ' + what : goals.get(u.id) !== last ? ' toward its destination' : ''}.` : `Holding. Tap a tile to move${t.carry ? '' : u.domain === 'water' ? ', or an enemy on the shore to strike it' : ''}.`}</p>`;
+  if (!shots.has(u.id) && !busy) h += `<p class="muted">${found.has(u.id) ? 'Will found a city here.' : p?.length ? `Moving ${p.length} step${p.length > 1 ? 's' : ''}${what ? ', ' + what : goals.get(u.id) !== last ? ' toward its destination' : ''}.` : u.movedNow ? 'Moved this turn.' : `Holding. Tap a tile to move${t.carry ? '' : u.domain === 'water' ? ', or an enemy on the shore to strike it' : ''}.`}</p>`;
   h += `<div class="row">`;
   const gl = goals.get(u.id);
   if (u.mine && gl !== undefined && gl !== u.tile) { const r = routeTo(u, gl); if (r.length) h += `<p class="muted small">Arrives in ${turnWord(turnsFor(u, r))}. The numbered rings on the map show where each turn ends.</p>`; }
@@ -1745,13 +1763,13 @@ function wirePanel() {
   const hold = document.getElementById('u-hold');
   if (hold && selection?.kind === 'unit') { const id = selection.id; hold.onclick = () => { paths.delete(id); goals.delete(id); shots.delete(id); renderPanel(); }; }
   if (selection?.kind === 'unit') { const id = selection.id; panel.querySelectorAll<HTMLButtonElement>('[data-work]').forEach(b => { b.onclick = () => {
-    if (!canOrder(id)) return;
+    if (!canOrder(id, false)) return;
     const u = view!.units.find(x => x.id === id), told = workOrder.get(id), now = told === undefined ? u?.working?.work : told || undefined;
     if (now === b.dataset.work) workOrder.set(id, ''); else { workOrder.set(id, b.dataset.work!); paths.delete(id); goals.delete(id); shots.delete(id); }
     drawTop(); renderPanel();
   }; }); }
   const fb = document.getElementById('u-found');
-  if (fb && selection?.kind === 'unit') { const id = selection.id; fb.onclick = () => { if (!canOrder(id)) return; found.add(id); shots.delete(id); paths.delete(id); goals.delete(id); renderPanel(); }; }
+  if (fb && selection?.kind === 'unit') { const id = selection.id; fb.onclick = () => { if (!canOrder(id, false)) return; found.add(id); shots.delete(id); paths.delete(id); goals.delete(id); renderPanel(); }; }
   const back = document.getElementById('pback');
   if (back && selection?.kind === 'card') { const b = selection.back; back.onclick = () => { selection = b; renderPanel(); }; }
   if (selection?.kind === 'city') {
@@ -2417,6 +2435,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   lore: { title: 'Knowledge trade', help: 'Offer discoveries you know for ones a rival knows: units, buildings, resources and insights.', off: 'Off: no trading of discoveries.' },
   sequential: { title: 'Turn order', help: 'Everyone plans at once and orders resolve together, or players take turns one after another and see each move before theirs.', off: 'Everyone plans at once; orders resolve together.', on: 'One after another: each player moves in turn; production and pondering happen at the end of each round.', labels: ['One after another', 'Simultaneous'] },
   realtime: { title: 'Real time', help: 'Turns resolve on a timer.', off: 'Off.' },
+  instantMoves: { title: 'Moves at once', help: 'Only with turn-by-turn play. As in Civilization: a move order is carried out as soon as you give it, and you see the unit go (and any battle on the way) without ending your turn. Each unit moves once a turn; founding, shots and everything else still happen when the turn ends.', off: 'Off: moves are planned and carried out when you end your turn.' },
   ranged: { title: 'Ranged attacks', help: 'Only with turn-by-turn play. An archer-like unit in every tier (and a warship or two) shoots at a foe up to 2 or 3 tiles away instead of moving, and cities with walls shoot up to 2 tiles. Our dice decide it: the shooter\'s Attack die (a city\'s wall die) against the target\'s Defense die, ties to the target. The target cannot strike back, so a miss costs nothing. A hit destroys a unit (with health battles: does the difference as damage) and cracks or wears down a city, but a shot never takes one.', off: 'Off: every fight is face to face.' },
   health: { title: 'Battles', help: 'Only with turn-by-turn play. Normal: the loser of a fight dies. Health: units (8) and cities (12) have health; a blow does the attack roll minus the defense roll.', off: 'Normal: the loser of a fight is destroyed.', on: 'Health: blows wear units and cities down; they mend a little each round.', labels: ['Health', 'Normal'] },
   winConquest: { title: 'Conquest', help: 'Take every rival capital.', off: 'Off: a lost capital moves to the next city; a realm is out only when it has no cities left.' },
@@ -2649,7 +2668,7 @@ function showMenu() {
     <section class="menu-sec"><h2>Expansion</h2>${toggleRow('settlerStart')}${toggleRow('startUnits')}${toggles.startUnits !== false ? settingRow('startUnits') : ''}${toggleRow('basicUnits')}${toggles.basicUnits !== false ? settingRow('basicUnits') : ''}${toggleRow('wideCost')}${toggles.wideCost !== false ? settingRow('wideCost') : ''}${toggleRow('cityCap')}${toggles.cityCap !== false ? settingRow('cityCap') : ''}${toggleRow('settlerCost')}${toggles.settlerCost !== false ? settingRow('settlerGrowth') : ''}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('civTerrain')}${toggleRow('civPace')}${toggleRow('civBuildings')}${toggleRow('civWorks')}${toggleRow('civWonders')}${toggleRow('strategic')}${toggles.strategic !== false ? settingRow('strategic') : ''}${toggleRow('cityStates')}${toggles.cityStates !== false ? settingRow('cityStates') : ''}${toggleRow('ruins')}${toggleRow('naturalWonders')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
-    <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}<div class="${toggles.health === false || toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('civCombat')}${toggleRow('civUnits')}</div>${toggleRow('ranged')}</div>${toggleRow('support')}${toggleRow('siegeEngines')}${toggleRow('razeCities')}</section>
+    <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('instantMoves')}</div>${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}<div class="${toggles.health === false || toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('civCombat')}${toggleRow('civUnits')}</div>${toggleRow('ranged')}</div>${toggleRow('support')}${toggleRow('siegeEngines')}${toggleRow('razeCities')}</section>
     <section class="menu-sec"><h2>Diplomacy</h2>
       <div class="setting"><div class="setting-head"><span class="setting-title">Quick pick</span><span class="setting-help">Each part below is its own On / Off / Random.</span></div>
         <div class="chips"><button class="chip-opt" data-diplo="true">All on</button><button class="chip-opt" data-diplo="false">All off</button><button class="chip-opt" data-diplo="random">Random subset</button></div></div>

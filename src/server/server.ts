@@ -10,7 +10,7 @@ import { extname, join, normalize } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { decideOrders } from '../ai/ai';
-import { activePlayer, awaiting, cleanDiplomacy, playTurn, realtimeOn, resolveTurn, sequentialOn } from '../core/engine';
+import { activePlayer, awaiting, cleanDiplomacy, moveNow, playTurn, realtimeOn, resolveTurn, sequentialOn } from '../core/engine';
 import type { GridShape } from '../core/grid';
 import type { GameState, Mechanics, Orders, SettingChoice, ToggleChoice, VictorySettings, MonsterSettings } from '../core/types';
 import { DEFAULT_VICTORY, DEFAULT_EXPANSION, type ExpansionSettings, isChoice, isToggle, MECHANIC_IDS, STATE_VERSION } from '../core/types';
@@ -232,6 +232,20 @@ function onMessage(ws: WebSocket, raw: string) {
     if (!awaiting(room.state).includes(s.seat)) return; // turn by turn: not your turn
     room.pending.set(s.seat, cleanOrders(s.seat, o));
     return tryResolve(room);
+  }
+  if (t === 'move') {
+    // Moves at once (turn by turn): the active player's move orders, carried out right away
+    const s = sockets.get(ws);
+    const room = s && rooms.get(s.room);
+    if (!s || !room?.state || room.state.winner !== null) return;
+    const o = msg.orders as Orders;
+    if (!o || typeof o !== 'object' || !Array.isArray(o.units)) return;
+    if (!awaiting(room.state).includes(s.seat) || room.pending.has(s.seat)) return;
+    const units = o.units.slice(0, 500).filter(u => u && Number.isInteger(u.unit) && Array.isArray(u.path))
+      .map(u => ({ unit: u.unit, path: u.path!.slice(0, 200).filter(x => Number.isInteger(x)) }));
+    if (!moveNow(room.state, { player: s.seat, units, cities: [] })) return;
+    saveRoom(room);
+    return sendViews(room);
   }
   if (t === 'draft') {
     // real time: orders as they stand, used if the clock runs out before the player ends the turn
