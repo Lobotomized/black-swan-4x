@@ -620,6 +620,10 @@ export interface Mechanics {
   civRoads: boolean;
   /** Civ 5 worker actions (with the Civ 5 tech tree and Workers): pastures, plantations, camps, quarries and oil wells on resources, and clearing forest, jungle and marsh */
   civWorkerActions: boolean;
+  /** Civ 5 upkeep (with Gold): a few units are free, and each unit past them costs a little more, rising over the turns */
+  civUpkeep: boolean;
+  /** Civ 5 deficit (with Gold): an empty treasury takes its shortfall from Science (or culture); units are disbanded only after several turns in debt */
+  civDeficit: boolean;
   /** Growing borders: each city gathers culture of its own and claims one more tile at a time, out to 3 tiles away */
   borderGrowth: boolean;
   /** Kinds of land: grassland, plains, tundra, snow, jungle, marsh, flood plains, oases, coast and ocean, each with its own yields */
@@ -649,7 +653,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civUpkeep: false, civDeficit: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -675,8 +679,9 @@ export const BASIC_UNITS_RANGE: [number, number] = [1, 4];
 export const WIDE_COST_RANGE: [number, number] = [1, 20];
 export const STRATEGIC_RANGE: [number, number] = [1, 6]; // units per source
 export const CITY_STATES_RANGE: [number, number] = [1, 12]; // how many
-export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number }
-export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4 };
+export const FREE_UNITS_RANGE: [number, number] = [0, 6]; // Civ 5 upkeep: units free of gold upkeep
+export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number }
+export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2 };
 export interface VictorySettings { dominionPct: number; holdTurns: number; scoreTurns: number; foodSurplus: number; stockpile: number; /** Science victory only */ sciencePct?: number; /** Culture victory only */ cultureBranches?: number; /** Diplomacy victory only */ diploTurns?: number }
 export const DEFAULT_VICTORY: Required<VictorySettings> = { dominionPct: 50, holdTurns: 10, scoreTurns: 150, foodSurplus: 20, stockpile: 500, sciencePct: 90, cultureBranches: 5, diploTurns: 40 };
 /** Real time: seconds between turns. */
@@ -808,6 +813,8 @@ export interface PlayerState {
   governedSince?: number;
   /** Gold: the treasury */
   gold?: number;
+  /** Civ 5 deficit: rounds in a row the realm could not pay its upkeep */
+  debtTurns?: number;
   /** Characters: the reigning ruler (a character id) and the realm's ruling house */
   ruler?: number;
   house?: string;
@@ -1026,6 +1033,8 @@ export interface GameSettings {
   wideCost?: number;
   /** Strategic resources: how many units each source of a resource supports (only with that option) */
   strategicPer?: number;
+  /** Civ 5 upkeep: how many units each realm keeps free of gold upkeep (only with that option) */
+  freeUnits?: number;
   /** roaming monsters, when any are in play */
   monsters?: MonsterSettings;
   /** late-game pressure: from this turn on, every `erosionEvery` turns each city's walls lose their highest face */

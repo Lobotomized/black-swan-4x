@@ -3250,6 +3250,22 @@ export function unitUpkeep(state: GameState, typeId: string): number {
   if (!d || d.monster || d.canFound) return 0;
   return d.tier >= 3 ? 2 : 1;
 }
+/** Civ 5 upkeep (with Gold): a few units free, each one past them a little dearer, all of it rising over the turns. */
+export const civUpkeepOn = (state: GameState) => !!state.settings.mechanics?.civUpkeep && goldOn(state);
+/** Civ 5 deficit (with Gold): an empty treasury takes the shortfall from research (or culture); units go only after DEBT_TURNS rounds in debt. */
+export const civDeficitOn = (state: GameState) => !!state.settings.mechanics?.civDeficit && goldOn(state);
+export const DEBT_TURNS = 5;
+/**
+ * Gold all of a realm's units cost each turn. Without Civ 5 upkeep: the sum of each unit's cost.
+ * With it: the first freeUnits units that cost gold are free; past them, 1 gold a unit plus 1 for every 4 of them,
+ * times (100 + turn)% (rounded down), so a few early units cost nothing and a big army grows dear.
+ */
+export function unitsUpkeep(state: GameState, pid: number, units = unitsOf(state, pid)): number {
+  const paying = units.filter(u => unitUpkeep(state, u.type) > 0);
+  if (!civUpkeepOn(state)) return paying.reduce((n, u) => n + unitUpkeep(state, u.type), 0);
+  const paid = Math.max(0, paying.length - (state.settings.freeUnits ?? 2));
+  return Math.floor((paid + Math.floor(paid / 4)) * (100 + state.turn) / 100);
+}
 /** Gold a building costs each turn: the first tier and wonders nothing, the rest 1. */
 export function buildingUpkeep(state: GameState, id: string): number {
   const d = state.content.buildings[id];
@@ -3286,8 +3302,8 @@ export function goldBreakdown(state: GameState, p: PlayerState): { income: GoldP
   if (linked) income.push({ label: 'cities joined to the capital by road', amount: linked });
   const minorGold = cityStatesOn(state) ? minorBonus(state, p, 'gold') : 0;
   if (minorGold) income.push({ label: 'city-states', amount: minorGold });
-  const units = unitsOf(state, p.id).reduce((n, u) => n + unitUpkeep(state, u.type), 0);
-  if (units) upkeep.push({ label: 'units', amount: units });
+  const units = unitsUpkeep(state, p.id);
+  if (units) upkeep.push({ label: civUpkeepOn(state) ? `units (${state.settings.freeUnits ?? 2} free)` : 'units', amount: units });
   const blds = cities.reduce((n, c) => n + c.buildings.reduce((m, b) => m + buildingUpkeep(state, b), 0), 0);
   if (blds) upkeep.push({ label: 'buildings', amount: blds });
   const net = income.reduce((n, x) => n + x.amount, 0) - upkeep.reduce((n, x) => n + x.amount, 0);
@@ -3332,20 +3348,47 @@ export function buyableTiles(state: GameState, c: City, terr = territory(state))
   }
   return out;
 }
-/** Pay upkeep; when the treasury can't, disband units (the costliest first) until it can. */
+/** Pay upkeep; when the treasury can't, disband units (the costliest first) until it can (with Civ 5 deficit, see payDeficit). */
 function payGold(state: GameState, p: PlayerState) {
   const gb = goldBreakdown(state, p);
   p.gold = (p.gold ?? 0) + gb.net;
+  if (civDeficitOn(state)) return payDeficit(state, p);
   const lost: string[] = [];
   while (p.gold < 0) {
-    const u = unitsOf(state, p.id).filter(x => unitUpkeep(state, x.type) > 0 && x.carriedBy === undefined).sort((a, b) => unitUpkeep(state, b.type) - unitUpkeep(state, a.type) || b.id - a.id)[0];
+    const u = disbandable(state, p);
     if (!u) break;
-    p.gold += unitUpkeep(state, u.type);
+    const before = unitsUpkeep(state, p.id);
     lost.push(state.content.units[u.type].name);
     killUnit(state, u);
+    p.gold += before - unitsUpkeep(state, p.id);
   }
   if (p.gold < 0) p.gold = 0;
   if (lost.length) event(state, 'gold', `${p.name} could not pay its upkeep: ${lost.length === 1 ? `a ${lost[0]} was` : `${lost.length} units were`} disbanded.`, [p.id], undefined, { disbanded: lost.length });
+}
+/** The unit a realm that can't pay disbands first: the costliest, then the newest (none while units cost nothing). */
+function disbandable(state: GameState, p: PlayerState): Unit | undefined {
+  if (!unitsUpkeep(state, p.id)) return undefined;
+  return unitsOf(state, p.id).filter(x => unitUpkeep(state, x.type) > 0 && x.carriedBy === undefined).sort((a, b) => unitUpkeep(state, b.type) - unitUpkeep(state, a.type) || b.id - a.id)[0];
+}
+/**
+ * Civ 5 deficit: the treasury stops at 0 and the gold it is short comes out of research toward the current
+ * discovery (with Science; otherwise out of stored culture). After DEBT_TURNS rounds in a row in debt, one unit
+ * is disbanded each round until the realm pays its way again; the round before, a warning.
+ */
+function payDeficit(state: GameState, p: PlayerState) {
+  if (p.gold! >= 0) { delete p.debtTurns; return; }
+  const short = -p.gold!;
+  p.gold = 0;
+  p.debtTurns = (p.debtTurns ?? 0) + 1;
+  let from = '';
+  if (scienceOn(state) && p.research) { p.research.progress = Math.max(0, p.research.progress - short); from = ', taken from its research'; }
+  else if (cultureOn(state)) { p.culture = Math.max(0, (p.culture ?? 0) - short); from = ', taken from its culture'; }
+  const u = p.debtTurns >= DEBT_TURNS ? disbandable(state, p) : undefined;
+  if (u) {
+    const name = state.content.units[u.type].name;
+    killUnit(state, u);
+    event(state, 'gold', `${p.name} has been in debt for ${p.debtTurns} rounds (${short} gold short${from}): a ${name} was disbanded.`, [p.id], undefined, { disbanded: 1 });
+  } else event(state, 'gold', `${p.name}'s treasury is empty: ${short} gold short${from}.${p.debtTurns === DEBT_TURNS - 1 && disbandable(state, p) ? ' Next round in debt, a unit will be disbanded.' : ''}`, [p.id]);
 }
 
 // ---------------------------------------------------------------- Civics as choices
