@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION } from '../src/core/engine';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
 import type { GameState } from '../src/core/types';
 
@@ -294,5 +294,38 @@ describe('several unlocks a discovery', () => {
     resolveTurn(s, [{ player: 0, units: [], cities: [], ponder: '', research: L.id } as never, { player: 1, units: [], cities: [], ponder: '' }]);
     expect(p.known).toContain(L.id);
     for (const b of L.bundle!) expect(p.known).toContain(b);
+  });
+});
+
+describe('empire-wide happiness', () => {
+  it('off: no mood, no golden ages', () => {
+    const s = createGame({ seed: 7, players: two });
+    expect(s.events[0].text).not.toMatch(/happiness/);
+    for (let i = 0; i < 5; i++) resolveTurn(s, []);
+    expect(s.players.every(p => p.golden === undefined)).toBe(true);
+    expect(happinessProduction(s, 0)).toBe(0);
+  });
+
+  it('every city weighs on it; unhappy realms build slower and, very unhappy, raise no settlers', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { happiness: true } });
+    expect(s.events[0].text).toMatch(/empire-wide happiness/);
+    const c = citiesOf(s, 0)[0], h0 = happinessOf(s, 0).total;
+    addCity(s);
+    expect(happinessOf(s, 0).total).toBe(h0 - UNHAPPY_CITY);
+    while (happinessOf(s, 0).total > VERY_UNHAPPY) addCity(s);
+    expect(happinessProduction(s, 0)).toBeLessThan(0);
+    expect(buildBlocker(s, s.players[0], c, `unit:${s.content.settler}`)).toMatch(/unhappy/);
+  });
+
+  it('a happy realm gathers its surplus into a golden age', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { happiness: true } });
+    const h = happinessOf(s, 0).total;
+    expect(h).toBeGreaterThan(0);
+    s.players[0].golden = { points: goldenNeed(0) - 1, ages: 0 };
+    resolveTurn(s, []);
+    expect(s.players[0].golden!.ages).toBe(1);
+    expect(inGoldenAge(s, 0)).toBe(true);
+    expect(happinessProduction(s, 0)).toBeGreaterThanOrEqual(GOLDEN_PRODUCTION - 50);
+    expect(s.events.some(e => e.kind === 'golden')).toBe(true);
   });
 });

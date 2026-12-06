@@ -566,6 +566,8 @@ export interface Mechanics {
   strategic: boolean;
   /** Several unlocks a discovery: discoveries of a tier are bundled in twos or threes; learning one learns them all */
   bundles: boolean;
+  /** Empire-wide happiness: one realm-wide mood from luxuries and wonders against the weight of cities; unhappy realms slow, happy ones build up to golden ages */
+  happiness: boolean;
 }
 export const DEFAULT_MECHANICS: Mechanics = {
   food: true, fog: true, peace: false, trade: false, lore: false, sequential: false, health: false, realtime: false,
@@ -573,7 +575,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -681,6 +683,8 @@ export interface PonderState {
 
 export interface PlayerState {
   /** Start with a settler: true until this realm founds its first city (it is not ended, nor starved, meanwhile) */
+  /** Empire-wide happiness: golden-age points stored, ages had so far, and the turn the current golden age ends */
+  golden?: { points: number; ages: number; until?: number };
   settling?: boolean;
   id: number;
   name: string;
