@@ -5,7 +5,7 @@ import { Grid } from './grid';
 import { CIV_SCALE } from './types';
 import { Rng } from './rng';
 import type {
-  Action, Adjacency, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders,
+  Action, Adjacency, City, Condition, Content, Deal, DealRecord, DealTerms, DiploOrder, Die, Domain, Effect, Face, GameEvent, GameState, Mechanics, Orders, Pact, PactKind,
   DieKind, KnowledgeDef, PlayerState, SpellCast, SpellMods, Terrain, Topic, Trigger, Unit, UnitOrder, UnitTypeDef, WorkDef,
 } from './types';
 import { LAND_YIELD, type MinorKind, GIFTS, type Gift, GREAT_KINDS, type GreatKind, CITY_FOCI, type CityFocus, SEASONS, DEFAULT_SEASON_LENGTH, type Season, type Lane, CULTURE_PER_CITY, CITY_HP, DEFAULT_VICTORY, PEACE_TURNS, TERRAINS, UNIT_HP, GOVERNMENT_COOLDOWN, AXES, AXIS_LIMIT, POLE_STEPS, type CivicDef, GOLD_PER_CITY, GOLD_CAPITAL, GOLD_PER_PRODUCTION, type SlotKind, type Character, STATS, STAT_MAX } from './types';
@@ -2738,6 +2738,7 @@ type Outcome = 'a' | 'b' | 'tie' | 'escape';
  */
 function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault', prevA: number, prevB: number): Outcome {
   const flags = newFlags();
+  if (mode === 'assault') callAllies(state, a.owner, b.owner);
   const pa = state.players[a.owner], pb = state.players[b.owner];
   for (const p of [pa, pb]) for (const u of [a, b]) if (!p.seenUnitTypes.includes(u.type)) p.seenUnitTypes.push(u.type);
   // ambush: a unit holding still strikes first at whoever walks in
@@ -2888,6 +2889,7 @@ function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault
  * the ability against a unit on adjacent water. Neither side moves; attack vs defense, ties to the defender.
  */
 function strike(state: GameState, a: Unit, b: Unit) {
+  callAllies(state, a.owner, b.owner);
   const pa = state.players[a.owner], pb = state.players[b.owner];
   for (const p of [pa, pb]) for (const u of [a, b]) if (!p.seenUnitTypes.includes(u.type)) p.seenUnitTypes.push(u.type);
   const flags = newFlags();
@@ -2965,6 +2967,7 @@ function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit,
   const pa = state.players[pid];
   const who = shooter ? `${state.content.units[shooter.type].name} (${pa.name})` : `${fromCity!.name} (${pa.name})`;
   const target = unitAt(state, tile), city = cityAt(state, tile);
+  if (target || city) callAllies(state, pid, (target ?? city)!.owner);
   if (target) {
     const pb = state.players[target.owner];
     for (const p of [pa, pb]) for (const u of [shooter, target]) if (u && !p.seenUnitTypes.includes(u.type)) p.seenUnitTypes.push(u.type);
@@ -3041,6 +3044,7 @@ function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit,
 
 /** A water unit bombards a coastal city: it can crack walls, never take the city. */
 function bombardCity(state: GameState, u: Unit, city: City) {
+  callAllies(state, u.owner, city.owner);
   const pa = state.players[u.owner], pd = state.players[city.owner];
   const ra = roll(state, u.attack, elementPenalty(state, u));
   const rd = roll(state, city.defense);
@@ -3077,6 +3081,7 @@ function bombardCity(state: GameState, u: Unit, city: City) {
 
 function cityAssault(state: GameState, u: Unit, city: City, prev: number): boolean {
   if (isMonster(state, u)) { monsterRaid(state, u, city, prev); return false; }
+  callAllies(state, u.owner, city.owner);
   const pa = state.players[u.owner], pd = state.players[city.owner];
   const ra = roll(state, u.attack, elementPenalty(state, u));
   ra.value += breachOf(state, u);
@@ -3614,7 +3619,10 @@ export function validPath(state: GameState, u: Unit, path: number[]): number[] {
   const out: number[] = [];
   let cur = u.tile, spent = 0;
   const max = moveAllowance(state, u);
+  const terr = civPactsOn(state) ? territory(state) : undefined;
   for (const t of path) {
+    // Civ 5 agreements: no stepping into another realm's land in peace without open borders
+    if (terr && closedTo(state, u, cur, t, terr)) break;
     // Roads: a step along a road costs less than a whole move
     if (spent >= max - 1e-9) break;
     if (!grid.isAdjacent(cur, t)) break;
@@ -4550,6 +4558,7 @@ function endRound(state: GameState) {
     p.ponderMods = p.ponderMods.filter(m => m.until === 0 || m.until >= state.turn);
     if (p.foodMods) p.foodMods = p.foodMods.filter(m => m.until === 0 || m.until >= state.turn);
   }
+  upkeepPacts(state);
   startOfTurnUpkeep(state);
   for (const u of Object.values(state.units)) { u.tempMove = 0; u.startTile = u.tile; u.startCarrier = u.carriedBy; }
   for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) {
@@ -4703,7 +4712,7 @@ function termsProblem(state: GameState, giver: number, taker: number, t: DealTer
   return null;
 }
 /** Is this deal possible right now? Returns the problem, or null. */
-export function dealProblem(state: GameState, d: Pick<Deal, 'from' | 'to' | 'peace' | 'give' | 'take'>): string | null {
+export function dealProblem(state: GameState, d: Pick<Deal, 'from' | 'to' | 'peace' | 'give' | 'take'> & { pact?: PactKind }): string | null {
   const a = state.players[d.from], b = state.players[d.to];
   if (!a || !b || a.id === b.id || !a.alive || !b.alive) return 'no such realm';
   if (a.minor || b.minor) return 'city-states make no deals: give them gold instead';
@@ -4714,13 +4723,15 @@ export function dealProblem(state: GameState, d: Pick<Deal, 'from' | 'to' | 'pea
     if (!atWar(state, a.id, b.id)) return 'already at peace';
     if ((a.truceCooldown[b.id] ?? 0) > state.turn) return `a new peace can't be made before turn ${a.truceCooldown[b.id]}`;
   }
-  if (!d.peace && termsEmpty(d.give) && termsEmpty(d.take)) return 'an empty offer';
+  if (d.pact !== undefined) { const why = pactProblem(state, a, b, d.pact, d.peace); if (why) return why; }
+  if (!d.peace && !d.pact && termsEmpty(d.give) && termsEmpty(d.take)) return 'an empty offer';
   return termsProblem(state, a.id, b.id, d.give) ?? termsProblem(state, b.id, a.id, d.take);
 }
 
-function addDeal(state: GameState, d: Pick<Deal, 'from' | 'to' | 'peace' | 'give' | 'take'>): Deal {
+function addDeal(state: GameState, d: Pick<Deal, 'from' | 'to' | 'peace' | 'give' | 'take'> & { pact?: PactKind }): Deal {
   const deal: Deal = { id: state.nextId++, from: d.from, to: d.to, give: clean(d.give), take: clean(d.take), made: state.turn, expires: state.turn + DEAL_OPEN };
   if (d.peace) deal.peace = d.peace;
+  if (d.pact) deal.pact = d.pact;
   (state.deals ??= []).push(deal);
   return deal;
 }
@@ -4733,13 +4744,14 @@ function clean(t: DealTerms | undefined): DealTerms {
 }
 
 /** Plain words for a deal, from the offering side. */
-export function dealText(state: GameState, d: Pick<Deal, 'from' | 'to' | 'peace' | 'give' | 'take'>): string {
+export function dealText(state: GameState, d: Pick<Deal, 'from' | 'to' | 'peace' | 'give' | 'take'> & { pact?: PactKind }): string {
   const part = (t: DealTerms) => [
     ...Object.entries(t.resources ?? {}).map(([r, n]) => `${n} ${state.content.resources[r]?.name ?? r}`),
     ...(t.knowledge ?? []).map(k => state.content.knowledge[k]?.name ?? k),
   ].join(', ');
   const bits: string[] = [];
   if (d.peace) bits.push(`peace for ${d.peace} turns`);
+  if (d.pact) bits.push(`${PACT_NAME[d.pact].toLowerCase()} for ${PACT_TURNS} turns${d.pact === 'research' && researchAgreementCost(state, d.from, d.to) ? ` (each pays ${researchAgreementCost(state, d.from, d.to)} gold)` : ''}`);
   if (!termsEmpty(d.give)) bits.push(`${state.players[d.from].name} gives ${part(d.give)}`);
   if (!termsEmpty(d.take)) bits.push(`${state.players[d.to].name} gives ${part(d.take)}`);
   return bits.join('; ');
@@ -4766,6 +4778,103 @@ function receive(state: GameState, giver: PlayerState, taker: PlayerState, t: De
   }
 }
 
+// ---- Civ 5 agreements (optional, with the Civ 5 tech tree)
+
+/**
+ * Civ 5 agreements, as in Civ 5: two realms that both know Writing may sign Open Borders (without it, neither may
+ * enter the other's land in peace); with Philosophy, a Research Agreement (each pays gold, and when it ends each
+ * gains research worth a discovery); with Chivalry, a Defensive Pact (whoever attacks one is at war with both).
+ * Each lasts 30 turns, and keeps the peace between the two while it holds.
+ */
+export const civPactsOn = (state: GameState) => !!state.settings.mechanics?.civPacts && !!state.content.knowledge.cv0?.model && anyDiplomacy(state);
+export const PACT_KINDS: PactKind[] = ['borders', 'research', 'defense'];
+export const PACT_TECH: Record<PactKind, string> = { borders: 'Writing', research: 'Philosophy', defense: 'Chivalry' };
+export const PACT_NAME: Record<PactKind, string> = { borders: 'Open borders', research: 'A research agreement', defense: 'A defensive pact' };
+export const PACT_TURNS = 30;
+export const pactBetween = (state: GameState, a: number, b: number, kind: PactKind) =>
+  (state.pacts ?? []).find(x => x.kind === kind && ((x.a === a && x.b === b) || (x.a === b && x.b === a)) && x.until > state.turn);
+/** The era (1-8) of the furthest discovery a realm knows. */
+function civEra(state: GameState, p: PlayerState): number {
+  let era = 1;
+  for (const k of p.known) { const d = state.content.knowledge[k]; if (d?.col !== undefined && d.tier > era) era = d.tier; }
+  return era;
+}
+/** What each side pays for a research agreement: 50 gold an era of the further-on of the two (none without Gold). */
+export function researchAgreementCost(state: GameState, a: number, b: number): number {
+  if (!goldOn(state)) return 0;
+  return 50 * Math.max(civEra(state, state.players[a]), civEra(state, state.players[b]));
+}
+/** Can these two sign this agreement now? (peace: a peace signed in the same deal) */
+export function pactProblem(state: GameState, a: PlayerState, b: PlayerState, kind: PactKind, peace?: number): string | null {
+  if (!civPactsOn(state)) return 'agreements are off in this match';
+  if (!PACT_KINDS.includes(kind)) return 'unknown agreement';
+  const tech = civTechId(state, PACT_TECH[kind]);
+  if (!tech) return 'unknown agreement';
+  for (const p of [a, b]) if (!p.known.includes(tech)) return `${p.name} must know ${state.content.knowledge[tech].name}`;
+  if (atWar(state, a.id, b.id) && !peace) return 'only realms at peace sign agreements';
+  if (pactBetween(state, a.id, b.id, kind)) return `${PACT_NAME[kind].toLowerCase()} already holds`;
+  const cost = kind === 'research' ? researchAgreementCost(state, a.id, b.id) : 0;
+  for (const p of [a, b]) if (cost && (p.gold ?? 0) < cost) return `${p.name} has less than ${cost} gold`;
+  return null;
+}
+function signPact(state: GameState, a: PlayerState, b: PlayerState, kind: PactKind) {
+  const until = state.turn + PACT_TURNS;
+  if (kind === 'research') { const cost = researchAgreementCost(state, a.id, b.id); a.gold = (a.gold ?? 0) - cost; b.gold = (b.gold ?? 0) - cost; }
+  (state.pacts ??= []).push({ kind, a: a.id, b: b.id, until });
+  // an agreement keeps the peace while it holds
+  if (!(a.truces[b.id] >= until)) { a.truces[b.id] = until; b.truces[a.id] = until; }
+  a.truceCooldown[b.id] = b.truceCooldown[a.id] = Math.max(a.truceCooldown[b.id] ?? 0, until + PEACE_COOLDOWN);
+}
+/** Research worth one discovery: the cost of the cheapest one open to the realm now. */
+function researchPayout(state: GameState, p: PlayerState): number {
+  const open = Object.keys(state.content.knowledge).filter(id => researchable(state, p, id)).map(id => researchCost(state, p, id));
+  return open.length ? Math.min(...open) : 0;
+}
+/** Start of a turn: agreements that have run out end; a research agreement pays both sides. */
+function upkeepPacts(state: GameState) {
+  if (!state.pacts?.length) return;
+  const keep: Pact[] = [];
+  for (const x of state.pacts) {
+    const a = state.players[x.a], b = state.players[x.b];
+    if (!a.alive || !b.alive) continue;
+    if (x.until > state.turn) { keep.push(x); continue; }
+    if (x.kind === 'research') {
+      const got = [a, b].map(p => { const n = researchPayout(state, p); if (n > 0) (p.research ??= { target: '', progress: 0 }).progress += n; return n; });
+      event(state, 'deal', `The research agreement between ${a.name} and ${b.name} ends: ${a.name} gains ${got[0]} research, ${b.name} ${got[1]}.`, [a.id, b.id]);
+    } else event(state, 'deal', `${PACT_NAME[x.kind]} between ${a.name} and ${b.name} ends.`, [a.id, b.id]);
+  }
+  state.pacts = keep;
+}
+/** Defensive pacts: whoever attacks a realm is at war with every realm sworn to defend it. */
+export function callAllies(state: GameState, attacker: number, defender: number) {
+  if (!state.pacts?.length || attacker === defender) return;
+  for (const x of state.pacts) {
+    if (x.kind !== 'defense' || x.until <= state.turn || (x.a !== defender && x.b !== defender)) continue;
+    const ally = x.a === defender ? x.b : x.a;
+    if (ally === attacker || !atWar(state, attacker, defender)) continue;
+    const p = state.players[attacker], q = state.players[ally];
+    if (!(p.truces[ally] > state.turn)) continue;
+    delete p.truces[ally]; delete q.truces[attacker];
+    // the attacker breaks every agreement it had with the ally
+    state.pacts = state.pacts.filter(y => !((y.a === attacker && y.b === ally) || (y.a === ally && y.b === attacker)));
+    event(state, 'war', `${q.name} honours its defensive pact with ${state.players[defender].name} and goes to war with ${p.name}.`, [attacker, ally, defender]);
+    return callAllies(state, attacker, defender);
+  }
+}
+/** Open borders: in peace, a realm's units may not step into another major realm's land without them. */
+function closedTo(state: GameState, u: Unit, from: number, to: number, terr: Int32Array): boolean {
+  const c = closedLand(state, u.owner, to, terr);
+  return c !== undefined && !(terr[from] >= 0 && state.cities[terr[from]]?.owner === c);
+}
+/** Open borders: the realm whose land this is, if this realm may not enter it now (in peace, without open borders). */
+export function closedLand(state: GameState, pid: number, tile: number, terr: Int32Array): number | undefined {
+  const c = terr[tile] >= 0 ? state.cities[terr[tile]] : undefined;
+  if (!c || c.owner === pid) return undefined;
+  const me = state.players[pid], them = state.players[c.owner];
+  if (!me || !them || me.wild || me.minor || them.wild || them.minor || atWar(state, pid, c.owner)) return undefined;
+  return pactBetween(state, pid, c.owner, 'borders') ? undefined : c.owner;
+}
+
 function executeDeal(state: GameState, d: Deal) {
   const a = state.players[d.from], b = state.players[d.to];
   if (d.peace) {
@@ -4775,6 +4884,7 @@ function executeDeal(state: GameState, d: Deal) {
   }
   receive(state, a, b, d.give);
   receive(state, b, a, d.take);
+  if (d.pact) signPact(state, a, b, d.pact);
   event(state, 'deal', `${a.name} and ${b.name} agreed: ${dealText(state, d)}.`, [], undefined, { deal: d.id, from: a.id, to: b.id });
 }
 
@@ -4794,7 +4904,10 @@ export function cleanDiplomacy(x: unknown): DiploOrder[] {
     if (!raw || typeof raw !== 'object') continue;
     const o = raw as Record<string, unknown>;
     if ((o.kind === 'accept' || o.kind === 'decline') && int(o.deal) !== undefined) out.push({ kind: o.kind, deal: int(o.deal)! });
-    else if (o.kind === 'offer' && int(o.to) !== undefined) out.push({ kind: 'offer', to: int(o.to)!, peace: int(o.peace), give: terms(o.give), take: terms(o.take) });
+    else if (o.kind === 'offer' && int(o.to) !== undefined) {
+      const pact = typeof o.pact === 'string' && (PACT_KINDS as string[]).includes(o.pact) ? o.pact as PactKind : undefined;
+      out.push({ kind: 'offer', to: int(o.to)!, peace: int(o.peace), ...(pact ? { pact } : {}), give: terms(o.give), take: terms(o.take) });
+    }
   }
   return out;
 }
@@ -4833,7 +4946,7 @@ function resolveDiplomacy(state: GameState, byPlayer: Map<number, Orders>) {
     for (const x of o.diplomacy ?? []) {
       if (x.kind !== 'offer') continue;
       if (state.deals.filter(d => d.from === pid).length >= MAX_OPEN_OFFERS) break;
-      const d = { from: pid, to: x.to, peace: x.peace, give: x.give ?? {}, take: x.take ?? {} };
+      const d = { from: pid, to: x.to, peace: x.peace, pact: x.pact, give: x.give ?? {}, take: x.take ?? {} };
       if (state.deals.some(e => e.from === pid && e.to === x.to && e.made === state.turn)) continue; // one offer per realm per turn
       if (dealProblem(state, d)) continue;
       addDeal(state, d);

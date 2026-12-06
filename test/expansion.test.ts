@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs, civPrereqs, civTierCost, civB, ponderBreakdown, refinements, tileGold, civSupply, cityCitizens, grantKnowledge, validPath, embarked, roadProblem, stepCost, connectedCities, clearProblem, borderCulture } from '../src/core/engine';
+import { buildBlocker, dealProblem, pactProblem, pactBetween, PACT_TURNS, researchAgreementCost, callAllies, territory, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs, civPrereqs, civTierCost, civB, ponderBreakdown, refinements, tileGold, civSupply, cityCitizens, grantKnowledge, validPath, embarked, roadProblem, stepCost, connectedCities, clearProblem, borderCulture } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
 import { PRESETS } from '../src/core/presets';
 import { GREAT_KINDS } from '../src/core/types';
@@ -937,5 +937,91 @@ describe('Growing borders with all of a city\'s culture', () => {
     const before = borderCulture(s, c);
     c.buildings.push(Object.values(s.content.buildings).find(b => b.name === 'Monument')!.id);
     expect(borderCulture(s, c) - before).toBe(2);
+  });
+});
+
+describe('Civ 5 agreements', () => {
+  const civ = PRESETS.find(x => x.id === 'civilization')!;
+  const game = (n = 2, on = true) => createGame({ seed: 5, players: Array.from({ length: n }, () => ({ isAI: false })), prebuilt: 'civ', mechanics: { ...civ.mechanics, civPacts: on }, expansion: civ.settings } as any);
+  const learn = (s: GameState, model: string) => { const id = Object.values(s.content.knowledge).find(k => k.model === model)!.id; for (const p of s.players) if (!p.wild && !p.minor) grantKnowledge(s, p, id, 'science'); };
+  const idle = (s: GameState, extra: Record<number, any> = {}) => resolveTurn(s, s.players.filter(p => !p.wild && !p.minor).map(p => ({ player: p.id, units: [], cities: [], ...(extra[p.id] ?? {}) })) as any);
+  /** turn by turn: play on until realm 1 has answered the offer */
+  const accept = (s: GameState, deal: number) => { for (let i = 0; i < 8 && s.deals!.some(d => d.id === deal); i++) idle(s, { 1: { diplomacy: [{ kind: 'accept', deal }] } }); };
+
+  it('off leaves no trace', () => {
+    const s = game(2, false);
+    learn(s, 'Writing');
+    expect(s.pacts).toBeUndefined();
+    expect(dealProblem(s, { from: 0, to: 1, peace: 10, pact: 'borders', give: {}, take: {} })).toMatch(/off/);
+    expect(viewFor(s, 0).diplomacy!.rivals[0].pacts).toBeUndefined();
+  });
+
+  it('each agreement needs its tech on both sides; signing keeps the peace for 30 turns', () => {
+    const s = game();
+    expect(pactProblem(s, s.players[0], s.players[1], 'borders', 10)).toMatch(/must know/);
+    expect(pactProblem(s, s.players[0], s.players[1], 'borders')).toMatch(/must know|at peace/);
+    learn(s, 'Writing');
+    expect(pactProblem(s, s.players[0], s.players[1], 'borders')).toMatch(/at peace/);
+    expect(pactProblem(s, s.players[0], s.players[1], 'borders', 10)).toBeNull();
+    expect(pactProblem(s, s.players[0], s.players[1], 'defense', 10)).toMatch(/must know/);
+    idle(s, { 0: { diplomacy: [{ kind: 'offer', to: 1, peace: 10, pact: 'borders', give: {}, take: {} }] } });
+    const deal = s.deals!.find(d => d.from === 0)!;
+    expect(deal.pact).toBe('borders');
+    accept(s, deal.id);
+    const t = s.turn;
+    expect(pactBetween(s, 0, 1, 'borders')?.until).toBe(t + PACT_TURNS);
+    expect(s.players[0].truces[1]).toBe(t + PACT_TURNS);
+    expect(viewFor(s, 0).diplomacy!.rivals.find(r => r.id === 1)!.pacts!.find(x => x.kind === 'borders')!.until).toBe(t + PACT_TURNS);
+  });
+
+  it('without open borders, no stepping into another realm\'s land in peace', () => {
+    const s = game();
+    for (const p of s.players) if (!citiesOf(s, p.id).length) { const st = unitsOf(s, p.id).find(u => u.type === s.content.settler); if (st) foundCity(s, p.id, st.tile, true); }
+    const terr = territory(s), g = gridOf(s);
+    const c1 = citiesOf(s, 1)[0];
+    let from = -1, to = -1;
+    for (let t = 0; t < g.size && from < 0; t++) {
+      if (terr[t] !== c1.id || t === c1.tile || s.terrain[t] === 'water' || unitAt(s, t)) continue;
+      const n = g.neighbors(t).find(x => terr[x] < 0 && s.terrain[x] !== 'water' && s.terrain[x] !== 'mountains' && !unitAt(s, x));
+      if (n !== undefined) { from = n; to = t; }
+    }
+    expect(from).toBeGreaterThanOrEqual(0);
+    const u = spawnUnit(s, 0, Object.values(s.content.units).find(x => x.domain === 'land' && x.attack && !x.canWork && x.id !== s.content.settler)!.id, from);
+    u.moved = false;
+    expect(validPath(s, u, [to])).toEqual([to]); // at war: may go in
+    s.players[0].truces[1] = s.players[1].truces[0] = s.turn + 10;
+    expect(validPath(s, u, [to])).toEqual([]); // in peace: shut
+    s.pacts = [{ kind: 'borders', a: 1, b: 0, until: s.turn + 30 }];
+    expect(validPath(s, u, [to])).toEqual([to]); // open borders
+  });
+
+  it('a research agreement costs gold and pays research when it ends', () => {
+    const s = game();
+    learn(s, 'Writing'); learn(s, 'Philosophy');
+    const cost = researchAgreementCost(s, 0, 1);
+    expect(cost).toBeGreaterThanOrEqual(100);
+    s.players[0].gold = s.players[1].gold = cost - 1;
+    expect(pactProblem(s, s.players[0], s.players[1], 'research', 10)).toMatch(/gold/);
+    s.players[0].gold = s.players[1].gold = cost + 5;
+    idle(s, { 0: { diplomacy: [{ kind: 'offer', to: 1, peace: 10, pact: 'research', give: {}, take: {} }] } });
+    const deal = s.deals!.find(d => d.from === 0)!;
+    accept(s, deal.id);
+    const x = pactBetween(s, 0, 1, 'research')!;
+    expect(x).toBeTruthy();
+    expect(s.players[0].gold!).toBeLessThan(cost);
+    x.until = s.turn + 1;
+    const before = s.players[0].research?.progress ?? 0;
+    for (let i = 0; i < 6 && s.pacts!.length; i++) idle(s);
+    expect(s.pacts!.some(y => y.kind === 'research')).toBe(false);
+    expect(s.players[0].research!.progress).toBeGreaterThan(before);
+  });
+
+  it('a defensive pact: whoever attacks one is at war with both', () => {
+    const s = game(3);
+    s.pacts = [{ kind: 'defense', a: 1, b: 2, until: s.turn + 30 }];
+    for (const [a, b] of [[0, 2], [1, 2]]) s.players[a].truces[b] = s.players[b].truces[a] = s.turn + 30;
+    callAllies(s, 0, 1);
+    expect(atWar(s, 0, 2)).toBe(true);
+    expect(atWar(s, 1, 2)).toBe(false);
   });
 });

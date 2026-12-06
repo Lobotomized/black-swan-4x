@@ -189,7 +189,7 @@ const MECH_GROUPS: [string, (keyof Mechanics)[]][] = [
   ['Map and world', ['civTerrain', 'civPace', 'civBuildings', 'civWorks', 'civWonders', 'strategic', 'fog', 'twoWorlds', 'ruins', 'naturalWonders', 'seasons', 'monstersLand', 'monstersWater', 'monstersAmphibious']],
   ['Knowledge', ['evenEras', 'bundles', 'strictOrder', 'openTree', 'science', 'civTech', 'civTree', 'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'spells', 'cultureTree', 'magicTree']],
   ['Cities', ['food', 'population', 'civGrowth', 'civFood', 'borderGrowth', 'production', 'works', 'workers', 'neighbourhood', 'wonders', 'policies', 'governments', 'civics', 'characters', 'gold', 'civUpkeep', 'civDeficit', 'housing', 'amenities', 'happiness', 'tradeRoutes', 'greatPeople', 'religion', 'cityStates']],
-  ['Diplomacy', ['peace', 'trade', 'lore']],
+  ['Diplomacy', ['peace', 'trade', 'lore', 'civPacts']],
   ['Victory', ['winConquest', 'winDominion', 'winCentre', 'winScore', 'winFood', 'winStock', 'winScience', 'winCulture', 'winDiplo', 'worldCongress']],
 ];
 function rulesTab(): string {

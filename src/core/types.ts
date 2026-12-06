@@ -624,6 +624,8 @@ export interface Mechanics {
   civUpkeep: boolean;
   /** Civ 5 deficit (with Gold): an empty treasury takes its shortfall from Science (or culture); units are disbanded only after several turns in debt */
   civDeficit: boolean;
+  /** Civ 5 agreements (with the Civ 5 tech tree and diplomacy): Open Borders (Writing), Research Agreements (Philosophy) and Defensive Pacts (Chivalry) */
+  civPacts: boolean;
   /** Growing borders: each city gathers culture of its own and claims one more tile at a time, out to 3 tiles away */
   borderGrowth: boolean;
   /** Kinds of land: grassland, plains, tundra, snow, jungle, marsh, flood plains, oases, coast and ocean, each with its own yields */
@@ -653,7 +655,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civUpkeep: false, civDeficit: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -694,12 +696,16 @@ export const PEACE_TURNS: [number, number] = [3, 20];
 /** What one side of a deal hands over. */
 export interface DealTerms { resources?: Record<string, number>; knowledge?: string[] }
 /** An offer between two realms. Made in one turn, answered in a later one; it lapses after `expires`. */
-export interface Deal { id: number; from: number; to: number; peace?: number; give: DealTerms; take: DealTerms; made: number; expires: number }
+/** Civ 5 agreements: open borders, a research agreement, a defensive pact. */
+export type PactKind = 'borders' | 'research' | 'defense';
+/** An agreement in force between two realms, until a turn. A research agreement pays out when it ends. */
+export interface Pact { kind: PactKind; a: number; b: number; until: number }
+export interface Deal { id: number; from: number; to: number; peace?: number; pact?: PactKind; give: DealTerms; take: DealTerms; made: number; expires: number }
 /** A past offer and what became of it. */
 export interface DealRecord { id: number; from: number; to: number; text: string; made: number; closed: number; outcome: 'accepted' | 'declined' | 'fell through' | 'lapsed'; why?: string }
 /** Diplomacy orders: make an offer, or answer one made to you. */
 export type DiploOrder =
-  | { kind: 'offer'; to: number; peace?: number; give?: DealTerms; take?: DealTerms }
+  | { kind: 'offer'; to: number; peace?: number; pact?: PactKind; give?: DealTerms; take?: DealTerms }
   | { kind: 'accept'; deal: number }
   | { kind: 'decline'; deal: number };
 export const MECHANIC_IDS = Object.keys(DEFAULT_MECHANICS) as (keyof Mechanics)[];
@@ -957,6 +963,8 @@ export interface GameState {
   watches?: { owner: number; tile: number; radius: number; until: number }[];
   /** open diplomatic offers */
   deals?: Deal[];
+  /** Civ 5 agreements in force */
+  pacts?: Pact[];
   /** what became of past offers (newest last, capped) */
   dealLog?: DealRecord[];
   /** Ruins: the tiles of ruins not yet explored */

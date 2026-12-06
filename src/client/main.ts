@@ -1,7 +1,7 @@
 // Black Swan client: menus, input, orders and panels on top of the ink map.
 import { Grid } from '../core/grid';
 import type { GridShape } from '../core/grid';
-import type { SpellCast, DealTerms, DiploOrder, Orders, SettingChoice, Topic } from '../core/types';
+import type { SpellCast, DealTerms, PactKind, DiploOrder, Orders, SettingChoice, Topic } from '../core/types';
 import { type Gift, GREAT_KINDS, type GreatKind, CITY_FOCI, type CityFocus, BREADTH_RANGE, SEASON_RANGE, MAP_SIZE_RANGE, DRAFT_RANGE, DEFAULT_MECHANICS, DEPTH_RANGE, DOMINION_RANGE, FOOD_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SCIENCE_PCT_RANGE, CULTURE_BRANCHES_RANGE, DIPLO_TURNS_RANGE, BASIC_UNITS_RANGE, WIDE_COST_RANGE, STRATEGIC_RANGE, FREE_UNITS_RANGE, CITY_STATES_RANGE, CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, SURPLUS_RANGE, TICK_RANGE, type VictorySettings, isChoice, isToggle, MECHANIC_IDS, type Mechanics, type ToggleChoice } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { PRESETS, presetMechanics, presetTree, type Preset as ModePreset } from '../core/presets';
@@ -218,7 +218,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁', winScience: '⚛', winCulture: '❦', winDiplo: '☮', evenEras: '☰', strategic: '⛓', bundles: '⧉',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪', religion: '☼', cityStates: '♖', worldCongress: '⚖', civGrowth: '⤴', civTerrain: '▦', civCombat: '⚔', civUnits: '♙', civTech: '⚗', civBuildings: '⌂', civWorks: '⚘', civDomination: '♛', civWonders: '⛩', civPace: '⏳', civFood: '❦', civTree: '⚛', civTechYields: '⊕', civEmbark: '⛵', civRoads: '═', civWorkerActions: '⚒', civUpkeep: '⚖', civDeficit: '⚠', borderGrowth: '⛶',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪', religion: '☼', cityStates: '♖', worldCongress: '⚖', civGrowth: '⤴', civTerrain: '▦', civCombat: '⚔', civUnits: '♙', civTech: '⚗', civBuildings: '⌂', civWorks: '⚘', civDomination: '♛', civWonders: '⛩', civPace: '⏳', civFood: '❦', civTree: '⚛', civTechYields: '⊕', civEmbark: '⛵', civRoads: '═', civWorkerActions: '⚒', civPacts: '✍', civUpkeep: '⚖', civDeficit: '⚠', borderGrowth: '⛶',
 };
 let rulesKey = '';
 function drawRules() {
@@ -1199,6 +1199,7 @@ function termsText(t: DealTerms | undefined): string {
 function draftText(o: Extract<DiploOrder, { kind: 'offer' }>): string {
   const bits: string[] = [];
   if (o.peace) bits.push(`peace for ${o.peace} turns`);
+  if (o.pact) bits.push(({ borders: 'open borders', research: 'a research agreement', defense: 'a defensive pact' } as const)[o.pact]);
   if (termsText(o.give)) bits.push(`you give ${termsText(o.give)}`);
   if (termsText(o.take)) bits.push(`they give ${termsText(o.take)}`);
   return bits.join('; ');
@@ -1562,7 +1563,7 @@ function victoryPanel(): string {
 function diploPanel(): string {
   const v = view!, d = v.diplomacy!;
   const name = (id: number) => `<b style="color:${v.players[id].color}">${esc(v.players[id].name)}</b>`;
-  const parts = [d.parts.peace && 'peace', d.parts.trade && 'resources', d.parts.lore && 'discoveries'].filter(Boolean).join(', ');
+  const parts = [d.parts.peace && 'peace', d.parts.trade && 'resources', d.parts.lore && 'discoveries', d.rivals.some(r => r.pacts) && 'agreements'].filter(Boolean).join(', ');
   let h = `<h2>Diplomacy</h2><div class="meta">in this match you can deal in ${parts}</div>`;
   h += `<h3>Offers to you</h3>`;
   if (!d.incoming.length) h += `<p class="muted">None this turn.</p>`;
@@ -1582,7 +1583,8 @@ function diploPanel(): string {
   }
   h += `<h3>Realms</h3>`;
   for (const r of d.rivals) {
-    h += `<div class="deal"><p>${name(r.id)} · ${r.atPeace ? `at peace until turn ${r.atPeace}` : 'at war'}</p>`;
+    const held = (r.pacts ?? []).filter(x => x.until);
+    h += `<div class="deal"><p>${name(r.id)} · ${r.atPeace ? `at peace until turn ${r.atPeace}` : 'at war'}${held.length ? ` · ${held.map(x => `${esc(x.name.replace(/^An? /, ''))} until turn ${x.until}`).join(', ')}` : ''}</p>`;
     if (offerTo !== r.id) { h += `<button class="ink-btn small" data-offer-to="${r.id}">Make an offer…</button></div>`; continue; }
     const opt = (xs: { id: string; name: string }[]) => `<option value="">nothing</option>${xs.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}`;
     h += `<div class="offer-form">`;
@@ -1592,13 +1594,14 @@ function diploPanel(): string {
         <label>They give <input type="number" id="o-take-n" min="0" value="5" class="ink num" /> <select id="o-take-r" class="ink">${opt(r.resources)}</select></label>`;
       else h += `<p class="muted small">You and ${esc(r.name)} know no resource in common yet.</p>`;
     }
+    if (r.pacts) h += `<label>Agreement <select id="o-pact" class="ink"><option value="">none</option>${r.pacts.filter(x => !x.until).map(x => `<option value="${x.kind}" ${x.problem ? 'disabled' : ''}>${esc(x.name)}${x.cost ? ` (${x.cost} gold each)` : ''}${x.problem ? ` (${esc(x.problem)})` : ''}</option>`).join('')}</select></label>`;
     if (d.parts.lore) h += `<label>You teach <select id="o-give-k" class="ink">${opt(r.myLore)}</select></label><label>They teach <select id="o-take-k" class="ink">${opt(r.theirLore)}</select></label>`;
     h += `<div class="chips tight"><button class="ink-btn small primary" id="o-add" data-to="${r.id}">Add offer</button><button class="ink-btn small" id="o-cancel">Cancel</button></div></div></div>`;
   }
   h += `<h3>History</h3>`;
   if (!d.history.length) h += `<p class="muted">No offers yet.</p>`;
   else h += `<ul class="deal-log">${d.history.map(x => `<li class="out-${x.outcome.replace(' ', '-')}"><span class="when">T${x.made}${x.closed !== x.made ? `–${x.closed}` : ''}</span> ${x.from === v.me ? `You → ${name(x.to)}` : `${name(x.from)} → you`}: ${esc(x.text)} <b>${x.outcome}</b>${x.why ? ` <span class="muted">(${esc(x.why)})</span>` : ''}</li>`).join('')}</ul>`;
-  h += `<details class="how"><summary>How deals work</summary><p>An offer is sent when you end your turn. The other realm can answer it in either of its next two turns. If they accept, the deal happens at the start of that turn's resolution, before anyone moves.</p>${d.parts.peace ? '<p>While a peace holds, neither side can attack the other or enter the other\'s cities.</p>' : ''}<p>If either side no longer has what it promised when the deal is accepted, it falls through.</p></details>`;
+  h += `<details class="how"><summary>How deals work</summary><p>An offer is sent when you end your turn. The other realm can answer it in either of its next two turns. If they accept, the deal happens at the start of that turn's resolution, before anyone moves.</p>${d.parts.peace ? '<p>While a peace holds, neither side can attack the other or enter the other\'s cities.</p>' : ''}<p>If either side no longer has what it promised when the deal is accepted, it falls through.</p>${d.rivals.some(r => r.pacts) ? '<p>Agreements last 30 turns and keep the peace while they hold. Open borders (Writing) let units enter each other\'s land in peace, which is shut without them. A research agreement (Philosophy) costs each side gold, and when it ends each gains research worth a discovery. A defensive pact (Chivalry): whoever attacks one of you is at war with both.</p>' : ''}</details>`;
   return h;
 }
 function wireDiplo() {
@@ -1617,7 +1620,8 @@ function wireDiplo() {
     if (tr && tn > 0) o.take!.resources = { [tr]: tn };
     if (val('o-give-k')) o.give!.knowledge = [val('o-give-k')];
     if (val('o-take-k')) o.take!.knowledge = [val('o-take-k')];
-    if (!o.peace && !o.give!.resources && !o.take!.resources && !o.give!.knowledge && !o.take!.knowledge) { toast('Put something in the offer first.', 3000); return; }
+    if (val('o-pact')) o.pact = val('o-pact') as PactKind;
+    if (!o.peace && !o.pact && !o.give!.resources && !o.take!.resources && !o.give!.knowledge && !o.take!.knowledge) { toast('Put something in the offer first.', 3000); return; }
     draftOffers.push(o); offerTo = null; renderPanel();
   };
 }
@@ -2470,6 +2474,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   civWorkerActions: { title: 'Civ 5 worker actions', help: 'With the Civ 5 tech tree and Workers, as in Civ 5: Workers also raise improvements on resources, each with its tech: Pasture (Animal Husbandry, +1 production), Plantation (Calendar, +1 gold), Camp (Trapping, +1 gold), Quarry (Masonry, +1 production), Oil Well (Biology, +1 production). They clear land too: cut down a forest (Mining; its wood gives the city 20 production on Civ 5\'s scale), clear a jungle (Bronze Working) or drain a marsh (Masonry).', off: 'Off: Workers raise only the basic improvements.' },
   civUpkeep: { title: 'Civ 5 upkeep', help: 'Only with Gold. As in Civilization V, the first units cost nothing: a few units are free (set below; settlers are always free). Past them each unit costs 1 gold, plus 1 for every 4 of them, and the whole bill grows by 1% a turn (×2 by turn 100). So the starting warrior costs nothing while you look for a place to settle, and a big army grows dear.', off: 'Off: every unit costs 1 gold a turn (2 from tier 3), from the first.' },
   civDeficit: { title: 'Civ 5 deficit', help: 'Only with Gold. As in Civilization V, running out of gold is not the end of your army: the treasury stops at 0 and the gold you are short comes out of your research (with Science; otherwise out of stored culture). Only after 5 rounds in a row in debt is a unit disbanded, one a round (the costliest first), with a warning the round before.', off: 'Off: when the treasury runs dry, units are disbanded at once until the upkeep is paid.' },
+  civPacts: { title: 'Civ 5 agreements', help: 'With the Civ 5 tech tree and diplomacy, as in Civ 5: realms at peace sign agreements for 30 turns. Open Borders (both know Writing): without them, units may not enter the other realm\'s land in peace. Research Agreement (Philosophy): each pays 50 gold an era, and when it ends each gains research worth a discovery. Defensive Pact (Chivalry): whoever attacks one is at war with both. An agreement keeps the peace between the two while it holds.', off: 'Off: no agreements; borders are open to all.' },
   civFood: { title: 'Civ 5 food', help: 'With Population, as in Civ 5: no realm-wide Food limit. Each city feeds only itself (every citizen eats 2 Food), grows on its own surplus and shrinks when hungry, and units eat nothing. A city training a Settler puts its Food surplus into it and stops growing, and needs 2 citizens to start one. Units past your supply (5, +1 a city, +1 for every 2 citizens) slow every city\'s production by 10% each, up to 70%. An unhappy realm\'s cities grow at a quarter of the pace, a very unhappy one\'s not at all.', off: 'Off: the Food limit of this game (units and cities eat from the realm\'s Food; too little starves them).' },
   amenities: { title: 'Amenities', help: 'Cities need amenities as they grow (one for every two citizens; without Population, one plus one for every two buildings). Each city has one (the capital two), one more for every three kinds of resource your realm gathers, and what buildings, wonders and abilities add. A surplus speeds production (+10%, +20% at three or more); a shortfall slows it (−15%, −35% at three or more short) and halves or stops growth. Adds the delight verb.', off: 'Off: no amenities and no moods.' },
   gold: { title: 'Gold and buying', help: 'Cities make gold each turn (3 each, the capital 2 more; markets and some abilities add). Units cost 1 gold a turn (2 from tier 3; settlers nothing) and buildings past the first tier cost 1. If the treasury runs dry, units are disbanded. Spend gold to buy what a city is building (done this turn; wonders cannot be bought) or a tile next to its land. Adds the coin and plunder verbs.', off: 'Off: no gold, no upkeep and no buying.' },
@@ -2648,7 +2653,7 @@ function showMenu() {
     <section class="menu-sec"><h2>Diplomacy</h2>
       <div class="setting"><div class="setting-head"><span class="setting-title">Quick pick</span><span class="setting-help">Each part below is its own On / Off / Random.</span></div>
         <div class="chips"><button class="chip-opt" data-diplo="true">All on</button><button class="chip-opt" data-diplo="false">All off</button><button class="chip-opt" data-diplo="random">Random subset</button></div></div>
-      ${toggleRow('peace')}${toggleRow('trade')}${toggleRow('lore')}
+      ${toggleRow('peace')}${toggleRow('trade')}${toggleRow('lore')}${toggleRow('civPacts')}
     </section>
     <section class="menu-sec"><h2>Monsters</h2>
       <div class="setting-help">Roaming beasts belong to no one. They wander near their lairs and attack nearby units. With any of them on, abilities deal with them: hunt them better (bane), tame one you beat (tame), keep them off your land (ward), call one over to your side (beckon), turn them on your rivals so they hunt their units and raid their cities (rouse), and gain thought for each one slain (bounty).</div>

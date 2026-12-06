@@ -2,13 +2,13 @@
 // (dice, movement, effect costs) and only uses information its player could know.
 import { maxHp, minorWarProblem, cityStatesOn, minorsOf, influenceOf, FRIEND_AT, ALLY_AT, GOLD_PER_INFLUENCE, religionOn, faithProblem, greatPeopleOn, buildCost, workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
   buildBlocker, wonderCity, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
-  dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
+  dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, civPactsOn, closedLand, pactProblem, pactBetween, researchAgreementCost, PACT_KINDS, unitAt, unitsOf,
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
   civTechOn, civWorksOn, civFoodOn, civSupply, civRoadsOn, connectedCities, connectionGold, roadProblem, defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
   policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
 import { Rng } from '../core/rng';
-import type { BuildingDef, SpellCast, CivicDef, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
+import type { BuildingDef, SpellCast, CivicDef, City, CityOrder, DealTerms, PactKind, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
 import { TERRAINS } from '../core/types';
 
 /** An enemy unit's die: every face value is visible to everyone. */
@@ -169,7 +169,7 @@ function planOrders(state: GameState, pid: number): Orders {
   // ---------------- spells (Global Effects): one cast a turn, where it helps
   if (policiesOn(state)) { const pol = choosePolicy(state, p); if (pol) orders.policy = pol; }
   // City-states: gold where it wins or keeps friendship
-  if (cityStatesOn(state)) { const g = minorGifts(state, p); if (g.length) orders.gifts = g; }
+  if (cityStatesOn(state) && !savingForAgreement(state, p)) { const g = minorGifts(state, p); if (g.length) orders.gifts = g; }
   // City-states: a strong realm may take a weak one next door (not one it befriends, nor while it fights another)
   if (cityStatesOn(state) && !p.minor && state.turn > 50 && aimOf(state, p) !== 'culture' && !minorsOf(state).some(m => atWar(state, p.id, m.id))) {
     const grid = gridOf(state), mine = citiesOf(state, p.id);
@@ -215,6 +215,8 @@ function planOrders(state: GameState, pid: number): Orders {
   // Gold: what the treasury makes each turn; one purchase a turn, keeping a reserve
   const gold = goldOn(state) ? goldBreakdown(state, p) : null;
   let treasury = p.gold ?? 0, bought = false;
+  // Civ 5 agreements: save up for a research agreement with a realm that could sign one
+  const agreementSavings = gold ? savingForAgreement(state, p) : 0;
   for (const c of myCities) {
     const o: CityOrder = { city: c.id };
     const threatened = enemiesVisible.some(e => grid.distance(e.tile, c.tile) <= 3);
@@ -245,13 +247,13 @@ function planOrders(state: GameState, pid: number): Orders {
       const build = o.build !== undefined ? o.build : c.build;
       if (!bought && build) {
         const price = buyPrice(state, c, build);
-        const reserve = Math.max(10, -gold.net * 4);
+        const reserve = Math.max(10, -gold.net * 4) + agreementSavings;
         // settlers, buildings and soldiers for a threatened city at once; anything else when the treasury is deep
         const urgent = build === `unit:${settlerId}` || (threatened && build.startsWith('unit:')) || !build.startsWith('unit:');
         const res = Object.entries(buildResources(state, build)).every(([r, n]) => (p.resources[r] ?? 0) >= n);
         if (price !== null && res && treasury - price >= (urgent ? reserve : Math.max(reserve, price))) { o.buy = true; treasury -= price; bought = true; }
       }
-      if (!bought && treasury > 80) {
+      if (!bought && treasury - agreementSavings > 80) {
         const tiles = Object.entries(buyableTiles(state, c, terr)).sort((a, b) => a[1] - b[1] || Number(a[0]) - Number(b[0]));
         if (tiles.length && treasury - tiles[0][1] >= 40) { o.buyTile = Number(tiles[0][0]); treasury -= tiles[0][1]; bought = true; }
       }
@@ -491,8 +493,12 @@ function nearestOwnCity(state: GameState, pid: number, tile: number): City | und
 
 function pathTo(state: GameState, u: Unit, target: number, pid: number, avoidEnemies = false): number[] {
   const grid = gridOf(state);
+  // Civ 5 agreements: keep out of land closed to us (unless we already stand in it)
+  const terr = civPactsOn(state) ? territory(state) : undefined;
+  const inside = terr && terr[u.tile] >= 0 ? state.cities[terr[u.tile]]?.owner : undefined;
   const ok = (allowFriends: boolean) => (t: number) => {
     if (!terrainOk(state, u.domain, t)) return false;
+    if (terr) { const shut = closedLand(state, pid, t, terr); if (shut !== undefined && shut !== inside) return false; }
     const o = unitAt(state, t);
     if (o && o.owner === pid && !allowFriends) return false; // route around our own units to avoid jams
     if (o && o.owner !== pid && avoidEnemies) return false;
@@ -976,6 +982,22 @@ function peaceWorth(state: GameState, pid: number, other: number, losing: boolea
   return -1 - late;
 }
 
+/** Civ 5 agreements: the gold this realm puts by for a research agreement with a realm that could sign one (0: none). */
+function savingForAgreement(state: GameState, p: PlayerState): number {
+  if (!civPactsOn(state) || !goldOn(state)) return 0;
+  const q = state.players.find(q => q.alive && !q.minor && !q.wild && q.id !== p.id && !pactBetween(state, p.id, q.id, 'research') && (pactProblem(state, p, q, 'research', 10) ?? '').includes('gold'));
+  return q ? researchAgreementCost(state, p.id, q.id) + 40 : 0;
+}
+/** How much this realm wants a Civ 5 agreement with that one (negative: it would rather not). */
+function pactWorth(state: GameState, p: PlayerState, other: number, kind: PactKind): number {
+  const me = might(state, p.id), them = might(state, other);
+  if (kind === 'research') return (p.gold ?? 0) >= researchAgreementCost(state, p.id, other) + 40 ? 4 : -2;
+  if (kind === 'borders') return me > them * 1.5 ? -3 : 2; // a realm eyeing the other's land keeps its own counsel
+  // a defensive pact: worth it against a foe both are at war with, or beside a stronger friend
+  const sharedFoe = state.players.some(q => q.alive && !q.minor && !q.wild && q.id !== p.id && q.id !== other && atWar(state, p.id, q.id) && atWar(state, other, q.id) && might(state, q.id) > me * 0.8);
+  return sharedFoe || them > me * 1.3 ? 3 : -1;
+}
+
 function diplomacy(state: GameState, p: PlayerState, losing: boolean): DiploOrder[] {
   const out: DiploOrder[] = [];
   // answer every offer
@@ -985,6 +1007,7 @@ function diplomacy(state: GameState, p: PlayerState, losing: boolean): DiploOrde
     const stronger = might(state, d.from) > might(state, p.id);
     let v = termsWorth(state, p, d.give, true, stronger) - termsWorth(state, p, d.take, false, stronger);
     if (d.peace) v += peaceWorth(state, p.id, d.from, losing);
+    if (d.pact) v += pactWorth(state, p, d.from, d.pact);
     out.push(v >= 0 ? { kind: 'accept', deal: d.id } : { kind: 'decline', deal: d.id });
   }
   // make at most one new offer per rival, every few turns
@@ -1008,7 +1031,15 @@ function diplomacy(state: GameState, p: PlayerState, losing: boolean): DiploOrde
       const give = ask && ours.find(o => loreWorth(state, o) >= loreWorth(state, ask));
       if (ask && give) { offer.give = { knowledge: [give] }; offer.take = { knowledge: [ask] }; }
     }
-    if (offer.peace || offer.give?.resources || offer.give?.knowledge) out.push(offer);
+    // Civ 5 agreements: a research agreement whenever it can be paid for, a defensive pact against a shared foe, open borders now and then
+    // (at war, the agreement comes with a peace when the two together are worth it)
+    if (civPactsOn(state) && !offer.give?.resources && !offer.give?.knowledge) {
+      const war = atWar(state, p.id, rival.id);
+      const calm = war ? (diploOn(state, 'peace') ? peaceWorth(state, p.id, rival.id, losing) : -99) : 0;
+      const pact = PACT_KINDS.filter(k => k !== 'borders' || (state.turn + p.id) % 12 < 6).find(k => !pactProblem(state, p, rival, k, war ? 10 : undefined) && pactWorth(state, p, rival.id, k) + Math.min(0, calm) > 0);
+      if (pact) { offer.pact = pact; if (war) offer.peace = 10; }
+    }
+    if (offer.peace || offer.pact || offer.give?.resources || offer.give?.knowledge) out.push(offer);
   }
   return out;
 }

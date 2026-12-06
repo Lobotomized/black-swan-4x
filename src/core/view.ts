@@ -7,11 +7,11 @@ import {
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, civFoodOn, civSupply, civRoadsOn, roadProblem, ROAD_WORKS, ROAD_COST, RAIL_COST, civWorkerActionsOn, clearingAt, clearProblem, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
   seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, borderGrowthOn, borderNeed, borderCulture, minorWarProblem, atWar, cityStatesOn, GOLD_PER_INFLUENCE, FRIEND_AT, ALLY_AT, minorGiftKind, influenceOf, standing, religionOn, CONVERT_AT, faithIncome, PANTHEON_COST, FOUND_COST, MISSION_COST, giftsOpen, GIFT_WORDS, faithProblem, religionsFounded, maxReligions, followersOf, greatPeopleOn, greatRates, greatNeed, GREAT_NAMES, greatText, workersOn, workerProblem, routeYield, TRADE_COST, tradeCost, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, civDeficitOn, DEBT_TURNS, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
-  anyDiplomacy, dealProblem, dealText, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
+  anyDiplomacy, dealProblem, dealText, civPactsOn, PACT_KINDS, PACT_NAME, pactBetween, pactProblem, researchAgreementCost, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer,
 } from './engine';
 import type { GridSpec } from './grid';
 import { STATS, LAND_YIELD, LAND_NAMES, type LandKind, GREAT_KINDS, type GreatKind, type Gift, type MinorKind } from './types';
-import type { BuildingDef, Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
+import type { BuildingDef, Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, PactKind, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
 import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOWN, AXES, POLE_STEPS, type SlotKind, type CardKind, type CityFocus, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
 
@@ -161,7 +161,7 @@ export interface ViewEffect extends Pick<Effect, 'id' | 'name' | 'text'> {
   /** knowledge / resources whose discovery revealed this effect's text */
   gatedBy: string[];
 }
-export interface ViewDeal { id: number; from: number; to: number; peace?: number; give: DealTerms; take: DealTerms; text: string; expires: number; problem: string | null }
+export interface ViewDeal { id: number; from: number; to: number; peace?: number; pact?: PactKind; give: DealTerms; take: DealTerms; text: string; expires: number; problem: string | null }
 export interface ViewDiplomacy {
   parts: { peace: boolean; trade: boolean; lore: boolean };
   /** offers made to you, open to answer this turn */
@@ -176,6 +176,8 @@ export interface ViewDiplomacy {
     theirLore: { id: string; name: string }[];
     /** discoveries you know and they don't (you can offer these) */
     myLore: { id: string; name: string }[];
+    /** Civ 5 agreements (when on): each kind, until when it holds with this realm, or why it can't be signed now */
+    pacts?: { kind: PactKind; name: string; until?: number; problem: string | null; cost?: number }[];
   }[];
   peaceTurns: [number, number];
   /** past offers you made or received, newest first */
@@ -909,7 +911,7 @@ function researchView(state: GameState, p: PlayerState): NonNullable<PlayerView[
 function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
   if (!anyDiplomacy(state)) return null;
   const p = state.players[pid];
-  const vd = (d: Deal): ViewDeal => ({ id: d.id, from: d.from, to: d.to, peace: d.peace, give: d.give, take: d.take, text: dealText(state, d), expires: d.expires, problem: dealProblem(state, d) });
+  const vd = (d: Deal): ViewDeal => ({ id: d.id, from: d.from, to: d.to, peace: d.peace, pact: d.pact, give: d.give, take: d.take, text: dealText(state, d), expires: d.expires, problem: dealProblem(state, d) });
   const mine = new Set(knownResources(state, p));
   const k = state.content.knowledge;
   const lore = (ids: string[]) => ids.map(id => ({ id, name: k[id].name })).sort((a, b) => a.name.localeCompare(b.name));
@@ -924,6 +926,7 @@ function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
       resources: knownResources(state, x).filter(r => mine.has(r)).map(r => ({ id: r, name: state.content.resources[r].name })),
       theirLore: diploOn(state, 'lore') ? lore(x.known.filter(id => !p.known.includes(id))) : [],
       myLore: diploOn(state, 'lore') ? lore(p.known.filter(id => !x.known.includes(id))) : [],
+      ...(civPactsOn(state) ? { pacts: PACT_KINDS.map(kind => ({ kind, name: PACT_NAME[kind], until: pactBetween(state, pid, x.id, kind)?.until, problem: pactProblem(state, p, x, kind), ...(kind === 'research' && researchAgreementCost(state, pid, x.id) ? { cost: researchAgreementCost(state, pid, x.id) } : {}) })) } : {}),
     })),
     peaceTurns: PEACE_TURNS,
     history: (state.dealLog ?? []).filter(r => r.from === pid || r.to === pid).reverse(),
