@@ -1657,7 +1657,7 @@ function lastRites(state: GameState, lose: Unit, flags: CombatFlags, prevLose: n
     if (at !== undefined) {
       const id = state.nextId++;
       const weak = (d: Die) => d.map(f => ({ value: Math.max(1, f.value - 1), effect: f.effect }));
-      state.units[id] = { ...lose, id, tile: at, attack: weak(lose.attack), defense: weak(lose.defense), shield: 0, carriedBy: undefined, startCarrier: undefined, noSplit: true };
+      state.units[id] = { ...lose, id, tile: at, attack: weak(lose.attack), defense: weak(lose.defense), shield: 0, carriedBy: undefined, startCarrier: undefined, noSplit: true, general: undefined };
       return 'was destroyed, but a weaker copy split away';
     }
     return null;
@@ -2668,6 +2668,7 @@ export function battleMods(state: GameState, u: Unit, role: 'attack' | 'defense'
   // Promotions: by the ground where the fight is (the defender's tile)
   const pm = promoMod(state, u, role, role === 'defense' ? u.tile : opts.at ?? u.tile, !!opts.shot);
   pct += pm.pct; why.push(...pm.why);
+  if (nearGeneral(state, u)) { pct += GENERAL_BONUS; why.push(`Great General +${GENERAL_BONUS * 100}%`); }
   if (role === 'defense') {
     if (terrainDefenseOn(state) && u.domain !== 'water' && u.carriedBy === undefined && !cityAt(state, u.tile) && roughGround(state, u.tile)) { pct += 0.25; why.push('rough ground +25%'); }
     const f = fortifyingOn(state) ? Math.min(2, u.fortified ?? 0) : 0;
@@ -2719,9 +2720,36 @@ export function promoteUnit(state: GameState, pid: number, unitId: number, promo
 }
 /** Promotions: experience from a fight (5 attacking face to face, 4 defending, 2 for a shot either way); at most 30 from monsters */
 function gainXp(state: GameState, u: Unit | undefined, n: number, foe?: Unit) {
-  if (!u || !promotionsOn(state) || isMonster(state, u)) return;
+  if (!u || isMonster(state, u)) return;
+  // Great Generals: the same experience counts toward the realm's next general (none from monsters)
+  if (generalsOn(state) && !(foe && isMonster(state, foe))) generalPoints(state, u, n);
+  if (!promotionsOn(state)) return;
   const cur = u.xp ?? 0;
   u.xp = foe && isMonster(state, foe) ? Math.max(cur, Math.min(30, cur + n)) : cur + n;
+}
+// ---------------------------------------------------------------- Great Generals (optional, as in Civ 5)
+export const generalsOn = (state: GameState) => !!state.settings.mechanics?.generals;
+export const GENERAL_RADIUS = 2, GENERAL_BONUS = 0.15;
+/** Great Generals: points a realm needs for its next general (50, then 100 more, then 150 more...) */
+export const generalCost = (born: number) => 50 * (born + 1);
+function generalPoints(state: GameState, u: Unit, n: number) {
+  const p = state.players[u.owner];
+  if (!p || p.wild) return;
+  const g = (p.generals ??= { points: 0, born: 0 });
+  g.points += n;
+  if (g.points < generalCost(g.born)) return;
+  g.points -= generalCost(g.born); g.born += 1;
+  // the general joins the unit that earned it (or, if it already has one, the realm's most seasoned fighter without one)
+  const host = !u.general && state.units[u.id] ? u : unitsOf(state, p.id).filter(x => !x.general && !isSupport(state, x) && !state.content.units[x.type].canFound && !state.content.units[x.type].canWork).sort((a, b) => (b.xp ?? 0) - (a.xp ?? 0) || a.id - b.id)[0];
+  if (!host) return;
+  host.general = true;
+  event(state, 'general', `A Great General rose in ${p.name}'s army and rides with the ${state.content.units[host.type].name}: its units within ${GENERAL_RADIUS} tiles fight ${GENERAL_BONUS * 100}% stronger.`, [p.id], host.tile);
+}
+/** Great Generals: whether a general of the unit's realm stands within reach (the general's own unit too) */
+export function nearGeneral(state: GameState, u: Unit): boolean {
+  if (!generalsOn(state)) return false;
+  const g = gridOf(state);
+  return Object.values(state.units).some(x => x.general && x.owner === u.owner && g.distance(x.tile, u.tile) <= GENERAL_RADIUS);
 }
 /** AI realms take their promotions as they come: heal when hurt, else the ground they stand on, else cover */
 function autoPromote(state: GameState) {
@@ -3010,6 +3038,7 @@ function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault
     for (const c of cargoOf(state, lose)) delete state.units[c.id];
     const tamed = isMonster(state, lose) && !flags.capture.has(win.id);
     lose.owner = win.owner;
+    delete lose.general; // a general never changes sides
     lose.tile = prevLose; bounce(state, lose, prevLose);
     fate = flags.capture.has(win.id) ? 'was captured' : tamed ? 'was tamed and joined the victors' : 'was won over and joined the victors';
   } else {
@@ -3238,6 +3267,9 @@ function cityAssault(state: GameState, u: Unit, city: City, prev: number): boole
   const pa = state.players[u.owner], pd = state.players[city.owner];
   const ra = roll(state, u.attack, elementPenalty(state, u));
   ra.value += breachOf(state, u);
+  // Great Generals: a general nearby helps an assault too
+  const gm = nearGeneral(state, u) ? GENERAL_BONUS : 0;
+  if (gm && !civCombatOn(state)) ra.value = r1(ra.value * (1 + gm));
   const rd = roll(state, city.defense);
   seeFace(state, pd, u, 'attack', ra.index);
   if (!pd.seenUnitTypes.includes(u.type)) pd.seenUnitTypes.push(u.type);
@@ -3245,7 +3277,7 @@ function cityAssault(state: GameState, u: Unit, city: City, prev: number): boole
   let text = `${state.content.units[u.type].name} (${pa.name}) assaulted ${city.name}: ${ra.value} vs ${rd.value}.`;
   if (civCombatOn(state)) {
     // a melee assault: the city and the attacker both take damage; at no health left the city falls
-    const sA = Math.max(0.5, (dieMean(u.attack) - elementPenalty(state, u) + breachOf(state, u)) * (1 - (1 - unitHp(state, u) / maxHp(state, u)) / 3)) * civVs(state, u.type, 'city'), sD = cityStrength(state, city);
+    const sA = Math.max(0.5, (dieMean(u.attack) - elementPenalty(state, u) + breachOf(state, u)) * (1 - (1 - unitHp(state, u) / maxHp(state, u)) / 3)) * civVs(state, u.type, 'city') * (1 + gm), sD = cityStrength(state, city);
     const { toDef, toAtt } = civDamage(state, sA, sD);
     const tx = `${state.content.units[u.type].name} (${pa.name}) assaulted ${city.name}: strength ${sA.toFixed(1)} vs ${sD.toFixed(1)}.`;
     if (cityHp(state, city) - toDef > 0) {
@@ -3258,7 +3290,7 @@ function cityAssault(state: GameState, u: Unit, city: City, prev: number): boole
     city.hp = Math.ceil(cityMaxHp(state, city) / 2);
     text = tx;
   } else if (healthOn(state)) {
-    const dmg = win ? ra.value - rd.value + pierceOf(state, u) : 0;
+    const dmg = win ? blow(ra.value - rd.value + pierceOf(state, u)) : 0;
     if (cityHp(state, city) - dmg > 0) {
       if (dmg) city.hp = cityHp(state, city) - dmg;
       bounce(state, u, prev);

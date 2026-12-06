@@ -157,3 +157,35 @@ describe('experience and promotions', () => {
     expect(PRESETS.find(p => p.id === 'civilization')!.mechanics.promotions).toBe(true);
   });
 });
+
+describe('Great Generals', () => {
+  it('battle experience earns a general that rides with a unit; units within 2 tiles fight 15% stronger', () => {
+    const s = match({ generals: true, health: true });
+    const f = fighter(s);
+    const a = spawnUnit(s, 0, f, at(4, 5)), d = spawnUnit(s, 1, f, at(5, 5));
+    a.hp = 99; d.hp = 99;
+    s.players[0].generals = { points: 47, born: 0 };
+    resolveTurn(s, [{ player: 0, units: [{ unit: a.id, path: [at(5, 5)] }], cities: [] }]);
+    expect(s.players[0].generals).toEqual({ points: 2, born: 1 });
+    expect(a.general).toBe(true);
+    expect(a.xp).toBeUndefined(); // promotions are off: no experience on the unit
+    const near = spawnUnit(s, 0, f, at(2, 5)), far = spawnUnit(s, 0, f, at(0, 0));
+    expect(battleMods(s, near, 'defense').pct).toBeCloseTo(0.15);
+    expect(battleMods(s, far, 'defense').pct).toBe(0);
+    expect(viewFor(s, 0).units.find(x => x.id === a.id)?.general).toBe(true);
+    expect(s.events.some(e => e.kind === 'general')).toBe(true);
+  });
+  it('AI matches earn generals; off: none, and Random and the Civilization mode', () => {
+    const s = createGame({ seed: 6, players: [{ isAI: true }, { isAI: true }, { isAI: true }], mapSize: 0.6, mechanics: { sequential: true, health: true, civCombat: true, generals: true, promotions: true } });
+    play(s, 40);
+    expect(s.players.some(p => (p.generals?.points ?? 0) + (p.generals?.born ?? 0) > 0)).toBe(true);
+    const off = createGame({ seed: 5, players: [{ isAI: true }, { isAI: true }], mapSize: 0.7, mechanics: { sequential: true, health: true, civCombat: true } });
+    play(off, 40);
+    expect(off.players.some(p => p.generals !== undefined)).toBe(false);
+    expect(Object.values(off.units).some(u => u.general !== undefined)).toBe(false);
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) seen.add(String(resolveSetup({ seed, mechanics: { generals: 'random' } }).mechanics.generals));
+    expect(seen).toEqual(new Set(['true', 'false']));
+    expect(PRESETS.find(p => p.id === 'civilization')!.mechanics.generals).toBe(true);
+  });
+});

@@ -504,6 +504,8 @@ export interface Mechanics {
   fortifying: boolean;
   /** Experience and promotions: units gain experience in battle and, at 10, 30, 60, 100... points, a promotion of their owner's choosing */
   promotions: boolean;
+  /** Great Generals: a realm's battles earn Great Generals; a general rides with one of its units, and its units within 2 tiles of it fight 15% stronger */
+  generals: boolean;
   /** Health battles (only with turn-by-turn): units and cities have health; a blow does attack roll minus defense roll */
   health: boolean;
   /** Real time: like simultaneous turns, but each turn resolves on a timer (never together with turn by turn) */
@@ -667,7 +669,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -785,6 +787,8 @@ export interface PlayerState {
   golden?: { points: number; ages: number; until?: number };
   /** Great people: points gathered toward each kind, how many were born, and those waiting to be used */
   greats?: { points: Record<GreatKind, number>; born: number; waiting: GreatKind[] };
+  /** Great Generals: points from battle toward the next general, and how many have been earned */
+  generals?: { points: number; born: number };
   /** Religion: faith stored, the pantheon's gift, the religion's gift once founded, and its holy city */
   faith?: { amount: number; pantheon?: Gift; founder?: Gift; holy?: number };
   /** City-states: this is one; its kind, every realm's influence with it, and its ally */
@@ -890,6 +894,8 @@ export interface Unit {
   /** Promotions: experience gained in battle, and the promotions taken */
   xp?: number;
   promos?: string[];
+  /** Great Generals: a general rides with this unit */
+  general?: boolean;
   /** Fortifying: rounds dug in (0-2) */
   fortified?: number;
   /** Fortifying: it attacked this round (so it does not dig in) */

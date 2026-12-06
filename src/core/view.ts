@@ -1,6 +1,6 @@
 import { CIV_ERAS } from '../gen/themes';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
-import { fortifyingOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
+import { fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
   unitRange, cityRange, shotTargets, rangedOn, cityOnly,
   spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
@@ -40,7 +40,7 @@ export interface ViewUnit {
   /** Support units: it is a support unit; (a fighter) the support unit riding with it */
   support?: boolean; escort?: number;
   /** health battles only */
-  hp?: number; maxHp?: number; /** Fortifying: rounds dug in */ fortified?: number; /** Promotions: experience, the next promotion's mark, those taken, and those it could take now (yours) */ xp?: number; nextXp?: number; promos?: string[]; promoChoices?: { id: string; name: string; text: string }[];
+  hp?: number; maxHp?: number; /** Fortifying: rounds dug in */ fortified?: number; /** Great Generals: a general rides with it */ general?: boolean; /** Promotions: experience, the next promotion's mark, those taken, and those it could take now (yours) */ xp?: number; nextXp?: number; promos?: string[]; promoChoices?: { id: string; name: string; text: string }[];
   canFoundHere?: boolean; carrySpace?: number;
   /** Ranged attacks: how far it shoots, and (yours) the tiles it can shoot at now */
   range?: number; targets?: number[];
@@ -415,6 +415,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     };
     if (healthOn(state)) { vu.hp = unitHp(state, u); vu.maxHp = maxHp(state, u); }
     if (u.fortified && fortifyingOn(state)) vu.fortified = u.fortified;
+    if (u.general && generalsOn(state)) vu.general = true;
     if (promotionsOn(state) && !isMonster(state, u)) {
       vu.xp = u.xp ?? 0; vu.nextXp = nextPromotionAt(u);
       if (u.promos?.length) vu.promos = u.promos.map(x => PROMOTIONS[x]?.name ?? x);

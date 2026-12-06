@@ -562,6 +562,9 @@ export class MapRenderer {
         ctx.fillText('?', at.x + r * 1.05, at.y - r * 0.9);
       }
       if (u.maxHp) drawHpBar(ctx, at.x, at.y + r * 1.05, r * 2.2, r * 0.26, (u.hp ?? u.maxHp) / u.maxHp, px);
+      // Great Generals: a small cross above the seal; Fortifying: a low rampart under it
+      if (u.general) { ctx.font = `bold ${r * 0.85}px Georgia, serif`; ctx.fillStyle = v.players[u.owner].color; ctx.textAlign = 'center'; ctx.fillText('✠', at.x, at.y - r * 1.35); ctx.textAlign = 'start'; }
+      if (u.fortified) { ctx.strokeStyle = '#5a4a2a'; ctx.lineWidth = r * 0.12; ctx.beginPath(); ctx.moveTo(at.x - r, at.y + r * 0.82); for (let k = 0; k <= 4; k++) { const x = at.x - r + (k * r) / 2; ctx.lineTo(x, at.y + r * (k % 2 ? 0.66 : 0.82)); } ctx.stroke(); }
       if (u.shield) { ctx.beginPath(); ctx.arc(at.x, at.y - r * 0.15, r * 1.25, 0, Math.PI * 2); ctx.strokeStyle = '#8a7a3a'; ctx.lineWidth = 1.4 * px; ctx.stroke(); }
       if (u.upgrades > 0) {
         // upgrade marks: up to three ticks left of the seal, then "+n"
