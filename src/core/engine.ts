@@ -248,10 +248,18 @@ export const SPECIALIST_PONDER = 2;
 /** Food and production one citizen gets from working a tile (a Food deposit adds Food, a resource adds production). */
 export function tileYield(state: GameState, t: number): { food: number; prod: number } {
   const [f, p] = state.land ? LAND_YIELD[state.land[t]] : TILE_YIELD[state.terrain[t]] ?? [0, 0];
-  return { food: f + ((state.foodDeposits?.[t] ?? 0) > 0 ? 1 : 0), prod: p + (state.deposits[t] ? 1 : 0) };
+  const w = civWorkAt(state, t);
+  return { food: f + ((state.foodDeposits?.[t] ?? 0) > 0 ? 1 : 0) + (w?.food ?? 0), prod: p + (state.deposits[t] ? 1 : 0) + (w?.prod ?? 0) };
 }
 /** Kinds of land: gold a citizen gets from working this tile (coast, ocean, oases). */
-export const tileGold = (state: GameState, t: number) => state.land ? LAND_YIELD[state.land[t]][2] : 0;
+export const tileGold = (state: GameState, t: number) => (state.land ? LAND_YIELD[state.land[t]][2] : 0) + (civWorkAt(state, t)?.gold ?? 0);
+/** Civ 5 improvements: what the work on this tile adds to its yield (undefined when there is none, or the option is off). */
+export const civWorksOn = (state: GameState) => !!state.settings.mechanics?.civWorks && worksOn(state);
+function civWorkAt(state: GameState, t: number): { food?: number; prod?: number; gold?: number } | undefined {
+  if (!state.works || !state.settings.mechanics?.civWorks) return undefined;
+  const id = state.works[t];
+  return id ? state.content.works?.[id]?.civ : undefined;
+}
 export const growthNeed = (size: number, state?: GameState) => state && civGrowthOn(state) ? Math.floor(15 + 6 * (size - 1) + Math.pow(size - 1, 1.8)) : 6 + 4 * size;
 /** Steep growth: the Food each new citizen takes rises on a curve (15, 22, 30, 40, 51, ...), and what is left over when a city grows is kept. */
 export const civGrowthOn = (state: GameState) => !!state.settings.mechanics?.civGrowth;
@@ -2451,7 +2459,9 @@ function civCityBase(state: GameState, c: City, extra: number): number {
   return 6 + 0.25 * Math.max(1, c.size ?? 1) + (c.capital ? 2.5 : 0) + walls + civB(state, c, 'defense') + garrison + 50 * share * share + (state.terrain[c.tile] === 'hills' ? 3 : 0);
 }
 function cityStrength(state: GameState, c: City, extra = 0): number {
-  return Math.max(0.5, (civUnitsOn(state) ? civCityBase(state, c, extra) : dieMean(c.defense) + extra) * (1 - (1 - cityHp(state, c) / cityMaxHp(state, c)) / 3));
+  // Civ 5 roster: as in Civ 5, a city's strength does not fall with its health
+  if (civUnitsOn(state)) return Math.max(0.5, civCityBase(state, c, extra));
+  return Math.max(0.5, (dieMean(c.defense) + extra) * (1 - (1 - cityHp(state, c) / cityMaxHp(state, c)) / 3));
 }
 /** Other damage (spells, raids) on the strength-battle scale. */
 const scaleDmg = (state: GameState, n: number) => civCombatOn(state) ? Math.round(n * CIV_HP_SCALE) : n;
@@ -2883,7 +2893,7 @@ function cityAssault(state: GameState, u: Unit, city: City, prev: number): boole
   seeFace(pd, u, 'attack', ra.index);
   if (!pd.seenUnitTypes.includes(u.type)) pd.seenUnitTypes.push(u.type);
   const win = ra.value > rd.value; // ties go to the defender
-  const text = `${state.content.units[u.type].name} (${pa.name}) assaulted ${city.name}: ${ra.value} vs ${rd.value}.`;
+  let text = `${state.content.units[u.type].name} (${pa.name}) assaulted ${city.name}: ${ra.value} vs ${rd.value}.`;
   if (civCombatOn(state)) {
     // a melee assault: the city and the attacker both take damage; at no health left the city falls
     const sA = Math.max(0.5, (dieMean(u.attack) - elementPenalty(state, u) + breachOf(state, u)) * (1 - (1 - unitHp(state, u) / maxHp(state, u)) / 3)) * civVs(state, u.type, 'city'), sD = cityStrength(state, city);
@@ -2897,6 +2907,7 @@ function cityAssault(state: GameState, u: Unit, city: City, prev: number): boole
       return false;
     }
     city.hp = Math.ceil(cityMaxHp(state, city) / 2);
+    text = tx;
   } else if (healthOn(state)) {
     const dmg = win ? ra.value - rd.value + pierceOf(state, u) : 0;
     if (cityHp(state, city) - dmg > 0) {
@@ -2914,7 +2925,7 @@ function cityAssault(state: GameState, u: Unit, city: City, prev: number): boole
   u.tile = city.tile;
   if (razeOn(state)) {
     // Taken cities are destroyed: the city burns; a fallen capital (with Conquest) still ends its realm
-    const fallen = city.capital && conquestOn(state);
+    const fallen = city.capital && conquestOn(state) && !civDominationOn(state);
     fire(state, 'cityCaptured', { player: u.owner, unit: u, city, foe: pd.id, depth: 0 });
     razeCity(state, city);
     if (fallen) {
@@ -2927,8 +2938,8 @@ function cityAssault(state: GameState, u: Unit, city: City, prev: number): boole
     }
     return true;
   }
-  if (city.capital && !conquestOn(state)) {
-    // without Conquest, a fallen capital is just a city: the realm's capital moves to its oldest remaining city
+  if (city.capital && (!conquestOn(state) || civDominationOn(state))) {
+    // without Conquest (or with Civ 5 domination), a fallen capital is just a city: the realm's capital moves to its oldest remaining city
     city.capital = false;
     captureCity(state, city, u.owner);
     const next = citiesOf(state, pd.id).sort((a, b) => a.id - b.id)[0];
@@ -3404,6 +3415,7 @@ export function foundCity(state: GameState, owner: number, tile: number, capital
     defense: cloneDie(state.content.cityDefense), founded: state.turn, coastalDefense: 0,
   };
   if (capital) city.defense.push({ value: 6 });
+  if (capital && civDominationOn(state) && !Object.values(state.cities).some(c => c.original === owner)) city.original = owner;
   if (populationOn(state)) { city.size = 1; city.growth = 0; city.focus = 'balanced'; }
   state.cities[id] = city;
   if (state.works?.[tile] !== undefined) delete state.works[tile];
@@ -3517,6 +3529,8 @@ function simplifyAllDice(state: GameState) {
 export const winOn = (state: GameState, id: keyof Mechanics) => !!(state.settings.mechanics ?? DEFAULT_MECHANICS_FALLBACK)[id];
 const DEFAULT_MECHANICS_FALLBACK: Partial<Mechanics> = { winConquest: true };
 export const conquestOn = (state: GameState) => winOn(state, 'winConquest');
+/** Civ 5 domination (with Conquest): a taken capital is just a city; win by holding every original capital. */
+export const civDominationOn = (state: GameState) => !!state.settings.mechanics?.civDomination;
 export const vset = (state: GameState): Required<NonNullable<GameState['settings']['victory']>> => ({ ...DEFAULT_VICTORY, ...state.settings.victory });
 
 /** The land tile nearest the middle of the map, away from every capital. */
@@ -3590,7 +3604,10 @@ export function victoryConditions(state: GameState): VictoryCondition[] {
   const terr = territory(state);
   const capitals = Object.values(state.cities).filter(c => c.capital && !state.players[c.owner]?.minor).length;
   const realms = state.players.filter(p => !p.wild && !p.minor);
-  if (conquestOn(state)) out.push({ id: 'conquest', name: 'Conquest', text: 'Take every rival capital: a realm whose capital falls is gone.', progress: alive.map(p => ({ player: p.id, value: realms.length - capitals, target: realms.length - 1, label: `${realms.filter(x => !x.alive).length} of ${realms.length - 1} rivals gone` })) });
+  if (conquestOn(state) && civDominationOn(state)) {
+    const origs = Object.values(state.cities).filter(c => c.original !== undefined && !state.players[c.original]?.minor);
+    out.push({ id: 'conquest', name: 'Domination', text: 'Hold your own first capital and every rival\'s (as in Civ 5): a taken capital is just a city, and a realm lives on while it has a city.', progress: alive.map(p => ({ player: p.id, value: origs.filter(c => c.owner === p.id).length, target: origs.length, label: `${origs.filter(c => c.owner === p.id).length} of ${origs.length} original capitals` })) });
+  } else if (conquestOn(state)) out.push({ id: 'conquest', name: 'Conquest', text: 'Take every rival capital: a realm whose capital falls is gone.', progress: alive.map(p => ({ player: p.id, value: realms.length - capitals, target: realms.length - 1, label: `${realms.filter(x => !x.alive).length} of ${realms.length - 1} rivals gone` })) });
   else out.push({ id: 'survival', name: 'Last realm standing', text: 'A realm ends when it loses its last city; a fallen capital just moves. The last realm left wins.', progress: alive.map(p => ({ player: p.id, value: citiesOf(state, p.id).length, target: 0, label: `${citiesOf(state, p.id).length} cities` })) });
   if (winOn(state, 'winDominion')) out.push({ id: 'dominion', name: 'Dominion', text: `Hold ${v.dominionPct}% of all land for ${v.holdTurns} rounds in a row.`, progress: alive.map(p => { const sh = landShare(state, p.id, terr); return { player: p.id, value: p.winTurns?.dominion ?? 0, target: v.holdTurns, label: `${sh}% of the land, held ${p.winTurns?.dominion ?? 0}/${v.holdTurns} rounds` }; }) });
   if (winOn(state, 'winScore')) out.push({ id: 'score', name: 'Score', text: `When turn ${v.scoreTurns} ends, the highest score wins (cities, discoveries, buildings, army, wealth).`, progress: alive.map(p => ({ player: p.id, value: scoreOf(state, p.id), target: 0, label: `score ${scoreOf(state, p.id)} · ${Math.max(0, v.scoreTurns - state.turn + 1)} turns left` })) });
@@ -3880,7 +3897,7 @@ function checkVictory(state: GameState) {
   // without Conquest, a realm ends when its last city is gone
   // Start with a settler: a realm still settling lives on while it has a unit that can found its capital
   for (const p of state.players) if (p.alive && p.settling && !unitsOf(state, p.id).some(u => state.content.units[u.type]?.canFound)) { delete p.settling; if (!citiesOf(state, p.id).length) eliminate(state, p.id); }
-  if (!conquestOn(state)) for (const p of state.players) if (p.alive && !p.settling && !citiesOf(state, p.id).length) eliminate(state, p.id);
+  if (!conquestOn(state) || civDominationOn(state)) for (const p of state.players) if (p.alive && !p.settling && !citiesOf(state, p.id).length) eliminate(state, p.id);
   const alive = state.players.filter(p => p.alive && !p.minor);
   if (alive.length <= 1) {
     state.winner = alive[0]?.id ?? -1;
@@ -3890,6 +3907,11 @@ function checkVictory(state: GameState) {
   }
   const holder = centreHolder(state, terr);
   const winners: { pid: number; why: string; reason: string }[] = [];
+  // Civ 5 domination: hold your own first capital and every rival's that still stands
+  if (conquestOn(state) && civDominationOn(state)) for (const p of alive) {
+    const origs = Object.values(state.cities).filter(c => c.original !== undefined && !state.players[c.original]?.minor);
+    if (origs.length > 1 && origs.every(c => c.owner === p.id) && origs.some(c => c.original === p.id)) winners.push({ pid: p.id, why: 'holds every original capital', reason: 'conquest' });
+  }
   for (const p of alive) {
     // the round counters exist only when a hold-for-rounds condition is in play
     const holds = winOn(state, 'winDominion') || winOn(state, 'winCentre') || (winOn(state, 'winFood') && foodOn(state)) || winOn(state, 'winDiplo');

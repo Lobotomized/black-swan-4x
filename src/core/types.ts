@@ -376,6 +376,8 @@ export interface WorkDef {
   text: string;
   glyph: number;
   adjacency?: Adjacency;
+  /** Civ 5 improvements: what it adds to its own tile's yield, for the citizen who works it */
+  civ?: { food?: number; prod?: number; gold?: number };
 }
 
 export type KnowledgeKind = 'unit' | 'building' | 'resource' | 'bonus' | 'spell' | 'work';
@@ -612,6 +614,10 @@ export interface Mechanics {
   civTech: boolean;
   /** Civ 5 buildings: the cities' buildings become a fixed set by era with Civ 5's roles and numbers */
   civBuildings: boolean;
+  /** Civ 5 improvements (with works): Farm, Mine, Lumber Mill, Trading Post and Fort, adding to the yield of the tile they stand on */
+  civWorks: boolean;
+  /** Civ 5 domination (with Conquest): a taken capital is just a city; a realm ends with its last city; win by holding every original capital */
+  civDomination: boolean;
 }
 /** Civ 5 roster: barbarians and cities are on the generated scale; on the roster's scale they are this much stronger. */
 export const CIV_SCALE = 2.5;
@@ -621,7 +627,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -855,6 +861,8 @@ export interface City {
   tile: number;
   name: string;
   capital: boolean;
+  /** Civ 5 domination: the realm this city was the first capital of */
+  original?: number;
   radius: number;
   buildings: string[];
   build: string | null; // 'unit:<id>' | 'building:<id>' | 'work:<id>:<tile>' | 'route:<city id>'

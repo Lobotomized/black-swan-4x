@@ -5,7 +5,7 @@ import { maxHp, minorWarProblem, cityStatesOn, minorsOf, influenceOf, FRIEND_AT,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, unitAt, unitsOf,
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
-  civTechOn, defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
+  civTechOn, civWorksOn, defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
   policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { SpellCast, CivicDef, City, CityOrder, DealTerms, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
@@ -585,13 +585,16 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
     const wonder = bOpts.filter(b => b.wonder && !mine.some(x => x.id !== c.id && x.build === `building:${b.id}`)).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id))[0];
     if (wonder) return `building:${wonder.id}`;
   }
-  if ((o.threatened || o.militaryCount < desiredMilitary) && (strongUnit || bestUnit)) return `unit:${(state.turn > 20 ? strongUnit : bestUnit).id}`;
+  // Civ 5 improvements: a worker for every city comes before more soldiers (improved tiles are how cities grow)
+  const workerFirst = civWorksOn(state);
+  if (!workerFirst && (o.threatened || o.militaryCount < desiredMilitary) && (strongUnit || bestUnit)) return `unit:${(state.turn > 20 ? strongUnit : bestUnit).id}`;
   // Workers: one for every city, once the city is guarded
   if (workersOn(state) && !o.threatened && o.militaryCount >= 1) {
     const wk = Object.values(content.units).find(u => u.canWork);
     const have = unitsOf(state, p.id).filter(u => isWorker(state, u)).length + citiesOf(state, p.id).filter(x => x.build === `unit:${wk?.id}`).length;
     if (wk && have < cities && feeds(wk.id) && buildable(`unit:${wk.id}`)) return `unit:${wk.id}`;
   }
+  if (workerFirst && (o.threatened || o.militaryCount < desiredMilitary) && (strongUnit || bestUnit)) return `unit:${(state.turn > 20 ? strongUnit : bestUnit).id}`;
   // Trade routes: a caravan to the best city in reach, while a route is free
   if (tradeRoutesOn(state) && !o.threatened) {
     const to = routeTargets(state, p, c).filter(t => routeProblem(state, p, c, t.id) === null).sort((a, b) => routeYield(state, c, b) - routeYield(state, c, a) || a.id - b.id)[0];
@@ -640,7 +643,8 @@ function bestWork(state: GameState, p: PlayerState, c: City, tight: boolean, res
   for (const w of Object.values(works).sort((a, b) => a.id.localeCompare(b.id))) {
     if (!canBuildWork(state, p, w.id) || !res(w.resources)) continue;
     const a = w.action;
-    const base = a.kind === 'produce' ? a.amount * (known.has(a.resource) ? 1.2 : 0.3)
+    const base = w.civ ? (w.civ.food ?? 0) * (tight ? 3 : 1.6) + (w.civ.prod ?? 0) * 1.3 + (w.civ.gold ?? 0) * 0.8
+      : a.kind === 'produce' ? a.amount * (known.has(a.resource) ? 1.2 : 0.3)
       : a.kind === 'harvest' ? a.amount * (tight ? 3 : 1.5)
       : a.kind === 'ponderPower' ? a.amount * 1.5
       : a.kind === 'industry' ? a.amount * 1.3

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
-import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs, civPrereqs, civTierCost, civB, ponderBreakdown, refinements } from '../src/core/engine';
+import { buildBlocker, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs, civPrereqs, civTierCost, civB, ponderBreakdown, refinements, tileGold } from '../src/core/engine';
 import { viewFor } from '../src/core/view';
 import { GREAT_KINDS } from '../src/core/types';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
@@ -671,5 +671,52 @@ describe('Civ 5 buildings', () => {
     const s = createGame({ seed: 7, players: two, mechanics: { ...m, civBuildings: false }, prebuilt: 'civ' });
     expect(Object.values(s.content.buildings).some(b => b.civ)).toBe(false);
     expect(civB(s, citiesOf(s, 0)[0], 'prod')).toBe(0);
+  });
+});
+
+describe('Civ 5 improvements', () => {
+  const m = { works: true, population: true, civWorks: true };
+  it('the works become Farm, Mine, Trading Post, Lumber Mill and Fort, and each adds to its own tile', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: m, prebuilt: 'civ' });
+    expect(validateContent(s.content)).toEqual([]);
+    const names = Object.values(s.content.works!).map(w => w.name).sort();
+    expect(names).toEqual(['Farm', 'Fort', 'Lumber Mill', 'Mine', 'Trading Post']);
+    const farm = Object.values(s.content.works!).find(w => w.name === 'Farm')!;
+    const post = Object.values(s.content.works!).find(w => w.name === 'Trading Post')!;
+    const t = s.terrain.findIndex((x, i) => x === 'plains' && !Object.values(s.cities).some(c => c.tile === i));
+    const before = tileYield(s, t).food, gold = tileGold(s, t);
+    s.works = { [t]: farm.id };
+    expect(tileYield(s, t).food).toBe(before + 1);
+    s.works = { [t]: post.id };
+    expect(tileGold(s, t)).toBe(gold + 1);
+    expect(s.events[0].text).toMatch(/Civ 5 improvements/);
+  });
+  it('off: works give their city their bonus, not their tile', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { ...m, civWorks: false }, prebuilt: 'civ' });
+    expect(Object.values(s.content.works!).some(w => w.civ)).toBe(false);
+  });
+});
+
+describe('Civ 5 domination', () => {
+  const m = { winConquest: true, civDomination: true };
+  it('a taken capital is just a city; holding every first capital wins', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: m });
+    const [a, b] = [citiesOf(s, 0)[0], citiesOf(s, 1)[0]];
+    expect(a.original).toBe(0);
+    expect(b.original).toBe(1);
+    expect(victoryConditions(s)[0].name).toBe('Domination');
+    // a second city for the defender, then its capital passes to the attacker
+    const t = s.terrain.findIndex((x, i) => x !== 'water' && gridOf(s).distance(i, b.tile) >= 3 && gridOf(s).distance(i, a.tile) >= 3 && !Object.values(s.cities).some(c => c.tile === i));
+    foundCity(s, 1, t, false);
+    b.owner = 0; b.capital = false;
+    resolveTurn(s, [{ player: 0, units: [], cities: [] }, { player: 1, units: [], cities: [] }] as any);
+    expect(s.players[1].alive).toBe(true);
+    expect(s.winner).toBe(0);
+    expect(s.winReason).toBe('conquest');
+  });
+  it('off: the Conquest rule stands', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { winConquest: true } });
+    expect(citiesOf(s, 0)[0].original).toBeUndefined();
+    expect(victoryConditions(s)[0].name).toBe('Conquest');
   });
 });
