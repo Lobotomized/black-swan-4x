@@ -106,7 +106,7 @@ describe('battle modifiers', () => {
   });
 
   it('off by default, Random rolls both ways, and the Civilization mode turns them on', () => {
-    for (const id of ['terrainDefense', 'flanking', 'fortifying'] as const) {
+    for (const id of ['terrainDefense', 'flanking', 'fortifying', 'promotions'] as const) {
       expect(DEFAULT_MECHANICS[id]).toBe(false);
       const seen = new Set<string>();
       for (let seed = 1; seed <= 40; seed++) seen.add(String(resolveSetup({ seed, mechanics: { [id]: 'random' } }).mechanics[id]));
@@ -119,5 +119,41 @@ describe('battle modifiers', () => {
     expect(JSON.stringify(b.units)).toBe(JSON.stringify(a.units));
     expect(Object.values(a.units).some(u => u.fortified !== undefined || u.acted !== undefined)).toBe(false);
     expect(a.events.find(e => e.kind === 'world')?.text ?? '').not.toMatch(/flanking|fortifying|terrain defence/);
+  });
+});
+
+describe('experience and promotions', () => {
+  it('units gain experience in battle; at 10 a promotion is ready, taken by order, and it adds strength by the ground', () => {
+    const s = match({ promotions: true, health: true });
+    const f = fighter(s);
+    const a = spawnUnit(s, 0, f, at(4, 5)), d = spawnUnit(s, 1, f, at(5, 5));
+    d.hp = 99; a.hp = 99; // they will not die
+    resolveTurn(s, [{ player: 0, units: [{ unit: a.id, path: [at(5, 5)] }], cities: [] }]);
+    expect(a.xp).toBe(5); expect(d.xp).toBe(4);
+    a.xp = 10;
+    const v = viewFor(s, 0).units.find(x => x.id === a.id)!;
+    expect(v.nextXp).toBe(10);
+    expect(v.promoChoices!.map(c => c.id)).toEqual(expect.arrayContaining(['shock1', 'drill1', 'cover1', 'heal']));
+    expect(v.promoChoices!.map(c => c.id)).not.toContain('shock2');
+    resolveTurn(s, [{ player: 1, units: [{ unit: a.id, promote: 'shock1' }], cities: [] }]); // not theirs: refused
+    expect(a.promos).toBeUndefined();
+    resolveTurn(s, [{ player: 0, units: [{ unit: a.id, promote: 'shock1' }], cities: [] }]);
+    expect(a.promos).toEqual(['shock1']);
+    expect(battleMods(s, a, 'attack', { at: at(5, 5), melee: true }).pct).toBeCloseTo(0.15);
+    s.terrain[at(5, 5)] = 'hills';
+    expect(battleMods(s, a, 'attack', { at: at(5, 5), melee: true }).pct).toBe(0);
+    expect(viewFor(s, 0).units.find(x => x.id === a.id)!.nextXp).toBe(30);
+  });
+  it('AI realms promote their own units; off: no experience at all', () => {
+    const s = createGame({ seed: 5, players: [{ isAI: true }, { isAI: true }], mapSize: 0.7, mechanics: { sequential: true, health: true, civCombat: true, promotions: true, monstersLand: true } });
+    play(s, 60);
+    const fought = Object.values(s.units).filter(u => (u.xp ?? 0) > 0);
+    expect(fought.length).toBeGreaterThan(0);
+    for (const u of Object.values(s.units)) if ((u.xp ?? 0) >= 10) expect(u.promos?.length ?? 0).toBeGreaterThan(0);
+    const off = createGame({ seed: 5, players: [{ isAI: true }, { isAI: true }], mapSize: 0.7, mechanics: { sequential: true, health: true, civCombat: true, monstersLand: true } });
+    play(off, 40);
+    expect(Object.values(off.units).some(u => u.xp !== undefined || u.promos !== undefined)).toBe(false);
+    expect(viewFor(off, 0).units.some(u => u.xp !== undefined)).toBe(false);
+    expect(PRESETS.find(p => p.id === 'civilization')!.mechanics.promotions).toBe(true);
   });
 });

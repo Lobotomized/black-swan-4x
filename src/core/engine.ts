@@ -2662,9 +2662,12 @@ export function canFortify(state: GameState, u: Unit): boolean {
 }
 export interface BattleMod { pct: number; why: string[] }
 /** The battle modifiers of one side: `role` is what it does in this fight, `at` the tile of its foe (attacking) */
-export function battleMods(state: GameState, u: Unit, role: 'attack' | 'defense', opts: { at?: number; melee?: boolean } = {}): BattleMod {
+export function battleMods(state: GameState, u: Unit, role: 'attack' | 'defense', opts: { at?: number; melee?: boolean; shot?: boolean } = {}): BattleMod {
   let pct = 0;
   const why: string[] = [];
+  // Promotions: by the ground where the fight is (the defender's tile)
+  const pm = promoMod(state, u, role, role === 'defense' ? u.tile : opts.at ?? u.tile, !!opts.shot);
+  pct += pm.pct; why.push(...pm.why);
   if (role === 'defense') {
     if (terrainDefenseOn(state) && u.domain !== 'water' && u.carriedBy === undefined && !cityAt(state, u.tile) && roughGround(state, u.tile)) { pct += 0.25; why.push('rough ground +25%'); }
     const f = fortifyingOn(state) ? Math.min(2, u.fortified ?? 0) : 0;
@@ -2677,6 +2680,75 @@ export function battleMods(state: GameState, u: Unit, role: 'attack' | 'defense'
 }
 /** Fortifying: a unit that moved or attacked does not dig in this round */
 function acted(state: GameState, u: Unit) { if (fortifyingOn(state)) u.acted = true; }
+// ---------------------------------------------------------------- experience and promotions (optional, as in Civ 5)
+export const promotionsOn = (state: GameState) => !!state.settings.mechanics?.promotions;
+/** Promotions: what each promotion does (shares of strength), as in Civ 5 (own selection) */
+export const PROMOTIONS: Record<string, { name: string; text: string; needs?: string; ranged?: boolean; melee?: boolean; health?: boolean }> = {
+  shock1: { name: 'Shock I', text: '+15% fighting in open ground', melee: true },
+  shock2: { name: 'Shock II', text: '+15% more in open ground', needs: 'shock1', melee: true },
+  shock3: { name: 'Shock III', text: '+15% more in open ground', needs: 'shock2', melee: true },
+  drill1: { name: 'Drill I', text: '+15% fighting on rough ground (hills, forest, jungle)', melee: true },
+  drill2: { name: 'Drill II', text: '+15% more on rough ground', needs: 'drill1', melee: true },
+  drill3: { name: 'Drill III', text: '+15% more on rough ground', needs: 'drill2', melee: true },
+  accuracy1: { name: 'Accuracy I', text: '+15% shooting at foes in open ground', ranged: true },
+  accuracy2: { name: 'Accuracy II', text: '+15% more against open ground', needs: 'accuracy1', ranged: true },
+  accuracy3: { name: 'Accuracy III', text: '+15% more against open ground', needs: 'accuracy2', ranged: true },
+  barrage1: { name: 'Barrage I', text: '+15% shooting at foes on rough ground', ranged: true },
+  barrage2: { name: 'Barrage II', text: '+15% more against rough ground', needs: 'barrage1', ranged: true },
+  barrage3: { name: 'Barrage III', text: '+15% more against rough ground', needs: 'barrage2', ranged: true },
+  cover1: { name: 'Cover I', text: '+33% defending against shots' },
+  cover2: { name: 'Cover II', text: '+33% more against shots', needs: 'cover1' },
+  heal: { name: 'Instant heal', text: 'heals 50 health at once (can be taken again)', health: true },
+};
+/** Promotions: experience a unit needs for its next promotion (10, 30, 60, 100, ...: 10 more each time) */
+export function nextPromotionAt(u: Unit): number { const n = (u.promos?.length ?? 0) + 1; return 5 * n * (n + 1); }
+export function promotionReady(state: GameState, u: Unit): boolean { return promotionsOn(state) && (u.xp ?? 0) >= nextPromotionAt(u); }
+/** the promotions a unit could take now */
+export function promotionChoices(state: GameState, u: Unit): string[] {
+  if (!promotionReady(state, u)) return [];
+  const shooter = unitRange(state, u) > 0;
+  return Object.entries(PROMOTIONS).filter(([id, d]) => (id === 'heal' || !u.promos?.includes(id)) && (!d.needs || u.promos?.includes(d.needs)) && (!d.ranged || shooter) && (!d.melee || !shooter) && (!d.health || healthOn(state))).map(([id]) => id);
+}
+export function promoteUnit(state: GameState, pid: number, unitId: number, promo: string): boolean {
+  const u = state.units[unitId];
+  if (!u || u.owner !== pid || !promotionChoices(state, u).includes(promo)) return false;
+  (u.promos ??= []).push(promo);
+  if (promo === 'heal') healUnit(state, u, civCombatOn(state) ? 50 : Math.ceil(maxHp(state, u) / 2));
+  event(state, 'promotion', `${state.content.units[u.type].name} was promoted: ${PROMOTIONS[promo].name} (${PROMOTIONS[promo].text}).`, [u.owner], u.tile);
+  return true;
+}
+/** Promotions: experience from a fight (5 attacking face to face, 4 defending, 2 for a shot either way); at most 30 from monsters */
+function gainXp(state: GameState, u: Unit | undefined, n: number, foe?: Unit) {
+  if (!u || !promotionsOn(state) || isMonster(state, u)) return;
+  const cur = u.xp ?? 0;
+  u.xp = foe && isMonster(state, foe) ? Math.max(cur, Math.min(30, cur + n)) : cur + n;
+}
+/** AI realms take their promotions as they come: heal when hurt, else the ground they stand on, else cover */
+function autoPromote(state: GameState) {
+  for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) {
+    if (!state.players[u.owner]?.isAI) continue;
+    for (let i = 0; i < 3 && promotionReady(state, u); i++) {
+      const ch = promotionChoices(state, u);
+      if (!ch.length) break;
+      const rough = roughGround(state, u.tile);
+      const pick = (ch.includes('heal') && healthOn(state) && unitHp(state, u) < maxHp(state, u) / 2 ? 'heal' : undefined)
+        ?? ch.find(x => x !== 'heal' && (rough ? /^(drill|barrage)/ : /^(shock|accuracy)/).test(x)) ?? ch.find(x => x !== 'heal' && x !== 'cover1' && x !== 'cover2') ?? ch.find(x => x !== 'heal') ?? ch[0];
+      promoteUnit(state, u.owner, u.id, pick);
+    }
+  }
+}
+/** Promotions: a unit's share of strength from its promotions, in a fight on `tile` */
+function promoMod(state: GameState, u: Unit, role: 'attack' | 'defense', tile: number, shot: boolean): BattleMod {
+  if (!promotionsOn(state) || !u.promos?.length) return { pct: 0, why: [] };
+  const rough = roughGround(state, tile);
+  let pct = 0;
+  for (const p of u.promos) {
+    if ((p.startsWith('shock') && !rough && !shot) || (p.startsWith('drill') && rough && !shot)) pct += 0.15;
+    if (role === 'attack' && shot && ((p.startsWith('accuracy') && !rough) || (p.startsWith('barrage') && rough))) pct += 0.15;
+    if (role === 'defense' && shot && p.startsWith('cover')) pct += 0.33;
+  }
+  return pct ? { pct, why: [`promotions +${Math.round(pct * 100)}%`] } : { pct: 0, why: [] };
+}
 const r1 = (n: number) => Math.round(n * 10) / 10;
 /** Dice battles: a roll scaled by its modifiers (to a tenth) */
 function scaleRoll(r: { value: number }, m: BattleMod) { if (m.pct) r.value = r1(r.value * (1 + m.pct)); }
@@ -2840,6 +2912,7 @@ function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | 'assault
   const ma = battleMods(state, a, 'attack', { at: b.tile, melee: true });
   const mb = mode === 'assault' ? battleMods(state, b, 'defense') : battleMods(state, b, 'attack', { at: a.tile, melee: true });
   acted(state, a); if (mode === 'clash') acted(state, b);
+  gainXp(state, a, 5, b); gainXp(state, b, mode === 'clash' ? 5 : 4, a);
   if (!civCombatOn(state)) { scaleRoll(ra, ma); scaleRoll(rb, mb); }
   const mods = modText(state.content.units[a.type].name, ma) + modText(state.content.units[b.type].name, mb);
   const tile = b.tile;
@@ -2976,8 +3049,9 @@ function strike(state: GameState, a: Unit, b: Unit) {
   const data = { a: a.id, b: b.id, ra: ra.value, rb: rb.value, aType: a.type, bType: b.type, aOwner: a.owner, bOwner: b.owner, mode: 'strike' };
   finishRolls(state, a, b, ra, rb, flags);
   rb.value += fortifyOf(state, b) + aidOf(state, b) + valorOf(state, b);
-  const ma = battleMods(state, a, 'attack'), mb = battleMods(state, b, 'defense');
+  const ma = battleMods(state, a, 'attack', { at: b.tile }), mb = battleMods(state, b, 'defense');
   acted(state, a);
+  gainXp(state, a, 5, b); gainXp(state, b, 4, a);
   if (!civCombatOn(state)) { scaleRoll(ra, ma); scaleRoll(rb, mb); }
   const mods = modText(state.content.units[a.type].name, ma) + modText(state.content.units[b.type].name, mb), mt = mods ? ` (${mods.trim()})` : '';
   if (flags.escaped.size || flags.pushed.size || flags.phase.size || flags.flee.size) {
@@ -3052,8 +3126,9 @@ function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit,
     const rb = combatRoll(state, target, 'defense', flags);
     seeFace(state, pa, target, rb.die, rb.index); seeFace(state, pb, target, rb.die, rb.index);
     rb.value += fortifyOf(state, target) + aidOf(state, target) + valorOf(state, target);
-    const ma: BattleMod = shooter ? battleMods(state, shooter, 'attack') : { pct: 0, why: [] }, mb = battleMods(state, target, 'defense');
+    const ma: BattleMod = shooter ? battleMods(state, shooter, 'attack', { at: tile, shot: true }) : { pct: 0, why: [] }, mb = battleMods(state, target, 'defense', { shot: true });
     if (shooter) acted(state, shooter);
+    gainXp(state, shooter, 2, target); gainXp(state, target, 2, shooter);
     if (!civCombatOn(state)) { scaleRoll(ra, ma); scaleRoll(rb, mb); }
     const mods = (shooter ? modText(state.content.units[shooter.type].name, ma) : '') + modText(state.content.units[target.type].name, mb), mt = mods ? ` (${mods.trim()})` : '';
     if (shooter && city) ra.value += breachOf(state, shooter);
@@ -3089,6 +3164,7 @@ function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit,
   }
   if (!city) return;
   if (shooter) acted(state, shooter);
+  gainXp(state, shooter, 2);
   const pd = state.players[city.owner];
   const ra = shooter ? roll(state, shooter.attack, elementPenalty(state, shooter)) : roll(state, fromCity!.defense);
   if (shooter) ra.value += breachOf(state, shooter);
@@ -3157,6 +3233,7 @@ function bombardCity(state: GameState, u: Unit, city: City) {
 function cityAssault(state: GameState, u: Unit, city: City, prev: number): boolean {
   if (isMonster(state, u)) { monsterRaid(state, u, city, prev); return false; }
   acted(state, u);
+  gainXp(state, u, 5);
   callAllies(state, u.owner, city.owner);
   const pa = state.players[u.owner], pd = state.players[city.owner];
   const ra = roll(state, u.attack, elementPenalty(state, u));
@@ -4371,6 +4448,9 @@ export function moveNow(state: GameState, o: Orders): boolean {
   if (!instantMovesOn(state) || state.winner !== null) return false;
   const pid = activePlayer(state);
   if (o.player !== pid || !state.players[pid]?.alive) return false;
+  // Promotions: taken at once
+  let promoted = false;
+  if (promotionsOn(state)) for (const uo of o.units ?? []) if (uo.promote && promoteUnit(state, pid, uo.unit, uo.promote)) { promoted = true; uo.promote = undefined; }
   const spent = (state.spentNow ??= {});
   const plans: { u: Unit; path: number[]; costs: number[]; foeAt: boolean[] }[] = [];
   for (const uo of o.units ?? []) {
@@ -4392,7 +4472,7 @@ export function moveNow(state: GameState, o: Orders): boolean {
   }
   const paid = affordableOrders(state, pid, plans.map(x => ({ unit: x.u.id, path: x.path })));
   const go = actionPointsOn(state) ? plans.filter(x => paid.has(x.u.id)) : plans;
-  if (!go.length) return false;
+  if (!go.length) return promoted;
   const from = new Map(go.map(x => [x.u.id, { tile: x.u.tile, carrier: x.u.carriedBy }]));
   // a unit thrown back goes to where this move began, not to where its turn began
   for (const x of go) { x.u.startTile = x.u.tile; x.u.startCarrier = x.u.carriedBy; acted(state, x.u); }
@@ -4484,6 +4564,8 @@ function act(state: GameState, byPlayer: Map<number, Orders>) {
   const shots: { pid: number; unit?: Unit; city?: City; tile: number }[] = [];
   for (const [pid, o] of byPlayer) {
     const p = state.players[pid];
+    // Promotions: taken before anything else
+    if (promotionsOn(state)) for (const uo of o.units ?? []) if (uo.promote) promoteUnit(state, pid, uo.unit, uo.promote);
     if (o.ponder && canPonder(state, p, o.ponder)) p.ponderTopic = o.ponder;
     if (scienceOn(state) && o.research !== undefined && (o.research === '' || researchPath(state, p, o.research))) (p.research ??= { target: '', progress: 0 }).target = o.research;
     // Three trees: the same, in the Culture and Magic trees
@@ -4715,6 +4797,8 @@ function endRound(state: GameState) {
   }
   upkeepPacts(state);
   startOfTurnUpkeep(state);
+  // Promotions: AI realms take theirs
+  if (promotionsOn(state)) autoPromote(state);
   // Fortifying: a land unit that held still all round, and attacked no one, digs in further (at most two rounds)
   if (fortifyingOn(state)) for (const u of Object.values(state.units)) {
     const f = canFortify(state, u) && u.tile === u.startTile && !u.acted ? Math.min(2, (u.fortified ?? 0) + 1) : 0;

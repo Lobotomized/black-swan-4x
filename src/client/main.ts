@@ -34,6 +34,8 @@ const paths = new Map<number, number[]>();
 const found = new Set<number>();
 /** Workers: the work each Worker is told to raise where it stands ('' stops it) */
 const workOrder = new Map<number, string>();
+/** Promotions: the promotion picked for a unit (sent with the orders, or at once with moves at once) */
+const promoOrder = new Map<number, string>();
 /** Ranged attacks: the tile each of your units, and each of your walled cities, shoots at this turn */
 const shots = new Map<number, number>();
 const cityShots = new Map<number, number>();
@@ -153,7 +155,7 @@ requestAnimationFrame(frame);
 function startSession(s: Session) {
   session?.close?.();
   session = s;
-  goals.clear(); paths.clear(); found.clear(); workOrder.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; pendingGreats = []; pendingFaith = null; pendingGifts = []; pendingWar = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
+  goals.clear(); paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; pendingGreats = []; pendingFaith = null; pendingGifts = []; pendingWar = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
   view = null; unseenFound.clear();
   closeScreen();
   s.subscribe(onSessionEvent);
@@ -181,7 +183,7 @@ function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     submitted = false;
-    paths.clear(); found.clear(); workOrder.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; pendingGreats = []; pendingFaith = null; pendingGifts = []; pendingWar = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
+    paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ponderChoice = null; researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; pendingCasts = []; pendingGreats = []; pendingFaith = null; pendingGifts = []; pendingWar = []; aiming = null; placing = null; marching = false; pendingPolicy = null; pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); buyingTile = null;
     diploAnswers.clear(); draftOffers = [];
     // a pondering found something: say so (not when a saved match is opened)
     if (hadView) collectFound(v);
@@ -245,7 +247,7 @@ const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁', winScience: '⚛', winCulture: '❦', winDiplo: '☮', evenEras: '☰', strategic: '⛓', bundles: '⧉',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪', religion: '☼', cityStates: '♖', worldCongress: '⚖', civGrowth: '⤴', civTerrain: '▦', civCombat: '⚔', civUnits: '♙', civTech: '⚗', civBuildings: '⌂', civWorks: '⚘', civDomination: '♛', civWonders: '⛩', civPace: '⏳', civFood: '❦', civTree: '⚛', civTechYields: '⊕', civEmbark: '⛵', civRoads: '═', civWorkerActions: '⚒', civPacts: '✍', civUpkeep: '⚖', civDeficit: '⚠', instantMoves: '➔', onePower: '⚀', terrainDefense: '⛰', flanking: '⇶', fortifying: '⛉', borderGrowth: '⛶',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪', religion: '☼', cityStates: '♖', worldCongress: '⚖', civGrowth: '⤴', civTerrain: '▦', civCombat: '⚔', civUnits: '♙', civTech: '⚗', civBuildings: '⌂', civWorks: '⚘', civDomination: '♛', civWonders: '⛩', civPace: '⏳', civFood: '❦', civTree: '⚛', civTechYields: '⊕', civEmbark: '⛵', civRoads: '═', civWorkerActions: '⚒', civPacts: '✍', civUpkeep: '⚖', civDeficit: '⚠', instantMoves: '➔', onePower: '⚀', terrainDefense: '⛰', flanking: '⇶', fortifying: '⛉', promotions: '★', borderGrowth: '⛶',
 };
 let rulesKey = '';
 function drawRules() {
@@ -477,6 +479,7 @@ function buildOrders(): Orders {
     if (!u.mine) continue;
     const o: Orders['units'][number] = { unit: u.id };
     if (workOrder.has(u.id) && !paths.get(u.id)?.length) o.work = workOrder.get(u.id);
+    if (promoOrder.has(u.id)) o.promote = promoOrder.get(u.id);
     if (found.has(u.id)) o.found = true;
     else if (shots.has(u.id)) o.shoot = shots.get(u.id);
     else if (paths.get(u.id)?.length) o.path = paths.get(u.id);
@@ -968,6 +971,11 @@ function unitPanel(u: ViewUnit): string {
     if (now) { const w = u.workHere.find(x => x.id === now); h += `<p class="muted">${u.working?.work === now ? `Raising the ${esc(u.working.name)}: ${u.working.progress}/${u.working.cost} (4 a turn).` : `Will raise the ${esc(w?.name ?? 'work')} here.`}</p>`; }
     else if (!u.workHere.length) h += `<p class="muted small">No work you know can stand on this tile.</p>`;
     h += `</div><div class="opts">` + u.workHere.map(w => `<div class="opt ${now === w.id ? 'sel' : ''} ${w.blocked ? 'blocked' : ''}"><button class="pick" data-work="${esc(w.id)}" ${w.blocked && now !== w.id ? 'disabled' : ''}><span class="nm">${WORK_MARK[v.works?.types[w.id]?.kind ?? ''] ?? '⚒'} ${now === w.id ? 'Stop raising' : 'Raise'} ${esc(w.name)}</span><span class="cost">${w.cost}⚒ ${resChips(v, w.resources)}</span>${w.blocked ? `<span class="why">${esc(w.blocked)}</span>` : ''}</button><button class="info" data-card="work:${esc(w.id)}" aria-label="What is this?" title="What is this?">ⓘ</button></div>`).join('') + `</div><div class="row">`;
+  }
+  // Promotions: pick one when it is ready
+  if (u.promoChoices?.length) {
+    const picked = promoOrder.get(u.id);
+    h += `</div><p class="muted">${picked ? `Will take ${esc(u.promoChoices.find(x => x.id === picked)?.name ?? picked)} when the turn ends (tap it again to undo).` : 'A promotion is ready: pick one.'}</p><div class="opts">` + u.promoChoices.map(c => `<div class="opt ${picked === c.id ? 'sel' : ''}"><button class="pick" data-promo="${esc(c.id)}"><span class="nm">★ ${esc(c.name)}</span><span class="why">${esc(c.text)}</span></button></div>`).join('') + `</div><div class="row">`;
   }
   if (t.canFound) h += `<button class="ink-btn small" id="u-found" ${u.canFoundHere ? '' : 'disabled title="Too close to another city, or not on land"'}>Found city here</button>`;
   h += `</div>`;
@@ -1787,6 +1795,13 @@ function wirePanel() {
     if (now === b.dataset.work) workOrder.set(id, ''); else { workOrder.set(id, b.dataset.work!); paths.delete(id); goals.delete(id); shots.delete(id); }
     drawTop(); renderPanel();
   }; }); }
+  if (selection?.kind === 'unit') { const id = selection.id; panel.querySelectorAll<HTMLButtonElement>('[data-promo]').forEach(b => { b.onclick = () => {
+    const pr = b.dataset.promo!;
+    // moves at once: a promotion is taken at once too
+    if (instant()) { session!.move!({ player: view!.me, units: [{ unit: id, promote: pr }], cities: [] }); return; }
+    if (promoOrder.get(id) === pr) promoOrder.delete(id); else promoOrder.set(id, pr);
+    renderPanel();
+  }; }); }
   const fb = document.getElementById('u-found');
   if (fb && selection?.kind === 'unit') { const id = selection.id; fb.onclick = () => { if (!canOrder(id, false)) return; found.add(id); shots.delete(id); paths.delete(id); goals.delete(id); renderPanel(); }; }
   const back = document.getElementById('pback');
@@ -2461,6 +2476,7 @@ const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off: strin
   terrainDefense: { title: 'Terrain defence', help: 'As in Civilization V: a unit defending on hills, forest or jungle is 25% stronger (its strength with Strength battles, its roll with dice). Not in a city, whose walls are its own.', off: 'Off: the ground makes no difference in a fight.' },
   flanking: { title: 'Flanking', help: 'As in Civilization V: a unit attacking face to face is 10% stronger for every other unit of its realm next to its target (settlers, workers and support units do not count). Shots get no flanking.', off: 'Off: only the two units in the fight count.' },
   fortifying: { title: 'Fortifying', help: 'As in Civilization V: a land unit that holds still for a whole round, and attacks no one, digs in: it defends 25% stronger, and 50% after two rounds. Moving or attacking loses it. Settlers, workers, ships and the mounted units of the Civ 5 roster never dig in.', off: 'Off: a unit that holds still is no stronger for it.' },
+  promotions: { title: 'Experience and promotions', help: 'As in Civilization V: units gain experience in battle (5 for attacking face to face, 4 for defending, 2 for a shot either way; at most 30 from monsters). At 10, 30, 60, 100... points the unit earns a promotion of your choosing, picked on its panel: Shock (+15% in open ground) or Drill (+15% on rough ground), three ranks each; for units that shoot, Accuracy and Barrage instead; Cover (+33% against shots, two ranks); and with health, an Instant heal of 50 health. The AI picks its own.', off: 'Off: units do not gain experience.' },
   ranged: { title: 'Ranged attacks', help: 'Only with turn-by-turn play. An archer-like unit in every tier (and a warship or two) shoots at a foe up to 2 or 3 tiles away instead of moving, and cities with walls shoot up to 2 tiles. Our dice decide it: the shooter\'s Attack die (a city\'s wall die) against the target\'s Defense die, ties to the target. The target cannot strike back, so a miss costs nothing. A hit destroys a unit (with health battles: does the difference as damage) and cracks or wears down a city, but a shot never takes one.', off: 'Off: every fight is face to face.' },
   health: { title: 'Battles', help: 'Only with turn-by-turn play. Normal: the loser of a fight dies. Health: units (8) and cities (12) have health; a blow does the attack roll minus the defense roll.', off: 'Normal: the loser of a fight is destroyed.', on: 'Health: blows wear units and cities down; they mend a little each round.', labels: ['Health', 'Normal'] },
   winConquest: { title: 'Conquest', help: 'Take every rival capital.', off: 'Off: a lost capital moves to the next city; a realm is out only when it has no cities left.' },
@@ -2693,7 +2709,7 @@ function showMenu() {
     <section class="menu-sec"><h2>Expansion</h2>${toggleRow('settlerStart')}${toggleRow('startUnits')}${toggles.startUnits !== false ? settingRow('startUnits') : ''}${toggleRow('basicUnits')}${toggles.basicUnits !== false ? settingRow('basicUnits') : ''}${toggleRow('wideCost')}${toggles.wideCost !== false ? settingRow('wideCost') : ''}${toggleRow('cityCap')}${toggles.cityCap !== false ? settingRow('cityCap') : ''}${toggleRow('settlerCost')}${toggles.settlerCost !== false ? settingRow('settlerGrowth') : ''}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('civTerrain')}${toggleRow('civPace')}${toggleRow('civBuildings')}${toggleRow('civWorks')}${toggleRow('civWonders')}${toggleRow('strategic')}${toggles.strategic !== false ? settingRow('strategic') : ''}${toggleRow('cityStates')}${toggles.cityStates !== false ? settingRow('cityStates') : ''}${toggleRow('ruins')}${toggleRow('naturalWonders')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}</div></section>
-    <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('instantMoves')}</div>${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}<div class="${toggles.health === false || toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('civCombat')}${toggleRow('civUnits')}</div>${toggleRow('ranged')}</div>${toggleRow('onePower')}${toggleRow('terrainDefense')}${toggleRow('flanking')}${toggleRow('fortifying')}${toggleRow('support')}${toggleRow('siegeEngines')}${toggleRow('razeCities')}</section>
+    <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('instantMoves')}</div>${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}<div class="${toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('health')}<div class="${toggles.health === false || toggles.sequential === false ? 'disabled-setting' : ''}">${toggleRow('civCombat')}${toggleRow('civUnits')}</div>${toggleRow('ranged')}</div>${toggleRow('onePower')}${toggleRow('terrainDefense')}${toggleRow('flanking')}${toggleRow('fortifying')}${toggleRow('promotions')}${toggleRow('support')}${toggleRow('siegeEngines')}${toggleRow('razeCities')}</section>
     <section class="menu-sec"><h2>Diplomacy</h2>
       <div class="setting"><div class="setting-head"><span class="setting-title">Quick pick</span><span class="setting-help">Each part below is its own On / Off / Random.</span></div>
         <div class="chips"><button class="chip-opt" data-diplo="true">All on</button><button class="chip-opt" data-diplo="false">All off</button><button class="chip-opt" data-diplo="random">Random subset</button></div></div>
