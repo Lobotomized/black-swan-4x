@@ -6,6 +6,7 @@ import { acting, canOrder, cityShots, foeOn, found, goals, instant, moveNowAll, 
 import { buyTileAt } from './panels/gold';
 import { aimAt } from './panels/spells';
 import { canStand, planPath, routeTo, specialStep, turnWord, turnsFor } from './pathing';
+import { closeScreen, renderScreen } from './screens';
 import { placeAt, renderPanel } from './sidepanel';
 import { $, canvas, panel, renderer, topbar, ui } from './state';
 import { hideToast, toast } from './toast';
@@ -157,6 +158,24 @@ export function marchAll(tile: number) {
   toast(`${sent} ${sent === 1 ? 'unit heads' : 'units head'} there${noPoints ? `; ${noPoints} more set off as action points allow` : ''}${stuck ? `; ${stuck} can't find a way` : ''}.`, 4000);
   drawTop(); renderPanel();
 }
+/** An attack on a city-state or realm you are at peace with: no order; say so, and open the City-states panel or the diplomacy screen on that party. */
+function atPeaceTarget(tile: number): boolean {
+  const v = ui.view!;
+  const foe = v.units.find(x => x.tile === tile && !x.mine && x.carriedBy === undefined)?.owner ?? v.cities.find(c => c.tile === tile && !c.mine)?.owner;
+  const until = foe !== undefined ? v.players[foe]?.truceUntil : undefined;
+  if (foe === undefined || until === undefined || until <= v.turn) return false;
+  if (ui.pendingMove !== null) { ui.pendingMove = null; hideToast(); }
+  toast(`You are at peace with ${v.players[foe].name}${until < 1e8 ? ` until turn ${until}` : ''}: no attacks on them.`, 4000);
+  if (v.cityStates?.list.some(m => m.id === foe)) {
+    if (ui.openScreen) closeScreen();
+    ui.selection = { kind: 'minors' }; renderPanel();
+    const card = panel.querySelector<HTMLElement>(`[data-minor="${foe}"]`);
+    if (card) { card.classList.add('focus'); card.scrollIntoView({ block: 'center' }); }
+  } else if (v.diplomacy) {
+    ui.diploFocus = foe; ui.openScreen = 'diplo'; renderScreen();
+  }
+  return true;
+}
 export function onTap(tile: number) {
   if (!ui.view) return;
   const v = ui.view;
@@ -190,6 +209,8 @@ export function onTap(tile: number) {
     const fighter = (x: ViewUnit) => !x.support && x.domain !== 'water' && !x.carrySpace && !v.unitTypes[x.type]?.canFound && x.escort === undefined;
     const joining = !!sel && !!unit?.mine && unit.id !== sel.id && ((!!sel.support && fighter(unit)) || (!!unit.support && fighter(sel)));
     if (sel && sel.mine && tile !== sel.tile && (!(unit && unit.mine) || boarding || joining) && !ui.submitted) {
+      // no attack on a realm you are at peace with: say so, and open what diplomacy offers with it
+      if (atPeaceTarget(tile)) return;
       // order a move; on a touch screen the first tap shows the way and how long it takes
       if (ui.lastPointer !== 'mouse' && ui.pendingMove !== tile) {
         const r = previewTo(tile);
@@ -199,12 +220,6 @@ export function onTap(tile: number) {
       }
       if (ui.pendingMove !== null) { ui.pendingMove = null; hideToast(); }
       if (!canOrder(sel.id)) return;
-      // Moves at once: no attack on a realm you are at peace with (say so, rather than nothing happening)
-      if (instant()) {
-        const foe = v.units.find(x => x.tile === tile && !x.mine)?.owner ?? v.cities.find(c => c.tile === tile && !c.mine)?.owner;
-        const until = foe !== undefined ? v.players[foe]?.truceUntil : undefined;
-        if (foe !== undefined && until !== undefined && until > v.turn) { toast(`You are at peace with ${v.players[foe].name}${until < 1e8 ? ` until turn ${until}` : ''}: no attacks on them.`, 4000); return; }
-      }
       found.delete(sel.id); workOrder.delete(sel.id);
       const p = planPath(sel, tile);
       // Moves at once: an attack is a one-off, not a destination to keep marching on next turn

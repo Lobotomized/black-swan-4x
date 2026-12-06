@@ -217,6 +217,7 @@ details.online[open] summary { margin-bottom: 10px; }
 .disabled-setting { opacity: .45; pointer-events: none; }
 /* diplomacy */
 .deal { border: 1px solid #c9b48e; border-radius: 6px; padding: 6px 10px; margin: 6px 0; background: #fbf5e4; }
+.deal.focus { border-color: #8a3b1e; box-shadow: 0 0 0 2px #e0b36a; }
 .deal p { margin: 4px 0; }
 .offer-form { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .offer-form label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
