@@ -5,7 +5,7 @@ import { fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoic
   spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
-  resourceIncome, foodBreakdown, foodOn, civFoodOn, civSupply, civRoadsOn, roadProblem, ROAD_WORKS, ROAD_COST, RAIL_COST, civWorkerActionsOn, clearingAt, builderChargesOn, chargesLeft, boostsOn, boostView, clearProblem, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
+  resourceIncome, foodBreakdown, foodOn, civFoodOn, civSupply, civRoadsOn, roadProblem, ROAD_WORKS, ROAD_COST, RAIL_COST, civWorkerActionsOn, clearingAt, builderChargesOn, chargesLeft, boostsOn, boostView, governorsOn, governorsView, clearProblem, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
   seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, borderGrowthOn, borderNeed, borderCulture, minorWarProblem, atWar, cityStatesOn, GOLD_PER_INFLUENCE, FRIEND_AT, ALLY_AT, minorGiftKind, influenceOf, standing, religionOn, CONVERT_AT, faithIncome, PANTHEON_COST, FOUND_COST, MISSION_COST, giftsOpen, GIFT_WORDS, faithProblem, religionsFounded, maxReligions, followersOf, greatPeopleOn, greatRates, greatNeed, GREAT_NAMES, greatText, workersOn, workerProblem, routeYield, TRADE_COST, tradeCost, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, civDeficitOn, DEBT_TURNS, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, civPactsOn, PACT_KINDS, PACT_NAME, pactBetween, pactProblem, researchAgreementCost, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer, movesLeftNow,
 } from './engine';
@@ -319,6 +319,8 @@ export interface PlayerView {
     rivals: { realm: string; color: string; name: string; age: number; house: string; stats: number[]; traits: string[] }[];
   };
   /** Civics (null when off): where you stand on each axis and what each pole brings, the decisions open now, and those settled */
+  /** Governors (absent when off) */
+  governors?: ReturnType<typeof governorsView>;
   civics: null | {
     axes: { poles: [string, string]; value: number; effects: { pole: 0 | 1; step: number; text: string; active: boolean }[] }[];
     open: { id: string; name: string; options: { name: string; text: string; shifts: string }[] }[];
@@ -606,7 +608,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
           const id = `route:${t.id}`, abroad = t.owner !== pid;
           opts.push({ id, label: `Caravan to ${t.name}${abroad ? ` (${state.players[t.owner].name})` : ''}`, cost: tradeCost(state), resources: {}, kind: 'route', food: 0, affordable: true, blocked: buildBlocker(state, p, city, id) ?? undefined, yields: `+${routeYield(state, city, t)} ${abroad ? (goldOn(state) ? 'gold' : 'production here') : `production in ${t.name}`} a turn for ${TRADE_TURNS} turns` });
         }
-        vc.routes = (state.routes ?? []).filter(r => r.from === city.id || (r.to === city.id && state.cities[r.from])).map(r => {
+        vc.routes = (state.routes ?? []).filter(r => state.cities[r.from] && state.cities[r.to] && (r.from === city.id || r.to === city.id)).map(r => {
           const f = state.cities[r.from], t = state.cities[r.to], abroad = f.owner !== t.owner, y = routeYield(state, f, t), out = r.from === city.id;
           return { from: f.name, to: t.name, out, abroad, amount: out ? (abroad ? y : 0) : abroad ? Math.floor(y / 2) : y, gives: out && abroad && goldOn(state) ? 'gold' as const : 'production' as const, left: r.until - state.turn };
         });
@@ -720,6 +722,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     gold: goldOn(state) ? { amount: p.gold ?? 0, ...goldBreakdown(state, p), debt: civDeficitOn(state) ? { turns: p.debtTurns ?? 0, at: DEBT_TURNS } : null } : null,
     governments: governmentsOn(state) ? governmentsView(state, p) : null,
     civics: civicsOn(state) ? civicsView(state, p) : null,
+    ...(governorsOn(state) ? { governors: governorsView(state, p) } : {}),
     dynasty: charactersOn(state) && rulerOf(state, p) ? dynastyView(state, p) : null,
     lanes: lanesOf(state).slice(1).map(l => laneView(state, p, l as 'culture' | 'magic')),
     ...(actionPointsOn(state) ? { ap: actionPoints(state, p) } : {}),

@@ -188,7 +188,7 @@ const MECH_GROUPS: [string, (keyof Mechanics)[]][] = [
   ['Expansion', ['settlerStart', 'startUnits', 'basicUnits', 'cityCap', 'settlerCost', 'wideCost']],
   ['Map and world', ['civTerrain', 'civPace', 'civBuildings', 'civWorks', 'civWonders', 'strategic', 'fog', 'twoWorlds', 'ruins', 'naturalWonders', 'seasons', 'monstersLand', 'monstersWater', 'monstersAmphibious']],
   ['Knowledge', ['evenEras', 'bundles', 'strictOrder', 'openTree', 'science', 'civTech', 'civTree', 'boosts', 'civ6Civics', 'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'spells', 'cultureTree', 'magicTree']],
-  ['Cities', ['food', 'population', 'civGrowth', 'civFood', 'borderGrowth', 'production', 'works', 'workers', 'builderCharges', 'neighbourhood', 'districts', 'wonders', 'policies', 'governments', 'civ6Governments', 'civics', 'characters', 'gold', 'civUpkeep', 'civDeficit', 'housing', 'amenities', 'loyalty', 'happiness', 'tradeRoutes', 'greatPeople', 'religion', 'cityStates']],
+  ['Cities', ['food', 'population', 'civGrowth', 'civFood', 'borderGrowth', 'production', 'works', 'workers', 'builderCharges', 'neighbourhood', 'districts', 'wonders', 'policies', 'governments', 'civ6Governments', 'civics', 'characters', 'gold', 'civUpkeep', 'civDeficit', 'housing', 'amenities', 'loyalty', 'governors', 'happiness', 'tradeRoutes', 'greatPeople', 'religion', 'cityStates']],
   ['Diplomacy', ['peace', 'trade', 'lore', 'civPacts']],
   ['Victory', ['winConquest', 'winDominion', 'winCentre', 'winScore', 'winFood', 'winStock', 'winScience', 'winCulture', 'winDiplo', 'worldCongress']],
 ];

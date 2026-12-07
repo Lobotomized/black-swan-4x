@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activePlayer, buildBlocker, citiesOf, cityTiles, civDamage, districtAdjacency, districtCap, districtCost, districtProblem, districtSiteProblem, gridOf, ponderPowerOf,
-  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty,
+  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE,
 } from '../src/core/engine';
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import { MECHANIC_IDS, type GameState, type Mechanics, type ToggleChoice } from '../src/core/types';
@@ -278,5 +278,40 @@ describe('Loyalty', () => {
     expect(Object.values(s.cities).some(c => c.loyalty !== undefined)).toBe(false);
     expect(viewFor(s, 0).cities.some(c => c.loyalty)).toBe(false);
     expect(s.events[0].text).not.toContain('loyalty');
+  }, 120000);
+});
+
+describe('Governors', () => {
+  it('earns titles, appoints, promotes and establishes governors after 5 rounds', () => {
+    const s = game6({ governors: true, loyalty: true, cultureTree: true }, 6061);
+    expect(s.events[0].text).toContain('governors');
+    play(s, 4);
+    const p = s.players[0], cap = citiesOf(s, 0).find(c => c.capital)!;
+    const cult = Object.values(s.content.knowledge).filter(k => k.tree === 'culture' && !k.partOf).slice(0, 6).map(k => k.id);
+    p.known.push(...cult.filter(id => !p.known.includes(id)));
+    expect(governorTitles(s, p)).toBeGreaterThanOrEqual(2);
+    p.governors = {};
+    expect(governorProblem(s, p, { promote: 'builder' })).toBe('not appointed');
+    applyGovernorOrder(s, p, { appoint: 'builder' });
+    applyGovernorOrder(s, p, { promote: 'builder' });
+    applyGovernorOrder(s, p, { assign: { id: 'builder', city: cap.id } });
+    expect(p.governors.builder).toMatchObject({ rank: 2, city: cap.id, since: s.turn });
+    expect(cityGovernor(s, cap)).toBeUndefined();
+    const before = loyaltyBreakdown(s, cap).total;
+    s.turn += GOVERNOR_SETTLE;
+    expect(cityGovernor(s, cap)).toEqual({ id: 'builder', rank: 2 });
+    expect(loyaltyBreakdown(s, cap).total).toBe(before + 8);
+    expect(viewFor(s, 0).governors!.list.find(g => g.id === 'builder')).toMatchObject({ rank: 2, city: cap.id, settlesIn: 0 });
+    s.turn -= GOVERNOR_SETTLE;
+    play(s, 60);
+    expect(problems(s)).toEqual([]);
+    expect(s.players.some(q => q.id !== 0 && Object.values(q.governors ?? {}).some(g => g.city !== undefined))).toBe(true);
+  }, 120000);
+  it('leaves no trace when off', () => {
+    const s = game6({ cultureTree: true }, 6061);
+    play(s, 40);
+    expect(s.players.some(p => p.governors)).toBe(false);
+    expect(viewFor(s, 0).governors).toBeUndefined();
+    expect(s.events[0].text).not.toContain('governors');
   }, 120000);
 });

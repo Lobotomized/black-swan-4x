@@ -8,6 +8,7 @@ import { type Selection, canOrder, cityBuild, cityBuy, cityBuyTile, cityFocus, c
 import { moodSection } from './panels/amenities';
 import { minorsPanel } from './panels/cityStates';
 import { civicsPanel } from './panels/civics';
+import { governorsPanel } from './panels/governors';
 import { diploPanel, wireDiplo } from './panels/diplomacy';
 import { dealPanel } from './panels/draft';
 import { dynastyPanel } from './panels/dynasty';
@@ -70,6 +71,7 @@ export function renderPanel() {
   else if (ui.selection.kind === 'minors') html += minorsPanel();
   else if (ui.selection.kind === 'government') html += governmentPanel();
   else if (ui.selection.kind === 'civics') html += civicsPanel();
+  else if (ui.selection.kind === 'governors' && ui.view?.governors) html += governorsPanel();
   else if (ui.selection.kind === 'dynasty') html += dynastyPanel();
   else if (ui.selection.kind === 'victory') { html += victoryPanel(); ui.victorySeen = true; drawTop(); }
   else if (ui.selection.kind === 'deal') html += dealPanel();
@@ -377,6 +379,21 @@ export function wirePanel() {
     }
     panel.querySelectorAll<SVGGElement>('[data-person]').forEach(g => { g.onclick = () => { ui.dynastyPick = Number(g.dataset.person); ui.dynastyScroll = wrap ? [wrap.scrollLeft, wrap.scrollTop] : null; renderPanel(); }; });
   } else ui.dynastyScroll = null;
+  if (ui.selection?.kind === 'governors') {
+    const redo = () => { drawTop(); renderPanel(); };
+    panel.querySelectorAll<HTMLButtonElement>('[data-gov-appoint]').forEach(b => { b.onclick = () => { ui.pendingGovernors.push({ appoint: b.dataset.govAppoint! }); redo(); }; });
+    panel.querySelectorAll<HTMLButtonElement>('[data-gov-promote]').forEach(b => { b.onclick = () => { ui.pendingGovernors.push({ promote: b.dataset.govPromote! }); redo(); }; });
+    panel.querySelectorAll<HTMLButtonElement>('[data-gov-undo]').forEach(b => { b.onclick = () => {
+      const [k, id] = b.dataset.govUndo!.split(':');
+      ui.pendingGovernors = ui.pendingGovernors.filter(o => (k === 'appoint' ? o.appoint : o.promote) !== id && !(k === 'appoint' && o.assign?.id === id)); redo();
+    }; });
+    panel.querySelectorAll<HTMLSelectElement>('[data-gov-send]').forEach(s => { s.onchange = () => {
+      const id = s.dataset.govSend!;
+      ui.pendingGovernors = ui.pendingGovernors.filter(o => o.assign?.id !== id);
+      if (s.value) ui.pendingGovernors.push({ assign: { id, city: Number(s.value) } });
+      redo();
+    }; });
+  }
   if (ui.selection?.kind === 'civics') panel.querySelectorAll<HTMLButtonElement>('[data-civic]').forEach(b => { b.onclick = () => {
     const id = b.dataset.civic!, k = Number(b.dataset.choice) as 0 | 1;
     if (pendingCivics.get(id) === k) pendingCivics.delete(id); else pendingCivics.set(id, k);

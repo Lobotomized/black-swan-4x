@@ -132,6 +132,10 @@ function cleanOrders(seat: number, o: Orders): Orders {
   return { player: seat, units: Array.isArray(o.units) ? o.units : [], cities: Array.isArray(o.cities) ? o.cities : [], ponder: typeof o.ponder === 'string' ? o.ponder : undefined, diplomacy: cleanDiplomacy(o.diplomacy),
     research: typeof o.research === 'string' ? o.research : undefined,
     policy: typeof o.policy === 'string' ? o.policy : undefined,
+    governors: Array.isArray(o.governors) ? o.governors.slice(0, 16).filter(g => g && typeof g === 'object').map(g => ({
+      ...(typeof g.appoint === 'string' ? { appoint: g.appoint } : {}), ...(typeof g.promote === 'string' ? { promote: g.promote } : {}),
+      ...(g.assign && typeof g.assign.id === 'string' && Number.isInteger(g.assign.city) ? { assign: { id: g.assign.id, city: g.assign.city } } : {}),
+    })) : undefined,
     civics: Array.isArray(o.civics) ? o.civics.slice(0, 16).filter(c => c && typeof c.id === 'string' && (c.choice === 0 || c.choice === 1)).map(c => ({ id: c.id, choice: c.choice })) : undefined,
     government: o.government && typeof o.government === 'object' ? { id: typeof o.government.id === 'string' ? o.government.id : undefined, cards: Array.isArray(o.government.cards) ? o.government.cards.filter((c: unknown) => typeof c === 'string').slice(0, 16) : undefined } : undefined,
     lanes: o.lanes && typeof o.lanes === 'object' ? Object.fromEntries((['culture', 'magic'] as const).filter(l => o.lanes![l] && typeof o.lanes![l] === 'object').map(l => [l, {

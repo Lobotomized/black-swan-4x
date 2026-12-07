@@ -80,3 +80,4 @@ export * from './mech/districts';
 export * from './mech/builderCharges';
 export * from './mech/boosts';
 export * from './mech/loyalty';
+export * from './mech/governors';

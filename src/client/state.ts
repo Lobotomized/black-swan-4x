@@ -43,6 +43,8 @@ export const ui = {
   marching: false,
   /** Social policies: the policy (or branch) to adopt when the turn ends */
   pendingPolicy: null as string | null,
+  /** Governors: titles spent and governors sent this turn */
+  pendingGovernors: [] as { appoint?: string; promote?: string; assign?: { id: string; city: number } }[],
   /** Social policies: the turn on which you chose to keep your culture for later (Next stops asking until the next turn) */
   policyLater: 0,
   /** Governments: the government to take and the cards to slot when the turn ends (null: no change) */

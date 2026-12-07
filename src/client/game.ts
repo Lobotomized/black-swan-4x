@@ -22,7 +22,7 @@ export function resize() { renderer.resize(); }
 export function startSession(s: Session) {
   ui.session?.close?.();
   ui.session = s;
-  goals.clear(); paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingGifts = []; ui.pendingWar = []; ui.aiming = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
+  goals.clear(); paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingGifts = []; ui.pendingWar = []; ui.aiming = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
   ui.view = null; unseenFound.clear();
   closeScreen();
   s.subscribe(onSessionEvent);
@@ -48,7 +48,7 @@ export function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     ui.submitted = false;
-    paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingGifts = []; ui.pendingWar = []; ui.aiming = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
+    paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingGifts = []; ui.pendingWar = []; ui.aiming = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
     diploAnswers.clear(); ui.draftOffers = [];
     // a pondering found something: say so (not when a saved match is opened)
     if (hadView) collectFound(v);

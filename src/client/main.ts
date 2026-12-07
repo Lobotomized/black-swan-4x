@@ -35,6 +35,7 @@ $('btn-world').onclick = () => { renderer.otherWorld(); drawTop(); };
 $('btn-spells').onclick = () => { ui.aiming = null; ui.selection = ui.selection?.kind === 'spells' ? null : { kind: 'spells' }; renderPanel(); };
 $('btn-policies').onclick = () => { ui.selection = ui.selection?.kind === 'policies' ? null : { kind: 'policies' }; renderPanel(); };
 $('btn-dynasty').onclick = () => { ui.selection = ui.selection?.kind === 'dynasty' ? null : { kind: 'dynasty' }; renderPanel(); };
+$('btn-governors').onclick = () => { ui.selection = ui.selection?.kind === 'governors' ? null : { kind: 'governors' }; renderPanel(); };
 $('btn-civics').onclick = () => { ui.selection = ui.selection?.kind === 'civics' ? null : { kind: 'civics' }; renderPanel(); };
 $('btn-government').onclick = () => { ui.selection = ui.selection?.kind === 'government' ? null : { kind: 'government' }; renderPanel(); };
 $('btn-victory').onclick = () => { ui.selection = ui.selection?.kind === 'victory' ? null : { kind: 'victory' }; renderPanel(); };

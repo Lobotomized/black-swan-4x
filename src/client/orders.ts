@@ -81,5 +81,5 @@ export const pendingCivics = new Map<string, 0 | 1>();
 export const diploAnswers = new Map<number, 'accept' | 'decline'>();
 export type Selection =
   | { kind: 'unit'; id: number } | { kind: 'city'; id: number } | { kind: 'tile'; tile: number }
-  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'deal' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'greats' } | { kind: 'faith' } | { kind: 'minors' } | { kind: 'government' } | { kind: 'civics' } | { kind: 'dynasty' } | { kind: 'card'; key: string; back: Selection }
+  | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'deal' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'greats' } | { kind: 'faith' } | { kind: 'minors' } | { kind: 'government' } | { kind: 'civics' } | { kind: 'governors' } | { kind: 'dynasty' } | { kind: 'card'; key: string; back: Selection }
   | null;

@@ -32,7 +32,7 @@ export const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁', winScience: '⚛', winCulture: '❦', winDiplo: '☮', evenEras: '☰', strategic: '⛓', bundles: '⧉',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪', religion: '☼', cityStates: '♖', worldCongress: '⚖', civGrowth: '⤴', civTerrain: '▦', civCombat: '⚔', civUnits: '♙', civTech: '⚗', civBuildings: '⌂', civWorks: '⚘', civDomination: '♛', civWonders: '⛩', civPace: '⏳', civFood: '❦', civTree: '⚛', civTechYields: '⊕', civEmbark: '⛵', civRoads: '═', civWorkerActions: '⚒', civPacts: '✍', civUpkeep: '⚖', civDeficit: '⚠', instantMoves: '➔', onePower: '⚀', terrainDefense: '⛰', flanking: '⇶', fortifying: '⛉', promotions: '★', generals: '✠', borderGrowth: '⛶', civ6Tree: '⚛', civ6Units: '♙', civ6Combat: '⚔', civ6Buildings: '⌂', civ6Wonders: '⛩', districts: '▣', builderCharges: '⚒', boosts: '✧', civ6Civics: '✿', civ6Governments: '♔', loyalty: '⚑',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪', religion: '☼', cityStates: '♖', worldCongress: '⚖', civGrowth: '⤴', civTerrain: '▦', civCombat: '⚔', civUnits: '♙', civTech: '⚗', civBuildings: '⌂', civWorks: '⚘', civDomination: '♛', civWonders: '⛩', civPace: '⏳', civFood: '❦', civTree: '⚛', civTechYields: '⊕', civEmbark: '⛵', civRoads: '═', civWorkerActions: '⚒', civPacts: '✍', civUpkeep: '⚖', civDeficit: '⚠', instantMoves: '➔', onePower: '⚀', terrainDefense: '⛰', flanking: '⇶', fortifying: '⛉', promotions: '★', generals: '✠', borderGrowth: '⛶', civ6Tree: '⚛', civ6Units: '♙', civ6Combat: '⚔', civ6Buildings: '⌂', civ6Wonders: '⛩', districts: '▣', builderCharges: '⚒', boosts: '✧', civ6Civics: '✿', civ6Governments: '♔', loyalty: '⚑', governors: '⚜',
 };
 export function drawRules() {
   const el = $('rules');
@@ -109,6 +109,13 @@ export function drawTop() {
   pb.textContent = ui.pendingPolicy ? 'Policies (1)' : 'Policies';
   pb.title = ui.view.policies ? `Social policies: ${ui.view.policies.culture} culture (+${ui.view.policies.perTurn} a turn); the next costs ${ui.view.policies.cost}` : '';
   pb.classList.toggle('must-ponder', canAdopt && !ui.submitted);
+  const gob = $<HTMLButtonElement>('btn-governors');
+  gob.hidden = !ui.view.governors;
+  if (ui.view.governors) {
+    const free = ui.view.governors.free - ui.pendingGovernors.filter(o => o.appoint || o.promote).length;
+    gob.textContent = free > 0 ? `Governors (${free})` : 'Governors';
+    gob.classList.toggle('must-ponder', free > 0 && !ui.submitted);
+  }
   const cvb = $<HTMLButtonElement>('btn-civics');
   cvb.hidden = !ui.view.civics;
   if (ui.view.civics) {
@@ -229,6 +236,7 @@ export function buildOrders(): Orders {
   if (ui.pendingGifts.length) orders.gifts = [...ui.pendingGifts];
   if (ui.pendingWar.length) orders.war = [...ui.pendingWar];
   if (ui.pendingPolicy) orders.policy = ui.pendingPolicy;
+  if (ui.pendingGovernors.length) orders.governors = [...ui.pendingGovernors];
   if (pendingCivics.size) orders.civics = [...pendingCivics].map(([id, choice]) => ({ id, choice }));
   if (ui.pendingGov) orders.government = { ...(ui.pendingGov.id ? { id: ui.pendingGov.id } : {}), cards: [...ui.pendingGov.cards] };
   if (v.diplomacy) orders.diplomacy = [...[...diploAnswers].map(([deal, kind]) => ({ kind, deal })), ...ui.draftOffers];

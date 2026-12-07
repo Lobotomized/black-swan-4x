@@ -48,7 +48,7 @@ export function updateLoyalty(state: GameState, terr: Int32Array) {
   const changes = Object.values(state.cities).sort((a, b) => a.id - b.id).filter(c => !state.players[c.owner]?.wild).map(c => [c, loyaltyBreakdown(state, c, terr).total] as const);
   for (const [c, d] of changes) {
     const now = Math.max(0, Math.min(100, Math.round((loyaltyOf(c) + d) * 10) / 10));
-    if (now > 0 || c.capital) { c.loyalty = c.capital ? Math.max(1, now) : now; continue; }
+    if (now > 0 || c.capital) { const l = c.capital ? Math.max(1, now) : now; if (l >= 100) delete c.loyalty; else c.loyalty = l; continue; }
     // it declares for the realm pressing it hardest
     const pr = [...cityPressure(state, c)].filter(([o]) => o !== c.owner).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
     if (!pr.length) { c.loyalty = 0; continue; }

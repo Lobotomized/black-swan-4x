@@ -6,6 +6,7 @@ import { districtsOn, districtProblem, districtSites, districtAdjacency, maxHp, 
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
   civTechOn, civWorksOn, civFoodOn, civSupply, civRoadsOn, connectedCities, connectionGold, roadProblem, defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
+  governorsOn, freeTitles, GOVERNOR_MAX_RANK, type GovernorId,
   policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { BuildingDef, SpellCast, CivicDef, City, CityOrder, DealTerms, PactKind, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
@@ -193,6 +194,7 @@ function planOrders(state: GameState, pid: number): Orders {
     }
   }
   if (governmentsOn(state)) { const g = chooseGovernment(state, p); if (g) orders.government = g; }
+  if (governorsOn(state)) { const g = chooseGovernors(state, p); if (g.length) orders.governors = g; }
   if (civicsOn(state)) { const cv = openCivics(state, p).map(c => ({ id: c.id, choice: chooseCivic(state, p, c) })); if (cv.length) orders.civics = cv; }
   // Three trees: a topic (or a goal) in the Culture and Magic trees too
   for (const lane of lanesOf(state).slice(1)) {
@@ -1062,5 +1064,20 @@ function diplomacy(state: GameState, p: PlayerState, losing: boolean): DiploOrde
     }
     if (offer.peace || offer.pact || offer.give?.resources || offer.give?.knowledge) out.push(offer);
   }
+  return out;
+}
+
+/** Governors: spend titles (appoint in a fixed order, then promote), and send idle governors to the biggest cities without one. */
+const AI_GOVERNORS: GovernorId[] = ['builder', 'tutor', 'treasurer', 'warden', 'steward', 'envoy', 'abbot'];
+function chooseGovernors(state: GameState, p: PlayerState): NonNullable<Orders['governors']> {
+  const out: NonNullable<Orders['governors']> = [];
+  let free = freeTitles(state, p);
+  const gs = p.governors ?? {};
+  const have = AI_GOVERNORS.filter(id => gs[id]);
+  for (const id of AI_GOVERNORS) { if (!free) break; if (!gs[id]) { out.push({ appoint: id }); have.push(id); free--; } }
+  for (const id of AI_GOVERNORS) { while (free && gs[id] && (gs[id]!.rank + out.filter(o => o.promote === id).length) < GOVERNOR_MAX_RANK) { out.push({ promote: id }); free--; } }
+  const taken = new Set(have.map(id => gs[id]?.city).filter((c): c is number => c !== undefined));
+  const cities = citiesOf(state, p.id).filter(c => !taken.has(c.id)).sort((a, b) => Number(b.capital) - Number(a.capital) || (b.size ?? 1) - (a.size ?? 1) || a.id - b.id);
+  for (const id of have) if (gs[id]?.city === undefined || state.cities[gs[id]!.city!]?.owner !== p.id) { const c = cities.shift(); if (c) out.push({ assign: { id, city: c.id } }); }
   return out;
 }

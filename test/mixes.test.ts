@@ -63,6 +63,8 @@ describe('every option on its own', () => {
   }
 });
 
+/** JSON with every object's keys sorted. */
+const canonical = (v: unknown) => JSON.stringify(v, (_k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
 /** A random mix: each option on with chance p, and the numbers anywhere in their ranges. */
 function randomMix(seed: number, p: number): Omit<NewGameOptions, 'players'> {
   let r = seed * 2654435761 >>> 0 || 1;
@@ -91,7 +93,8 @@ describe('random mixes of many options', () => {
       const saved = JSON.parse(JSON.stringify(a)) as GameState;
       playTo(a, 30, `mix ${i + 1}`);
       playTo(saved, 30, `mix ${i + 1}, loaded`);
-      expect(JSON.stringify(saved)).toBe(JSON.stringify(a));
+      // (keys in a canonical order: a key left undefined is dropped by saving, so it may come back in another place)
+      expect(canonical(saved)).toBe(canonical(a));
       // and the same choices always make and play the same match
       const b = createGame({ ...opts, players: players(n) });
       playTo(b, 30, `mix ${i + 1}, again`);
