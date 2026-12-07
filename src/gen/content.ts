@@ -465,12 +465,11 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
   }
 
   // ---------------- Global Effects: the spellbook. Generated last, from its own seed; learned and refined like anything else
+  // (Skill trees: a tree with usable effects gets a spellbook of its own, made the same way from its own seed, below)
   let spells: Record<string, SpellDef> | undefined;
-  if (mechanics.spells) {
-    spells = {};
-    const sr = Rng.derive(seed, 'spells');
+  const spellbook = (sr: Rng, depth: number, breadth: number, ok: (k: Action['kind']) => boolean, tree?: string, P = '') => {
+    spells ??= {};
     const sctx = baseCtx();
-    const ok = (k: Action['kind']) => mechanicAllows(mechanics, k);
     const VERBS: Record<SpellTarget, Action['kind'][]> = {
       foeUnit: ['smite', 'smite', 'curseFace', 'removeHighestFace', 'crushDie', 'blind'],
       ownUnit: ['improveFace', 'addFace', 'shield', 'movement', 'heal', 'growDie'],
@@ -482,6 +481,7 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     const targets = sr.shuffle(Object.keys(VERBS) as SpellTarget[]);
     const n = Math.max(3, Math.round(depth * 1.5 * breadth));
     let sN = 0;
+    const own = tree ? { tree } : {};
     const learnedBy: string[] = [];
     for (let i = 0; i < n; i++) {
       const tier = Math.min(depth, 1 + Math.floor((i * depth) / n));
@@ -506,7 +506,7 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
       if (action.kind === 'summon') action.turns = 2 + tier;
       if (action.kind === 'curseFace') action.turns = 2 + tier;
       if (action.kind === 'removeLowestFace' || action.kind === 'removeHighestFace' || action.kind === 'improveFace' || action.kind === 'addFace' || action.kind === 'growDie') action.die = target === 'foeUnit' ? 'defense' : 'attack';
-      const id = `s${sN++}`;
+      const id = `${P}s${sN++}`;
       const res = sr.shuffle(landResIds.filter(r => action.kind !== 'produce' || r !== action.resource)).slice(0, tier >= 3 ? 2 : 1);
       const cost = Object.fromEntries(res.map(r => [r, 2 + tier * 2]));
       const radius = (target === 'foeUnit' || target === 'ownUnit') && tier >= 3 && sr.chance(0.4) ? 1 : 0;
@@ -515,12 +515,12 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
       const body = action.kind === 'summon' ? `a unit answers your call there for ${action.turns} turns` : action.kind === 'fog' ? `fog covers the land there for ${action.turns} turns` : action.kind === 'reveal' ? 'the land around it is revealed' : action.kind === 'razeTerrain' ? `the land there becomes ${action.to}` : actionText(action, tgt, namer);
       const aim = { foeUnit: 'Cast on a foe\'s unit you can see', ownUnit: 'Cast on one of your units', army: 'Cast on your whole army', tile: 'Cast on a tile you can see', foeCity: 'Cast on a foe\'s city you can see', realm: 'Cast on your realm' }[target];
       const text = `${aim}${radius ? ' (and all around it)' : ''}: ${body}.`;
-      spells[id] = { id, name, tier, target, action, cost, cooldown: 2 + sr.int(3) + (target === 'army' || target === 'realm' ? 2 : 0) + Math.floor(tier / 2), radius, text };
+      spells[id] = { id, name, tier, target, ...own, action, cost, cooldown: 2 + sr.int(3) + (target === 'army' || target === 'realm' ? 2 : 0) + Math.floor(tier / 2), radius, text };
       // the discovery that teaches it: from the land, a related discovery, or a lesser spell
-      const rel = sr.shuffle(Object.keys(knowledge).filter(k => knowledge[k].tier < Math.max(2, tier) && knowledge[k].kind !== 'spell')).slice(0, 2);
+      const rel = sr.shuffle(Object.keys(knowledge).filter(k => knowledge[k].tier < Math.max(2, tier) && knowledge[k].kind !== 'spell' && (!tree || knowledge[k].tree === tree))).slice(0, 2);
       const sources = [...sr.shuffle([...LAND_TERRAINS]).slice(0, 3).map(t => `terrain:${t}`), ...rel.map(r => `knowledge:${r}`)];
-      if (learnedBy.length && tier > 1) sources.push(`spell:${spells[sr.pick(learnedBy)].id}`);
-      const k = addK({ name, tier, kind: 'spell', unlocks: { spell: id }, related: rel, sources, text });
+      if (learnedBy.length && tier > 1) sources.push(`spell:${spells![sr.pick(learnedBy)].id}`);
+      const k = addK({ name, tier, kind: 'spell', unlocks: { spell: id }, related: rel, sources, text, ...own });
       for (const r of rel) knowledge[r].related.push(k.id);
       learnedBy.push(id);
       // refinements: three of power, cost, reach, cooldown; pondering the spell (or research) finds them
@@ -528,7 +528,8 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
       const word = { power: 'stronger', cheaper: 'costs a quarter less', quicker: 'ready a turn sooner', radius: 'reaches one tile farther' } as const;
       techs[`spell:${id}`] = whats.map((what, lvl) => ({ id: `t${tN++}`, name: `${name} ${['I', 'II', 'III'][lvl]}`, topic: `spell:${id}`, level: lvl, subject: { spell: id }, action: { kind: 'empower', what }, text: `${name}: ${word[what]}.` }));
     }
-  }
+  };
+  if (mechanics.spells) spellbook(Rng.derive(seed, 'spells'), depth, breadth, k => mechanicAllows(mechanics, k));
 
   // ---------------- Buildings outside cities: works raised on a city's land. Generated last, from their own seed
   let works: Record<string, WorkDef> | undefined;
@@ -782,6 +783,8 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     // discoveries of the kinds it claims (spells, for the Magic tree) belong to it
     if (def.claims) for (const k of Object.values(knowledge)) if (!k.tree && def.claims.includes(k.kind)) k.tree = def.id;
     laneTree(def);
+    // usable effects: a spellbook of the tree's own (its spells are discoveries of the tree)
+    if (def.skill?.spells) spellbook(Rng.derive(seed, `spells:${def.id}`), def.skill.depth, def.skill.breadth, k => mechanicAllows({ ...mechanics, spells: true }, k), def.id, def.prefix);
   }
 
   // ---------------- Action points: a building or two that add orders each turn. From their own seed, after everything else

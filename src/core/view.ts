@@ -2,7 +2,7 @@ import { CIV_ERAS } from '../gen/themes';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyOn, RELIGIOUS, religiousBuyProblem, isReligious, religiousChoices, religiousKind, chargesOf, zealOf, needsSite, wonderSites, tileWondersOn, traderRoadsOn, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
   unitRange, cityRange, shotTargets, rangedOn, cityOnly,
-  spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
+  spellsOn, mechanicOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, civFoodOn, civSupply, civRoadsOn, roadProblem, ROAD_WORKS, ROAD_COST, RAIL_COST, civWorkerActionsOn, clearingAt, builderChargesOn, chargesLeft, boostsOn, boostView, governorsOn, governorsView, agesOn, ageView, alliancesOn, civ6DiploView, grievancesOn, emergenciesOn, envoysOn, freeEnvoys, envoysAt, envoyProblem, ENVOY_EVERY, clearProblem, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
@@ -136,6 +136,8 @@ export interface ViewKnowledge {
 }
 export interface ViewSpell {
   id: string; name: string; tier: number; target: SpellTarget; text: string;
+  /** Skill trees: the spellbook it is in (absent = the Spellbook) */
+  book?: string;
   cost: Record<string, number>; cooldown: number; radius: number;
   /** the cost in words (names every resource, known or not) */
   costText: string;
@@ -271,6 +273,8 @@ export interface PlayerView {
   victory: VictoryCondition[];
   /** Global Effects: the spells you know (null when spells are off) */
   spells: null | ViewSpell[];
+  /** Skill trees: the spellbooks in play, when a tree has one of its own ('Spellbook' is the Knowledge tree's); absent = one book */
+  spellbooks?: string[];
   /** Visible knowledge tree: every discovery in the match (null when the tree is hidden) */
   atlas: null | AtlasNode[];
   /** Science: the goal, the step at hand, and what can be refined (null when pondering) */
@@ -716,11 +720,12 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     turnOrder: sequentialOn(state) ? { active: activePlayer(state), step: state.step ?? 0 } : null,
     victory: victoryConditions(state),
     atlas: openTreeOn(state) ? atlasView(state, p) : null,
+    ...(state.settings.trees?.some(t => t.spells) ? { spellbooks: [...(mechanicOn(state, 'spells') ? ['Spellbook'] : []), ...state.settings.trees.filter(t => t.spells).map(t => t.spellbook!)] } : {}),
     spells: spellsOn(state) ? knownSpells(state, p).map(id => {
       const sp = c.spells![id], f = spellFor(state, p, id);
       const wait = Math.max(0, (p.spellReady?.[id] ?? 0) - state.turn);
       const short = Object.entries(f.cost).find(([r, n]) => (p.resources[r] ?? 0) < n);
-      return { id, name: sp.name, tier: sp.tier, target: sp.target, text: describeSpell(state, sp.target, f.action, sp.text), cost: f.cost, cooldown: f.cooldown, radius: f.radius, wait,
+      return { id, name: sp.name, ...(sp.tree ? { book: state.settings.trees?.find(t => t.id === sp.tree)?.spellbook } : {}), tier: sp.tier, target: sp.target, text: describeSpell(state, sp.target, f.action, sp.text), cost: f.cost, cooldown: f.cooldown, radius: f.radius, wait,
         costText: Object.entries(f.cost).map(([r, n]) => `${n} ${c.resources[r]?.name ?? r}${p.known.some(k => c.knowledge[k].unlocks.resource === r) ? '' : ' (not yet known to you)'}`).join(' and '),
         problem: wait ? `ready in ${wait} ${wait === 1 ? 'turn' : 'turns'}` : short ? `needs ${short[1]} ${c.resources[short[0]]?.name ?? short[0]}` : '',
         refined: p.spellMods?.[id] ?? { power: 0, cheaper: 0, radius: 0, quicker: 0 } };

@@ -8,12 +8,15 @@ import { drawTop } from '../topbar';
 export const AIM_WORD: Record<string, string> = { foeUnit: "a foe's unit", ownUnit: 'one of your units', tile: 'a tile', foeCity: "a foe's city" };
 /** The spellbook: spells you know, what they cost, and casting. */
 export function spellPanel(): string {
-  const v = ui.view!, book = v.spells ?? [];
-  let h = `<h2>Spellbook</h2><div class="meta">spells are learned like any discovery and refined like any tech; casting spends resources</div>`;
+  const v = ui.view!, book = v.spells ?? [], books = v.spellbooks ?? ['Spellbook'];
+  let h = `<h2>${esc(books.length === 1 ? books[0] : 'Spellbooks')}</h2><div class="meta">spells are learned like any discovery and refined like any tech; casting spends resources</div>`;
   if (ui.aiming) h += `<p class="warn">Pick ${AIM_WORD[book.find(x => x.id === ui.aiming)?.target ?? 'tile']} on the map for ${esc(book.find(x => x.id === ui.aiming)?.name ?? '')}. <button class="ink-btn small" id="sp-cancel">Cancel</button></p>`;
   if (ui.pendingCasts.length) h += `<h3>Cast when you end the turn</h3>${ui.pendingCasts.map((c, i) => `<p>${esc(book.find(x => x.id === c.spell)?.name ?? c.spell)}${c.tile !== undefined ? ' <span class="muted">(on the map)</span>' : ''} <button class="ink-btn small" data-uncast="${i}">Remove</button></p>`).join('')}`;
   if (!book.length) h += `<p class="muted">You know no spells yet. They are discoveries: ${v.research ? 'set one as your research goal on the knowledge tree' : 'ponder to find them'}.</p>`;
-  for (const sp of book) {
+  // Skill trees: with several spellbooks, each under its own name
+  const order = books.length > 1 ? books.flatMap(b => book.filter(sp => (sp.book ?? 'Spellbook') === b).map((sp, i) => ({ sp, head: i === 0 ? b : '' }))) : book.map(sp => ({ sp, head: '' }));
+  for (const { sp, head } of order) {
+    if (head) h += `<h3>${esc(head)}</h3>`;
     const queued = ui.pendingCasts.some(c => c.spell === sp.id);
     const ref = sp.refined, refs = [ref.power && `power +${ref.power}`, ref.cheaper && `cost −${ref.cheaper * 25}%`, ref.radius && `reach +${ref.radius}`, ref.quicker && `cooldown −${ref.quicker}`].filter(Boolean).join(', ');
     h += `<div class="deal spell"><p><b>${esc(sp.name)}</b> <span class="muted">tier ${sp.tier}${refs ? ` · refined: ${refs}` : ''}</span></p><p>${esc(sp.text)}</p>

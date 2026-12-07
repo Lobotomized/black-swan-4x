@@ -11,7 +11,8 @@ import type { Action, GameState, PlayerState, SpellCast, SpellMods } from '../ty
 
 // ---------------------------------------------------------------- Global Effects: the spellbook (optional)
 
-export const spellsOn = (state: GameState) => mechanicOn(state, 'spells') && !!state.content.spells;
+/** Spells are in play: the spellbook switch, or (Skill trees) a tree with usable effects of its own. */
+export const spellsOn = (state: GameState) => (mechanicOn(state, 'spells') || !!state.settings.trees?.some(t => t.spells)) && !!state.content.spells;
 /** Spells this realm knows. */
 export function knownSpells(state: GameState, p: PlayerState): string[] {
   return p.known.map(k => state.content.knowledge[k].unlocks.spell).filter((x): x is string => !!x);

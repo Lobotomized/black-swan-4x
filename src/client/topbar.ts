@@ -105,7 +105,8 @@ export function drawTop() {
   $('btn-victory').classList.toggle('must-ponder', !ui.victorySeen && ui.view.turn <= 1);
   const sb = $<HTMLButtonElement>('btn-spells');
   sb.hidden = !ui.view.spells;
-  sb.textContent = ui.pendingCasts.length ? `Spells (${ui.pendingCasts.length})` : 'Spells';
+  const sbName = ui.view.spellbooks?.length === 1 ? ui.view.spellbooks[0] : 'Spells';
+  sb.textContent = ui.pendingCasts.length ? `${sbName} (${ui.pendingCasts.length})` : sbName;
   const pb = $<HTMLButtonElement>('btn-policies');
   pb.hidden = !ui.view.policies;
   const canAdopt = canAdoptPolicy();

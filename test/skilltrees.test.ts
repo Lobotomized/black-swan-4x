@@ -98,6 +98,32 @@ describe('skill trees', () => {
     const a = resolveSetup({ seed: 9, tree: { depth: 'random' }, food: 'random' }), b = resolveSetup({ seed: 9, tree: { depth: 'random' }, food: 'random', trees: t });
     expect([b.tree, b.food]).toEqual([a.tree, a.food]);
   });
+  it('usable effects: a spellbook of the tree\'s own, with its own name', () => {
+    const s = game([{ name: 'Lore', spells: true, spellbook: 'Grimoire' }]);
+    expect(validateContent(s.content)).toEqual([]);
+    const sp = Object.values(s.content.spells ?? {});
+    expect(sp.length).toBeGreaterThan(2);
+    expect(sp.every(x => x.tree === 's1')).toBe(true);
+    expect(Object.values(s.content.knowledge).filter(k => k.kind === 'spell').every(k => k.tree === 's1')).toBe(true);
+    expect(viewFor(s, 0).spellbooks).toEqual(['Grimoire']);
+    expect(viewFor(s, 0).spells).toEqual([]);
+    play(s, 80);
+    const learned = s.players.flatMap(p => p.known).filter(k => s.content.knowledge[k].kind === 'spell');
+    expect(learned.length).toBeGreaterThan(0);
+    expect(viewFor(s, s.players.findIndex(p => p.known.includes(learned[0]))).spells!.every(x => x.book === 'Grimoire')).toBe(true);
+    // with the spellbook and the Magic tree on too: three books' worth of spells, each where it belongs
+    const t = game([{ base: 'magic' }, { name: 'Lore', spells: true }], { spells: true });
+    const ss = Object.values(t.content.spells!);
+    expect(ss.some(x => !x.tree) && ss.some(x => x.tree === 's1')).toBe(true);
+    expect(Object.values(t.content.knowledge).filter(k => k.kind === 'spell').every(k => k.tree === (t.content.spells![k.unlocks.spell!].tree ?? 'magic'))).toBe(true);
+    expect(viewFor(t, 0).spellbooks).toEqual(['Spellbook', 'Lore book']);
+  });
+  it('no spellbook without usable effects', () => {
+    const s = game([{ name: 'Lore', spells: false }]);
+    expect(s.content.spells).toBeUndefined();
+    expect(viewFor(s, 0).spells).toBeNull();
+    expect(viewFor(s, 0).spellbooks).toBeUndefined();
+  });
   it('names are plain words', () => {
     const s = game([{ name: '<b>Lore</b>', gather: 'St"udy' }]);
     expect(s.settings.trees![0]).toMatchObject({ name: 'bLore/b', gather: 'Study' });
