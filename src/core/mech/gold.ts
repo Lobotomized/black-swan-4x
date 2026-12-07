@@ -87,6 +87,15 @@ export function buyableTiles(state: GameState, c: City, terr = territory(state))
   }
   return out;
 }
+/** Buy a tile for this city's land, if it is for sale and the realm can pay. Returns whether it was bought. */
+export function buyTile(state: GameState, p: PlayerState, c: City, tile: number): boolean {
+  const price = buyableTiles(state, c)[tile];
+  if (price === undefined || (p.gold ?? 0) < price) return false;
+  p.gold = (p.gold ?? 0) - price;
+  (c.bought ??= []).push(tile);
+  event(state, 'gold', `${c.name} bought a tile for ${price} gold.`, [p.id], tile, { city: c.id, tile });
+  return true;
+}
 /** Pay upkeep; when the treasury can't, disband units (the costliest first) until it can (with Civ 5 deficit, see payDeficit). */
 export function payGold(state: GameState, p: PlayerState) {
   const gb = goldBreakdown(state, p);

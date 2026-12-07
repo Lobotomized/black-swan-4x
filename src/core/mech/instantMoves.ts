@@ -5,6 +5,7 @@ import { visibleTiles } from '../base/sight';
 import { act } from '../base/turn';
 import { cityAt, moveAllowance } from '../base/world';
 import { actionPointsOn, affordableOrders } from '../mech/actionPoints';
+import { buyTile, goldOn } from '../mech/gold';
 import { acted } from '../mech/battleMods';
 import { stepCost } from '../mech/civRoads';
 import { promoteUnit, promotionsOn } from '../mech/promotions';
@@ -22,7 +23,8 @@ export function movesLeftNow(state: GameState, u: Unit): number {
  * Moves at once: the active player's move orders are carried out right away, as they are given, instead of
  * when the turn ends. A unit moves as far as its moves allow and can move again while it has moves left;
  * an attack (a step onto a foe) ends its turn. A unit held up on the way (by a unit it could not see, a closed
- * border) keeps what it did not spend. Founding, shots and everything else still wait for the end of the turn.
+ * border) keeps what it did not spend. A tile bought with gold joins the city's land at once too. Founding, shots
+ * and everything else still wait for the end of the turn.
  * Returns whether anything happened.
  */
 export function moveNow(state: GameState, o: Orders): boolean {
@@ -32,6 +34,16 @@ export function moveNow(state: GameState, o: Orders): boolean {
   // Promotions: taken at once
   let promoted = false;
   if (promotionsOn(state)) for (const uo of o.units ?? []) if (uo.promote && promoteUnit(state, pid, uo.unit, uo.promote)) { promoted = true; uo.promote = undefined; }
+  // Gold: a tile bought for a city joins its land at once
+  let bought = false;
+  if (goldOn(state)) for (const co of o.cities ?? []) {
+    const c = state.cities[co.city];
+    if (co.buyTile === undefined || !c || c.owner !== pid) continue;
+    const step = state.step;
+    state.step = (step ?? 0) + 1;
+    if (buyTile(state, state.players[pid], c, co.buyTile)) bought = true;
+    state.step = step;
+  }
   const spent = (state.spentNow ??= {});
   const plans: { u: Unit; path: number[]; costs: number[]; foeAt: boolean[] }[] = [];
   for (const uo of o.units ?? []) {
@@ -53,7 +65,7 @@ export function moveNow(state: GameState, o: Orders): boolean {
   }
   const paid = affordableOrders(state, pid, plans.map(x => ({ unit: x.u.id, path: x.path })));
   const go = actionPointsOn(state) ? plans.filter(x => paid.has(x.u.id)) : plans;
-  if (!go.length) return promoted;
+  if (!go.length) return promoted || bought;
   const from = new Map(go.map(x => [x.u.id, { tile: x.u.tile, carrier: x.u.carriedBy }]));
   // a unit thrown back goes to where this move began, not to where its turn began
   for (const x of go) { x.u.startTile = x.u.tile; x.u.startCarrier = x.u.carriedBy; acted(state, x.u); }

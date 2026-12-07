@@ -252,7 +252,10 @@ function onMessage(ws: WebSocket, raw: string) {
     if (!awaiting(room.state).includes(s.seat) || room.pending.has(s.seat)) return;
     const units = o.units.slice(0, 500).filter(u => u && Number.isInteger(u.unit) && Array.isArray(u.path))
       .map(u => ({ unit: u.unit, path: u.path!.slice(0, 200).filter(x => Number.isInteger(x)) }));
-    if (!moveNow(room.state, { player: s.seat, units, cities: [] })) return;
+    // Gold: a tile bought for a city, also at once
+    const cities = (Array.isArray(o.cities) ? o.cities : []).slice(0, 50).filter(c => c && Number.isInteger(c.city) && Number.isInteger(c.buyTile))
+      .map(c => ({ city: c.city, buyTile: c.buyTile }));
+    if (!moveNow(room.state, { player: s.seat, units, cities })) return;
     saveRoom(room);
     return sendViews(room);
   }

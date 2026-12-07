@@ -20,7 +20,7 @@ import { workerProblem } from '../mech/civWorkerActions';
 import { anyDiplomacy, resolveDiplomacy } from '../mech/diplomacy';
 import { raiseDistrict } from '../mech/districts';
 import { foodOn, foodSpare, supplyCap, typeFood } from '../mech/food';
-import { buyPrice, buyProblem, buyableTiles, goldOn } from '../mech/gold';
+import { buyPrice, buyProblem, buyTile, goldOn } from '../mech/gold';
 import { lanePower, lanesOf, topicUseful, withLane } from '../mech/lanes';
 import { monsterOrders } from '../mech/monsters';
 import { populationOn } from '../mech/population';
@@ -191,10 +191,7 @@ export function act(state: GameState, byPlayer: Map<number, Orders>) {
         else if (isBuildable(state, p, c, co.build) && co.build !== c.build) { c.build = co.build; c.progress = 0; c.stalled = undefined; }
       }
       if (populationOn(state) && co.focus && CITY_FOCI.includes(co.focus)) c.focus = co.focus;
-      if (goldOn(state) && co.buyTile !== undefined) {
-        const price = buyableTiles(state, c)[co.buyTile];
-        if (price !== undefined && (p.gold ?? 0) >= price) { p.gold = (p.gold ?? 0) - price; (c.bought ??= []).push(co.buyTile); event(state, 'gold', `${c.name} bought a tile for ${price} gold.`, [pid], co.buyTile, { city: c.id, tile: co.buyTile }); }
-      }
+      if (goldOn(state) && co.buyTile !== undefined) buyTile(state, p, c, co.buyTile);
       if (goldOn(state) && co.buy && c.build && !buyProblem(state, c)) {
         const price = buyPrice(state, c)!;
         p.gold = (p.gold ?? 0) - price;

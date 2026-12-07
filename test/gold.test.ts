@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/gen/game';
 import { generateContent } from '../src/gen/content';
-import { buyableTiles, buyPrice, citiesOf, gridOf, unitAt, cityTiles, goldBreakdown, resolveTurn, spawnUnit, territory, unitsOf } from '../src/core/engine';
+import { activePlayer, buyableTiles, buyPrice, moveNow, citiesOf, gridOf, unitAt, cityTiles, goldBreakdown, resolveTurn, spawnUnit, territory, unitsOf } from '../src/core/engine';
 import { MECHANIC_VERBS } from '../src/gen/effects';
 import { viewFor } from '../src/core/view';
 import { decideOrders } from '../src/ai/ai';
@@ -84,6 +84,37 @@ describe('gold', () => {
     p.gold = 0;
     resolveTurn(s, [hold(s, { cities: [{ city: c.id, buyTile: next }] }), ...others(s)]);
     expect(c.bought).not.toContain(next);
+  });
+  it('with moves at once (turn by turn), a bought tile joins the city at once, without ending the turn', () => {
+    const s = createGame({ seed: 41, players: three, mechanics: { gold: true, sequential: true, instantMoves: true } });
+    const p = s.players[0], c = citiesOf(s, 0)[0];
+    const [t, price] = Object.entries(buyableTiles(s, c)).map(([k, v]) => [Number(k), v]).sort((a, b) => a[1] - b[1])[0];
+    p.gold = price + 5;
+    const turn = s.turn;
+    expect(moveNow(s, { player: 0, units: [], cities: [{ city: c.id, buyTile: t }] })).toBe(true);
+    expect(s.turn).toBe(turn); expect(activePlayer(s)).toBe(0); // still player 0's turn
+    expect(p.gold).toBe(5);
+    expect(territory(s)[t]).toBe(c.id);
+    expect(viewFor(s, 0).owner[t]).toBe(c.id); // the map shows it now
+    // another realm can't buy on its behalf, and a tile out of reach or too dear is not bought
+    const next = Object.keys(buyableTiles(s, c)).map(Number)[0];
+    expect(moveNow(s, { player: 1, units: [], cities: [{ city: c.id, buyTile: next }] })).toBe(false);
+    expect(moveNow(s, { player: 0, units: [], cities: [{ city: c.id, buyTile: next }] })).toBe(false);
+    expect(c.bought).not.toContain(next);
+    // ending the turn does not buy it a second time
+    const before = c.bought!.length;
+    resolveTurn(s, [hold(s)]);
+    expect(c.bought!.length).toBe(before);
+  });
+  it('without moves at once, a bought tile waits for the end of the turn', () => {
+    const s = createGame({ seed: 41, players: three, mechanics: { gold: true, sequential: true } });
+    const p = s.players[0], c = citiesOf(s, 0)[0];
+    const t = Object.keys(buyableTiles(s, c)).map(Number)[0];
+    p.gold = 999;
+    expect(moveNow(s, { player: 0, units: [], cities: [{ city: c.id, buyTile: t }] })).toBe(false);
+    expect(c.bought ?? []).not.toContain(t);
+    resolveTurn(s, [hold(s, { cities: [{ city: c.id, buyTile: t }] })]);
+    expect(c.bought).toContain(t);
   });
   it('the AI buys things and stays mostly solvent', () => {
     const s = game(7003);

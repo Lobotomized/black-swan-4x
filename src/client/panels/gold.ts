@@ -1,7 +1,7 @@
 // The client: the gold panel.
 import type { ViewCity } from '../../core/view';
 import { esc } from '../cards';
-import { cityBuild, cityBuy, cityBuyTile } from '../orders';
+import { cityBuild, cityBuy, cityBuyTile, instant } from '../orders';
 import { renderPanel } from '../sidepanel';
 import { ui } from '../state';
 import { hideToast, toast } from '../toast';
@@ -46,7 +46,9 @@ export function buyTileAt(tile: number) {
   const price = bt.prices[tile];
   if (price === undefined) { toast('Pick one of the highlighted tiles next to this city\'s land.', 2500); return; }
   if (goldLeft(bt.city) < price) { toast(`That tile costs ${price} gold.`, 2500); return; }
-  cityBuyTile.set(bt.city, tile);
   ui.buyingTile = null; hideToast();
+  // Moves at once: the tile is bought now and joins the city's land on the map at once
+  if (instant() && ui.view!.turnOrder?.active === ui.view!.me) ui.session!.move!({ player: ui.view!.me, units: [], cities: [{ city: bt.city, buyTile: tile }] });
+  else cityBuyTile.set(bt.city, tile);
   ui.selection = { kind: 'city', id: bt.city }; drawTop(); renderPanel();
 }
