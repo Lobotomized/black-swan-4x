@@ -208,12 +208,12 @@ function planOrders(state: GameState, pid: number): Orders {
   if (governmentsOn(state)) { const g = chooseGovernment(state, p); if (g) orders.government = g; }
   if (governorsOn(state)) { const g = chooseGovernors(state, p); if (g.length) orders.governors = g; }
   if (civicsOn(state)) { const cv = openCivics(state, p).map(c => ({ id: c.id, choice: chooseCivic(state, p, c) })); if (cv.length) orders.civics = cv; }
-  // Three trees: a topic (or a goal) in the Culture and Magic trees too
+  // Trees: a topic (or a goal) in every other tree in play too
   for (const lane of lanesOf(state).slice(1)) {
     const lo = withLane(state, p, lane, () => scienceOn(state) ? { research: chooseResearch(state, p, rng) } : { ponder: choosePonder(state, p, rng) });
     if (lo.research === undefined) delete lo.research;
     if (lo.ponder === undefined || lo.ponder === '') delete lo.ponder;
-    (orders.lanes ??= {})[lane as 'culture' | 'magic'] = lo;
+    (orders.lanes ??= {})[lane] = lo;
   }
   if (spellsOn(state)) { const c = chooseCast(state, p, enemiesVisible, myCities, vis); if (c) orders.casts = [c]; }
 

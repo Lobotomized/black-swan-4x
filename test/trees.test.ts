@@ -7,6 +7,9 @@ import { createGame } from '../src/gen/game';
 import { validateContent } from '../src/gen/content';
 import { viewFor } from '../src/core/view';
 import { decideOrders } from '../src/ai/ai';
+import { KNOWLEDGE_TREE, TREE_DEFS, type TreeDef } from '../src/core/treeDefs';
+import { DEFAULT_MECHANICS } from '../src/core/types';
+import { TOGGLES } from '../src/client/options';
 
 const game = (mechanics: Record<string, boolean>, seed = 2900) => createGame({ seed, players: [{ isAI: true }, { isAI: true }], mechanics });
 const play = (s: GameState, turns: number) => { for (let i = 0; i < turns && s.winner === null; i++) resolveTurn(s, s.players.filter(p => p.alive).map(p => decideOrders(s, p.id))); };
@@ -117,5 +120,37 @@ describe('each tree shows only its own discoveries', () => {
     // refinements sit in one tree only
     const techs = (l: 'knowledge' | 'culture' | 'magic') => buildTree(v, l).filter(n => n.kind === 'tech').length;
     expect(techs('knowledge') + techs('culture') + techs('magic')).toBe(v.upgrades.length);
+  });
+});
+
+describe('trees come from TREE_DEFS', () => {
+  it('ids and id prefixes are unique, and each tree has a start-menu switch', () => {
+    expect(new Set(TREE_DEFS.map(t => t.id)).size).toBe(TREE_DEFS.length);
+    expect(new Set(TREE_DEFS.map(t => t.prefix)).size).toBe(TREE_DEFS.length);
+    for (const t of TREE_DEFS) {
+      expect(t.id).not.toBe(KNOWLEDGE_TREE);
+      expect(t.prefix).toMatch(/^[a-z]$/);
+      expect(t.mechanic in DEFAULT_MECHANICS).toBe(true);
+      expect(TOGGLES[t.mechanic]).toBeDefined();
+    }
+  });
+  it('a new entry is a whole new tree: generated, shown, chosen by the AI and worked', () => {
+    // a test-only tree that rides on the Magic tree's switch, worked with culture
+    const def: TreeDef = { id: 'lore', name: 'Lore', mark: '☙', unit: 'lore', color: '#7a5a1a', mechanic: 'magicTree', power: 'culture', prefix: 'l', seed: 'loreTree',
+      nouns: ['Tale', 'Riddle', 'Proverb', 'Myth'], buildingNouns: ['Story Hall', 'Lorehouse'], theme: ['culture', 'sight', 'ponderPower'] };
+    TREE_DEFS.push(def);
+    try {
+      const s = game({ cultureTree: true, magicTree: true }, 2930);
+      expect(validateContent(s.content)).toEqual([]);
+      expect(inTree(s, 'lore').length).toBeGreaterThan(2);
+      expect(viewFor(s, 0).lanes.map(l => l.id)).toEqual(['culture', 'magic', 'lore']);
+      expect(viewFor(s, 0).lanes[2]).toMatchObject({ name: 'Lore', mark: '☙', unit: 'lore', color: '#7a5a1a' });
+      expect(decideOrders(s, 0).lanes?.lore).toBeDefined();
+      play(s, 60);
+      expect(s.players.some(q => q.known.some(k => s.content.knowledge[k].tree === 'lore'))).toBe(true);
+      // the other trees are generated as before
+      const plain = (() => { TREE_DEFS.pop(); try { return game({ cultureTree: true, magicTree: true }, 2930); } finally { TREE_DEFS.push(def); } })();
+      for (const k of Object.values(plain.content.knowledge)) expect(s.content.knowledge[k.id]?.name).toBe(k.name);
+    } finally { TREE_DEFS.splice(TREE_DEFS.indexOf(def), 1); }
   });
 });

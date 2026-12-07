@@ -287,14 +287,13 @@ details.online[open] summary { margin-bottom: 10px; }
 .tree-switch-btn small { font-style: italic; opacity: .75; }
 .tree-switch-btn.on { color: #fbf4e2; }
 .tree-switch-btn.lane-knowledge.on { background: #3a2a1a; border-color: #3a2a1a; }
-.tree-switch-btn.lane-culture { border-color: #3f6b3a; } .tree-switch-btn.lane-culture.on { background: #3f6b3a; }
-.tree-switch-btn.lane-magic { border-color: #5b2f86; } .tree-switch-btn.lane-magic.on { background: #5b2f86; }
-#screen.lane-culture .screen-head { border-bottom: 3px solid #3f6b3a; } #screen.lane-culture .screen-head h1 { color: #3f6b3a; }
-#screen.lane-magic .screen-head { border-bottom: 3px solid #5b2f86; } #screen.lane-magic .screen-head h1 { color: #5b2f86; }
-#screen.lane-culture .tree-box { background: rgba(63, 107, 58, 0.05); } #screen.lane-magic .tree-box { background: rgba(91, 47, 134, 0.05); }
+/* Trees besides Knowledge: each sets --lane to its colour (TREE_DEFS) */
+.tree-switch-btn[style*="--lane"] { border-color: var(--lane); } .tree-switch-btn[style*="--lane"].on { background: var(--lane); }
+#screen.lane-tree .screen-head { border-bottom: 3px solid var(--lane); } #screen.lane-tree .screen-head h1 { color: var(--lane); }
+#screen.lane-tree .tree-box { background: color-mix(in srgb, var(--lane) 5%, transparent); }
 .ink-btn.on-tree { background: var(--ink); color: var(--paper-light); }
-#btn-culture-tree { color: #3f6b3a; } #btn-magic-tree { color: #5b2f86; }
-#btn-culture-tree.on-tree { background: #3f6b3a; color: #fbf4e2; } #btn-magic-tree.on-tree { background: #5b2f86; color: #fbf4e2; }
+.tree-btns { display: contents; }
+.tree-btn { color: var(--lane); } .tree-btn.on-tree { background: var(--lane); color: #fbf4e2; }
 .opt .all { flex: none; width: 40px; border: none; border-left: 1px dashed var(--sepia); background: none; cursor: pointer; font: inherit; font-size: 12px; letter-spacing: .5px; color: var(--sepia); }
 .opt .all:hover { background: #fff3d6; color: var(--ink); }
 

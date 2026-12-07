@@ -26,9 +26,7 @@ $('btn-march').onclick = () => {
   else hideToast();
   drawTop();
 };
-$('btn-culture-tree').onclick = () => openTree('culture');
 $('btn-idle').onclick = () => nextIdleUnit();
-$('btn-magic-tree').onclick = () => openTree('magic');
 $('btn-tech').onclick = () => toggleScreen('tech');
 $('btn-diplo').onclick = () => toggleScreen('diplo');
 $('btn-world').onclick = () => { renderer.otherWorld(); drawTop(); };

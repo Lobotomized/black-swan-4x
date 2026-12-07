@@ -141,12 +141,13 @@ export function drawTop() {
     gb.title = gv.current ? `Government: ${gv.governments.find(g => g.id === gv.current)?.name}; ${govCards().length} of ${slotTotal(govSlots())} slots filled` : 'Governments: take a government and fill its slots with policy cards';
     gb.classList.toggle('must-ponder', !ui.submitted && !ui.pendingGov && (!gv.current ? gv.governments.some(g => !g.problem) : empty));
   }
-  // Three trees: a button for each, so every tree is one tap away
+  // Trees: a button for each, so every tree is one tap away
   const here = lanesHere();
-  $<HTMLButtonElement>('btn-culture-tree').hidden = !here.includes('culture');
-  $<HTMLButtonElement>('btn-magic-tree').hidden = !here.includes('magic');
   $('btn-book').textContent = here.length > 1 ? '∴ Knowledge' : 'Knowledge';
-  for (const [id, l] of [['btn-book', 'knowledge'], ['btn-culture-tree', 'culture'], ['btn-magic-tree', 'magic']] as const) $(id).classList.toggle('on-tree', ui.openScreen === 'tree' && ui.uiLane === l && here.length > 1);
+  $('btn-book').classList.toggle('on-tree', ui.openScreen === 'tree' && ui.uiLane === 'knowledge' && here.length > 1);
+  const tb = $('tree-btns');
+  tb.innerHTML = (ui.view.lanes ?? []).map(lv => `<button class="ink-btn tree-btn lane-${esc(lv.id)} ${ui.openScreen === 'tree' && ui.uiLane === lv.id ? 'on-tree' : ''}" style="--lane:${esc(lv.color)}" data-tree-btn="${esc(lv.id)}" title="The ${esc(lv.name)} tree">${lv.mark} ${esc(lv.name)}</button>`).join('');
+  tb.querySelectorAll<HTMLButtonElement>('[data-tree-btn]').forEach(b => { b.onclick = () => openTree(b.dataset.treeBtn!); });
   drawIdle();
   const mv = $<HTMLButtonElement>('btn-march');
   // always in the bar during a match, so it can be found; greyed out until there is a unit to send
@@ -166,7 +167,7 @@ export function drawTop() {
   // the panel starts below the top bar, however many rows it wraps to
   document.documentElement.style.setProperty('--top', `${Math.max(76, topbar.getBoundingClientRect().bottom + 8)}px`);
 }
-/** The tree buttons: one per tree (Knowledge, and the Culture and Magic trees when they are in play); each opens its own tree. */
+/** The tree buttons: one per tree (Knowledge, and every other tree in play); each opens its own tree. */
 export function openTree(l: UILane) {
   if (ui.openScreen === 'tree' && ui.uiLane === l) { closeScreen(); return; }
   setLane(l); ui.openScreen = 'tree'; drawTop(); renderScreen();
@@ -235,7 +236,7 @@ export function buildOrders(): Orders {
   const kc = choicesOf('knowledge');
   if (kc.ponder) orders.ponder = kc.ponder;
   if (kc.research !== null) orders.research = kc.research;
-  for (const l of lanesHere().slice(1) as ('culture' | 'magic')[]) {
+  for (const l of lanesHere().slice(1)) {
     const c = choicesOf(l);
     if (c.ponder || c.research !== null) (orders.lanes ??= {})[l] = { ...(c.ponder ? { ponder: c.ponder } : {}), ...(c.research !== null ? { research: c.research } : {}) };
   }
