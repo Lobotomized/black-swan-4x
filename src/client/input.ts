@@ -1,6 +1,6 @@
 // The client: pointer and keyboard input on the map.
 import type { ViewUnit } from '../core/view';
-import { esc, foodSVG } from './cards';
+import { WORK_MARK, esc, foodSVG } from './cards';
 import { resourceSVG } from './ink';
 import { acting, canOrder, cityShots, foeOn, found, goals, instant, moveNowAll, paths, shots, workOrder } from './orders';
 import { buyTileAt } from './panels/gold';
@@ -108,7 +108,8 @@ export function showDepositTip(tile: number | null, x: number, y: number) {
   const r = v && d ? v.resources[d] : undefined;
   const food = v && tile !== null ? v.foodDeposits[tile] : 0;
   const nw = v && tile !== null ? v.naturalWonders?.find(x => x.tile === tile) : undefined;
-  if (!v || tile === null || (!r && !food && !nw)) { depositTip.hidden = true; return; }
+  const work = v && tile !== null ? v.works?.tiles.find(x => x.tile === tile) : undefined;
+  if (!v || tile === null || (!r && !food && !nw && !work)) { depositTip.hidden = true; return; }
   const city = v.cities.find(c => c.id === v.owner[tile]);
   let html = '';
   if (r) {
@@ -120,6 +121,11 @@ export function showDepositTip(tile: number | null, x: number, y: number) {
     const who = city?.mine ? `${esc(city.name)} works it: +${v.foodPerDeposit} Food limit` : city ? `held by ${esc(v.players[city.owner].name)}` : 'no city works it yet';
     const left = city ? `${food} turn${food === 1 ? '' : 's'} of harvest left${v.visible[tile] ? '' : ' when last seen'}` : `${food} turns of harvest; it runs down only while a city works it`;
     html += `${r ? '<hr>' : ''}${foodSVG(16, food <= 5)} <b>Food</b> deposit<br><span class="muted">${who}. ${left}.</span>`;
+  }
+  if (work) {
+    // a work (farm, mine, ...): what it gives here
+    const wt = v.works!.types[work.id];
+    html = `${WORK_MARK[wt?.kind ?? ''] ?? '⚒'} <b>${esc(wt?.name ?? 'A work')}</b>${work.owner >= 0 ? ` of ${esc(v.players[work.owner].name)}` : ''}<br><span class="muted">${esc(work.bonus)}.</span>${html ? '<hr>' + html : ''}`;
   }
   if (nw) html = `✺ <b>${esc(nw.name)}</b>, a natural wonder<br><span class="muted">${nw.foundBy !== null ? `Found by ${esc(v.players[nw.foundBy]?.name ?? 'a realm')}` : `The first to come near gains: ${esc(nw.find)}`}. Cities beside it gain: ${nw.gift.map(esc).join(' ')}</span>${html ? '<hr>' + html : ''}`;
   depositTip.innerHTML = html;

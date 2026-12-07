@@ -6,7 +6,7 @@ import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyO
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, civFoodOn, civSupply, civRoadsOn, roadProblem, ROAD_WORKS, ROAD_COST, RAIL_COST, civWorkerActionsOn, clearingAt, builderChargesOn, chargesLeft, boostsOn, boostView, governorsOn, governorsView, agesOn, ageView, alliancesOn, civ6DiploView, grievancesOn, emergenciesOn, envoysOn, freeEnvoys, envoysAt, envoyProblem, ENVOY_EVERY, clearProblem, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, borderGrowthOn, borderNeed, borderCulture, minorWarProblem, atWar, cityStatesOn, GOLD_PER_INFLUENCE, FRIEND_AT, ALLY_AT, minorGiftKind, influenceOf, standing, religionOn, CONVERT_AT, faithIncome, PANTHEON_COST, FOUND_COST, MISSION_COST, giftsOpen, GIFT_WORDS, faithProblem, religionsFounded, maxReligions, followersOf, greatPeopleOn, greatRates, greatNeed, GREAT_NAMES, greatText, workersOn, workerProblem, routeYield, TRADE_COST, tradeCost, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, civDeficitOn, DEBT_TURNS, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, treeOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  civWorkAt, seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, borderGrowthOn, borderNeed, borderCulture, minorWarProblem, atWar, cityStatesOn, GOLD_PER_INFLUENCE, FRIEND_AT, ALLY_AT, minorGiftKind, influenceOf, standing, religionOn, CONVERT_AT, faithIncome, PANTHEON_COST, FOUND_COST, MISSION_COST, giftsOpen, GIFT_WORDS, faithProblem, religionsFounded, maxReligions, followersOf, greatPeopleOn, greatRates, greatNeed, GREAT_NAMES, greatText, workersOn, workerProblem, routeYield, TRADE_COST, tradeCost, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, civDeficitOn, DEBT_TURNS, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, treeOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, civPactsOn, PACT_KINDS, PACT_NAME, pactBetween, pactProblem, researchAgreementCost, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer, movesLeftNow,
 } from './engine';
 import type { GridSpec } from './grid';
@@ -126,6 +126,20 @@ export interface PopPlan { worked: number[]; specialists: number; idle: number; 
 export function workMarkKind(w: WorkDef): string {
   if (!w.civ || w.action.kind === 'fortify') return w.action.kind;
   return w.civ.food ? 'harvest' : w.civ.gold && !w.civ.prod ? 'gold' : 'produce';
+}
+/** What the work on a tile gives there, in words: a Civ 5 improvement's yield on its tile (with the tech yields its
+ *  owner has, for your own), else what it adds to its city (and its neighbourhood), else what it does. */
+export function workBonus(state: GameState, tile: number, w: WorkDef, owner: number, pid: number, terr: Int32Array): string {
+  if (owner < 0) return 'No city holds this land: it does nothing';
+  if (w.civ && w.action.kind !== 'fortify') {
+    const y = civWorkAt(state, tile, owner === pid ? owner : undefined) ?? w.civ;
+    const parts = [y.food ? `+${y.food} Food` : '', y.prod ? `+${y.prod} production` : '', y.gold ? `+${y.gold} gold` : ''].filter(Boolean);
+    return parts.length ? `${parts.join(', ')} on this tile, for the citizen who works it` : w.text.replace(/\.$/, '');
+  }
+  const city = landCity(state, tile, terr);
+  const word = (g: string) => g === 'production' ? 'production' : g === 'ponder' ? 'ponder power' : g === 'food' ? 'Food' : state.content.resources[g]?.name ?? g;
+  const extras = city ? cityExtras(state, city, [tile]).filter(x => x.amount) : [];
+  return extras.length ? `${extras.map(x => `+${x.amount} ${word(x.gives)}${/neighbourhood/.test(x.label) ? ' (neighbourhood)' : ''}`).join(', ')} each turn to ${city!.name}` : w.text.replace(/\.$/, '');
 }
 export interface ViewWork {
   id: string; name: string; tier: number; kind: string; text: string; terrains: Terrain[];
@@ -359,7 +373,7 @@ export interface PlayerView {
     rivals: { id: number; government: string | null }[];
   };
   /** Buildings outside cities (null when off): works on tiles you can see (and all of yours), and every kind you know of */
-  works: null | { tiles: { tile: number; id: string; owner: number }[]; types: Record<string, ViewWork> };
+  works: null | { tiles: { tile: number; id: string; owner: number; /** what it gives here, in words (shown on hover) */ bonus: string }[]; types: Record<string, ViewWork> };
   /** Roads and railroads on tiles you have seen (level 1 road, 2 railroad) */
   roads?: { tile: number; level: number }[];
   /** Wonders on tiles: the wonders standing on tiles you have seen */
@@ -536,13 +550,13 @@ export function viewFor(state: GameState, pid: number): PlayerView {
   };
   for (const vu of units) for (const w of vu.workHere ?? []) addW(w.id);
 
-  const workTiles: { tile: number; id: string; owner: number }[] = [];
+  const workTiles: { tile: number; id: string; owner: number; bonus: string }[] = [];
   if (worksOn(state)) {
     for (const k of Object.keys(state.works ?? {})) {
       const t = Number(k), w = workAt(state, t), owner = landCity(state, t, terr)?.owner ?? -1;
       if (!w || !(everything || vis.has(t) || owner === pid)) continue;
       addW(w.id);
-      workTiles.push({ tile: t, id: w.id, owner });
+      workTiles.push({ tile: t, id: w.id, owner, bonus: workBonus(state, t, w, owner, pid, terr) });
     }
     for (const k of p.known) { const w = c.knowledge[k].unlocks.work; if (w) addW(w); }
     if (civWorkerActionsOn(state)) works.clear = { id: 'clear', name: 'Clearing', tier: 1, kind: 'clear', text: 'A Worker cuts down a forest (with Mining; its wood gives the city production), clears a jungle (Bronze Working) or drains a marsh (Masonry), leaving plains or grassland.', terrains: ['forest'], known: true, resources: {} };

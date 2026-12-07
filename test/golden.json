@@ -78,7 +78,7 @@
   "step 20 turn 21 78a15dc5",
   "step 30 turn 31 e8f47896",
   "end turn 31 winner 2 e8f47896",
-  "views 3a6aece3 d1b79ddf 4c08f427 39ce2fa0 b8f80e32 962b0ddd af22433d e31a0efb"
+  "views 2b9091a0 bc4d9bea a4a77fbe 2771924f c2814943 274490d4 45c0ac48 61d0785c"
  ],
  "numbers at the extremes": [
   "content 31b8c431",
@@ -139,7 +139,7 @@
   "step 350 turn 59 88299707",
   "step 360 turn 61 2237199a",
   "end turn 61 winner null 2237199a",
-  "views d8b5f5f4 c5ee8e50 bbcdd35f d48aa540 6a07dac4 45010ed5 cca13fbc"
+  "views db51ae80 affdf128 87e941a4 452933e7 fd44366f c615f904 370f9f07"
  ],
  "preset civilization6": [
   "content bfff6d7a",
@@ -181,7 +181,7 @@
   "step 350 turn 59 7b4b98c3",
   "step 360 turn 61 0d746e93",
   "end turn 61 winner null 0d746e93",
-  "views f82e3bf1 7810f83c 343951c5 b57eada2 2312c21a 8372b289 bcc7579b"
+  "views 2f539d1b 9dd2c14e 343951c5 541fdda9 2312c21a aa5cbde9 43dcc38e"
  ],
  "preset arcane": [
   "content 08222070",
@@ -205,7 +205,7 @@
   "step 50 turn 51 8dfb1655",
   "step 60 turn 61 1f940775",
   "end turn 61 winner null 1f940775",
-  "views 4eff712c 1c8aa772 34d48abc"
+  "views 30f6b4a1 1e4ef2c2 9c5f5593"
  ],
  "preset wilds": [
   "content 1a184ccf",
@@ -236,7 +236,7 @@
   "step 10 turn 11 e1220910",
   "step 20 turn 21 8fb25981",
   "end turn 26 winner 1 361a052b",
-  "views dff1939d 9aa99a9c 537d6941 1e659fc4"
+  "views e46e6b96 bc380c09 43c8a7de e6e4f33b"
  ],
  "preset chaos": [
   "content d6f84a6d",
@@ -248,7 +248,7 @@
   "step 50 turn 51 bf3e4e48",
   "step 60 turn 61 adbf6eed",
   "end turn 61 winner null adbf6eed",
-  "views 360eb5b8 6b639d92 70726ce5 35c19ed8 62d4b234 3ccd21e3 ac46cd27 963ec3c5"
+  "views 607cbfeb 6fbbf1f8 143a1e7a 6e88e215 42a2eb7c 3ccd21e3 ac46cd27 963ec3c5"
  ],
  "mix 1": [
   "content be75188b",
@@ -302,7 +302,7 @@
   "step 110 turn 23 bfeade12",
   "step 120 turn 25 56134462",
   "end turn 26 winner null 6c839ce9",
-  "views ea16fac8 f7f236a9 e9387d25 373cda62 418dca84"
+  "views 563531fb 7689a2fa a76913b6 373cda62 8ef2a423"
  ],
  "mix 5": [
   "content be420d4e",
@@ -330,7 +330,7 @@
   "start 4a165547",
   "step 10 turn 11 ee9c6178",
   "end turn 20 winner 0 03a3076d",
-  "views 4d9c65ce a21f7997 3606b9be 8b81af81 b4f7e839 3b0d9c2e 916d5b2d f7dcf1a7"
+  "views d9c54e55 ed3c82d6 303c59a3 14a478e6 b06f22a2 a3c4a65b c3eac55a 70b6ccb2"
  ],
  "mix 8": [
   "content ffd05bbb",

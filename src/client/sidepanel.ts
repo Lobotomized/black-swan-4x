@@ -297,7 +297,7 @@ export function tilePanel(tile: number): string {
   const work = v.works?.tiles.find(x => x.tile === tile);
   if (work) {
     const w = v.works!.types[work.id];
-    h += `<p>${WORK_MARK[w?.kind ?? ''] ?? '⚒'} <b>${esc(w?.name ?? 'A work')}</b>${work.owner >= 0 ? ` of ${esc(v.players[work.owner].name)}` : ' (no city holds this land: it does nothing)'}. <a href="#" data-card="work:${esc(work.id)}">What it does</a></p>`;
+    h += `<p>${WORK_MARK[w?.kind ?? ''] ?? '⚒'} <b>${esc(w?.name ?? 'A work')}</b>${work.owner >= 0 ? ` of ${esc(v.players[work.owner].name)}` : ' (no city holds this land: it does nothing)'}. <a href="#" data-card="work:${esc(work.id)}">What it does</a></p>${work.owner >= 0 ? `<p class="small">${esc(work.bonus)}.</p>` : ''}`;
   }
   const d = v.deposits[tile];
   if (d && v.resources[d]) {
