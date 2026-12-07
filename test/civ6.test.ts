@@ -315,3 +315,29 @@ describe('Governors', () => {
     expect(s.events[0].text).not.toContain('governors');
   }, 120000);
 });
+
+describe('Golden and dark ages', () => {
+  it('scores moments and judges ages when the world enters a new era', () => {
+    const s = game6({ ages: true, loyalty: true }, 6071, 3);
+    expect(s.events[0].text).toContain('golden and dark ages');
+    const ev = playAll(s, 90);
+    expect(problems(s)).toEqual([]);
+    const judged = ev.filter(e => e.kind === 'age');
+    expect(judged.length).toBeGreaterThan(0);
+    expect(s.ages!.era).toBeGreaterThan(1);
+    const p = s.players[0], c = citiesOf(s, 0)[0];
+    if (c) {
+      p.age = { score: 0, kind: 'golden', seen: p.age?.seen ?? [] };
+      expect(loyaltyBreakdown(s, c).parts).toContainEqual({ label: 'a golden age', amount: 5 });
+      expect(viewFor(s, 0).age).toMatchObject({ kind: 'golden', dark: 4, golden: 12 });
+    }
+  }, 120000);
+  it('leaves no trace when off', () => {
+    const s = game6({}, 6071, 3);
+    const ev = playAll(s, 60);
+    expect(s.ages).toBeUndefined();
+    expect(s.players.some(p => p.age)).toBe(false);
+    expect(ev.some(e => e.kind === 'age')).toBe(false);
+    expect(viewFor(s, 0).age).toBeUndefined();
+  }, 120000);
+});
