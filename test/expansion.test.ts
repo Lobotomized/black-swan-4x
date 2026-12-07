@@ -646,7 +646,7 @@ describe('Civ 5 tech costs', () => {
   });
   it('in the Civilization mode every discovery has a path, and a far goal is researched step by step', () => {
     const civ = PRESETS.find(x => x.id === 'civilization')!;
-    const s = createGame({ seed: 1, players: [{ isAI: false }, { isAI: true }, { isAI: true }], prebuilt: 'civ', mechanics: civ.mechanics, expansion: civ.settings } as any);
+    const s = createGame({ seed: 1, players: [{ isAI: false }, { isAI: true }, { isAI: true }], prebuilt: 'civ', mechanics: { ...civ.mechanics, civTech: true, civTree: true }, expansion: civ.settings } as any);
     const p = s.players[0], K = s.content.knowledge;
     const leads = Object.keys(K).filter(id => !K[id].partOf && !K[id].tree);
     for (const id of leads) expect(researchPath(s, p, id), K[id].name).not.toBeNull();
@@ -804,7 +804,7 @@ describe('Civ 5 food', () => {
 describe('Civ 5 tech tree', () => {
   const civ = PRESETS.find(x => x.id === 'civilization')!;
   it('the 74 Civ 5 techs in their places, with their prerequisites, costs and unlocks; the root is known from the start', () => {
-    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: civ.mechanics, expansion: civ.settings } as any);
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...civ.mechanics, civTech: true, civTree: true }, expansion: civ.settings } as any);
     expect(validateContent(s.content)).toEqual([]);
     const K = s.content.knowledge, p = s.players[0];
     const leads = Object.values(K).filter(k => !k.tree && !k.partOf);
@@ -826,7 +826,7 @@ describe('Civ 5 tech tree', () => {
     expect(viewFor(s, 0).atlas!.find(n => n.id === by('Knighthood').id)!.col).toBe(5);
   });
   it('off: the generated tree', () => {
-    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...civ.mechanics, civTree: false }, expansion: civ.settings } as any);
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...{ ...civ.mechanics, civTech: true, civTree: true }, civTree: false }, expansion: civ.settings } as any);
     expect(Object.values(s.content.knowledge).some(k => k.col !== undefined)).toBe(false);
   });
 });
@@ -835,7 +835,7 @@ describe('Civ 5 tech yields', () => {
   const civ = PRESETS.find(x => x.id === 'civilization')!;
   it('Civil Service and Fertilizer add Food to farms, Economics Gold to trading posts', () => {
     for (const on of [true, false]) {
-      const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...civ.mechanics, civTechYields: on }, expansion: civ.settings } as any);
+      const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...{ ...civ.mechanics, civTech: true, civTree: true }, civTechYields: on }, expansion: civ.settings } as any);
       const c = citiesOf(s, 0)[0] ?? foundCity(s, 0, unitsOf(s, 0).find(u => u.type === s.content.settler)!.tile, false);
       const farm = Object.values(s.content.works!).find(w => w.name === 'Farm')!, post = Object.values(s.content.works!).find(w => w.name === 'Trading Post')!;
       const tiles = cityTiles(s, c).filter(t => t !== c.tile && s.terrain[t] !== 'water');
@@ -854,7 +854,7 @@ describe('Civ 5 tech yields', () => {
 describe('Embarking', () => {
   const civ = PRESETS.find(x => x.id === 'civilization')!;
   it('Optics lets land units onto the water, where stepping ends the move and they cannot attack', () => {
-    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: civ.mechanics, expansion: civ.settings } as any);
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...civ.mechanics, civTech: true, civTree: true }, expansion: civ.settings } as any);
     const g = gridOf(s);
     const shore = [...Array(s.terrain.length).keys()].find(t => s.terrain[t] !== 'water' && !unitAt(s, t) && g.neighbors(t).some(n => s.terrain[n] === 'water' && g.neighbors(n).some(m => s.terrain[m] === 'water' && m !== t)))!;
     const sea = g.neighbors(shore).find(n => s.terrain[n] === 'water')!;
@@ -875,7 +875,7 @@ describe('Embarking', () => {
 describe('Roads and railroads', () => {
   const civ = PRESETS.find(x => x.id === 'civilization')!;
   it('a Worker builds a road with The Wheel; roads make steps cheaper and join cities to the capital for Gold', () => {
-    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: civ.mechanics, expansion: civ.settings } as any);
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...civ.mechanics, civTech: true, civTree: true }, expansion: civ.settings } as any);
     const p = s.players[0], g = gridOf(s);
     const cap = citiesOf(s, 0)[0] ?? foundCity(s, 0, unitsOf(s, 0).find(u => u.type === s.content.settler)!.tile, false);
     cap.capital = true;
@@ -894,7 +894,7 @@ describe('Roads and railroads', () => {
     expect(connectedCities(s, 0)).toEqual([]);
   });
   it('off: no roads', () => {
-    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...civ.mechanics, civRoads: false }, expansion: civ.settings } as any);
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...{ ...civ.mechanics, civTech: true, civTree: true }, civRoads: false }, expansion: civ.settings } as any);
     const u = Object.values(s.units)[0];
     s.roads = { [u.tile]: 2 };
     expect(stepCost(s, u, u.tile, u.tile)).toBe(1);
@@ -904,7 +904,7 @@ describe('Roads and railroads', () => {
 describe('Civ 5 worker actions', () => {
   const civ = PRESETS.find(x => x.id === 'civilization')!;
   it('improvements on resources come with their Civ 5 tech; a Worker cuts down a forest for production', () => {
-    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: civ.mechanics, expansion: civ.settings } as any);
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...civ.mechanics, civTech: true, civTree: true }, expansion: civ.settings } as any);
     const works = Object.values(s.content.works!).filter(w => w.onResource);
     expect(works.length).toBeGreaterThan(0);
     const K = s.content.knowledge;
@@ -932,7 +932,7 @@ describe('Civ 5 worker actions', () => {
 describe('Growing borders with all of a city\'s culture', () => {
   const civ = PRESETS.find(x => x.id === 'civilization')!;
   it('a Monument adds its 2 culture to the borders, not 1', () => {
-    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: civ.mechanics, expansion: civ.settings } as any);
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...civ.mechanics, civTech: true, civTree: true }, expansion: civ.settings } as any);
     const c = citiesOf(s, 0)[0] ?? foundCity(s, 0, unitsOf(s, 0).find(u => u.type === s.content.settler)!.tile, false);
     const before = borderCulture(s, c);
     c.buildings.push(Object.values(s.content.buildings).find(b => b.name === 'Monument')!.id);
@@ -942,7 +942,7 @@ describe('Growing borders with all of a city\'s culture', () => {
 
 describe('Civ 5 agreements', () => {
   const civ = PRESETS.find(x => x.id === 'civilization')!;
-  const game = (n = 2, on = true) => createGame({ seed: 5, players: Array.from({ length: n }, () => ({ isAI: false })), prebuilt: 'civ', mechanics: { ...civ.mechanics, civPacts: on }, expansion: civ.settings } as any);
+  const game = (n = 2, on = true) => createGame({ seed: 5, players: Array.from({ length: n }, () => ({ isAI: false })), prebuilt: 'civ', mechanics: { ...{ ...civ.mechanics, civTech: true, civTree: true }, civPacts: on }, expansion: civ.settings } as any);
   const learn = (s: GameState, model: string) => { const id = Object.values(s.content.knowledge).find(k => k.model === model)!.id; for (const p of s.players) if (!p.wild && !p.minor) grantKnowledge(s, p, id, 'science'); };
   const idle = (s: GameState, extra: Record<number, any> = {}) => resolveTurn(s, s.players.filter(p => !p.wild && !p.minor).map(p => ({ player: p.id, units: [], cities: [], ...(extra[p.id] ?? {}) })) as any);
   /** turn by turn: play on until realm 1 has answered the offer */

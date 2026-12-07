@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { lanePower, resolveTurn } from '../src/core/engine';
 import type { GameState, SkillTreeSetup } from '../src/core/types';
 import { createGame, resolveSetup } from '../src/gen/game';
+import { PRESETS, presetTrees } from '../src/core/presets';
 import { validateContent } from '../src/gen/content';
 import { viewFor } from '../src/core/view';
 import { decideOrders } from '../src/ai/ai';
@@ -127,5 +128,27 @@ describe('skill trees', () => {
   it('names are plain words', () => {
     const s = game([{ name: '<b>Lore</b>', gather: 'St"udy' }]);
     expect(s.settings.trees![0]).toMatchObject({ name: 'bLore/b', gather: 'Study' });
+  });
+});
+
+describe('prebuilt skills', () => {
+  it('each ready-made tree sets the Civ options it stands for, and the visible tree and Science', () => {
+    const civ5 = resolveSetup({ seed: 1, prebuilt: 'civ5' }), civ6 = resolveSetup({ seed: 1, prebuilt: 'civ6' }), costs = resolveSetup({ seed: 1, prebuilt: 'civ5costs' });
+    expect([civ5.mechanics.civTech, civ5.mechanics.civTree, civ5.mechanics.civ6Tree, civ5.blueprint?.id]).toEqual([true, true, false, 'civ']);
+    expect([civ6.mechanics.civTech, civ6.mechanics.civTree, civ6.mechanics.civ6Tree, civ6.blueprint?.id]).toEqual([true, false, true, 'civ']);
+    expect([costs.mechanics.civTech, costs.mechanics.civTree, costs.blueprint]).toEqual([true, false, undefined]);
+    for (const r of [civ5, civ6, costs]) expect([r.mechanics.openTree, r.mechanics.science]).toEqual([true, true]);
+    // a plain tree from the list leaves them off, whatever the switches say
+    expect(resolveSetup({ seed: 1, prebuilt: 'any', mechanics: { civTech: true } }).mechanics.civTech).toBe(resolveSetup({ seed: 1, prebuilt: 'any' }).mechanics.civTech);
+    const picks = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(seed => { const r = resolveSetup({ seed, prebuilt: 'any' }); return `${r.blueprint?.id}/${r.mechanics.civTech}`; }));
+    expect(picks.size).toBeGreaterThan(2);
+  });
+  it('the modes put their trees beside Knowledge through the list', () => {
+    const byId = Object.fromEntries(PRESETS.map(p => [p.id, presetTrees(p)]));
+    expect(byId.civilization6).toEqual([{ base: 'culture' }]);
+    expect(byId.arcane).toEqual([{ base: 'magic' }]);
+    expect(byId.dynasty).toEqual([{ base: 'culture' }]);
+    expect(byId.classic).toEqual([]);
+    for (const p of PRESETS) { expect(p.mechanics.cultureTree).toBeUndefined(); expect(p.mechanics.magicTree).toBeUndefined(); expect(p.mechanics.civTree).toBeUndefined(); }
   });
 });

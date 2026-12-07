@@ -4,7 +4,7 @@ import { activePlayer, playTurn, resolveTurn, sequentialOn } from '../src/core/e
 import { createGame, type NewGameOptions } from '../src/gen/game';
 import { viewFor } from '../src/core/view';
 import { decideOrders } from '../src/ai/ai';
-import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
+import { PRESETS, presetMechanics, presetTree, presetTrees } from '../src/core/presets';
 import type { GridShape } from '../src/core/grid';
 
 /**
@@ -50,7 +50,7 @@ export const cases: Case[] = [
   ...PRESETS.map((p): Case => ({
     name: `preset ${p.id}`, players: 3, turns: 60,
     // each preset keeps its own seed (a new preset takes the next one, so the older presets' fingerprints stay)
-    opts: { seed: 200 + PRESET_SEEDS.indexOf(p.id), mechanics: presetMechanics(p), prebuilt: presetTree(p), shape: p.shape as GridShape | undefined, seasons: 'random' },
+    opts: { seed: 200 + PRESET_SEEDS.indexOf(p.id), mechanics: presetMechanics(p), prebuilt: presetTree(p), trees: presetTrees(p), shape: p.shape as GridShape | undefined, seasons: 'random' },
   })),
   ...mixes(12, 0.5, 20261206).map((m, i): Case => ({ name: `mix ${i + 1}`, opts: { seed: 300 + i, mechanics: m }, players: 3, turns: 25 })),
   ...mixes(6, 0.85, 777).map((m, i): Case => ({ name: `dense mix ${i + 1}`, opts: { seed: 400 + i, mechanics: { ...m, draft: false } }, players: 3, turns: 25 })),

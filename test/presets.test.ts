@@ -1,7 +1,7 @@
 // Preset modes: one-click mixes of the start-menu options, each a valid, playable match.
 import { describe, expect, it } from 'vitest';
 import { playTurn } from '../src/core/engine';
-import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
+import { PRESETS, presetMechanics, presetTree, presetTrees } from '../src/core/presets';
 import { DEFAULT_MECHANICS, MECHANIC_IDS, DEFAULT_VICTORY } from '../src/core/types';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { validateContent } from '../src/gen/content';
@@ -11,7 +11,7 @@ const KEYS = ['draftCards', 'mapSize', 'depth', 'breadth', 'food', 'tick', 'seas
 const optionsOf = (id: string, seed: number) => {
   const p = PRESETS.find(x => x.id === id)!;
   const st = (k: string) => (p.allRandom ? 'random' : p.settings?.[k]);
-  return { seed, players: [{ isAI: true }, { isAI: true }, { isAI: true }], mechanics: presetMechanics(p), tree: { depth: st('depth'), breadth: st('breadth') }, food: st('food'), mapSize: st('mapSize'), draftCards: st('draftCards'), seasons: st('seasons'), monsters: { density: st('monsterDensity'), strength: st('monsterStrength') }, expansion: { cityCap: st('cityCap'), settlerGrowth: st('settlerGrowth'), startUnits: st('startUnits'), basicUnits: st('basicUnits'), wideCost: st('wideCost'), strategic: st('strategic'), cityStates: st('cityStates'), freeUnits: st('freeUnits'), disasters: st('disasters') }, prebuilt: presetTree(p) } as never;
+  return { seed, players: [{ isAI: true }, { isAI: true }, { isAI: true }], mechanics: presetMechanics(p), tree: { depth: st('depth'), breadth: st('breadth') }, food: st('food'), mapSize: st('mapSize'), draftCards: st('draftCards'), seasons: st('seasons'), monsters: { density: st('monsterDensity'), strength: st('monsterStrength') }, expansion: { cityCap: st('cityCap'), settlerGrowth: st('settlerGrowth'), startUnits: st('startUnits'), basicUnits: st('basicUnits'), wideCost: st('wideCost'), strategic: st('strategic'), cityStates: st('cityStates'), freeUnits: st('freeUnits'), disasters: st('disasters') }, prebuilt: presetTree(p), trees: presetTrees(p) } as never;
 };
 
 describe('preset modes', () => {
@@ -27,10 +27,10 @@ describe('preset modes', () => {
     for (const id of ['neighbourhood', 'housing', 'governments', 'civics'] as const) expect(m[id], id).toBe(false);
   });
   it('Civilization 6 has every Civ 6 option, and none of the Civ 5 pieces it replaces', () => {
-    const m = presetMechanics(PRESETS.find(p => p.id === 'civilization6')!);
+    const p6 = PRESETS.find(p => p.id === 'civilization6')!, m = resolveSetup({ seed: 61, mechanics: presetMechanics(p6), prebuilt: presetTree(p6), trees: presetTrees(p6) }).mechanics;
     for (const id of ['civ6Tree', 'civ6Units', 'civ6Combat', 'civ6Buildings', 'civ6Wonders', 'districts', 'builderCharges', 'boosts', 'civ6Civics', 'civ6Governments', 'loyalty', 'governors', 'ages', 'envoys', 'grievances', 'alliances', 'emergencies', 'corps', 'traderRoads', 'tileWonders', 'theology', 'winReligion', 'disasters', 'climate', 'housing', 'amenities', 'support', 'civUpkeep', 'civilians'] as const) expect(m[id], id).toBe(true);
     for (const id of ['civTree', 'civUnits', 'civBuildings', 'civWonders', 'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'civPacts', 'civDeficit', 'civPace', 'policies', 'happiness', 'wideCost'] as const) expect(m[id], id).toBe(false);
-    const r = resolveSetup({ seed: 61, mechanics: m });
+    const r = { mechanics: m };
     for (const id of ['civ6Tree', 'civ6Civics', 'civ6Governments', 'tileWonders', 'climate', 'envoys', 'theology'] as const) expect(r.mechanics[id], `${id} in play`).toBe(true);
   });
   it('every preset names real options; Chaos leaves everything to chance', () => {

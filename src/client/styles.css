@@ -467,3 +467,10 @@ select.ink.tiny-sel { padding: 3px 5px; font-size: 13px; width: auto; max-width:
   .res-group.special { padding: 2px; }
   .res-group.special .chip { padding: 1px 6px; }
 }
+/* Start menu: skill trees */
+.tree-card { margin: 12px 0; padding: 12px 14px 4px; border: 1px solid rgba(42,29,18,.3); border-radius: 6px; background: rgba(255,250,236,.7); }
+.tree-card.know { border-color: rgba(42,29,18,.5); }
+.tree-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 17px; }
+.tree-names { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 14px; }
+.tree-names label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #4a3523; flex: 1; min-width: 160px; }
+input.ink.combo { width: 100%; max-width: 360px; }

@@ -78,7 +78,7 @@ export const newTreeId = (n: number) => `s${n}`;
 /** A skill tree added on the start menu, as a tree of the match. */
 export function newTreeDef(t: SkillTree, n: number): TreeDef {
   return {
-    id: t.id, name: t.name, mark: NEW_MARKS[n % NEW_MARKS.length], unit: t.name.toLowerCase(), color: NEW_COLORS[n % NEW_COLORS.length], gather: t.gather,
+    id: t.id, name: t.name, mark: NEW_MARKS[n % NEW_MARKS.length], unit: t.name.toLowerCase(), color: NEW_COLORS[n % NEW_COLORS.length], ...(t.gather ? { gather: t.gather } : {}),
     power: 'treePower', prefix: `${t.id}_`, seed: `tree:${t.id}`, nouns: NEW_NOUNS, buildingNouns: NEW_BUILDING_NOUNS,
     theme: ['treePower', 'ponderPower', 'cityDefense', 'sight', 'prolong', 'acclaim', 'eureka'], skill: t,
   };
@@ -92,7 +92,7 @@ export function matchTrees(on: (id: keyof Mechanics) => boolean, trees?: SkillTr
   for (const d of TREE_DEFS) {
     if (!d.mechanic || !on(d.mechanic)) continue;
     const t = trees?.find(x => x.base === d.id);
-    out.push(t ? { ...d, name: t.name, unit: t.name.toLowerCase(), gather: t.gather, skill: t } : d);
+    out.push(t ? { ...d, name: t.name, unit: t.name.toLowerCase(), ...(t.gather ? { gather: t.gather } : {}), skill: t } : d);
   }
   (trees ?? []).filter(t => !t.base).forEach((t, i) => out.push(newTreeDef(t, i)));
   return out;

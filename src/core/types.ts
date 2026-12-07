@@ -416,10 +416,13 @@ export interface SkillTreeSetup {
 /** Skill trees: a tree as a match plays it (every choice rolled). */
 export interface SkillTree {
   id: string; base?: 'culture' | 'magic';
-  name: string; gather: string;
-  depth: number; breadth: number;
-  /** its power from every city each turn */
-  cityYield: CityYield;
+  name: string;
+  /** what gathering it is called (absent = pondering) */
+  gather?: string;
+  /** absent = as the Knowledge tree (up to 6 tiers) */
+  depth?: number; breadth?: number;
+  /** its power from every city each turn (absent = 1) */
+  cityYield?: CityYield;
   /** rules of its own (absent = the Knowledge tree's) */
   rules?: Partial<Record<TreeRule | 'civTech', boolean>>;
   spells?: boolean; spellbook?: string;

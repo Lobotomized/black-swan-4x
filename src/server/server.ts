@@ -3,7 +3,7 @@
 // - WebSocket rooms: players submit orders, the server resolves each turn with the core engine
 //   once every living human has submitted. Clients only ever receive their own PlayerView.
 // Usage: npm run build && npm run server   (PORT env var, default 8787)
-import { TREE_CHOICES } from '../core/trees';
+import { SKILL_CHOICES } from '../core/trees';
 import { TREE_DEFS } from '../core/treeDefs';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -13,11 +13,11 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { decideOrders } from '../ai/ai';
 import { activePlayer, awaiting, cleanDiplomacy, moveNow, playTurn, realtimeOn, resolveTurn, sequentialOn } from '../core/engine';
 import type { GridShape } from '../core/grid';
-import type { GameState, Mechanics, Orders, SettingChoice, ToggleChoice, VictorySettings, MonsterSettings } from '../core/types';
+import type { GameState, Mechanics, Orders, SkillTreeSetup, SettingChoice, ToggleChoice, VictorySettings, MonsterSettings } from '../core/types';
 import { DEFAULT_VICTORY, DEFAULT_EXPANSION, type ExpansionSettings, isChoice, isToggle, MECHANIC_IDS, STATE_VERSION } from '../core/types';
 const choiceOf = (c: unknown): SettingChoice | undefined => (isChoice(c) ? c : undefined);
 import { viewFor } from '../core/view';
-import { createGame, PLAYER_NAMES } from '../gen/game';
+import { cleanTreeSetups, createGame, PLAYER_NAMES } from '../gen/game';
 import { checkCustomSet, parseCustomSet, type CustomSet } from '../gen/custom';
 /** a custom set sent by the host, if it is one and nothing in it is broken */
 function customOf(raw: unknown): CustomSet | undefined {
@@ -47,6 +47,8 @@ interface Room {
   mapSize?: SettingChoice;
   draftCards?: SettingChoice;
   prebuilt?: string;
+  /** Skill trees: the trees besides Knowledge, as set on the start menu */
+  trees?: SkillTreeSetup[];
   /** a custom content set from the editor (its content and rules) */
   custom?: CustomSet;
   /** real time: drafts (orders as they stand) and the turn clock */
@@ -154,7 +156,7 @@ function cleanOrders(seat: number, o: Orders): Orders {
 function maybeStart(room: Room) {
   if (room.state) return;
   if (room.seats.some(s => !s.isAI && !s.token)) { broadcastLobby(room); return; }
-  room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, food: room.food, tick: room.tick, victory: room.victory, monsters: room.monsters, expansion: room.expansion, seasons: room.seasons, mapSize: room.mapSize, draftCards: room.draftCards, prebuilt: room.prebuilt, mechanics: room.mechanics, custom: room.custom, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
+  room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, food: room.food, tick: room.tick, victory: room.victory, monsters: room.monsters, expansion: room.expansion, seasons: room.seasons, mapSize: room.mapSize, draftCards: room.draftCards, prebuilt: room.prebuilt, trees: room.trees, mechanics: room.mechanics, custom: room.custom, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
   // turn by turn: AIs ahead of the first human take their turns now
   if (sequentialOn(room.state) && room.state.players[activePlayer(room.state)].isAI) playTurn(room.state, [], decideOrders);
   saveRoom(room);
@@ -198,7 +200,8 @@ function onMessage(ws: WebSocket, raw: string) {
       seasons: choiceOf(msg.seasons),
       mapSize: choiceOf(msg.mapSize),
       draftCards: choiceOf(msg.draftCards),
-      prebuilt: [...TREE_CHOICES(), 'random'].includes(String(msg.prebuilt)) ? String(msg.prebuilt) : undefined,
+      prebuilt: [...SKILL_CHOICES(), 'random', 'any'].includes(String(msg.prebuilt)) ? String(msg.prebuilt) : undefined,
+      trees: cleanTreeSetups(msg.trees),
       custom: customOf(msg.custom),
       monsters: Object.fromEntries((['density', 'strength'] as const).map(k => [k, choiceOf((msg.monsters as Record<string, unknown> | undefined)?.[k])]).filter(([, v]) => v !== undefined)),
       expansion: Object.fromEntries((Object.keys(DEFAULT_EXPANSION) as (keyof ExpansionSettings)[]).map(k => [k, choiceOf((msg.expansion as Record<string, unknown> | undefined)?.[k])]).filter(([, v]) => v !== undefined)),

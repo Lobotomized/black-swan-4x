@@ -8,7 +8,7 @@ import { viewFor } from '../src/core/view';
 import type { GameState, Orders } from '../src/core/types';
 
 const civ = PRESETS.find(p => p.id === 'civilization')!;
-const civGame = (over: Record<string, boolean> = {}, seed = 5) => createGame({ seed, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...presetMechanics(civ), ...over }, expansion: civ.settings } as never);
+const civGame = (over: Record<string, boolean> = {}, seed = 5) => createGame({ seed, players: [{ isAI: false }, { isAI: true }], prebuilt: 'civ', mechanics: { ...presetMechanics(civ), civTech: true, civTree: true, ...over }, expansion: civ.settings } as never);
 const idle = (s: GameState): Orders => ({ player: 0, units: [], cities: [] } as never);
 const round = (s: GameState) => { const t = s.turn; playTurn(s, [idle(s)], decideOrders); expect(s.turn).toBe(t + 1); };
 const fighters = (s: GameState) => unitsOf(s, 0).filter(u => !s.content.units[u.type].canFound);

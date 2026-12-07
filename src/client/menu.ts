@@ -1,7 +1,7 @@
 // The client: the start menu.
 import type { GridShape } from '../core/grid';
 import { blockedBy } from '../core/mechanics';
-import { type Preset as ModePreset, PRESETS, presetMechanics, presetTree } from '../core/presets';
+import { type Preset as ModePreset, PRESETS, presetMechanics, presetTree, presetTrees } from '../core/presets';
 import { TREE_BLUEPRINTS, blueprintOf } from '../core/trees';
 import { DEFAULT_MECHANICS, MECHANIC_IDS, type Mechanics, type SettingChoice, type ToggleChoice, isChoice, isToggle } from '../core/types';
 import { type CustomSet, checkCustomSet } from '../gen/custom';
@@ -12,6 +12,7 @@ import { startSession } from './game';
 import { SETTINGS, type SettingKey, TOGGLES, needsWords } from './options';
 import { showOverlay } from './overlays';
 import { closeScreen } from './screens';
+import { setTrees, skillTreesSection, treeSetups, wireSkillTrees } from './panels/trees';
 import { LocalSession, RemoteSession } from './session';
 import { $, overlay, panel, topbar, ui } from './state';
 import { toast } from './toast';
@@ -66,16 +67,19 @@ export const presetSetting = (p: ModePreset, k: SettingKey): SettingChoice => (p
 export function activePreset(): ModePreset | undefined {
   return PRESETS.find(p => {
     const m = presetMechanics(p);
-    return presetTree(p) === ui.prebuilt && MECHANIC_IDS.every(id => m[id] === toggles[id]) && (Object.keys(SETTINGS) as SettingKey[]).every(k => sameChoice(presetSetting(p, k), setup[k]));
+    return presetTree(p) === ui.prebuilt && sameChoice(presetTrees(p) as never, treeSetups() as never) && MECHANIC_IDS.every(id => m[id] === toggles[id] || TREE_SWITCHES.includes(id)) && (Object.keys(SETTINGS) as SettingKey[]).every(k => sameChoice(presetSetting(p, k), setup[k]));
   });
 }
 export function applyPreset(p: ModePreset) {
   Object.assign(toggles, presetMechanics(p));
   for (const k of Object.keys(SETTINGS) as SettingKey[]) setup[k] = presetSetting(p, k);
   setPrebuilt(presetTree(p));
+  setTrees(presetTrees(p));
   if (p.shape) ui.shape = p.shape;
   localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); saveSetup();
 }
+/** Switches the menu sets through the skill trees and their lists, not as rows of their own. */
+const TREE_SWITCHES: (keyof Mechanics)[] = ['cultureTree', 'magicTree', 'civTech', 'civTree', 'civ6Tree'];
 export function setPrebuilt(v: string) { ui.prebuilt = v; localStorage.setItem(PREBUILT_KEY, v); }
 export function prebuiltRow(): string {
   const opts: [string, string, string][] = [['generated', 'Generated', 'A new tree every match, made from the seed (the standard).'], ...TREE_BLUEPRINTS.map(b => [b.id, b.name, b.blurb] as [string, string, string]), ['random', 'Random', 'Any of these, chosen when the match starts.']];
@@ -169,7 +173,7 @@ export function showMenu() {
       ${toggleRow('twoWorlds')}
       ${toggleRow('fog')}
     </section>
-    <section class="menu-sec"><h2>Knowledge tree</h2><div class="${ui.customChoice ? 'disabled-setting' : ''}">${prebuiltRow()}</div><div class="${blueprintOf(ui.prebuilt) || ui.customChoice ? 'disabled-setting' : ''}">${settingRow('depth')}${settingRow('breadth')}</div>${toggleRow('evenEras')}${toggleRow('bundles')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('spells')}${toggleRow('cultureTree')}${toggleRow('magicTree')}${toggleRow('science')}${toggleRow('civTech')}${toggleRow('civTree')}${toggleRow('civ6Tree')}${toggleRow('boosts')}${toggleRow('civ6Civics')}${toggleRow('civTechYields')}${toggleRow('civEmbark')}${toggleRow('civRoads')}${toggleRow('civWorkerActions')}</section>
+    ${skillTreesSection()}
     <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('civGrowth')}${toggleRow('civFood')}${toggleRow('borderGrowth')}${toggleRow('production')}${toggleRow('works')}${toggleRow('workers')}${toggleRow('builderCharges')}${toggleRow('neighbourhood')}${toggleRow('districts')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civ6Governments')}${toggleRow('civics')}${toggleRow('characters')}${toggleRow('gold')}${toggleRow('civUpkeep')}${toggles.civUpkeep !== false ? dependent('civUpkeep', settingRow('freeUnits')) : ''}${toggleRow('civDeficit')}${toggleRow('housing')}${toggleRow('amenities')}${toggleRow('loyalty')}${toggleRow('governors')}${toggleRow('ages')}${toggleRow('happiness')}${toggleRow('tradeRoutes')}${toggleRow('traderRoads')}${toggleRow('greatPeople')}${toggleRow('religion')}${toggleRow('theology')}</section>
     <section class="menu-sec"><h2>Expansion</h2>${toggleRow('settlerStart')}${toggleRow('startUnits')}${toggles.startUnits !== false ? settingRow('startUnits') : ''}${toggleRow('basicUnits')}${toggles.basicUnits !== false ? settingRow('basicUnits') : ''}${toggleRow('wideCost')}${toggles.wideCost !== false ? settingRow('wideCost') : ''}${toggleRow('cityCap')}${toggles.cityCap !== false ? settingRow('cityCap') : ''}${toggleRow('settlerCost')}${toggles.settlerCost !== false ? settingRow('settlerGrowth') : ''}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('civTerrain')}${toggleRow('civPace')}${toggleRow('civBuildings')}${toggleRow('civWorks')}${toggleRow('civWonders')}${toggleRow('civ6Buildings')}${toggleRow('civ6Wonders')}${toggleRow('tileWonders')}${toggleRow('strategic')}${toggles.strategic !== false ? settingRow('strategic') : ''}${toggleRow('cityStates')}${toggleRow('envoys')}${toggles.cityStates !== false ? settingRow('cityStates') : ''}${toggleRow('ruins')}${toggleRow('naturalWonders')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}${toggleRow('disasters')}${toggles.disasters !== false ? dependent('disasters', settingRow('disasters')) : ''}${toggleRow('climate')}</section>
@@ -213,7 +217,7 @@ export function showMenu() {
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-del]').forEach(b => { b.onclick = () => { ui.seats.splice(Number(b.dataset.seatDel), 1); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-custom]').forEach(b => { b.onclick = () => { setCustom(b.dataset.custom!); showMenu(); }; });
   $('m-editor').onclick = () => showEditor(ui.customChoice && ui.customChoice !== 'random' ? ui.customChoice : undefined);
-  overlay.querySelectorAll<HTMLButtonElement>('[data-prebuilt]').forEach(b => { b.onclick = () => { setPrebuilt(b.dataset.prebuilt!); showMenu(); }; });
+  wireSkillTrees(overlay, showMenu);
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(b => { b.onclick = () => { ui.shape = b.dataset.shape as GridShape | 'random'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach(b => { b.onclick = () => { const k = b.dataset.set as SettingKey; setup[k] = SETTINGS[k].presets[Number(b.dataset.preset)].value; saveSetup(); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-diplo]').forEach(b => {
@@ -236,7 +240,7 @@ export function showMenu() {
   document.getElementById('m-add')?.addEventListener('click', () => { ui.seats.push({ name: PLAYER_NAMES[ui.seats.length], isAI: true }); showMenu(); });
   document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
-  const choices = () => ({ prebuilt: ui.prebuilt, tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mapSize: setup.mapSize, draftCards: setup.draftCards, expansion: { disasters: setup.disasters, freeUnits: setup.freeUnits, cityStates: setup.cityStates, strategic: setup.strategic, wideCost: setup.wideCost, basicUnits: setup.basicUnits, cityCap: setup.cityCap, settlerGrowth: setup.settlerGrowth, startUnits: setup.startUnits }, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile, sciencePct: setup.sciencePct, cultureBranches: setup.cultureBranches, diploTurns: setup.diploTurns } });
+  const choices = () => ({ prebuilt: ui.prebuilt, trees: structuredClone(treeSetups()), tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mapSize: setup.mapSize, draftCards: setup.draftCards, expansion: { disasters: setup.disasters, freeUnits: setup.freeUnits, cityStates: setup.cityStates, strategic: setup.strategic, wideCost: setup.wideCost, basicUnits: setup.basicUnits, cityCap: setup.cityCap, settlerGrowth: setup.settlerGrowth, startUnits: setup.startUnits }, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile, sciencePct: setup.sciencePct, cultureBranches: setup.cultureBranches, diploTurns: setup.diploTurns } });
   /** the chosen custom set, unless it has broken references (then the match is not started) */
   const customOk = (seed: number): { custom?: CustomSet } | null => {
     const custom = customFor(seed);

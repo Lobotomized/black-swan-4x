@@ -721,7 +721,7 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     const lctx: GenCtx = { ...baseCtx(), tree: lane };
     let n = 0;
     // a skill tree set on the start menu has its own depth and breadth (up to 8 tiers); else the Knowledge tree's, up to 6
-    const tiers = def.skill ? Math.max(2, Math.min(def.skill.depth, 8)) : Math.max(2, Math.min(depth, 6));
+    const tiers = def.skill?.depth !== undefined ? Math.max(2, Math.min(def.skill.depth, 8)) : Math.max(2, Math.min(depth, 6));
     const per = Math.max(2, Math.round(3 * (def.skill?.breadth ?? breadth)));
     const nouns = def.nouns;
     const bnouns = def.buildingNouns;
@@ -784,7 +784,7 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     if (def.claims) for (const k of Object.values(knowledge)) if (!k.tree && def.claims.includes(k.kind)) k.tree = def.id;
     laneTree(def);
     // usable effects: a spellbook of the tree's own (its spells are discoveries of the tree)
-    if (def.skill?.spells) spellbook(Rng.derive(seed, `spells:${def.id}`), def.skill.depth, def.skill.breadth, k => mechanicAllows({ ...mechanics, spells: true }, k), def.id, def.prefix);
+    if (def.skill?.spells) spellbook(Rng.derive(seed, `spells:${def.id}`), def.skill.depth ?? depth, def.skill.breadth ?? breadth, k => mechanicAllows({ ...mechanics, spells: true }, k), def.id, def.prefix);
   }
 
   // ---------------- Action points: a building or two that add orders each turn. From their own seed, after everything else

@@ -71,7 +71,7 @@ describe('the Civilization tree', () => {
   });
   it('the Civilization mode uses it, and names its barbarians, wonders and policies', () => {
     const p = PRESETS.find(x => x.id === 'civilization')!;
-    expect(presetTree(p)).toBe('civ');
+    expect(presetTree(p)).toBe('civ5'); // the Civ 5 tech tree, on the pre-built Civilization tree
     expect(presetTree(PRESETS.find(x => x.id === 'classic')!)).toBe('generated');
     expect(presetTree(PRESETS.find(x => x.id === 'chaos')!)).toBe('random');
     const g = createGame({ seed: 41, players: two, prebuilt: 'civ', mechanics: { monstersLand: true, wonders: true, policies: true } });

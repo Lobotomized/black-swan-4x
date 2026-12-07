@@ -64,7 +64,7 @@ export function topicUseful(state: GameState, p: PlayerState, topic: Topic): boo
 }
 /** Skill trees: what every city gives a tree each turn (1, or the start menu's share of a first-tier discovery's cost). */
 export function perCity(state: GameState, t: TreeDef | undefined): number {
-  return t?.skill ? Math.max(1, Math.round(TIER_COST[1] * paceMul(state) * CITY_YIELD_SHARE[t.skill.cityYield])) : 1;
+  return t?.skill?.cityYield ? Math.max(1, Math.round(TIER_COST[1] * paceMul(state) * CITY_YIELD_SHARE[t.skill.cityYield])) : 1;
 }
 /** A tree's power per turn: every city makes 1 (or what the start menu set), and buildings, units and abilities with its power effect (such as 'mana') add more. */
 export function powerBreakdown(state: GameState, p: PlayerState, kind: Action['kind'], tree?: TreeDef): { total: number; parts: CulturePart[] } {

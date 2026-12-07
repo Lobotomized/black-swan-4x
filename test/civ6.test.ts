@@ -20,10 +20,10 @@ import { problems } from './invariants';
 const civ5 = PRESETS.find(p => p.id === 'civilization')!;
 /** The Civilization mode with its Civ 5 pieces swapped for these. */
 export function civ6Mix(extra: Partial<Record<keyof Mechanics, ToggleChoice>>): Partial<Record<keyof Mechanics, ToggleChoice>> {
-  return { ...presetMechanics(civ5), civTree: false, civUnits: false, civBuildings: false, civWonders: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, ...extra };
+  return { ...presetMechanics(civ5), civTech: true, civTree: false, civUnits: false, civBuildings: false, civWonders: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, ...extra };
 }
 export const game6 = (extra: Partial<Record<keyof Mechanics, ToggleChoice>>, seed = 6001, players = 2) =>
-  createGame({ seed, players: Array.from({ length: players }, () => ({ isAI: true })), mechanics: civ6Mix(extra), prebuilt: presetTree(civ5), shape: 'hex' });
+  createGame({ seed, players: Array.from({ length: players }, () => ({ isAI: true })), mechanics: civ6Mix(extra), prebuilt: 'civ', shape: 'hex' });
 export function play(s: GameState, turns: number) {
   for (let t = 0; s.winner === null && s.turn < turns && t < turns * 10; t++) {
     if (sequentialOn(s)) resolveTurn(s, [decideOrders(s, activePlayer(s))]); else playTurn(s, [], decideOrders);
@@ -210,7 +210,7 @@ describe('Civ 6 civics', () => {
     expect(s.players.some(p => p.known.some(id => id.startsWith('c6c')))).toBe(true);
   }, 120000);
   it('leaves the Culture tree as it was when off', () => {
-    const a = game6({ cultureTree: true }, 6031), b = createGame({ ...{ seed: 6031, players: [{ isAI: true }, { isAI: true }] }, mechanics: civ6Mix({ cultureTree: true, civ6Civics: false }), prebuilt: presetTree(civ5), shape: 'hex' });
+    const a = game6({ cultureTree: true }, 6031), b = createGame({ ...{ seed: 6031, players: [{ isAI: true }, { isAI: true }] }, mechanics: civ6Mix({ cultureTree: true, civ6Civics: false }), prebuilt: 'civ', shape: 'hex' });
     expect(JSON.stringify(a.content)).toBe(JSON.stringify(b.content));
     expect(Object.keys(a.content.knowledge).some(id => id.startsWith('c6c'))).toBe(false);
     expect(a.events[0].text).not.toContain('Civ 6 civics');
@@ -612,7 +612,7 @@ describe('Religious units and theological combat', () => {
 
 describe('Natural disasters and climate change', () => {
   it('disasters strike, wreck works and leave richer land; the climate warms and the seas rise', () => {
-    const s = createGame({ seed: 6151, players: [{ isAI: true }, { isAI: true }], mechanics: civ6Mix({ disasters: true, climate: true, health: true }), prebuilt: presetTree(civ5), shape: 'hex', expansion: { disasters: 4 } });
+    const s = createGame({ seed: 6151, players: [{ isAI: true }, { isAI: true }], mechanics: civ6Mix({ disasters: true, climate: true, health: true }), prebuilt: 'civ', shape: 'hex', expansion: { disasters: 4 } });
     expect(s.settings.disasters).toBe(4);
     expect(s.events[0].text).toMatch(/natural disasters at intensity 4.*climate change/);
     play(s, 3);
@@ -639,7 +639,7 @@ describe('Natural disasters and climate change', () => {
     expect(ev.some(e => e.kind === 'disaster')).toBe(true);
   }, 180000);
   it('leaves no trace when off', () => {
-    const s = createGame({ seed: 6151, players: [{ isAI: true }, { isAI: true }], mechanics: civ6Mix({ health: true }), prebuilt: presetTree(civ5), shape: 'hex', expansion: { disasters: 4 } });
+    const s = createGame({ seed: 6151, players: [{ isAI: true }, { isAI: true }], mechanics: civ6Mix({ health: true }), prebuilt: 'civ', shape: 'hex', expansion: { disasters: 4 } });
     expect(s.settings.disasters).toBeUndefined();
     const ev = playAll(s, 120);
     expect(ev.some(e => e.kind === 'disaster' || e.kind === 'climate')).toBe(false);
