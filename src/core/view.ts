@@ -1,6 +1,6 @@
 import { CIV_ERAS } from '../gen/themes';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
-import { corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
+import { traderRoadsOn, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
   unitRange, cityRange, shotTargets, rangedOn, cityOnly,
   spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
@@ -713,7 +713,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     research: scienceOn(state) ? researchView(state, p) : null,
     works: worksOn(state) ? { tiles: workTiles, types: works } : null,
     ...(districtsOn(state) ? { districts: districtsView(state, pid, everything) } : {}),
-    roads: civRoadsOn(state) ? Object.entries(state.roads ?? {}).filter(([t]) => everything || p.explored[+t]).map(([t, lvl]) => ({ tile: +t, level: lvl })) : undefined,
+    roads: civRoadsOn(state) || traderRoadsOn(state) ? Object.entries(state.roads ?? {}).filter(([t]) => everything || p.explored[+t]).map(([t, lvl]) => ({ tile: +t, level: lvl })) : undefined,
     policies: policiesOn(state) ? policiesView(state, p) : null,
     ...(cityStatesOn(state) && !p.minor ? { cityStates: { goldOn: goldOn(state) && !envoysOn(state), goldPer: GOLD_PER_INFLUENCE, friendAt: FRIEND_AT, allyAt: ALLY_AT, ...(envoysOn(state) ? { envoys: { free: freeEnvoys(state, p), every: ENVOY_EVERY } } : {}), list: state.players.filter(m => m.minor).map(m => {
       const cap = Object.values(state.cities).find(c => c.owner === m.id), g = minorGiftKind(state, m.minor!.kind);

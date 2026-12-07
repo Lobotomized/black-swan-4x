@@ -85,3 +85,4 @@ export * from './mech/ages';
 export * from './mech/envoys';
 export * from './mech/civ6diplo';
 export * from './mech/corps';
+export * from './mech/traderRoads';

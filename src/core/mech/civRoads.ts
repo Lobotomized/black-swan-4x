@@ -5,6 +5,7 @@ import { civTechId } from '../mech/civTechYields';
 import { isWorker } from '../mech/civWorkerActions';
 import { workersOn } from '../mech/workers';
 import { landCity } from '../mech/works';
+import { traderStep } from '../mech/traderRoads';
 import { defineMechanic } from '../rules';
 import type { City, GameState, PlayerState, Unit } from '../types';
 
@@ -25,7 +26,8 @@ export function roadAt(state: GameState, t: number): number {
 }
 /** Roads: what one step costs this unit out of its moves (1 without roads). */
 export function stepCost(state: GameState, u: Unit, from: number, to: number): number {
-  if (!civRoadsOn(state) || state.content.units[u.type]?.domain === 'water') return 1;
+  if (!civRoadsOn(state)) return traderStep(state, u, from, to);
+  if (state.content.units[u.type]?.domain === 'water') return 1;
   const lvl = Math.min(roadAt(state, from), roadAt(state, to));
   return lvl >= 2 ? 0.1 : lvl === 1 ? (knowsCiv(state, state.players[u.owner], 'Machinery') ? 1 / 3 : 1 / 2) : 1;
 }

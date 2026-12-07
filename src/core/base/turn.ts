@@ -314,6 +314,7 @@ export function endRound(state: GameState) {
     } else if (kind === 'route') {
       const to = state.cities[+id];
       (state.routes ??= []).push({ from: c.id, to: +id, owner: c.owner, until: state.turn + TRADE_TURNS });
+      runHooks(state, 'routeOpened', c, to);
       c.build = null; c.progress = 0; c.stalled = undefined;
       event(state, 'trade', `A caravan from ${c.name} reached ${to.name}: a trade route for ${TRADE_TURNS} turns, worth ${routeYield(state, c, to)} a turn.`, to.owner === c.owner ? [c.owner] : [c.owner, to.owner], to.tile);
     } else if (kind === 'district') {

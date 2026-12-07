@@ -27,5 +27,6 @@ export function civ6Words(state: GameState): string {
   if (on('alliances')) parts.push('alliances: realms at peace may ally for 30 turns, sharing sight and wars');
   if (on('emergencies')) parts.push('emergencies: taking a capital or a city-state calls the world against the taker');
   if (on('corps')) parts.push('corps and armies: two or three units of a type join into one stronger unit');
+  if (on('traderRoads')) parts.push('trader roads: each new trade route lays a road between its cities');
   return parts.map(p => `; ${p}`).join('');
 }

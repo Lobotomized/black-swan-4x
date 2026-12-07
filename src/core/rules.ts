@@ -34,9 +34,11 @@ export interface HookPoints {
   culture: [p: PlayerState, cities: City[], add: (label: string, n: number) => void];
   /** A realm's faith each turn, in parts */
   faith: [p: PlayerState, cities: City[], add: (label: string, n: number) => void];
-  /** A city's housing or amenities, in parts */
   /** A city is taken (or razed) by a realm: before it changes hands */
   cityTaken: [c: City, from: number, by: number];
+  /** A trade route has just opened between two cities */
+  routeOpened: [from: City, to: City];
+  /** A city's housing or amenities, in parts */
   cityParts: [c: City, what: 'housing' | 'amenity' | 'loyalty', add: (label: string, n: number) => void];
 }
 /** Numbers that mechanics change in turn: each modifier takes the value so far and gives the new one. */

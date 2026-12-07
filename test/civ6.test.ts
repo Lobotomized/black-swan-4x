@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activePlayer, buildBlocker, citiesOf, cityTiles, civDamage, districtAdjacency, districtCap, districtCost, districtProblem, districtSiteProblem, gridOf, ponderPowerOf,
-  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, suzerainOf, envoyGift, grievanceAgainst, casusBelli, pactProblem, signPact, alliesOf, allianceLevel, visibleTiles, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE, joinProblem, joinUnits, battleMods, CORPS_BONUS, ARMY_BONUS,
+  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, suzerainOf, envoyGift, grievanceAgainst, casusBelli, pactProblem, signPact, alliesOf, allianceLevel, visibleTiles, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE, joinProblem, joinUnits, battleMods, CORPS_BONUS, ARMY_BONUS, landWay, stepCost,
 } from '../src/core/engine';
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import { runHooks } from '../src/core/rules';
@@ -454,5 +454,40 @@ describe('Corps and armies', () => {
     play(s, 40);
     expect(Object.values(s.units).some(x => x.formation)).toBe(false);
     expect(viewFor(s, 0).units.some(x => x.formation || x.joinable)).toBe(false);
+  }, 120000);
+});
+
+describe('Trader roads', () => {
+  /** two cities of player 0's capital's landmass, 3-10 tiles apart: a second city founded for the test */
+  function route(s: GameState) {
+    play(s, 3);
+    const cap = citiesOf(s, 0)[0], g = gridOf(s);
+    const t = [...Array(s.terrain.length).keys()].find(x => g.distance(x, cap.tile) >= 4 && g.distance(x, cap.tile) <= 6 && s.terrain[x] !== 'water' && landWay(s, cap.tile, x).length > 0 && !Object.values(s.units).some(u => u.tile === x))!;
+    const c = { ...structuredClone(cap), id: s.nextId++, tile: t, capital: false, name: 'Testford', buildings: [] };
+    s.cities[c.id] = c;
+    return [cap, c] as const;
+  }
+  it('a new route lays a road, and roads make moving cheaper', () => {
+    const s = game6({ tradeRoutes: true, traderRoads: true }, 6111);
+    expect(s.events[0].text).toMatch(/trader roads/);
+    const [a, b] = route(s);
+    runHooks(s, 'routeOpened', a, b);
+    const way = landWay(s, a.tile, b.tile);
+    expect(way.slice(0, -1).every(t => s.roads?.[t] === 1)).toBe(true);
+    const u = Object.values(s.units).find(x => x.owner === 0 && x.domain === 'land')!;
+    expect(stepCost(s, u, a.tile, way[0])).toBe(0.5);
+    s.players[0].explored.fill(true);
+    expect(viewFor(s, 0).roads?.length).toBe(way.length - 1);
+    play(s, 40);
+    expect(problems(s)).toEqual([]);
+  }, 120000);
+  it('leaves no trace when off', () => {
+    const s = game6({ tradeRoutes: true }, 6111);
+    const [a, b] = route(s);
+    runHooks(s, 'routeOpened', a, b);
+    expect(s.roads).toBeUndefined();
+    play(s, 60);
+    expect(s.roads).toBeUndefined();
+    expect(viewFor(s, 0).roads).toBeUndefined();
   }, 120000);
 });
