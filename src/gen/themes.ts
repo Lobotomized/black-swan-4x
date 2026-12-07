@@ -247,8 +247,8 @@ export function applyTheme(c: Content, theme: TreeTheme): Content {
       economic: ['Land Surveys', 'Trade Guilds', 'Public Granaries', 'Serfdom', 'Craftsmen', 'Free Markets', 'Tariffs', 'Town Charters'],
       diplomatic: ['Diplomatic League', 'Royal Embassy', 'Grand Tour', 'Patronage', 'Cultural Exchange', 'Envoys Abroad', 'Protectorates', 'Non-Aggression Pacts'],
     };
-    Object.values(c.governments.governments).sort((a, b) => a.minKnown - b.minKnown || a.id.localeCompare(b.id)).forEach((g, i) => ren.set(g.name, take([...GOVS.slice(i), 'Federation', 'Constitutional Monarchy', 'Republic'], 'Commonwealth')));
-    for (const card of Object.values(c.governments.cards).sort((a, b) => a.minKnown - b.minKnown || a.id.localeCompare(b.id))) ren.set(card.name, take(CARDS[card.kind], 'Decree'));
+    if (!Object.values(c.governments.governments).some(g => g.model)) Object.values(c.governments.governments).sort((a, b) => a.minKnown - b.minKnown || a.id.localeCompare(b.id)).forEach((g, i) => ren.set(g.name, take([...GOVS.slice(i), 'Federation', 'Constitutional Monarchy', 'Republic'], 'Commonwealth')));
+    for (const card of Object.values(c.governments.cards).filter(x => !x.model).sort((a, b) => a.minKnown - b.minKnown || a.id.localeCompare(b.id))) ren.set(card.name, take(CARDS[card.kind], 'Decree'));
   }
   for (const u of Object.values(c.units).filter(x => x.monster && x.domain === 'land').sort((a, b) => a.tier - b.tier || a.id.localeCompare(b.id))) {
     ren.set(u.name, take(at(BARBARIANS, u.tier - 1), 'Barbarian Band'));

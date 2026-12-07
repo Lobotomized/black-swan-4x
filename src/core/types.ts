@@ -370,9 +370,9 @@ export type SlotKind = 'military' | 'economic' | 'diplomatic' | 'wildcard';
 export type CardKind = Exclude<SlotKind, 'wildcard'>;
 export const SLOT_KINDS: SlotKind[] = ['military', 'economic', 'diplomatic', 'wildcard'];
 /** Governments: a government brings one bonus (an effect) and its slots; it may be taken once the realm knows minKnown discoveries. */
-export interface GovernmentDef { id: string; name: string; effect: string; slots: Record<SlotKind, number>; minKnown: number }
+export interface GovernmentDef { id: string; name: string; effect: string; slots: Record<SlotKind, number>; minKnown: number; /** Civ 6 governments: the civic that brings it, and the Civ 6 government it stands for */ civic?: string; model?: string }
 /** Governments: a policy card fills one slot of its kind (or a wildcard); its effect holds only while it sits in a slot. */
-export interface CardDef { id: string; name: string; kind: CardKind; effect: string; minKnown: number }
+export interface CardDef { id: string; name: string; kind: CardKind; effect: string; minKnown: number; /** Civ 6 governments: the civic that brings it, the Civ 6 card it stands for, and whether it is a great-person card (wildcard slots only) */ civic?: string; model?: string; wild?: boolean }
 /** Gold: gold every city makes each turn (the capital makes more), what a unit or a building costs in upkeep, and the price of production. */
 export const GOLD_PER_CITY = 3;
 export const GOLD_CAPITAL = 2;
@@ -708,6 +708,7 @@ export interface Mechanics {
   builderCharges: boolean;
   boosts: boolean;
   civ6Civics: boolean;
+  civ6Governments: boolean;
 }
 /** Civ 5 roster: barbarians and cities are on the generated scale; on the roster's scale they are this much stronger. */
 export const CIV_SCALE = 2.5;
@@ -717,7 +718,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civ6Civics: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civ6Civics: false, civ6Governments: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */

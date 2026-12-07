@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activePlayer, buildBlocker, citiesOf, cityTiles, civDamage, districtAdjacency, districtCap, districtCost, districtProblem, districtSiteProblem, gridOf, ponderPowerOf,
-  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost,
+  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit,
 } from '../src/core/engine';
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import { MECHANIC_IDS, type GameState, type Mechanics, type ToggleChoice } from '../src/core/types';
@@ -13,6 +13,7 @@ import { decideOrders } from '../src/ai/ai';
 import { CIV6_TREE } from '../src/gen/civ6tree';
 import { CIV6_ROSTER } from '../src/gen/civ6units';
 import { CIV6_CIVICS } from '../src/gen/civ6civics';
+import { CIV6_CARD_NAMES, CIV6_GOVERNMENTS } from '../src/gen/civ6governments';
 import { problems } from './invariants';
 
 const civ5 = PRESETS.find(p => p.id === 'civilization')!;
@@ -212,5 +213,38 @@ describe('Civ 6 civics', () => {
     expect(JSON.stringify(a.content)).toBe(JSON.stringify(b.content));
     expect(Object.keys(a.content.knowledge).some(id => id.startsWith('c6c'))).toBe(false);
     expect(a.events[0].text).not.toContain('Civ 6 civics');
+  });
+});
+
+describe('Civ 6 governments', () => {
+  it('brings Civ 6 governments and cards with their civics, slots, and wildcard-only great-person cards', () => {
+    const s = game6({ civ6Tree: true, civ6Civics: true, cultureTree: true, governments: true, civ6Governments: true }, 6041);
+    expect(validateContent(s.content)).toEqual([]);
+    const gc = s.content.governments!;
+    const govs = Object.values(gc.governments);
+    expect(govs.map(g => g.model)).toEqual(CIV6_GOVERNMENTS.map(g => g.civ));
+    expect(govs.find(g => g.model === 'Democracy')!.slots).toEqual({ military: 1, economic: 3, diplomatic: 2, wildcard: 2 });
+    for (const g of govs) expect(s.content.knowledge[g.civic!]?.tree).toBe('culture');
+    const cards = Object.values(gc.cards);
+    expect(cards.length).toBe(CIV6_CIVICS.reduce((n, t) => n + (t.cards?.length ?? 0), 0));
+    for (const x of cards) { expect(s.content.knowledge[x.civic!]?.model).toBeTruthy(); expect(x.name).toBe(CIV6_CARD_NAMES[x.model!]); }
+    const p = s.players[0], chief = govs.find(g => g.model === 'Chiefdom')!, demo = govs.find(g => g.model === 'Democracy')!;
+    expect(governmentProblem(s, p, chief.id)).toMatch(/^needs /);
+    p.known.push(chief.civic!);
+    expect(governmentProblem(s, p, chief.id)).toBe('');
+    expect(governmentProblem(s, p, demo.id)).toMatch(/^needs /);
+    const wild = cards.find(x => x.wild)!;
+    expect(cardsFit(s, { military: 1, economic: 1, diplomatic: 0, wildcard: 0 }, [wild.id])).toBe(false);
+    expect(cardsFit(s, { military: 0, economic: 0, diplomatic: 0, wildcard: 1 }, [wild.id])).toBe(true);
+    expect(s.events[0].text).toContain('Civ 6 governments');
+    p.known.pop();
+    play(s, 60);
+    expect(problems(s)).toEqual([]);
+    expect(s.players.some(q => q.government === chief.id)).toBe(true);
+  }, 120000);
+  it('leaves generated governments when off', () => {
+    const s = game6({ civ6Tree: true, civ6Civics: true, cultureTree: true, governments: true }, 6041);
+    expect(Object.values(s.content.governments!.governments).some(g => g.model || g.civic)).toBe(false);
+    expect(Object.values(s.content.governments!.cards).some(g => g.model || g.wild)).toBe(false);
   });
 });

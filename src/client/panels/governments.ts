@@ -20,8 +20,8 @@ export const slotTotal = (s: Record<SlotK, number>) => SLOT_ORDER.reduce((n, k) 
 /** Do these cards fit the slots (each in its kind, the rest in wildcards)? */
 export function fits(cards: string[], slots = govSlots()): boolean {
   const deck = ui.view!.governments!.deck;
-  let over = 0;
-  for (const k of ['military', 'economic', 'diplomatic'] as const) over += Math.max(0, cards.filter(c => deck.find(d => d.id === c)?.kind === k).length - slots[k]);
+  let over = cards.filter(c => deck.find(d => d.id === c)?.wild).length;
+  for (const k of ['military', 'economic', 'diplomatic'] as const) over += Math.max(0, cards.filter(c => { const d = deck.find(x => x.id === c); return d?.kind === k && !d.wild; }).length - slots[k]);
   return over <= slots.wildcard;
 }
 export const freeSlots = () => ui.view?.governments ? slotTotal(govSlots()) - govCards().length : 0;
@@ -30,7 +30,7 @@ export function seating(cards: string[], slots: Record<SlotK, number>): { kind: 
   const deck = ui.view!.governments!.deck, out: { kind: SlotK; card?: string }[] = [];
   const left = [...cards];
   for (const k of SLOT_ORDER.slice(0, 3)) for (let i = 0; i < slots[k]; i++) {
-    const j = left.findIndex(c => deck.find(d => d.id === c)?.kind === k);
+    const j = left.findIndex(c => { const d = deck.find(x => x.id === c); return d?.kind === k && !d.wild; });
     out.push({ kind: k, card: j >= 0 ? left.splice(j, 1)[0] : undefined });
   }
   for (let i = 0; i < slots.wildcard; i++) out.push({ kind: 'wildcard', card: left.shift() });
@@ -58,9 +58,10 @@ export function governmentPanel(): string {
   }
   if (g) {
     h += `<h3>Policy cards</h3>`;
-    for (const k of SLOT_ORDER.slice(0, 3)) {
-      const list = gv.deck.filter(d => d.kind === k);
-      h += `<div class="branch"><h4>${SLOT_MARK[k]} ${SLOT_WORD[k]}</h4><ul class="abilities">${list.map(d => {
+    for (const k of SLOT_ORDER) {
+      const list = gv.deck.filter(d => k === 'wildcard' ? d.wild : d.kind === k && !d.wild);
+      if (!list.length) continue;
+      h += `<div class="branch"><h4>${SLOT_MARK[k]} ${k === 'wildcard' ? 'Great people (wildcard slots only)' : SLOT_WORD[k]}</h4><ul class="abilities">${list.map(d => {
         const inUse = cards.includes(d.id);
         const why = d.problem || (inUse ? '' : !fits([...cards, d.id]) ? 'no free slot' : '');
         const btn = inUse ? `<button class="ink-btn small" data-unslot="${d.id}" ${ui.submitted ? 'disabled' : ''}>Remove</button>` : `<button class="ink-btn small" data-slot="${d.id}" ${why || ui.submitted ? 'disabled' : ''} title="${esc(why)}">Slot</button>`;

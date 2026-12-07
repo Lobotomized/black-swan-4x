@@ -25,8 +25,9 @@ export function slotsOf(state: GameState, p: PlayerState, govId = p.government):
 /** Do these cards fit these slots (each in a slot of its kind, the rest in wildcards)? */
 export function cardsFit(state: GameState, slots: Record<SlotKind, number>, cards: string[]): boolean {
   const cc = state.content.governments!.cards;
-  let over = 0;
-  for (const k of ['military', 'economic', 'diplomatic'] as const) over += Math.max(0, cards.filter(c => cc[c]?.kind === k).length - slots[k]);
+  // Civ 6 governments: a great-person card fits a wildcard slot only
+  let over = cards.filter(c => cc[c]?.wild).length;
+  for (const k of ['military', 'economic', 'diplomatic'] as const) over += Math.max(0, cards.filter(c => cc[c]?.kind === k && !cc[c]?.wild).length - slots[k]);
   return over <= slots.wildcard;
 }
 /** Why this realm can't take this government now; '' if it can. */
@@ -35,6 +36,7 @@ export function governmentProblem(state: GameState, p: PlayerState, id: string):
   if (!governmentsOn(state) || !g) return 'unknown';
   if (p.government === id) return 'in power';
   if (p.known.length < g.minKnown) return `opens after ${g.minKnown} discoveries`;
+  if (g.civic && !p.known.includes(g.civic)) return `needs ${state.content.knowledge[g.civic]?.name ?? 'its civic'}`;
   const wait = p.government && p.governedSince !== undefined ? p.governedSince + GOVERNMENT_COOLDOWN - state.turn : 0;
   if (wait > 0) return `the government can change again in ${wait} ${wait === 1 ? 'turn' : 'turns'}`;
   return '';
@@ -45,6 +47,7 @@ export function cardProblem(state: GameState, p: PlayerState, id: string): strin
   if (!governmentsOn(state) || !c) return 'unknown';
   if (!p.government) return 'take a government first';
   if (p.known.length < c.minKnown) return `opens after ${c.minKnown} discoveries`;
+  if (c.civic && !p.known.includes(c.civic)) return `needs ${state.content.knowledge[c.civic]?.name ?? 'its civic'}`;
   return '';
 }
 /** The cards kept from this wish: allowed ones, in order, while they fit the slots. */

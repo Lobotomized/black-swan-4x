@@ -328,7 +328,7 @@ export interface PlayerView {
     current: string | null; since: number | null; changeIn: number;
     slots: Record<SlotKind, number>; charter: number; cards: string[];
     governments: { id: string; name: string; text: string; slots: Record<SlotKind, number>; minKnown: number; problem: string }[];
-    deck: { id: string; name: string; kind: CardKind; text: string; minKnown: number; problem: string }[];
+    deck: { id: string; name: string; kind: CardKind; text: string; minKnown: number; problem: string; /** Civ 6 governments: a great-person card (wildcard slots only) */ wild?: boolean }[];
     rivals: { id: number; government: string | null }[];
   };
   /** Buildings outside cities (null when off): works on tiles you can see (and all of yours), and every kind you know of */
@@ -828,7 +828,7 @@ function governmentsView(state: GameState, p: PlayerState): NonNullable<PlayerVi
     current: p.government ?? null, since: p.governedSince ?? null, changeIn: wait,
     slots: slotsOf(state, p), charter: charterSlots(state, p), cards: [...(p.cards ?? [])],
     governments: Object.values(gc.governments).map(g => ({ id: g.id, name: g.name, text: txt(g.effect), slots: { ...g.slots }, minKnown: g.minKnown, problem: p.government === g.id ? '' : governmentProblem(state, p, g.id) })),
-    deck: Object.values(gc.cards).map(c => ({ id: c.id, name: c.name, kind: c.kind, text: txt(c.effect), minKnown: c.minKnown, problem: p.known.length < c.minKnown ? `opens after ${c.minKnown} discoveries` : '' })),
+    deck: Object.values(gc.cards).map(c => ({ id: c.id, name: c.name, kind: c.kind, text: txt(c.effect), minKnown: c.minKnown, problem: p.known.length < c.minKnown ? `opens after ${c.minKnown} discoveries` : c.civic && !p.known.includes(c.civic) ? `needs ${state.content.knowledge[c.civic]?.name ?? 'its civic'}` : '', ...(c.wild ? { wild: true } : {}) })),
     rivals: state.players.filter(x => x.id !== p.id && x.alive && !x.wild && !x.minor).map(x => ({ id: x.id, government: x.government ? gc.governments[x.government]?.name ?? null : null })),
   };
 }

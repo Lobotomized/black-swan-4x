@@ -7,6 +7,8 @@ import { AXES, clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mecha
 import { knowledgeNeedsIn, simplifyDie } from '../core/engine';
 import { actionText, describeEffect, makeAction, makeEffect, mechanicAllows, validateEffect, type GenCtx, type Namer } from './effects';
 import { applyTheme, type TreeTheme } from './themes';
+import { CIV6_CIVICS, CIV6_CIVIC_ERA } from './civ6civics';
+import { CIV6_CARD_NAMES, CIV6_GOVERNMENTS } from './civ6governments';
 import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, BRANCH_NOUNS, POLICY_NOUNS, WONDER_NOUNS, CULTURE_NOUNS, CULTURE_BUILDING_NOUNS, GOVERNMENT_NOUNS, CARD_NOUNS, NATURAL_NOUNS, resourceName, root, uniqueName } from './names';
 
 export const UNIT_BUDGET = (tier: number) => 7.5 + tier * 2.6;
@@ -848,7 +850,27 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     if (mechanics.amenities) VERBS.diplomatic.push('delight');
     const KINDS: CardKind[] = ['military', 'economic', 'diplomatic'];
     const govs: Record<string, GovernmentDef> = {}, cards: Record<string, CardDef> = {};
-    const nG = Math.max(4, Math.min(6, Math.round(3 + depth * 0.5)));
+    const nG = mechanics.civ6Governments && mechanics.civ6Civics && mechanics.cultureTree ? 0 : Math.max(4, Math.min(6, Math.round(3 + depth * 0.5)));
+    if (!nG) {
+      // Civ 6 governments: Civ 6's governments and policy cards, each with the civic that brings it (resolved to the
+      // civic's discovery by the Civ 6 civics pass); their bonuses come from the grammar
+      const eraOfCivic = new Map(CIV6_CIVICS.map(t => [t.civ, CIV6_CIVIC_ERA[t.col]]));
+      CIV6_GOVERNMENTS.forEach((g, i) => {
+        const era = eraOfCivic.get(g.civic) ?? 1;
+        const e = g.civ === 'Chiefdom' ? null : gEffect(Math.min(4, era), 1.5 + era * 0.8, g.verbs, g.name);
+        let effect = e?.id;
+        if (!effect) { const x = makeEffect(gr, 'global', 1, gctx, `gv${gN++}`, 1.2, 'produce'); if (!x) return; x.name = g.name; x.text = describeEffect(x, namer); effects[x.id] = x; effect = x.id; }
+        govs[`gov${i}`] = { id: `gov${i}`, name: g.name, effect, slots: { ...g.slots }, minKnown: 0, civic: g.civic, model: g.civ };
+      });
+      let j = 0;
+      for (const t of CIV6_CIVICS) for (const [model, slot] of t.cards ?? []) {
+        const era = CIV6_CIVIC_ERA[t.col], kind: CardKind = slot === 'wildcard' ? 'economic' : slot, id = `card_c6${j++}`;
+        const name = CIV6_CARD_NAMES[model] ?? model;
+        const e = gEffect(Math.min(4, era), 1.5 + era * 0.6, VERBS[kind], name);
+        if (!e) continue;
+        cards[id] = { id, name, kind, effect: e.id, minKnown: 0, civic: t.civ, model, ...(slot === 'wildcard' ? { wild: true } : {}) };
+      }
+    }
     for (let i = 0; i < nG; i++) {
       const id = `gov${i}`;
       const lean = i === 0 ? gr.pick(KINDS) : KINDS[(i - 1) % 3];
@@ -863,7 +885,7 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
       if (!e) continue;
       govs[id] = { id, name, effect: e.id, slots, minKnown: i === 0 ? 0 : Math.round(i * (2 + depth * 0.6)) };
     }
-    const perKind = Math.max(4, Math.min(8, Math.round(5 * breadth)));
+    const perKind = nG ? Math.max(4, Math.min(8, Math.round(5 * breadth))) : 0;
     for (const kind of KINDS) for (let j = 0; j < perKind; j++) {
       const id = `card_${kind[0]}${j}`;
       const name = uniqueName(gr, usedNames, () => `${gr.pick(ADJ)} ${gr.pick(CARD_NOUNS[kind])}`);
@@ -874,7 +896,7 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     // one building (not a wonder) adds a wildcard slot while its city stands
     const mids = Object.values(buildings).filter(b => !b.wonder && !b.coastal && b.tier >= 2 && b.tier <= 3).sort((a, b) => a.id.localeCompare(b.id));
     const pool = mids.length ? mids : Object.values(buildings).filter(b => !b.wonder).sort((a, b) => a.id.localeCompare(b.id));
-    if (pool.length) { const b = gr.pick(pool); const e = makeEffect(gr, 'building', b.tier, gctx, `gv${gN++}`, 99, 'charter'); if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); } }
+    if (pool.length && nG) { const b = gr.pick(pool); const e = makeEffect(gr, 'building', b.tier, gctx, `gv${gN++}`, 99, 'charter'); if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); } }
     governments = { governments: govs, cards };
   }
 

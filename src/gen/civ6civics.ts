@@ -140,6 +140,20 @@ export function applyCiv6Civics(c0: Content): Content {
     const fix = (s: string) => s.startsWith('knowledge:') && oldTo.has(s.slice(10)) ? `knowledge:${oldTo.get(s.slice(10))}` : s;
     if (k.sources.some(s => s !== fix(s)) || k.related.some(r => oldTo.has(r))) c.knowledge[k.id] = { ...k, sources: [...new Set(k.sources.map(fix))], related: [...new Set(k.related.map(r => oldTo.get(r) ?? r))] };
   }
+  // Civ 6 governments: each government and card names its civic's discovery, and the civic says what it brings
+  if (c0.governments && Object.values(c0.governments.governments).some(g => g.civic)) {
+    const res = (m?: string) => m && idOf.has(m) ? idOf.get(m) : m;
+    const govs = Object.fromEntries(Object.entries(c0.governments.governments).map(([id, g]) => [id, { ...g, civic: res(g.civic) }]));
+    const cards = Object.fromEntries(Object.entries(c0.governments.cards).map(([id, x]) => [id, { ...x, civic: res(x.civic) }]));
+    c.governments = { governments: govs, cards };
+    for (const [m, id] of idOf) {
+      const gs = Object.values(govs).filter(g => g.civic === id).map(g => g.name), cs = Object.values(cards).filter(x => x.civic === id).map(x => x.name);
+      if (!gs.length && !cs.length) continue;
+      const k = c.knowledge[id], extra = `${gs.length ? `Brings the government${gs.length > 1 ? 's' : ''} ${gs.join(', ')}. ` : ''}${cs.length ? `Policy cards: ${cs.join(', ')}.` : ''}`.trim();
+      c.knowledge[id] = { ...k, text: k.text.startsWith('A step on the way') ? extra : `${k.text} ${extra}` };
+      void m;
+    }
+  }
   if (c0.policies) c.policies = { ...c0.policies, policies: Object.fromEntries(Object.entries(c0.policies.policies).map(([id, p]) => [id, p.culture && oldTo.has(p.culture) ? { ...p, culture: oldTo.get(p.culture) } : p])) };
   return c;
 }
