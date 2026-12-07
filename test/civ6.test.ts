@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activePlayer, buildBlocker, citiesOf, cityTiles, civDamage, districtAdjacency, districtCap, districtCost, districtProblem, districtSiteProblem, gridOf, ponderPowerOf,
-  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, suzerainOf, envoyGift, grievanceAgainst, casusBelli, pactProblem, signPact, alliesOf, allianceLevel, visibleTiles, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE, joinProblem, joinUnits, battleMods, CORPS_BONUS, ARMY_BONUS, landWay, stepCost,
+  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, suzerainOf, envoyGift, grievanceAgainst, casusBelli, pactProblem, signPact, alliesOf, allianceLevel, visibleTiles, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE, joinProblem, joinUnits, battleMods, CORPS_BONUS, ARMY_BONUS, landWay, stepCost, wonderSites, wonderSiteProblem,
 } from '../src/core/engine';
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import { runHooks } from '../src/core/rules';
@@ -490,4 +490,42 @@ describe('Trader roads', () => {
     expect(s.roads).toBeUndefined();
     expect(viewFor(s, 0).roads).toBeUndefined();
   }, 120000);
+});
+
+describe('Wonders on tiles', () => {
+  const extra = { ...ALL6, tileWonders: true } as const;
+  it('a wonder needs a tile that fits it, and takes it when raised', () => {
+    const s = game6(extra, 6121);
+    expect(s.events[0].text).toMatch(/wonders on tiles/);
+    play(s, 3);
+    const c = citiesOf(s, 0)[0], p = s.players[0];
+    const w = Object.values(s.content.buildings).find(b => b.wonder && b.site && wonderSites(s, c, b.id).length)!;
+    expect(w).toBeDefined();
+    p.known.push(Object.values(s.content.knowledge).find(k => k.unlocks.building === w.id)!.id);
+    expect(buildBlocker(s, p, c, `building:${w.id}`)).toBe('pick a tile for it');
+    const [t] = wonderSites(s, c, w.id);
+    const bad = cityTiles(s, c).find(x => wonderSiteProblem(s, c, w.id, x) !== null && x !== c.tile)!;
+    expect(buildBlocker(s, p, c, `building:${w.id}:${bad}`)).not.toBeNull();
+    expect(viewFor(s, 0).cities.find(x => x.id === c.id)!.buildOptions!.find(o => o.id === `building:${w.id}`)!.sites).toContain(t);
+    c.build = `building:${w.id}:${t}`;
+    c.buildings.push(w.id);
+    runHooks(s, 'built', c, c.build);
+    expect(s.wonderTiles).toEqual({ [t]: w.id });
+    expect(viewFor(s, 0).wonderTiles).toEqual([{ tile: t, id: w.id, name: w.name, owner: 0 }]);
+    play(s, 60);
+    expect(problems(s)).toEqual([]);
+  }, 120000);
+  it('the AI raises wonders on tiles', () => {
+    const s = game6(extra, 6122);
+    play(s, 120);
+    expect(Object.keys(s.wonderTiles ?? {}).length).toBeGreaterThan(0);
+    expect(problems(s)).toEqual([]);
+  }, 180000);
+  it('leaves no trace when off', () => {
+    const s = game6(ALL6, 6122);
+    play(s, 120);
+    expect(s.wonderTiles).toBeUndefined();
+    expect(viewFor(s, 0).wonderTiles).toBeUndefined();
+    expect(Object.values(s.cities).some(c => c.build?.split(':').length === 3 && c.build.startsWith('building:'))).toBe(false);
+  }, 180000);
 });

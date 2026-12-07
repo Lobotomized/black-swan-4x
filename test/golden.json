@@ -70,13 +70,13 @@
   "views 9a101a5d 1d87eaf2 5a2c5ac9 58ff1b15 5380c6c1 c036bd30 9622fce3 b194bb7c"
  ],
  "everything random": [
-  "content bd659364",
-  "start 82b0b67e",
-  "step 10 turn 11 2556619b",
-  "step 20 turn 21 92c1d9da",
-  "step 30 turn 31 c3fdc925",
-  "end turn 31 winner null c3fdc925",
-  "views b176f425 334ebc28 cafd14b8 40ace431 ecdf2211 7a600e14 9ad243aa 228632d8"
+  "content d3f0d41b",
+  "start e1c10079",
+  "step 10 turn 11 f376a4d4",
+  "step 20 turn 21 00fada95",
+  "step 30 turn 31 23f9d386",
+  "end turn 31 winner null 23f9d386",
+  "views 40e12348 1eadddef 57ac5ed0 b7bf1084 112935dc 2aa64ba0 f6a31fc5 877292b2"
  ],
  "numbers at the extremes": [
   "content 31b8c431",
@@ -195,16 +195,14 @@
   "views dff1939d 9aa99a9c 537d6941 1e659fc4"
  ],
  "preset chaos": [
-  "content 88547167",
-  "start f8ff0cd9",
-  "step 10 turn 11 757d9452",
-  "step 20 turn 21 3f32c95c",
-  "step 30 turn 31 6cc09800",
-  "step 40 turn 41 4258e3eb",
-  "step 50 turn 51 ae29bb2a",
-  "step 60 turn 61 743afc4c",
-  "end turn 61 winner null 743afc4c",
-  "views 6c4948f4 fad9b793 b6915549 bf737731 c593c21f f65227eb 532c03a1 ba7ed62d"
+  "content 8a020a79",
+  "start 2afe2c39",
+  "step 10 turn 11 8d1fa5d7",
+  "step 20 turn 21 ba34fdf7",
+  "step 30 turn 31 ac39cabb",
+  "step 40 turn 41 7b715338",
+  "end turn 44 winner 2 c966c583",
+  "views 00a24d46 eb93d9f0 241b60b8 f77f170a 584ff67b 01ecdf70 7096bf7f 621577a8"
  ],
  "mix 1": [
   "content be75188b",

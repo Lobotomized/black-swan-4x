@@ -36,6 +36,8 @@ export interface HookPoints {
   faith: [p: PlayerState, cities: City[], add: (label: string, n: number) => void];
   /** A city is taken (or razed) by a realm: before it changes hands */
   cityTaken: [c: City, from: number, by: number];
+  /** A building (or wonder) is finished in a city: the build order as given */
+  built: [c: City, build: string];
   /** A trade route has just opened between two cities */
   routeOpened: [from: City, to: City];
   /** A city's housing or amenities, in parts */

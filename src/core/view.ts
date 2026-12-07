@@ -1,6 +1,6 @@
 import { CIV_ERAS } from '../gen/themes';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
-import { traderRoadsOn, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
+import { needsSite, wonderSites, tileWondersOn, traderRoadsOn, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
   unitRange, cityRange, shotTargets, rangedOn, cityOnly,
   spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
@@ -343,6 +343,8 @@ export interface PlayerView {
   works: null | { tiles: { tile: number; id: string; owner: number }[]; types: Record<string, ViewWork> };
   /** Roads and railroads on tiles you have seen (level 1 road, 2 railroad) */
   roads?: { tile: number; level: number }[];
+  /** Wonders on tiles: the wonders standing on tiles you have seen */
+  wonderTiles?: { tile: number; id: string; name: string; owner: number }[];
   /** Districts (absent when off): districts on tiles you have seen, and every kind */
   districts?: { tiles: { tile: number; kind: string; owner: number }[]; types: Record<string, { id: string; name: string; model: string; gives: string; text: string; housing?: number; amenity?: number }> };
   /** null when the Food mechanic is off */
@@ -598,8 +600,10 @@ export function viewFor(state: GameState, pid: number): PlayerView {
         const id = `building:${b.id}`;
         if (city.buildings.includes(b.id)) continue;
         addB(b.id);
-        const blocked = buildBlocker(state, p, city, id) ?? undefined;
-        opts.push({ id, label: b.name, cost: b.cost, resources: b.resources, kind: 'building', food: 0, affordable: resOk(b.resources), blocked });
+        // Wonders on tiles: the tiles where it may stand (the player picks one)
+        const sites = needsSite(state, b.id) ? wonderSites(state, city, b.id, terr) : undefined;
+        const blocked = buildBlocker(state, p, city, sites?.length ? `${id}:${sites[0]}` : id) ?? undefined;
+        opts.push({ id, label: b.name, cost: b.cost, resources: b.resources, kind: 'building', food: 0, affordable: resOk(b.resources), blocked, ...(sites ? { sites, yields: `stands on ${b.site!.text}` } : {}) });
       }
       if (worksOn(state) && !workersOn(state)) for (const w of Object.values(c.works!)) if (canBuildWork(state, p, w.id)) {
         addW(w.id);
@@ -713,6 +717,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     research: scienceOn(state) ? researchView(state, p) : null,
     works: worksOn(state) ? { tiles: workTiles, types: works } : null,
     ...(districtsOn(state) ? { districts: districtsView(state, pid, everything) } : {}),
+    ...(tileWondersOn(state) ? { wonderTiles: Object.entries(state.wonderTiles ?? {}).filter(([t]) => everything || p.explored[+t]).map(([t, id]) => ({ tile: +t, id, name: state.content.buildings[id]?.name ?? 'wonder', owner: wonderCity(state, id)?.owner ?? -1 })) } : {}),
     roads: civRoadsOn(state) || traderRoadsOn(state) ? Object.entries(state.roads ?? {}).filter(([t]) => everything || p.explored[+t]).map(([t, lvl]) => ({ tile: +t, level: lvl })) : undefined,
     policies: policiesOn(state) ? policiesView(state, p) : null,
     ...(cityStatesOn(state) && !p.minor ? { cityStates: { goldOn: goldOn(state) && !envoysOn(state), goldPer: GOLD_PER_INFLUENCE, friendAt: FRIEND_AT, allyAt: ALLY_AT, ...(envoysOn(state) ? { envoys: { free: freeEnvoys(state, p), every: ENVOY_EVERY } } : {}), list: state.players.filter(m => m.minor).map(m => {

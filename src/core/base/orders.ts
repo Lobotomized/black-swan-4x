@@ -8,6 +8,7 @@ import { civEmbarkOn, embarked } from '../mech/civEmbark';
 import { civFoodOn } from '../mech/civFood';
 import { civPactsOn, closedTo } from '../mech/civPacts';
 import { districtProblem, districtSiteProblem, districtsOn, hasDistrict } from '../mech/districts';
+import { wonderBuildProblem } from '../mech/tileWonders';
 import { stepCost } from '../mech/civRoads';
 import { VERY_UNHAPPY, happinessOf, happinessOn } from '../mech/happiness';
 import { routeProblem } from '../mech/tradeRoutes';
@@ -89,6 +90,9 @@ export function buildBlocker(state: GameState, p: PlayerState, c: City, build: s
       if (holder) return `already raised in ${holder.name}`;
     } else if (slotsUsed(state, c) >= buildingSlotsOf(state)) return 'no free building slot';
     if (b.coastal && !isCoastal(state, c)) return 'needs a coastal city';
+    // Wonders on tiles: a Civ 6 wonder needs a tile that fits it
+    const site = wonderBuildProblem(state, c, id, build);
+    if (site) return site;
     // Districts: a building that belongs to a district needs it
     if (b.district && districtsOn(state) && state.content.districts?.[b.district] && !hasDistrict(state, c, b.district)) return `needs the ${state.content.districts[b.district].name}`;
     return null;

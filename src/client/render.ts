@@ -446,6 +446,16 @@ export class MapRenderer {
       ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     }
 
+    // Wonders on tiles: a star on the wonder's tile, in the owner's colour
+    if (v.wonderTiles) {
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const w of v.wonderTiles) {
+        const c = g.center(w.tile);
+        ctx.font = `bold ${unitScale * 0.55}px Georgia, serif`; ctx.fillStyle = w.owner >= 0 ? v.players[w.owner].color : '#6b4a2b';
+        ctx.fillText('★', c.x, c.y);
+      }
+      ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+    }
     // districts: a small square mark in the lower left of the tile, in the owner's colour
     if (v.districts) {
       const r = 0.36 * unitScale;

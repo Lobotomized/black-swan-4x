@@ -332,10 +332,11 @@ export function endRound(state: GameState) {
       if (def.wonder && wonderCity(state, id)) { c.build = null; c.progress = 0; continue; }
       for (const [r, n] of Object.entries(res)) p.resources[r] -= n;
       c.buildings.push(id);
+      runHooks(state, 'built', c, c.build);
       c.build = null; c.progress = 0; c.stalled = undefined;
       event(state, 'building', def.wonder ? `${state.players[c.owner].name} raised a wonder: ${def.name}, in ${c.name}.` : `${c.name} completed ${def.name}.`, def.wonder ? [] : [c.owner], c.tile);
       // a wonder is one of a kind: every other city at work on it stops (its work is lost)
-      if (def.wonder) for (const o of Object.values(state.cities)) if (o.id !== c.id && o.build === `building:${id}`) {
+      if (def.wonder) for (const o of Object.values(state.cities)) if (o.id !== c.id && o.build?.startsWith('building:') && o.build.split(':')[1] === id) {
         o.build = null; o.progress = 0; o.stalled = undefined;
         event(state, 'wonder-lost', `${def.name} was raised in ${c.name} first: ${o.name} stops building it.`, [o.owner], o.tile);
       }

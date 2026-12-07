@@ -28,5 +28,6 @@ export function civ6Words(state: GameState): string {
   if (on('emergencies')) parts.push('emergencies: taking a capital or a city-state calls the world against the taker');
   if (on('corps')) parts.push('corps and armies: two or three units of a type join into one stronger unit');
   if (on('traderRoads')) parts.push('trader roads: each new trade route lays a road between its cities');
+  if (on('tileWonders') && Object.values(c.buildings).some(b => b.wonder && b.site)) parts.push('wonders on tiles: each wonder stands on a tile of its city\'s land that fits it');
   return parts.map(p => `; ${p}`).join('');
 }

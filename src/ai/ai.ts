@@ -8,7 +8,7 @@ import { districtsOn, districtProblem, districtSites, districtAdjacency, maxHp, 
   civTechOn, civWorksOn, civFoodOn, civSupply, civRoadsOn, connectedCities, connectionGold, roadProblem, defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
   alliancesOn, casusBelli,
   envoysOn, freeEnvoys, envoysAt, envoyProblem, SUZERAIN_AT,
-  governorsOn, freeTitles, corpsOn, joinTargets, GOVERNOR_MAX_RANK, type GovernorId,
+  governorsOn, freeTitles, corpsOn, joinTargets, wonderBuild, GOVERNOR_MAX_RANK, type GovernorId,
   policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { BuildingDef, SpellCast, CivicDef, City, CityOrder, DealTerms, PactKind, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
@@ -595,7 +595,9 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   }
   const shipOpts = unitOpts.filter(u => u.domain === 'water');
   const sageOpts = unitOpts.filter(u => u.ponderPower > 0 && dieMean(u.attack) < 4);
-  const bOpts = Object.values(content.buildings).filter(b => canBuildBuilding(state, p, b.id) && buildable(`building:${b.id}`) && res(b.resources));
+  // Wonders on tiles: a wonder goes on the first tile that fits it
+  const bBuild = (id: string) => wonderBuild(state, c, id);
+  const bOpts = Object.values(content.buildings).filter(b => canBuildBuilding(state, p, b.id) && buildable(bBuild(b.id)) && res(b.resources));
   // value per Food matters once Food runs short
   const tight = o.spare <= 3;
   const val = (u: UnitTypeDef) => (unitValue(u, effectsCost(state, u)) + u.ponderPower * 0.8) / (tight ? Math.sqrt(typeFood(state, u.id)) : 1);
@@ -609,8 +611,8 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   // Wonders: one of a kind, and a rival may take it first; one city of the realm at a time works on each
   if (!o.threatened && o.militaryCount >= 2) {
     const mine = citiesOf(state, p.id);
-    const wonder = bOpts.filter(b => b.wonder && !mine.some(x => x.id !== c.id && x.build === `building:${b.id}`)).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id))[0];
-    if (wonder) return `building:${wonder.id}`;
+    const wonder = bOpts.filter(b => b.wonder && !mine.some(x => x.id !== c.id && x.build?.startsWith('building:') && x.build.split(':')[1] === b.id)).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id))[0];
+    if (wonder) return bBuild(wonder.id);
   }
   // Civ 5 improvements: a worker for every city comes before more soldiers (improved tiles are how cities grow)
   const workerFirst = civWorksOn(state);
@@ -648,7 +650,7 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
       + (aim === 'science' ? b.ponderPower * 2 : 0) + (aim === 'culture' ? b.effects.reduce((s, e) => s + (content.effects[e]?.action.kind === 'culture' ? 4 : 0), 0) + (b.wonder ? 2 : 0) : 0);
     const best = bOpts.sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id))[0];
     if (work && work.score >= score(best)) return work.build;
-    return `building:${best.id}`;
+    return bBuild(best.id);
   }
   if (work) return work.build;
   if (strongUnit) return `unit:${strongUnit.id}`;
