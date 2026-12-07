@@ -176,9 +176,12 @@ export function drawTerrainGlyph(ctx: CanvasRenderingContext2D, t: Terrain, c: P
 
 // ---------------------------------------------------------------- sigils
 
-export interface SigilSpec { blades: number; rings: number; chevrons: number; core: number; ponder: boolean; settler: boolean; naval: boolean }
+import type { UnitClass } from '../core/view';
+export type { UnitClass };
 
-export function sigilSpec(t: { attack: ({ value: number } | null)[]; defense: ({ value: number } | null)[]; movement: number; sigil: number; ponderPower: number; canFound: boolean; domain?: string }): SigilSpec {
+export interface SigilSpec { blades: number; rings: number; chevrons: number; core: number; ponder: boolean; settler: boolean; naval: boolean; cls: UnitClass }
+
+export function sigilSpec(t: { attack: ({ value: number } | null)[]; defense: ({ value: number } | null)[]; movement: number; sigil: number; ponderPower: number; canFound: boolean; canWork?: boolean; domain?: string; cls?: UnitClass }): SigilSpec {
   const mean = (d: ({ value: number } | null)[]) => { const k = d.filter(Boolean) as { value: number }[]; return k.length ? k.reduce((s, f) => s + f.value, 0) / k.length : 3; };
   return {
     blades: Math.max(0, Math.min(7, Math.round(mean(t.attack) - 1))),
@@ -188,8 +191,33 @@ export function sigilSpec(t: { attack: ({ value: number } | null)[]; defense: ({
     ponder: t.ponderPower > 0,
     settler: t.canFound,
     naval: t.domain === 'water',
+    cls: t.cls ?? (t.canFound || t.canWork ? 'civilian' : t.domain === 'water' ? 'naval' : 'melee'),
   };
 }
+
+/** Each unit class's token outline, in unit coords (radius about 1, centred on 0,0); SVG path data. Civilians keep the round seal. */
+export const CLASS_OUTLINE: Record<UnitClass, string | null> = {
+  civilian: null,
+  // a heater shield
+  melee: 'M-0.92,-0.9 L0.92,-0.9 L0.92,0.05 Q0.92,0.72 0,1.12 Q-0.92,0.72 -0.92,0.05 Z',
+  // a diamond, like an arrowhead seen point-on
+  ranged: 'M0,-1.22 L1.12,0 L0,1.22 L-1.12,0 Z',
+  // a pennant-shaped triangle, point up
+  mounted: 'M0,-1.3 L1.16,0.72 L-1.16,0.72 Z',
+  // a squat tower with battlements
+  siege: 'M-0.95,-0.95 L-0.57,-0.95 L-0.57,-0.68 L-0.19,-0.68 L-0.19,-0.95 L0.19,-0.95 L0.19,-0.68 L0.57,-0.68 L0.57,-0.95 L0.95,-0.95 L0.95,0.9 L-0.95,0.9 Z',
+  // a wide hexagon, like a plated hull
+  armor: 'M-1.2,0 L-0.62,-0.88 L0.62,-0.88 L1.2,0 L0.62,0.88 L-0.62,0.88 Z',
+  // an open eye
+  recon: 'M-1.3,0 Q0,-1.4 1.3,0 Q0,1.4 -1.3,0 Z',
+  // a ship's hull
+  naval: 'M-1.25,-0.55 L1.25,-0.55 Q1.05,0.78 0,0.9 Q-1.05,0.78 -1.25,-0.55 Z',
+};
+
+/** Names of the classes, for cards and keys. */
+export const CLASS_NAME: Record<UnitClass, string> = {
+  melee: 'foot', ranged: 'ranged', mounted: 'mounted', siege: 'siege', armor: 'armour', recon: 'scout', naval: 'naval', civilian: 'civilian',
+};
 
 /** Core mark: a small generated glyph from 2-3 strokes, in unit coords (-1..1). Returns SVG path data. */
 export function corePath(seed: number): string {
@@ -229,13 +257,21 @@ export function drawSigil(ctx: CanvasRenderingContext2D, c: P, r: number, spec: 
     ctx.beginPath(); ctx.moveTo(x1 + px, y1 + py); ctx.lineTo(x2, y2); ctx.lineTo(x1 - px, y1 - py); ctx.closePath();
     ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = r * 0.05; ctx.stroke();
   }
-  // seal
-  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
-  ctx.fillStyle = '#f4ead0'; ctx.fill();
-  ctx.strokeStyle = color; ctx.lineWidth = r * 0.12; ctx.stroke();
+  // seal: its outline is the unit's class
+  const outline = CLASS_OUTLINE[spec.cls];
+  const shape = (k: number, fill: string | null, stroke: string, lw: number) => {
+    if (!outline) { ctx.beginPath(); ctx.arc(0, 0, r * k, 0, Math.PI * 2); if (fill) { ctx.fillStyle = fill; ctx.fill(); } ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); return; }
+    ctx.save(); ctx.scale(r * k, r * k); ctx.lineJoin = 'round';
+    const p = path2d(outline);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(p); }
+    ctx.strokeStyle = stroke; ctx.lineWidth = lw / (r * k); ctx.stroke(p);
+    ctx.restore();
+  };
+  // a thin ink edge outside the realm's colour, so the shape holds on any terrain
+  if (outline) shape(1, null, INK, r * 0.2);
+  shape(1, '#f4ead0', color, r * 0.12);
   for (let i = 0; i < spec.rings; i++) {
-    ctx.beginPath(); ctx.arc(0, 0, r * (0.8 - i * 0.16), 0, Math.PI * 2);
-    ctx.strokeStyle = color; ctx.lineWidth = r * 0.05; ctx.globalAlpha = alpha * 0.8; ctx.stroke(); ctx.globalAlpha = alpha;
+    ctx.globalAlpha = alpha * 0.8; shape(0.8 - i * 0.16, null, color, r * 0.05); ctx.globalAlpha = alpha;
   }
   // core
   ctx.save();
@@ -276,8 +312,13 @@ export function sigilSVG(spec: SigilSpec, color: string, size = 56): string {
     const px = Math.cos(a + Math.PI / 2) * r * 0.18, py = Math.sin(a + Math.PI / 2) * r * 0.18;
     out.push(`<path d="M${x1 + px},${y1 + py} L${x2},${y2} L${x1 - px},${y1 - py} Z" fill="${color}" stroke="${INK}" stroke-width="0.6"/>`);
   }
-  out.push(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="#f4ead0" stroke="${color}" stroke-width="1.6"/>`);
-  for (let i = 0; i < spec.rings; i++) out.push(`<circle cx="${cx}" cy="${cy}" r="${r * (0.8 - i * 0.16)}" fill="none" stroke="${color}" stroke-width="0.7" opacity="0.8"/>`);
+  const outline = CLASS_OUTLINE[spec.cls];
+  const shape = (k: number, attrs: string) => outline
+    ? `<path transform="translate(${cx},${cy}) scale(${r * k})" d="${outline}" vector-effect="non-scaling-stroke" stroke-linejoin="round" ${attrs}/>`
+    : `<circle cx="${cx}" cy="${cy}" r="${r * k}" ${attrs}/>`;
+  if (outline) out.push(shape(1, `fill="none" stroke="${INK}" stroke-width="2.6"`));
+  out.push(shape(1, `fill="#f4ead0" stroke="${color}" stroke-width="1.6"`));
+  for (let i = 0; i < spec.rings; i++) out.push(shape(0.8 - i * 0.16, `fill="none" stroke="${color}" stroke-width="0.7" opacity="0.8"`));
   const d = spec.settler ? 'M-0.6,0.5 L-0.6,-0.1 L0,-0.6 L0.6,-0.1 L0.6,0.5 Z M-0.15,0.5 L-0.15,0.1 L0.15,0.1 L0.15,0.5' : corePath(spec.core);
   out.push(`<g transform="translate(${cx},${cy}) scale(${r * 0.48})"><path d="${d}" fill="none" stroke="${INK}" stroke-width="${0.32}" stroke-linecap="round" stroke-linejoin="round"/>${spec.ponder ? '<circle cx="0.62" cy="-0.62" r="0.16" fill="' + INK + '"/>' : ''}</g>`);
   if (spec.naval) for (let w = 0; w < 2; w++) { const y = cy + r * (0.98 + w * 0.2); let d = `M${cx - r * 1.1},${y}`; for (let k = 0; k < 4; k++) d += ` Q${cx - r * 1.1 + (k + 0.5) * r * 0.55},${y - r * 0.16 * (k % 2 ? -1 : 1)} ${cx - r * 1.1 + (k + 1) * r * 0.55},${y}`; out.push(`<path d="${d}" fill="none" stroke="${WATER_INK}" stroke-width="1"/>`); }

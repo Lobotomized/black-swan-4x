@@ -20,6 +20,8 @@ export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: 
 export interface ViewUnitType {
   id: string; name: string; movement: number; canFound: boolean; canWork?: boolean; ponderPower: number; domain: Domain; home?: 'land' | 'water';
   attack: (ViewFace | null)[]; defense: (ViewFace | null)[]; effects: string[]; tags: string[]; sigil: number; tier: number;
+  /** its class, which gives its token its outline on the map (visual only) */
+  cls: UnitClass;
   /** true when this player can build it (full stats known) */
   known: boolean;
   cost?: number; resources?: Record<string, number>;
@@ -31,6 +33,24 @@ export interface ViewUnitType {
   strikesWater?: boolean;
   waterMove?: number;
 }
+/** A unit's class on the map: each has its own token outline, so units read at a glance. */
+export type UnitClass = 'melee' | 'ranged' | 'mounted' | 'siege' | 'armor' | 'recon' | 'naval' | 'civilian';
+
+/** The class of a unit type: the Civ 5 roster's own class, or else read from what the unit is and does. */
+export function unitClassOf(c: GameState['content'], d: GameState['content']['units'][string]): UnitClass {
+  if (d.canFound || d.canWork || d.support) return 'civilian';
+  if (d.domain === 'water') return 'naval';
+  const cls = d.civ?.cls;
+  if (cls === 'navalRanged') return 'naval';
+  if (cls === 'gun') return 'melee';
+  if (cls === 'ranged' || cls === 'mounted' || cls === 'siege' || cls === 'armor' || cls === 'recon' || cls === 'melee') return cls;
+  const kinds = d.effects.map(e => c.effects[e]?.action.kind);
+  if (kinds.includes('breach')) return 'siege';
+  if (kinds.includes('ranged')) return 'ranged';
+  if (d.tags.includes('swift')) return 'mounted';
+  return 'melee';
+}
+
 export interface ViewUnit {
   id: number; owner: number; type: string; tile: number; movement: number; shield: number; moved: boolean; domain: Domain;
   attack: (ViewFace | null)[]; defense: (ViewFace | null)[]; mine: boolean;
@@ -376,7 +396,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     const vt: ViewUnitType = {
       id, name: d.name, movement: st.movement, canFound: d.canFound, ...(d.canWork ? { canWork: true } : {}), ponderPower: d.ponderPower, domain: st.domain, home: d.home,
       attack: viewDie(st.attack, seen?.attack, full, canSee), defense: viewDie(st.defense, seen?.defense, full, canSee),
-      effects: abilities, tags: d.tags, sigil: d.sigil, tier: d.tier, known: own,
+      effects: abilities, tags: d.tags, sigil: d.sigil, tier: d.tier, cls: unitClassOf(c, d), known: own,
       cost: own ? d.cost : undefined, resources: own ? d.resources : undefined, food: foodOn(state) ? d.food : 0,
     };
     if (own) {

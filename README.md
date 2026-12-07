@@ -206,7 +206,7 @@ A turn-based 4X strategy game where **nothing can be known in advance**. Every m
 - **Simultaneous turns.** Everyone gives orders, then everything resolves at once.
 - **Grid shape changes every match:** hexes, squares, triangles, pentagons (the Cairo tiling), heptagons (hexes with one bent edge, 6 neighbors) or octagons (8 neighbors: the small diamonds between them join diagonal tiles).
 - **Win by destroying every enemy capital.** Other cities are captured.
-- **Art:** a cartographer's ink map. Unknown land is blank parchment, and unit sigils are generated from their stats.
+- **Art:** a cartographer's ink map. Unknown land is blank parchment, and unit sigils are generated from their stats, and each sigil's outline shows the unit's class: a shield for foot soldiers, a diamond for ranged, a triangle for mounted, a battlemented tower for siege, a wide hexagon for armour, an eye for scouts, a hull for ships, and the round seal for civilians (settlers, workers, support units). The Civ 5 roster uses its own classes; elsewhere the class comes from what the unit does (shoots, breaches walls, moves 3+).
 
 ## Running it
 
