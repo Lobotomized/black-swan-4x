@@ -2,6 +2,7 @@
 import { killUnit } from '../base/combat';
 import { gridOf, terrainOk, unitAt } from '../base/helpers';
 import { carrySpace, cityAt } from '../base/world';
+import { canGuard } from '../mech/civilians';
 import { instantMovesOn } from '../mech/instantMoves';
 import type { Domain, GameState, Unit } from '../types';
 
@@ -25,7 +26,7 @@ export function embark(u: Unit, carrier: Unit) { u.carriedBy = carrier.id; u.til
 export function bounce(state: GameState, u: Unit, prev?: number) {
   if (u.startCarrier !== undefined) {
     const car = state.units[u.startCarrier];
-    if (car && car.owner === u.owner && (u.carriedBy === car.id || carrySpace(state, car) > 0)) { embark(u, car); return; }
+    if (car && car.owner === u.owner && (u.carriedBy === car.id || carrySpace(state, car) > 0 || canGuard(state, u, car))) { embark(u, car); return; }
   }
   u.carriedBy = undefined;
   // Moves at once: an attacker that doesn't take the tile stays where it struck from (as in Civ 5)

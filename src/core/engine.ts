@@ -90,3 +90,4 @@ export * from './mech/tileWonders';
 export * from './mech/theology';
 export * from './mech/disasters';
 export * from './mech/climate';
+export * from './mech/civilians';

@@ -9,6 +9,7 @@ import { rulerOf } from '../mech/characters';
 import { civFoodOn } from '../mech/civFood';
 import { cityExtras, extraOf, neighbourhoodOn, worksOn } from '../mech/works';
 import { defineMechanic } from '../rules';
+import { standsFree } from '../mech/civilians';
 import type { City, GameState, Unit } from '../types';
 
 // ---------------------------------------------------------------- Food
@@ -117,7 +118,7 @@ export function starve(state: GameState) {
     if (spare >= 0) continue;
     type Victim = { unit?: Unit; city?: City };
     const pool: Victim[] = [];
-    for (const u of unitsOf(state, p.id)) if (u.carriedBy === undefined && unitFood(state, u, terr) > 0) pool.push({ unit: u });
+    for (const u of unitsOf(state, p.id)) if (standsFree(state, u) && unitFood(state, u, terr) > 0) pool.push({ unit: u });
     for (const c of citiesOf(state, p.id)) if (cityCanStarve(c) && cityFood(state, c, terr).total < 1) pool.push({ city: c });
     if (!pool.length) continue;
     pool.sort((a, b) => (a.unit?.id ?? a.city!.id) - (b.unit?.id ?? b.city!.id));

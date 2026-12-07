@@ -16,6 +16,7 @@ import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOW
 import { actionText } from '../gen/effects';
 import { cityDistrictsView, cityLoyaltyView, districtsView } from './view6';
 import { districtsOn } from './mech/districts';
+import { civiliansOn, guardedBy, isGuarded, standsFree } from './mech/civilians';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
@@ -61,6 +62,8 @@ export interface ViewUnit {
   movesLeft?: number;
   /** Support units: it is a support unit; (a fighter) the support unit riding with it */
   support?: boolean; escort?: number;
+  /** Civilians stack: (a fighter) the civilian sharing its tile; (a civilian) it shares a fighter's tile, which guards it */
+  guards?: number; guarded?: boolean;
   /** health battles only */
   hp?: number; maxHp?: number; /** Fortifying: rounds dug in */ fortified?: number; /** Great Generals: a general rides with it */ general?: boolean; /** Promotions: experience, the next promotion's mark, those taken, and those it could take now (yours) */ xp?: number; nextXp?: number; promos?: string[]; promoChoices?: { id: string; name: string; text: string }[];
   canFoundHere?: boolean; carrySpace?: number;
@@ -445,7 +448,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
   for (const u of Object.values(state.units)) {
     const mine = u.owner === pid;
     if (!everything && !unitSeenBy(state, u, pid, vis)) continue;
-    if (u.carriedBy !== undefined && !mine && !everything) continue; // cargo is hidden inside its ship
+    if (u.carriedBy !== undefined && !mine && !everything && !isGuarded(state, u)) continue; // cargo is hidden inside its ship (a guarded civilian is not)
     addType(u.type);
     const seen = p.seenFaces[u.type];
     const vu: ViewUnit = {
@@ -455,6 +458,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       cargo: mine || everything ? cargoOf(state, u).map(x => x.id) : [],
       ...(mine && state.spentNow?.[u.id] !== undefined ? { movesLeft: movesLeftNow(state, u) } : {}),
     };
+    if (civiliansOn(state)) { if (isGuarded(state, u)) vu.guarded = true; const g = guardedBy(state, u); if (g && (mine || everything || unitSeenBy(state, g, pid, vis))) vu.guards = g.id; }
     if (healthOn(state)) { vu.hp = unitHp(state, u); vu.maxHp = maxHp(state, u); }
     if (u.fortified && fortifyingOn(state)) vu.fortified = u.fortified;
     if (u.general && generalsOn(state)) vu.general = true;
@@ -467,7 +471,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     }
     if (mine) {
       const d = c.units[u.type];
-      if (d.canFound) vu.canFoundHere = u.carriedBy === undefined && canFoundAt(state, u.tile);
+      if (d.canFound) vu.canFoundHere = standsFree(state, u) && canFoundAt(state, u.tile);
       if (d.canWork && workersOn(state)) {
         if (u.working?.work === 'clear') vu.working = { work: 'clear', name: `clearing of the ${clearingAt(state, u.tile)?.what ?? 'land'}`, progress: u.working.progress, cost: clearingAt(state, u.tile)?.cost ?? 0 };
         else if (u.working) vu.working = u.working.work === 'road' || u.working.work === 'rail'

@@ -149,7 +149,7 @@ export function drawTop() {
   drawIdle();
   const mv = $<HTMLButtonElement>('btn-march');
   // always in the bar during a match, so it can be found; greyed out until there is a unit to send
-  const movers = ui.view.units.filter(u => u.mine && u.carriedBy === undefined).length;
+  const movers = ui.view.units.filter(u => u.mine && (u.carriedBy === undefined || u.guarded)).length;
   mv.hidden = !ui.view.players[ui.view.me]?.alive;
   mv.disabled = movers === 0 || ui.submitted;
   mv.title = movers ? `Send all your units (${movers}, settlers too) toward one place` : 'No units to send yet: train one in a city first';

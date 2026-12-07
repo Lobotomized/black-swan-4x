@@ -5,6 +5,7 @@ import { RAIL_COST, ROAD_COST, knowsCiv, roadProblem } from '../mech/civRoads';
 import { builderChargesOn, spendCharge } from '../mech/builderCharges';
 import { WORKER_RATE, workersOn } from '../mech/workers';
 import { canBuildWork, landCity, workSiteProblem } from '../mech/works';
+import { standsFree } from '../mech/civilians';
 import type { GameState, Unit, UnitTypeDef } from '../types';
 
 // ---------------------------------------------------------------- Civ 5 worker actions (optional)
@@ -20,7 +21,7 @@ export function clearingAt(state: GameState, t: number): Clearing | undefined {
   return CLEARINGS.find(c => k ? k === c.what : state.terrain[t] === c.what);
 }
 export function clearProblem(state: GameState, u: Unit, terr = territory(state)): string | null {
-  if (!civWorkerActionsOn(state) || !isWorker(state, u) || u.carriedBy !== undefined) return 'unknown';
+  if (!civWorkerActionsOn(state) || !isWorker(state, u) || !standsFree(state, u)) return 'unknown';
   const cl = clearingAt(state, u.tile);
   if (!cl) return 'nothing to clear here';
   if (!knowsCiv(state, state.players[u.owner], cl.tech)) return 'not yet known to you';
@@ -50,7 +51,7 @@ export function workerProblem(state: GameState, u: Unit, workId: string, terr = 
   if (workId === 'road' || workId === 'rail') return roadProblem(state, u, workId, terr);
   if (workId === 'clear') return clearProblem(state, u, terr);
   const w = state.content.works?.[workId];
-  if (!workersOn(state) || !w || !isWorker(state, u) || u.carriedBy !== undefined) return 'unknown';
+  if (!workersOn(state) || !w || !isWorker(state, u) || !standsFree(state, u)) return 'unknown';
   if (!canBuildWork(state, state.players[u.owner], workId)) return 'not yet known to you';
   const c = landCity(state, u.tile, terr);
   if (!c || c.owner !== u.owner) return 'only on the land of your cities';

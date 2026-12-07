@@ -7,6 +7,7 @@ import { workersOn } from '../mech/workers';
 import { landCity } from '../mech/works';
 import { traderStep } from '../mech/traderRoads';
 import { defineMechanic } from '../rules';
+import { standsFree } from '../mech/civilians';
 import type { City, GameState, PlayerState, Unit } from '../types';
 
 // ---------------------------------------------------------------- Roads and railroads (optional, Civ 5)
@@ -33,7 +34,7 @@ export function stepCost(state: GameState, u: Unit, from: number, to: number): n
 }
 /** Roads: why this Worker can't build a road (or railroad) where it stands (null: it can). */
 export function roadProblem(state: GameState, u: Unit, kind: 'road' | 'rail', terr = territory(state)): string | null {
-  if (!civRoadsOn(state) || !isWorker(state, u) || u.carriedBy !== undefined) return 'unknown';
+  if (!civRoadsOn(state) || !isWorker(state, u) || !standsFree(state, u)) return 'unknown';
   const p = state.players[u.owner];
   if (!knowsCiv(state, p, kind === 'road' ? 'The Wheel' : 'Railroad')) return 'not yet known to you';
   if (isWater(state, u.tile)) return 'only on land';

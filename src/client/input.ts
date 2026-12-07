@@ -62,7 +62,7 @@ export function focusTile(t: number) {
 /** Your units with nothing to do this turn: no move, no destination, not founding a city. */
 export function idleUnits(): ViewUnit[] {
   if (!ui.view) return [];
-  return ui.view.units.filter(u => u.mine && u.carriedBy === undefined && u.movement > 0 && !(u.movesLeft !== undefined && u.movesLeft <= 0) && !found.has(u.id) && !workOrder.get(u.id) && !(u.working && !workOrder.has(u.id)) && !shots.has(u.id) && !paths.get(u.id)?.length && !goals.has(u.id)).sort((a, b) => a.id - b.id);
+  return ui.view.units.filter(u => u.mine && (u.carriedBy === undefined || u.guarded) && u.movement > 0 && !(u.movesLeft !== undefined && u.movesLeft <= 0) && !found.has(u.id) && !workOrder.get(u.id) && !(u.working && !workOrder.has(u.id)) && !shots.has(u.id) && !paths.get(u.id)?.length && !goals.has(u.id)).sort((a, b) => a.id - b.id);
 }
 export function drawIdle() {
   const b = $<HTMLButtonElement>('btn-idle');
@@ -208,7 +208,11 @@ export function onTap(tile: number) {
     const boarding = sel && unit?.mine && specialStep(sel, tile) === 'board';
     // Support units: a support unit joins a fighter, or a fighter takes a lone support unit along
     const fighter = (x: ViewUnit) => !x.support && x.domain !== 'water' && !x.carrySpace && !v.unitTypes[x.type]?.canFound && x.escort === undefined;
-    const joining = !!sel && !!unit?.mine && unit.id !== sel.id && ((!!sel.support && fighter(unit)) || (!!unit.support && fighter(sel)));
+    // Civilians stack: a settler or worker shares a tile with a fighter (either may move onto the other)
+    const civilian = (x: ViewUnit) => !!(v.unitTypes[x.type]?.canFound || v.unitTypes[x.type]?.canWork);
+    const guard = (x: ViewUnit) => !civilian(x) && !x.support && x.domain !== 'water' && !x.carrySpace && !x.religious && x.guards === undefined;
+    const stacking = !!v.mechanics.civilians && !!sel && !!unit?.mine && unit.id !== sel.id && ((civilian(sel) && guard(unit)) || (civilian(unit) && guard(sel)));
+    const joining = stacking || (!!sel && !!unit?.mine && unit.id !== sel.id && ((!!sel.support && fighter(unit)) || (!!unit.support && fighter(sel))));
     if (sel && sel.mine && tile !== sel.tile && (!(unit && unit.mine) || boarding || joining) && !ui.submitted) {
       // no attack on a realm you are at peace with: say so, and open what diplomacy offers with it
       if (atPeaceTarget(tile)) return;
@@ -228,6 +232,11 @@ export function onTap(tile: number) {
       else toast(sel.domain === 'water' ? 'No known waterway there.' : 'No known way there.', 2000);
       renderPanel();
       return;
+    }
+    // Civilians stack: tapping a shared tile again picks the other unit on it
+    if (sel && tile === sel.tile && v.mechanics.civilians) {
+      const other = sel.guards !== undefined ? v.units.find(x => x.id === sel.guards && x.mine) : sel.guarded ? v.units.find(x => x.id === sel.carriedBy) : undefined;
+      if (other) { ui.selection = { kind: 'unit', id: other.id }; renderPanel(); return; }
     }
     if (sel && tile === sel.tile && city?.mine) { ui.selection = { kind: 'city', id: city.id }; renderPanel(); return; }
   }

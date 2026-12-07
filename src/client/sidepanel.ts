@@ -139,9 +139,11 @@ export function unitPanel(u: ViewUnit): string {
   if (u.religious) h += `<p class="muted">${u.religious.kind === 'apostle' ? 'An Apostle' : 'A Missionary'}: ${u.religious.charges} ${u.religious.charges === 1 ? 'charge' : 'charges'} left, ${u.religious.zeal}/100 in theological combat. It never fights soldiers.</p>`;
   if (u.formation) h += `<p class="muted">${u.formation === 'Army' || u.formation === 'Armada' ? 'An' : 'A'} ${esc(u.formation)}: ${u.formation === 'Army' || u.formation === 'Armada' ? 'three units joined in one, fighting 28% stronger' : 'two units joined in one, fighting 17% stronger'}.</p>`;
   const hostOf = u.carriedBy !== undefined ? v.units.find(x => x.id === u.carriedBy) : undefined;
-  if (u.support && hostOf && !hostOf.support && hostOf.domain !== 'water') h += `<p class="muted">Escorting ${esc(v.unitTypes[hostOf.type]?.name ?? 'a unit')}: it moves with it, and its abilities work through it. Tap a tile next to it to step away.</p>`;
+  if (u.guarded && hostOf) h += `<p class="muted">Guarded by ${u.mine ? 'your' : 'a'} ${esc(v.unitTypes[hostOf.type]?.name ?? 'fighter')} on its tile: a foe must beat it first. It stays here when the fighter moves on. Tap a tile to move it.</p>`;
+  else if (u.support && hostOf && !hostOf.support && hostOf.domain !== 'water') h += `<p class="muted">Escorting ${esc(v.unitTypes[hostOf.type]?.name ?? 'a unit')}: it moves with it, and its abilities work through it. Tap a tile next to it to step away.</p>`;
   else if (u.carriedBy !== undefined) h += `<p class="muted">Aboard a ship. Tap the shore next to it to step off.</p>`;
   if (u.support && u.carriedBy === undefined) h += `<p class="muted">A support unit: it never attacks. Move it onto one of your fighters (or a fighter onto it) to join it: it then moves with it and lends it its abilities. Left alone beside an enemy, it is captured.</p>`;
+  if (u.guards !== undefined) { const g = v.units.find(x => x.id === u.guards); h += `<p class="muted">Guarding ${esc(v.unitTypes[g?.type ?? '']?.name ?? 'a civilian')} on its tile.${u.mine ? ' Tap the tile again to pick it.' : ''}</p>`; }
   if (u.escort !== undefined) { const e = v.units.find(x => x.id === u.escort); h += `<p class="muted">Escorted by ${esc(v.unitTypes[e?.type ?? '']?.name ?? 'a support unit')}: its abilities work through this unit.</p>`; }
   if (u.cargo.length) h += `<p class="muted">Carrying ${u.cargo.map(id => esc(v.unitTypes[v.units.find(x => x.id === id)?.type ?? '']?.name ?? 'a unit')).join(', ')}.</p>`;
   if (!u.mine) return h;
@@ -150,7 +152,7 @@ export function unitPanel(u: ViewUnit): string {
   const last = p?.length ? p[p.length - 1] : undefined;
   const special = last !== undefined ? specialStep(u, last) : null;
   const there = last !== undefined ? v.units.find(x => x.tile === last && x.carriedBy === undefined && x.mine && x.id !== u.id) : undefined;
-  const what = there && (u.support || there.support) ? `then ${u.support ? 'join' : 'take along'} the ${esc(v.unitTypes[there.type]?.name ?? 'unit')}` : special === 'board' ? 'then board the ship' : special === 'strike' ? 'then strike across the shore' : special === 'bombard' ? 'then bombard the city' : '';
+  const what = there && v.mechanics.civilians && (v.unitTypes[u.type]?.canFound || v.unitTypes[u.type]?.canWork || v.unitTypes[there.type]?.canFound || v.unitTypes[there.type]?.canWork) ? `then share a tile with the ${esc(v.unitTypes[there.type]?.name ?? 'unit')}` : there && (u.support || there.support) ? `then ${u.support ? 'join' : 'take along'} the ${esc(v.unitTypes[there.type]?.name ?? 'unit')}` : special === 'board' ? 'then board the ship' : special === 'strike' ? 'then strike across the shore' : special === 'bombard' ? 'then bombard the city' : '';
   if (u.range) {
     const st = shots.get(u.id);
     h += `<p class="muted">${st !== undefined ? `<b>Will shoot at ${esc(targetName(st))}</b> when the turn ends (tap it again to call the shot off).` : u.targets?.length ? `Shoots up to ${u.range} tiles. ${u.targets.length} ${u.targets.length === 1 ? 'foe is' : 'foes are'} in range (ringed in red): tap one to shoot instead of moving.` : `Shoots up to ${u.range} tiles; no foe in range and in sight now.`}</p>`;

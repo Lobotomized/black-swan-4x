@@ -1,5 +1,6 @@
 // The core game: helpers. Split from engine.ts; engine.ts re-exports everything.
 import { Grid } from '../grid';
+import { isGuarded } from '../mech/civilians';
 import { isEscort } from '../mech/support';
 import { mechanicActive } from '../mechanics';
 import type { Die, Domain, GameEvent, GameState, Mechanics, Orders, Unit } from '../types';
@@ -39,7 +40,7 @@ export function unitAt(state: GameState, tile: number): Unit | undefined {
   for (const id in state.units) { const u = state.units[id]; if (u.tile === tile && u.carriedBy === undefined) return u; }
   return undefined;
 }
-export const cargoOf = (state: GameState, carrier: Unit) => Object.values(state.units).filter(u => u.carriedBy === carrier.id && !isEscort(state, u));
+export const cargoOf = (state: GameState, carrier: Unit) => Object.values(state.units).filter(u => u.carriedBy === carrier.id && !isEscort(state, u) && !isGuarded(state, u));
 // ---------------------------------------------------------------- Support units
 // A support unit joins a friendly combat unit (it rides with it, like cargo), lends it its abilities (they fire
 // through the unit it escorts) and never attacks. A support unit left alone, or whose escort falls, is

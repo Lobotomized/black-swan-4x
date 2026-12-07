@@ -614,6 +614,14 @@ export class MapRenderer {
         ctx.strokeStyle = v.players[u.owner].color; ctx.lineWidth = r * 0.1; ctx.stroke();
         ctx.font = `bold ${r * 0.55}px Georgia, serif`; ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.fillText('✚', bx, by + r * 0.19); ctx.textAlign = 'start';
       }
+      if (u.guards !== undefined) {
+        // Civilians stack: a small house-banner for the settler or worker sharing its tile
+        const gt = v.unitTypes[v.units.find(x => x.id === u.guards)?.type ?? ''];
+        const bx = at.x - r * 1.25, by = at.y + r * 0.55;
+        ctx.beginPath(); ctx.arc(bx, by, r * 0.42, 0, Math.PI * 2); ctx.fillStyle = PAPER_LIGHT; ctx.fill();
+        ctx.strokeStyle = v.players[v.units.find(x => x.id === u.guards)?.owner ?? u.owner].color; ctx.lineWidth = r * 0.1; ctx.stroke();
+        ctx.font = `bold ${r * 0.55}px Georgia, serif`; ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.fillText(gt?.canFound ? '⌂' : '⚒', bx, by + r * 0.19); ctx.textAlign = 'start';
+      }
       if (u.cargo.length) {
         // passengers aboard
         const bx = at.x + r * 1.25, by = at.y + r * 0.55;

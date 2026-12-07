@@ -33,6 +33,7 @@ import { currentSeason, seasonsOn } from '../mech/seasons';
 import { activePlayer, awaiting, resolveStep, sequentialOn } from '../mech/sequential';
 import { cityOnly } from '../mech/siege';
 import { strategicOn, unitShortfall } from '../mech/strategic';
+import { standsFree } from '../mech/civilians';
 import { captureLoneSupport, isEscort, supportOn } from '../mech/support';
 import { TRADE_TURNS, routeYield } from '../mech/tradeRoutes';
 import { wonderCity } from '../mech/wonders';
@@ -214,7 +215,7 @@ export function act(state: GameState, byPlayer: Map<number, Orders>) {
       // Ranged attacks: a shot instead of a move
       if (uo.shoot !== undefined && u.carriedBy === undefined && unitRange(state, u) > 0) { shots.push({ pid, unit: u, tile: uo.shoot }); continue; }
       if (uo.work !== undefined && workersOn(state)) { if (uo.work === '') delete u.working; else if (u.working?.work !== uo.work && !workerProblem(state, u, uo.work)) u.working = { work: uo.work, tile: u.tile, progress: 0 }; }
-      if (uo.found && state.content.units[u.type].canFound && u.carriedBy === undefined) founders.push(u);
+      if (uo.found && state.content.units[u.type].canFound && standsFree(state, u)) founders.push(u);
       else if (uo.path && uo.path.length) {
         const vp = validPath(state, u, uo.path);
         if (vp.length) paths.set(u.id, vp);

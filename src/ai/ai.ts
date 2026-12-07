@@ -1,5 +1,6 @@
 // A generic AI. It never reads hand-authored strategy: it judges generated content by its parts
 // (dice, movement, effect costs) and only uses information its player could know.
+import { isGuarded, standsFree } from '../core/mech/civilians';
 import { districtsOn, districtProblem, districtSites, districtAdjacency, maxHp, minorWarProblem, cityStatesOn, minorsOf, influenceOf, FRIEND_AT, ALLY_AT, GOLD_PER_INFLUENCE, religionOn, faithProblem, greatPeopleOn, buildCost, workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
   buildBlocker, wonderCity, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, civPactsOn, closedLand, pactProblem, pactBetween, researchAgreementCost, PACT_KINDS, unitAt, unitsOf,
@@ -418,7 +419,7 @@ function islandTargets(state: GameState, p: PlayerState): number[] {
 function orderSettler(state: GameState, p: PlayerState, u: Unit, uo: UnitOrder, claimed: Set<number>, enemies: Unit[], islands: number[], comp: Int32Array) {
   const grid = gridOf(state);
   const pid = p.id;
-  if (u.carriedBy !== undefined) {
+  if (u.carriedBy !== undefined && !isGuarded(state, u)) {
     // aboard: step ashore next to an island site
     const car = state.units[u.carriedBy];
     const shore = grid.neighbors(u.tile).filter(t => !isWater(state, t) && !unitAt(state, t) && !cityAt(state, t));
@@ -459,7 +460,7 @@ function orderShip(state: GameState, p: PlayerState, u: Unit, uo: UnitOrder, ene
         if (dest !== undefined) { uo.path = waterPath(dest).slice(0, reach); return; }
       }
     } else if (islands.length) {
-      const waiting = unitsOf(state, pid).filter(s => s.type === state.content.settler && s.carriedBy === undefined && !bestSiteExists(state, p, s));
+      const waiting = unitsOf(state, pid).filter(s => s.type === state.content.settler && standsFree(state, s) && !bestSiteExists(state, p, s));
       const s = waiting.sort((a, b) => grid.distance(u.tile, a.tile) - grid.distance(u.tile, b.tile))[0];
       if (s) {
         if (grid.isAdjacent(u.tile, s.tile)) return; // hold still so it can board

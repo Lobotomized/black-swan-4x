@@ -18,6 +18,7 @@ import { baneOf, collectBounty, isMonster, monsterRaid, tames } from '../mech/mo
 import { gainXp } from '../mech/promotions';
 import { razeCity, razeOn } from '../mech/razeCities';
 import { breachOf } from '../mech/siege';
+import { civiliansOn, guardedBy } from '../mech/civilians';
 import { aidOf, escortsOf, supportOn } from '../mech/support';
 import { runHooks } from '../rules';
 import { fortifyOf } from '../mech/works';
@@ -79,6 +80,8 @@ export function tileBeyond(state: GameState, u: Unit, tile: number, from: number
 }
 export function killUnit(state: GameState, u: Unit) {
   if (supportOn(state)) for (const e of escortsOf(state, u)) { e.carriedBy = undefined; e.tile = u.tile; }
+  // Civilians stack: the civilian it guarded is left standing alone
+  if (civiliansOn(state)) { const g = guardedBy(state, u); if (g) { g.carriedBy = undefined; g.tile = u.tile; } }
   delete state.units[u.id];
   for (const c of cargoOf(state, u)) delete state.units[c.id]; // cargo goes down with its carrier
 }

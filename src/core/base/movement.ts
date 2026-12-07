@@ -7,6 +7,7 @@ import { canStrikeWater, carrySpace, cityAt } from '../base/world';
 import { isMonster } from '../mech/monsters';
 import { exploreRuin } from '../mech/ruins';
 import { cityOnly } from '../mech/siege';
+import { canCapture, canGuard, captureCivilian, civiliansOn, isCivilian, isGuarded, settleCivilians } from '../mech/civilians';
 import { canEscort, captureLoneSupport, captureSupport, isSupport, supportOn } from '../mech/support';
 import { isReligious } from '../mech/theology';
 import type { GameState, Unit } from '../types';
@@ -70,16 +71,25 @@ export function resolveMovement(state: GameState, paths: Map<number, number[]>) 
           const fc = cityAt(state, t);
           if ((holder && holder.owner !== u.owner) || (fc && fc.owner !== u.owner)) { intents.delete(id); remaining.delete(id); changed = true; continue; }
         }
+        // Civilians stack: a civilian joins a friendly fighter that holds still; it never steps onto a foe or into a foreign city
+        if (civiliansOn(state) && isCivilian(state, u)) {
+          if (holder && !holderLeaving && canGuard(state, u, holder)) { embark(u, holder); intents.delete(id); remaining.delete(id); changed = true; continue; }
+          const fc = cityAt(state, t);
+          if ((holder && holder.owner !== u.owner) || (fc && fc.owner !== u.owner)) { intents.delete(id); remaining.delete(id); changed = true; continue; }
+        }
         // Religious units: never step onto a foe or into a foreign city
         if (isReligious(state, u) && ((holder && holder.owner !== u.owner) || (cityAt(state, t) && cityAt(state, t)!.owner !== u.owner))) { intents.delete(id); remaining.delete(id); changed = true; continue; }
         // Siege engines: never step onto a foe's unit in the field
         if (holder && holder.owner !== u.owner && !cityAt(state, t) && cityOnly(state, u)) { intents.delete(id); remaining.delete(id); changed = true; continue; }
         // ...and a fighter that steps onto a friendly support unit standing alone takes it along
         if (holder && !holderLeaving && supportOn(state) && canEscort(state, holder, u)) { holder.carriedBy = u.id; continue; }
+        // ...and a fighter that steps onto a friendly civilian standing alone guards it
+        if (holder && !holderLeaving && canGuard(state, holder, u)) { holder.carriedBy = u.id; continue; }
         if (holder && holder.owner === u.owner && !holderLeaving) { intents.delete(id); remaining.delete(id); changed = true; continue; }
         const c = cityAt(state, t);
         if (c && c.owner !== u.owner && !atWar(state, u.owner, c.owner)) { intents.delete(id); remaining.delete(id); changed = true; continue; }
-        const sameOwnerClaims = (claims.get(t) ?? []).filter(o => state.units[o]?.owner === u.owner).sort((a, b) => a - b);
+        // (Civilians stack: a civilian and a fighter may both step onto one tile; only two of a kind compete)
+        const sameOwnerClaims = (claims.get(t) ?? []).filter(o => state.units[o]?.owner === u.owner && (!civiliansOn(state) || isCivilian(state, state.units[o]) === isCivilian(state, u))).sort((a, b) => a - b);
         if (sameOwnerClaims[0] !== id) { intents.delete(id); remaining.delete(id); changed = true; }
       }
     }
@@ -137,6 +147,9 @@ export function resolveMovement(state: GameState, paths: Map<number, number[]>) 
           if (!holder || !state.units[holder.id]) { holder = m; continue; }
           if (holder.owner === m.owner) { bounce(state, m, prevTile.get(m.id)); continue; }
           if (!atWar(state, m.owner, holder.owner)) { bounce(state, m, prevTile.get(m.id)); continue; }
+          // Civilians stack: an enemy fighter takes a civilian standing alone; a civilian never attacks
+          if (canCapture(state, m, holder, !!city)) { const h = holder; captureCivilian(state, h, m); holder = m; continue; }
+          if (civiliansOn(state) && isCivilian(state, m)) { if (canCapture(state, holder, m, !!city)) captureCivilian(state, m, holder); else bounce(state, m, prevTile.get(m.id)); continue; }
           if (supportOn(state) && isSupport(state, holder) && !isSupport(state, m)) { const h = holder; h.tile = prevTile.get(h.id) ?? h.startTile; captureSupport(state, h, m.owner); holder = m; continue; }
           if (supportOn(state) && isSupport(state, m)) { bounce(state, m, prevTile.get(m.id)); continue; }
           // Religious units: one never attacks; a soldier meeting one in the field ends it
@@ -160,14 +173,16 @@ export function resolveMovement(state: GameState, paths: Map<number, number[]>) 
       }
     }
 
-    // cargo rides with its carrier
+    // cargo rides with its carrier (Civilians stack: a guarded civilian stays where it is when its fighter moves on)
     for (const u of Object.values(state.units)) {
       if (u.carriedBy === undefined) continue;
       const car = state.units[u.carriedBy];
+      if (civiliansOn(state) && car && isGuarded(state, u) && car.tile !== u.tile) { u.carriedBy = undefined; continue; }
       if (!car || car.owner !== u.owner) delete state.units[u.id];
       else u.tile = car.tile;
     }
 
+    settleCivilians(state);
     captureLoneSupport(state);
     // enter-tile triggers for units that actually arrived
     for (const [id, t] of intents) {

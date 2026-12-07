@@ -22,13 +22,13 @@ describe('preset modes', () => {
   });
   it('Civilization has every Civ 5 mechanic the engine offers', () => {
     const m = presetMechanics(PRESETS.find(p => p.id === 'civilization')!);
-    for (const id of ['openTree', 'science', 'policies', 'wonders', 'population', 'ruins', 'works', 'production', 'peace', 'trade', 'lore', 'monstersLand', 'gold', 'amenities', 'naturalWonders', 'ranged', 'siegeEngines', 'basicUnits', 'startUnits', 'sequential', 'health'] as const) expect(m[id], id).toBe(true);
+    for (const id of ['openTree', 'science', 'policies', 'wonders', 'population', 'ruins', 'works', 'production', 'peace', 'trade', 'lore', 'monstersLand', 'gold', 'amenities', 'naturalWonders', 'ranged', 'siegeEngines', 'basicUnits', 'startUnits', 'sequential', 'health', 'civilians'] as const) expect(m[id], id).toBe(true);
     // Civilization VI and Humankind features stay off
     for (const id of ['neighbourhood', 'housing', 'governments', 'civics'] as const) expect(m[id], id).toBe(false);
   });
   it('Civilization 6 has every Civ 6 option, and none of the Civ 5 pieces it replaces', () => {
     const m = presetMechanics(PRESETS.find(p => p.id === 'civilization6')!);
-    for (const id of ['civ6Tree', 'civ6Units', 'civ6Combat', 'civ6Buildings', 'civ6Wonders', 'districts', 'builderCharges', 'boosts', 'civ6Civics', 'civ6Governments', 'loyalty', 'governors', 'ages', 'envoys', 'grievances', 'alliances', 'emergencies', 'corps', 'traderRoads', 'tileWonders', 'theology', 'winReligion', 'disasters', 'climate', 'housing', 'amenities', 'support', 'civUpkeep'] as const) expect(m[id], id).toBe(true);
+    for (const id of ['civ6Tree', 'civ6Units', 'civ6Combat', 'civ6Buildings', 'civ6Wonders', 'districts', 'builderCharges', 'boosts', 'civ6Civics', 'civ6Governments', 'loyalty', 'governors', 'ages', 'envoys', 'grievances', 'alliances', 'emergencies', 'corps', 'traderRoads', 'tileWonders', 'theology', 'winReligion', 'disasters', 'climate', 'housing', 'amenities', 'support', 'civUpkeep', 'civilians'] as const) expect(m[id], id).toBe(true);
     for (const id of ['civTree', 'civUnits', 'civBuildings', 'civWonders', 'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'civPacts', 'civDeficit', 'civPace', 'policies', 'happiness', 'wideCost'] as const) expect(m[id], id).toBe(false);
     const r = resolveSetup({ seed: 61, mechanics: m });
     for (const id of ['civ6Tree', 'civ6Civics', 'civ6Governments', 'tileWonders', 'climate', 'envoys', 'theology'] as const) expect(r.mechanics[id], `${id} in play`).toBe(true);
