@@ -1128,6 +1128,8 @@ export interface GameState {
   step?: number;
   /** Moves at once: the moves each unit has spent during the active player's turn (a unit is done when it has spent them all) */
   spentNow?: Record<number, number>;
+  /** Moves at once: the cities each realm founded at once during its turn (for action points) */
+  foundedNow?: Record<number, number[]>;
   /** false units shown to foes (decoy) */
   decoys?: { id: number; owner: number; type: string; tile: number; until: number }[];
 }

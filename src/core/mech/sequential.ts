@@ -38,7 +38,7 @@ export function resolveStep(state: GameState, allOrders: Orders[]): GameState {
   const acted = new Set(Object.keys(state.spentNow ?? {}).map(Number));
   if (o) byPlayer.set(pid, acted.size ? { ...o, units: (o.units ?? []).map(uo => acted.has(uo.unit) ? { unit: uo.unit, found: uo.found, work: uo.work, path: uo.path } : uo) } : o);
   act(state, byPlayer);
-  delete state.spentNow;
+  delete state.spentNow; delete state.foundedNow;
   // what everyone sees changes as soon as someone moves
   for (const p of state.players) if (p.alive) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
   for (const u of unitsOf(state, pid)) u.moved = false;

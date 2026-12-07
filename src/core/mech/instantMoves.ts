@@ -1,12 +1,13 @@
 // A mechanic: instantMoves. Split from engine.ts; engine.ts re-exports everything.
 import { mechanicOn, unitAt } from '../base/helpers';
-import { validPath } from '../base/orders';
+import { canFoundAt, validPath } from '../base/orders';
 import { visibleTiles } from '../base/sight';
-import { act } from '../base/turn';
+import { act, settle } from '../base/turn';
 import { cityAt, moveAllowance } from '../base/world';
 import { actionPointsOn, affordableOrders } from '../mech/actionPoints';
 import { buyTile, goldOn } from '../mech/gold';
 import { acted } from '../mech/battleMods';
+import { standsFree } from '../mech/civilians';
 import { stepCost } from '../mech/civRoads';
 import { promoteUnit, promotionsOn } from '../mech/promotions';
 import { activePlayer } from '../mech/sequential';
@@ -23,7 +24,8 @@ export function movesLeftNow(state: GameState, u: Unit): number {
  * Moves at once: the active player's move orders are carried out right away, as they are given, instead of
  * when the turn ends. A unit moves as far as its moves allow and can move again while it has moves left;
  * an attack (a step onto a foe) ends its turn. A unit held up on the way (by a unit it could not see, a closed
- * border) keeps what it did not spend. A tile bought with gold joins the city's land at once too. Founding, shots
+ * border) keeps what it did not spend. A tile bought with gold joins the city's land at once too, and a settler
+ * with moves left founds its city at once (one with none left founds it when the turn ends, as before). Shots
  * and everything else still wait for the end of the turn.
  * Returns whether anything happened.
  */
@@ -44,6 +46,21 @@ export function moveNow(state: GameState, o: Orders): boolean {
     if (buyTile(state, state.players[pid], c, co.buyTile)) bought = true;
     state.step = step;
   }
+  // Founding: a settler with moves left founds its city at once
+  let founded = false;
+  for (const uo of o.units ?? []) {
+    const u = state.units[uo.unit];
+    if (!uo.found || !u || u.owner !== pid || !state.content.units[u.type].canFound || !standsFree(state, u) || movesLeftNow(state, u) <= 1e-9 || !canFoundAt(state, u.tile)) continue;
+    if (actionPointsOn(state) && !affordableOrders(state, pid, [{ unit: u.id, found: true }]).has(u.id)) continue;
+    const step = state.step;
+    state.step = (step ?? 0) + 1;
+    delete state.spentNow?.[u.id];
+    const c = settle(state, u);
+    ((state.foundedNow ??= {})[pid] ??= []).push(c.id);
+    state.step = step;
+    founded = true;
+  }
+  if (founded) for (const p of state.players) if (p.alive) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
   const spent = (state.spentNow ??= {});
   const plans: { u: Unit; path: number[]; costs: number[]; foeAt: boolean[] }[] = [];
   for (const uo of o.units ?? []) {
@@ -65,7 +82,7 @@ export function moveNow(state: GameState, o: Orders): boolean {
   }
   const paid = affordableOrders(state, pid, plans.map(x => ({ unit: x.u.id, path: x.path })));
   const go = actionPointsOn(state) ? plans.filter(x => paid.has(x.u.id)) : plans;
-  if (!go.length) return promoted || bought;
+  if (!go.length) return promoted || bought || founded;
   const from = new Map(go.map(x => [x.u.id, { tile: x.u.tile, carrier: x.u.carriedBy }]));
   // a unit thrown back goes to where this move began, not to where its turn began
   for (const x of go) { x.u.startTile = x.u.tile; x.u.startCarrier = x.u.carriedBy; acted(state, x.u); }

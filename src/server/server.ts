@@ -250,8 +250,9 @@ function onMessage(ws: WebSocket, raw: string) {
     const o = msg.orders as Orders;
     if (!o || typeof o !== 'object' || !Array.isArray(o.units)) return;
     if (!awaiting(room.state).includes(s.seat) || room.pending.has(s.seat)) return;
-    const units = o.units.slice(0, 500).filter(u => u && Number.isInteger(u.unit) && Array.isArray(u.path))
-      .map(u => ({ unit: u.unit, path: u.path!.slice(0, 200).filter(x => Number.isInteger(x)) }));
+    // a move, or (a settler with moves left) founding a city
+    const units = o.units.slice(0, 500).filter(u => u && Number.isInteger(u.unit) && (Array.isArray(u.path) || u.found === true))
+      .map(u => u.found === true ? { unit: u.unit, found: true } : { unit: u.unit, path: u.path!.slice(0, 200).filter(x => Number.isInteger(x)) });
     // Gold: a tile bought for a city, also at once
     const cities = (Array.isArray(o.cities) ? o.cities : []).slice(0, 50).filter(c => c && Number.isInteger(c.city) && Number.isInteger(c.buyTile))
       .map(c => ({ city: c.city, buyTile: c.buyTile }));

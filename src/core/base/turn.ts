@@ -158,6 +158,17 @@ export function aiLaneGoal(state: GameState, p: PlayerState) {
   const open = Object.keys(state.content.knowledge).filter(id => researchable(state, p, id)).sort((a, b) => researchCost(state, p, a) - researchCost(state, p, b) || a.localeCompare(b));
   if (open.length) (p.research ??= { target: '', progress: 0 }).target = open[0];
 }
+/** A settler founds a city where it stands (the caller has checked it may), and is used up. */
+export function settle(state: GameState, u: Unit): City {
+  // Start with a settler: a realm's first city is its capital
+  const first = !!state.players[u.owner].settling;
+  const c = foundCity(state, u.owner, u.tile, first);
+  if (first) delete state.players[u.owner].settling;
+  killUnit(state, u);
+  event(state, 'city', `${state.players[c.owner].name} founded ${c.name}.`, [], c.tile, { city: c.id });
+  fire(state, 'cityFounded', { player: c.owner, city: c, depth: 0 });
+  return c;
+}
 /** Phases 0-3: diplomacy, standing orders, founding, movement. */
 export function act(state: GameState, byPlayer: Map<number, Orders>) {
   const grid = gridOf(state);
@@ -245,15 +256,7 @@ export function act(state: GameState, byPlayer: Map<number, Orders>) {
   founders.sort((a, b) => a.id - b.id);
   const sites = founders.filter(u => canFoundAt(state, u.tile));
   const okSites = sites.filter(u => !sites.some(v => v !== u && grid.distance(v.tile, u.tile) < 3));
-  for (const u of okSites) {
-    // Start with a settler: a realm's first city is its capital
-    const first = !!state.players[u.owner].settling;
-    const c = foundCity(state, u.owner, u.tile, first);
-    if (first) delete state.players[u.owner].settling;
-    killUnit(state, u);
-    event(state, 'city', `${state.players[c.owner].name} founded ${c.name}.`, [], c.tile, { city: c.id });
-    fire(state, 'cityFounded', { player: c.owner, city: c, depth: 0 });
-  }
+  for (const u of okSites) settle(state, u);
 
   // ---- phase 3: movement, step by step, all units at once
   resolveMovement(state, paths);

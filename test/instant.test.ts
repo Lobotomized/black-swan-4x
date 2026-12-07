@@ -1,6 +1,6 @@
 // Moves at once (optional, only with turn-by-turn play): a move order is carried out as soon as it is given.
 import { describe, expect, it } from 'vitest';
-import { activePlayer, moveNow, resolveTurn, spawnUnit } from '../src/core/engine';
+import { actionPoints, activePlayer, citiesOf, cityAt, moveNow, resolveTurn, spawnUnit } from '../src/core/engine';
 import type { Orders } from '../src/core/types';
 import { DEFAULT_MECHANICS } from '../src/core/types';
 import { PRESETS } from '../src/core/presets';
@@ -133,6 +133,61 @@ describe('moves at once', () => {
     // no cities: only the realm's base points, fewer than six
     const moved = us.filter(u => u.tile % 10 === 2).length;
     expect(moved).toBeLessThan(6); expect(moved).toBeGreaterThan(0);
+  });
+  it('a settler with moves left founds its city at once, without ending the turn', () => {
+    const s = match(true);
+    const settler = Object.values(s.content.units).find(u => u.canFound && u.domain === 'land' && !u.monster)!.id;
+    const a = spawnUnit(s, 0, settler, at(2, 2)), b = spawnUnit(s, 0, settler, at(7, 7));
+    // walk one step, then found with the moves it has left
+    if (a.movement >= 2) { expect(moveNow(s, move(0, a.id, [at(3, 2)]))).toBe(true); expect(a.tile).toBe(at(3, 2)); }
+    const site = a.tile;
+    expect(moveNow(s, { player: 0, units: [{ unit: a.id, found: true }], cities: [] })).toBe(true);
+    expect(s.units[a.id]).toBeUndefined();
+    expect(cityAt(s, site)?.owner).toBe(0);
+    expect(activePlayer(s)).toBe(0); expect(s.step ?? 0).toBe(0); // still player 0's turn
+    expect(viewFor(s, 0).cities.some(c => c.tile === site)).toBe(true); // the map shows it now
+    // not your turn, or not your settler: nothing is founded
+    expect(moveNow(s, { player: 1, units: [{ unit: b.id, found: true }], cities: [] })).toBe(false);
+    expect(s.units[b.id]).toBeDefined();
+    // ending the turn (with the found order still in it) founds nothing more
+    const n = citiesOf(s, 0).length;
+    resolveTurn(s, [{ player: 0, units: [{ unit: a.id, found: true }], cities: [] }]);
+    expect(citiesOf(s, 0).length).toBe(n);
+  });
+  it('a settler with no moves left founds its city when the turn ends, as before', () => {
+    const s = match(true);
+    const settler = Object.values(s.content.units).find(u => u.canFound && u.domain === 'land' && !u.monster)!.id;
+    const a = spawnUnit(s, 0, settler, at(2, 2));
+    expect(moveNow(s, move(0, a.id, Array.from({ length: a.movement }, (_, i) => at(3 + i, 2))))).toBe(true);
+    const site = a.tile;
+    expect(moveNow(s, { player: 0, units: [{ unit: a.id, found: true }], cities: [] })).toBe(false);
+    expect(cityAt(s, site)).toBeUndefined();
+    resolveTurn(s, [{ player: 0, units: [{ unit: a.id, found: true }], cities: [] }]);
+    expect(cityAt(s, site)?.owner).toBe(0);
+  });
+  it('without moves at once (turn by turn, or all at once), founding waits for the end of the turn', () => {
+    for (const mech of [{ sequential: true, instantMoves: false }, { sequential: false, instantMoves: false }]) {
+      const s = match(false, mech);
+      const settler = Object.values(s.content.units).find(u => u.canFound && u.domain === 'land' && !u.monster)!.id;
+      const a = spawnUnit(s, 0, settler, at(2, 2));
+      expect(moveNow(s, { player: 0, units: [{ unit: a.id, found: true }], cities: [] })).toBe(false);
+      expect(cityAt(s, at(2, 2))).toBeUndefined();
+      resolveTurn(s, [{ player: 0, units: [{ unit: a.id, found: true }], cities: [] }, { player: 1, units: [], cities: [] }]);
+      expect(cityAt(s, at(2, 2))?.owner).toBe(0);
+    }
+  });
+  it('with action points, founding at once spends a point, and the new city adds its point from the next turn', () => {
+    const s = match(true, { actionPoints: true });
+    const settler = Object.values(s.content.units).find(u => u.canFound && u.domain === 'land' && !u.monster)!.id;
+    const a = spawnUnit(s, 0, settler, at(2, 2));
+    const before = actionPoints(s, s.players[0]).total;
+    expect(moveNow(s, { player: 0, units: [{ unit: a.id, found: true }], cities: [] })).toBe(true);
+    expect(citiesOf(s, 0).length).toBe(1);
+    expect(actionPoints(s, s.players[0]).total).toBe(before - 1);
+    expect(viewFor(s, 0).ap!.total).toBe(before - 1);
+    resolveTurn(s, [{ player: 0, units: [], cities: [] }]);
+    resolveTurn(s, [{ player: 1, units: [], cities: [] }]);
+    expect(actionPoints(s, s.players[0]).total).toBe(before + 1);
   });
   it('the Civilization mode turns it on', () => {
     expect(PRESETS.find(p => p.id === 'civilization')!.mechanics.instantMoves).toBe(true);

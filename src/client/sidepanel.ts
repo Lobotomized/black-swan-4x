@@ -478,7 +478,17 @@ export function wirePanel() {
     renderPanel();
   }; }); }
   const fb = document.getElementById('u-found');
-  if (fb && ui.selection?.kind === 'unit') { const id = ui.selection.id; fb.onclick = () => { if (!canOrder(id, false)) return; found.add(id); shots.delete(id); paths.delete(id); goals.delete(id); renderPanel(); }; }
+  if (fb && ui.selection?.kind === 'unit') { const id = ui.selection.id; fb.onclick = () => {
+    if (!canOrder(id, false)) return;
+    // Moves at once: a settler with moves left founds its city now
+    const u = ui.view!.units.find(x => x.id === id);
+    if (u && instant() && ui.view!.turnOrder?.active === ui.view!.me && !(u.movesLeft !== undefined && u.movesLeft <= 0)) {
+      found.delete(id); shots.delete(id); paths.delete(id); goals.delete(id);
+      ui.selection = { kind: 'tile', tile: u.tile };
+      ui.session!.move!({ player: ui.view!.me, units: [{ unit: id, found: true }], cities: [] });
+      drawTop(); renderPanel(); return;
+    }
+    found.add(id); shots.delete(id); paths.delete(id); goals.delete(id); renderPanel(); }; }
   const back = document.getElementById('pback');
   if (back && ui.selection?.kind === 'card') { const b = ui.selection.back; back.onclick = () => { ui.selection = b; renderPanel(); }; }
   if (ui.selection?.kind === 'city') {
