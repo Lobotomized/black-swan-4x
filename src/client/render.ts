@@ -624,10 +624,10 @@ export class MapRenderer {
         const c = g.center(w.tile);
         const x = c.x + unitScale * 0.32, y = c.y + unitScale * 0.3;
         const col = w.owner >= 0 ? v.players[w.owner].color : '#6b4a2b';
-        ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, Math.PI * 2);
-        ctx.fillStyle = '#faf3e0'; ctx.fill(); ctx.lineWidth = 1.6 * px; ctx.strokeStyle = col; ctx.stroke();
-        ctx.font = `${r * 0.75}px Georgia, serif`; ctx.fillStyle = col;
-        ctx.fillText(WORK_MARK[v.works.types[w.id]?.kind ?? ''] ?? '⚒', x, y + r * 0.04);
+        ctx.beginPath(); ctx.arc(x, y, r * 0.82, 0, Math.PI * 2);
+        ctx.fillStyle = '#faf3e0'; ctx.fill(); ctx.lineWidth = 2 * px; ctx.strokeStyle = col; ctx.stroke();
+        ctx.font = `bold ${r * 1.15}px Georgia, serif`; ctx.fillStyle = col;
+        ctx.fillText(WORK_MARK[v.works.types[w.id]?.kind ?? ''] ?? '⚒', x, y + r * 0.06);
       }
       ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     }
