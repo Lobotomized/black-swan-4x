@@ -19,7 +19,7 @@ export const escortsOf = (state: GameState, host: Unit) => Object.values(state.u
 export function canEscort(state: GameState, s: Unit, host: Unit | undefined): boolean {
   if (!host || !supportOn(state) || !isSupport(state, s) || host.owner !== s.owner || host.id === s.id) return false;
   const d = state.content.units[host.type];
-  return !!d && !d.support && !d.monster && !d.canFound && !d.canWork && d.domain !== 'water' && carryCapacity(state, host) === 0 && host.carriedBy === undefined && escortsOf(state, host).length === 0;
+  return !!d && !d.support && !d.monster && !d.canFound && !d.canWork && !d.religious && d.domain !== 'water' && carryCapacity(state, host) === 0 && host.carriedBy === undefined && escortsOf(state, host).length === 0;
 }
 /** The aid verb: how much higher this unit rolls, from its escort. */
 export function aidOf(state: GameState, u: Unit): number {
@@ -44,7 +44,7 @@ export function captureLoneSupport(state: GameState) {
   for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) {
     if (!state.units[u.id] || u.carriedBy !== undefined || !isSupport(state, u)) continue;
     const near = [u.tile, ...grid.neighbors(u.tile)];
-    const fighter = (x: Unit) => x.carriedBy === undefined && !isSupport(state, x) && !state.content.units[x.type]?.canFound && !state.content.units[x.type]?.canWork;
+    const fighter = (x: Unit) => x.carriedBy === undefined && !isSupport(state, x) && !state.content.units[x.type]?.canFound && !state.content.units[x.type]?.canWork && !state.content.units[x.type]?.religious;
     const guarded = Object.values(state.units).some(x => x.owner === u.owner && x.id !== u.id && fighter(x) && near.includes(x.tile));
     if (guarded) continue;
     const foe = Object.values(state.units).filter(x => x.owner !== u.owner && fighter(x) && near.includes(x.tile) && atWar(state, x.owner, u.owner) && !state.players[x.owner]?.wild).sort((a, b) => a.id - b.id)[0];

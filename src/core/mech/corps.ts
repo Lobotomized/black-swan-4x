@@ -26,7 +26,7 @@ export function formationUnlocked(state: GameState, p: PlayerState, size: 2 | 3)
 /** a unit that can be part of a formation (a fighting unit, not carried, carrying nothing) */
 function formable(state: GameState, u: Unit): boolean {
   const t = state.content.units[u.type];
-  return !!t && !t.canFound && !t.canWork && !isSupport(state, u) && !isMonster(state, u) && u.carriedBy === undefined
+  return !!t && !t.canFound && !t.canWork && !t.religious && !isSupport(state, u) && !isMonster(state, u) && u.carriedBy === undefined
     && !Object.values(state.units).some(x => x.carriedBy === u.id);
 }
 /** Why `u` cannot join `into` (undefined: it can). */

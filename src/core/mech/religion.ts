@@ -91,6 +91,8 @@ export function updateReligion(state: GameState) {
     if (c.pull.points >= CONVERT_AT && state.players[c.faith ?? -1]?.faith?.holy !== c.id) convert(c, top[0], 'turns to');
   }
   // missions: every 50 faith converts the nearest city that does not follow the religion
+  // Religious units: faith buys missionaries instead (no automatic missions)
+  if (mechanicOn(state, 'theology')) return;
   for (const p of state.players) {
     const f = p.faith;
     if (!p.alive || !f?.founder || f.amount < MISSION_COST) continue;

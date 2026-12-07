@@ -44,7 +44,7 @@ export function featCount(state: GameState, p: PlayerState, f: BoostFeat, lane: 
     case 'works': return Object.keys(state.works ?? {}).filter(t => landCity(state, Number(t), terr)?.owner === p.id).length;
     case 'buildings': return cities.reduce((n, x) => n + x.buildings.filter(b => !c.buildings[b]?.wonder).length, 0);
     case 'wonder': return cities.reduce((n, x) => n + x.buildings.filter(b => c.buildings[b]?.wonder && !c.buildings[b]?.natural).length, 0);
-    case 'army': return unitsOf(state, p.id).filter(u => { const d = c.units[u.type]; return d && !d.canFound && !d.canWork && !d.support; }).length;
+    case 'army': return unitsOf(state, p.id).filter(u => { const d = c.units[u.type]; return d && !d.canFound && !d.canWork && !d.support && !d.religious; }).length;
     case 'explore': return p.explored.filter(Boolean).length;
     case 'met': return (p.met ?? []).filter(id => !state.players[id].wild && !state.players[id].minor && id !== p.id).length;
     case 'district': return Object.values(state.districts ?? {}).filter(d => state.cities[d.city]?.owner === p.id).length;

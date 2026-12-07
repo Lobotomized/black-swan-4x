@@ -18,7 +18,7 @@ export function generalPoints(state: GameState, u: Unit, n: number) {
   if (g.points < generalCost(g.born)) return;
   g.points -= generalCost(g.born); g.born += 1;
   // the general joins the unit that earned it (or, if it already has one, the realm's most seasoned fighter without one)
-  const host = !u.general && state.units[u.id] ? u : unitsOf(state, p.id).filter(x => !x.general && !isSupport(state, x) && !state.content.units[x.type].canFound && !state.content.units[x.type].canWork).sort((a, b) => (b.xp ?? 0) - (a.xp ?? 0) || a.id - b.id)[0];
+  const host = !u.general && state.units[u.id] ? u : unitsOf(state, p.id).filter(x => !x.general && !isSupport(state, x) && !state.content.units[x.type].canFound && !state.content.units[x.type].canWork && !state.content.units[x.type].religious).sort((a, b) => (b.xp ?? 0) - (a.xp ?? 0) || a.id - b.id)[0];
   if (!host) return;
   host.general = true;
   event(state, 'general', `A Great General rose in ${p.name}'s army and rides with the ${state.content.units[host.type].name}: its units within ${GENERAL_RADIUS} tiles fight ${GENERAL_BONUS * 100}% stronger.`, [p.id], host.tile);

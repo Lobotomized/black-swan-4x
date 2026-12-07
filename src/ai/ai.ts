@@ -8,7 +8,7 @@ import { districtsOn, districtProblem, districtSites, districtAdjacency, maxHp, 
   civTechOn, civWorksOn, civFoodOn, civSupply, civRoadsOn, connectedCities, connectionGold, roadProblem, defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
   alliancesOn, casusBelli,
   envoysOn, freeEnvoys, envoysAt, envoyProblem, SUZERAIN_AT,
-  governorsOn, freeTitles, corpsOn, joinTargets, wonderBuild, GOVERNOR_MAX_RANK, type GovernorId,
+  governorsOn, freeTitles, corpsOn, joinTargets, wonderBuild, theologyOn, followerCities, religiousBuyProblem, religiousChoices, GOVERNOR_MAX_RANK, type GovernorId,
   policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { BuildingDef, SpellCast, CivicDef, City, CityOrder, DealTerms, PactKind, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
@@ -123,7 +123,7 @@ function planOrders(state: GameState, pid: number): Orders {
   const enemiesVisible = Object.values(state.units).filter(u => hostile(u.owner) && u.carriedBy === undefined && unitSeenBy(state, u, pid, vis));
   const enemyCities = Object.values(state.cities).filter(c => hostile(c.owner) && p.explored[c.tile]);
   const sages = new Set(myUnits.filter(u => isSage(state, u)).map(u => u.id));
-  const military = myUnits.filter(u => u.type !== settlerId && !sages.has(u.id) && u.domain !== 'water' && !isSupport(state, u) && !isWorker(state, u));
+  const military = myUnits.filter(u => u.type !== settlerId && !sages.has(u.id) && u.domain !== 'water' && !isSupport(state, u) && !isWorker(state, u) && !state.content.units[u.type].religious);
   const ships = myUnits.filter(u => u.domain === 'water');
   const settlers = myUnits.filter(u => u.type === settlerId);
   const nPlayers = state.players.filter(x => x.alive).length;
@@ -185,6 +185,14 @@ function planOrders(state: GameState, pid: number): Orders {
   if (religionOn(state) && p.faith) {
     if (!faithProblem(state, p, 'pantheon', 'production')) orders.religion = { pantheon: 'production' };
     else { const g = goldOn(state) ? 'gold' : 'thought'; if (!faithProblem(state, p, 'found', g)) orders.religion = { found: g }; }
+    // Religious units: an Apostle when a rival's religious units are about, else a Missionary, a few at a time
+    if (theologyOn(state) && p.faith.founder) {
+      const mine = unitsOf(state, p.id).filter(u => state.content.units[u.type].religious).length;
+      const rivals = Object.values(state.units).some(u => u.owner !== p.id && state.content.units[u.type]?.religious && myCities.some(c => grid.distance(c.tile, u.tile) <= 8));
+      const kind = rivals ? 'apostle' : 'missionary';
+      const where = followerCities(state, p.id).sort((a, b) => a.id - b.id).find(c => !religiousBuyProblem(state, p, kind, c));
+      if (where && mine < 1 + Math.floor(myCities.length / 3)) orders.religion = { ...(orders.religion ?? {}), buy: [{ unit: kind, city: where.id }] };
+    }
   }
   // Great people: each is used at once; an architect goes to the city with the most left to build (a wonder first)
   if (greatPeopleOn(state) && p.greats?.waiting.length) {
@@ -279,6 +287,7 @@ function planOrders(state: GameState, pid: number): Orders {
     if (grid.distance(host.tile, s.tile) <= Math.max(1, s.movement)) waitFor.add(host.id);
   }
   const comp = landmasses(state);
+  const faithClaims = new Set<number>();
   const workClaims = new Set<number>(myUnits.filter(u => u.working).map(u => u.working!.tile));
   for (const u of myUnits) {
     const def = state.content.units[u.type];
@@ -290,6 +299,11 @@ function planOrders(state: GameState, pid: number): Orders {
     }
     if (def.canWork) {
       orderWorker(state, p, u, uo, workClaims);
+      orders.units.push(uo);
+      continue;
+    }
+    if (def.religious) {
+      orderReligious(state, p, u, uo, faithClaims);
       orders.units.push(uo);
       continue;
     }
@@ -738,6 +752,21 @@ function minorGifts(state: GameState, p: PlayerState): { to: number; gold: numbe
   return best && best.score >= 1.5 ? [{ to: best.m.id, gold }] : [];
 }
 /** Workers: keep raising; else walk to the best free site of the realm's land (nearer is better) and raise a work there. */
+/** Religious units: challenge a rival's unit, spread to a city next to it, or walk toward the nearest city not of our faith. */
+function orderReligious(state: GameState, p: PlayerState, u: Unit, uo: UnitOrder, claims: Set<number>) {
+  const ch = religiousChoices(state, u);
+  if (ch.debate.length) { uo.debate = ch.debate[0]; return; }
+  const near = ch.spread.find(id => !claims.has(id)) ?? ch.spread[0];
+  if (near !== undefined) { uo.spread = near; claims.add(near); return; }
+  const grid = gridOf(state);
+  const target = Object.values(state.cities).filter(c => c.faith !== p.id && p.explored[c.tile] && !state.players[c.owner]?.wild && state.players[c.faith ?? -1]?.faith?.holy !== c.id && !claims.has(c.id))
+    .sort((a, b) => grid.distance(u.tile, a.tile) - grid.distance(u.tile, b.tile) || a.id - b.id)[0];
+  if (!target) return;
+  claims.add(target.id);
+  const spot = grid.neighbors(target.tile).filter(t => !isWater(state, t) && !cityAt(state, t) && (!unitAt(state, t) || unitAt(state, t)!.id === u.id)).sort((a, b) => grid.distance(u.tile, a) - grid.distance(u.tile, b) || a - b)[0];
+  if (spot !== undefined && spot !== u.tile) uo.path = pathTo(state, u, spot, p.id, true);
+}
+
 function orderWorker(state: GameState, p: PlayerState, u: Unit, uo: UnitOrder, claims: Set<number>) {
   if (u.working && u.working.tile === u.tile) return;
   const grid = gridOf(state);

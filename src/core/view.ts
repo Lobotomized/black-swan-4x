@@ -1,6 +1,6 @@
 import { CIV_ERAS } from '../gen/themes';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
-import { needsSite, wonderSites, tileWondersOn, traderRoadsOn, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
+import { theologyOn, RELIGIOUS, religiousBuyProblem, isReligious, religiousChoices, religiousKind, chargesOf, zealOf, needsSite, wonderSites, tileWondersOn, traderRoadsOn, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
   unitRange, cityRange, shotTargets, rangedOn, cityOnly,
   spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
@@ -67,7 +67,7 @@ export interface ViewUnit {
   /** Ranged attacks: how far it shoots, and (yours) the tiles it can shoot at now */
   range?: number; targets?: number[];
   /** Workers (yours): the work it is raising here, and the works it could raise where it stands */
-  working?: { work: string; name: string; progress: number; cost: number }; charges?: number; /** Corps and armies: its formation's name (Corps, Army, ...), and (yours) the units it could join now */ formation?: string; joinable?: number[]; workHere?: { id: string; name: string; cost: number; resources: Record<string, number>; blocked?: string }[];
+  working?: { work: string; name: string; progress: number; cost: number }; charges?: number; /** Corps and armies: its formation's name (Corps, Army, ...), and (yours) the units it could join now */ formation?: string; joinable?: number[]; /** Religious units: its kind, charges and health, and (yours) the cities it could spread to and the foes it could challenge now */ religious?: { kind: 'missionary' | 'apostle'; charges: number; zeal: number; spread?: number[]; debate?: number[] }; workHere?: { id: string; name: string; cost: number; resources: Record<string, number>; blocked?: string }[];
 }
 export interface BuildOption {
   id: string; label: string; cost: number; resources: Record<string, number>; kind: 'unit' | 'building' | 'work' | 'route' | 'district';
@@ -307,7 +307,7 @@ export interface PlayerView {
   };
   /** Gold (null when off): the treasury, and what comes in and goes out each turn */
   cityStates?: { goldOn: boolean; goldPer: number; friendAt: number; allyAt: number; /** Envoys: the envoys you have to send, and how often you get one */ envoys?: { free: number; every: number }; list: { id: number; name: string; color: string; kind: MinorKind; gives: string; influence: number; standing: number; /** Envoys: yours there, the most any other realm has, and why you can't send one */ envoys?: { mine: number; rival: number; problem: string }; ally?: number; met: boolean; alive: boolean; atWar: boolean; peaceOn?: number; warProblem: string }[] };
-  faith?: { amount: number; income: number; pantheon?: Gift; founder?: Gift; pantheonCost: number; foundCost: number; missionCost: number; gifts: Gift[]; words: Record<Gift, string>; pantheonProblem: string; foundProblem: string; founded: number; max: number; religions: { pid: number; gift: Gift; holy: string; followers: number }[] };
+  faith?: { amount: number; income: number; pantheon?: Gift; founder?: Gift; pantheonCost: number; foundCost: number; missionCost: number; gifts: Gift[]; words: Record<Gift, string>; pantheonProblem: string; foundProblem: string; founded: number; max: number; religions: { pid: number; gift: Gift; holy: string; followers: number }[]; /** Religious units: what faith buys, and where */ units?: { kind: 'missionary' | 'apostle'; name: string; cost: number; cities: { id: number; name: string; problem?: string }[] }[] };
   greats?: { points: Record<GreatKind, number>; rates: Record<GreatKind, number>; need: number; waiting: GreatKind[]; names: Record<GreatKind, string>; texts: Record<GreatKind, string> };
   happiness?: { total: number; parts: { label: string; amount: number }[]; production: number; points: number; need: number; golden: number };
   gold: null | { amount: number; net: number; income: { label: string; amount: number }[]; upkeep: { label: string; amount: number }[]; /** Civ 5 deficit: rounds in a row in debt, and the round a unit is first disbanded (null when that option is off) */ debt: { turns: number; at: number } | null };
@@ -454,6 +454,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     if (healthOn(state)) { vu.hp = unitHp(state, u); vu.maxHp = maxHp(state, u); }
     if (u.fortified && fortifyingOn(state)) vu.fortified = u.fortified;
     if (u.general && generalsOn(state)) vu.general = true;
+    if (isReligious(state, u)) { const ch = mine ? religiousChoices(state, u) : undefined; vu.religious = { kind: religiousKind(state, u)!, charges: chargesOf(state, u), zeal: zealOf(u), ...(ch?.spread.length ? { spread: ch.spread } : {}), ...(ch?.debate.length ? { debate: ch.debate } : {}) }; }
     if (corpsOn(state)) { if (u.formation) vu.formation = formationName(u); if (mine) { const j = joinTargets(state, u).map(x => x.id); if (j.length) vu.joinable = j; } }
     if (promotionsOn(state) && !isMonster(state, u)) {
       vu.xp = u.xp ?? 0; vu.nextXp = nextPromotionAt(u);
@@ -726,7 +727,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     }) } } : {}),
     ...(religionOn(state) ? { faith: { amount: p.faith?.amount ?? 0, income: faithIncome(state, p.id), ...(p.faith?.pantheon ? { pantheon: p.faith.pantheon } : {}), ...(p.faith?.founder ? { founder: p.faith.founder } : {}), pantheonCost: PANTHEON_COST, foundCost: FOUND_COST, missionCost: MISSION_COST, gifts: giftsOpen(state), words: GIFT_WORDS,
       pantheonProblem: faithProblem(state, p, 'pantheon', 'production'), foundProblem: faithProblem(state, p, 'found', 'production'), founded: religionsFounded(state), max: maxReligions(state),
-      religions: state.players.filter(x => x.faith?.founder).map(x => ({ pid: x.id, gift: x.faith!.founder!, holy: state.cities[x.faith!.holy!]?.name ?? 'lost', followers: followersOf(state, x.id).length })) } } : {}),
+      religions: state.players.filter(x => x.faith?.founder).map(x => ({ pid: x.id, gift: x.faith!.founder!, holy: state.cities[x.faith!.holy!]?.name ?? 'lost', followers: followersOf(state, x.id).length })),
+      ...(theologyOn(state) ? { units: (['missionary', 'apostle'] as const).map(k => ({ kind: k, name: RELIGIOUS[k].name, cost: RELIGIOUS[k].cost, cities: citiesOf(state, p.id).map(c => { const why = religiousBuyProblem(state, p, k, c); return { id: c.id, name: c.name, ...(why ? { problem: why } : {}) }; }) })) } : {}) } } : {}),
     ...(greatPeopleOn(state) ? { greats: { points: { ...(p.greats?.points ?? { scholar: 0, architect: 0, merchant: 0, artist: 0 }) }, rates: greatRates(state, p), need: greatNeed(p.greats?.born ?? 0), waiting: [...(p.greats?.waiting ?? [])], names: GREAT_NAMES, texts: Object.fromEntries(GREAT_KINDS.map(k => [k, greatText(state, k)])) as Record<GreatKind, string> } } : {}),
     ...(happinessOn(state) ? { happiness: { ...happinessOf(state, p.id), production: happinessProduction(state, p.id), points: p.golden?.points ?? 0, need: goldenNeed(p.golden?.ages ?? 0), golden: inGoldenAge(state, p.id) ? (p.golden!.until! - state.turn + 1) : 0 } } : {}),
     gold: goldOn(state) ? { amount: p.gold ?? 0, ...goldBreakdown(state, p), debt: civDeficitOn(state) ? { turns: p.debtTurns ?? 0, at: DEBT_TURNS } : null } : null,

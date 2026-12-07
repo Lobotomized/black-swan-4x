@@ -32,6 +32,8 @@ export const ui = {
   pendingGreats: [] as { kind: GreatKind; city?: number }[],
   /** Religion: the pantheon to take or the religion to found this turn */
   pendingFaith: null as { pantheon?: Gift; found?: Gift } | null,
+  /** Religious units: missionaries and apostles bought with faith this turn */
+  pendingBuys: [] as { unit: 'missionary' | 'apostle'; city: number }[],
   /** City-states: gold to give this turn */
   pendingGifts: [] as { to: number; gold: number }[],
   /** Envoys: the city-states to send an envoy to this turn */

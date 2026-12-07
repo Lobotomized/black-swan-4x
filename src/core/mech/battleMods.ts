@@ -21,7 +21,7 @@ export function roughGround(state: GameState, t: number): boolean {
 /** Fortifying: whether a unit can dig in (land units; mounted units of the Civ 5 roster cannot, as in Civ 5) */
 export function canFortify(state: GameState, u: Unit): boolean {
   const d = state.content.units[u.type];
-  return fortifyingOn(state) && !!d && u.domain !== 'water' && !d.monster && !d.canFound && !d.canWork && d.civ?.cls !== 'mounted';
+  return fortifyingOn(state) && !!d && u.domain !== 'water' && !d.monster && !d.canFound && !d.canWork && !d.religious && d.civ?.cls !== 'mounted';
 }
 /** Fortifying: a unit that moved or attacked does not dig in this round */
 export function acted(state: GameState, u: Unit) { if (fortifyingOn(state)) u.acted = true; }
@@ -46,7 +46,7 @@ defineMechanic({
   id: 'flanking', on: flankingOn,
   battle: { order: 500, mod: (state, u, ctx) => {
     if (ctx.role !== 'attack' || !ctx.melee || ctx.at === undefined) return undefined;
-    const n = gridOf(state).neighbors(ctx.at).filter(t => { const o = unitAt(state, t); return !!o && o.owner === u.owner && o.id !== u.id && !isSupport(state, o) && !state.content.units[o.type]?.canFound && !state.content.units[o.type]?.canWork; }).length;
+    const n = gridOf(state).neighbors(ctx.at).filter(t => { const o = unitAt(state, t); return !!o && o.owner === u.owner && o.id !== u.id && !isSupport(state, o) && !state.content.units[o.type]?.canFound && !state.content.units[o.type]?.canWork && !state.content.units[o.type]?.religious; }).length;
     return n ? { pct: 0.1 * n, why: [`flanking +${10 * n}%`] } : undefined;
   } },
 });

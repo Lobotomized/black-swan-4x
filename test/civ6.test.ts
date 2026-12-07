@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activePlayer, buildBlocker, citiesOf, cityTiles, civDamage, districtAdjacency, districtCap, districtCost, districtProblem, districtSiteProblem, gridOf, ponderPowerOf,
-  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, suzerainOf, envoyGift, grievanceAgainst, casusBelli, pactProblem, signPact, alliesOf, allianceLevel, visibleTiles, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE, joinProblem, joinUnits, battleMods, CORPS_BONUS, ARMY_BONUS, landWay, stepCost, wonderSites, wonderSiteProblem, victoryConditions,
+  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, suzerainOf, envoyGift, grievanceAgainst, casusBelli, pactProblem, signPact, alliesOf, allianceLevel, visibleTiles, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE, joinProblem, joinUnits, battleMods, CORPS_BONUS, ARMY_BONUS, landWay, stepCost, wonderSites, wonderSiteProblem, victoryConditions, spreadProblem, debateProblem, chargesOf, theologicalCombat, spawnUnit,
 } from '../src/core/engine';
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import { runHooks } from '../src/core/rules';
@@ -553,4 +553,59 @@ describe('Religious victory', () => {
     expect(s.winReason).not.toBe('religion');
     expect(victoryConditions(s).some(c => c.id === 'religion')).toBe(false);
   }, 120000);
+});
+
+describe('Religious units and theological combat', () => {
+  function founded(s: GameState) {
+    play(s, 4);
+    for (const p of s.players.filter(x => !x.minor && !x.wild)) {
+      const cap = citiesOf(s, p.id).find(c => c.capital)!;
+      p.faith = { amount: 200, pantheon: 'production', founder: 'production', holy: cap.id };
+      cap.faith = p.id;
+    }
+  }
+  it('faith buys missionaries and apostles, which spread religion and fight', () => {
+    const s = game6({ religion: true, theology: true }, 6141);
+    expect(s.events[0].text).toMatch(/religious units/);
+    expect(s.content.units.missionary.religious).toBe('missionary');
+    founded(s);
+    const [a, b] = s.players, capA = citiesOf(s, a.id).find(c => c.capital)!;
+    expect(viewFor(s, a.id).faith!.units![0].cities.find(c => c.id === capA.id)!.problem).toBeUndefined();
+    runHooks(s, 'choices', new Map([[a.id, { player: a.id, units: [], cities: [], religion: { buy: [{ unit: 'missionary', city: capA.id }, { unit: 'apostle', city: capA.id }] } }]]));
+    expect(a.faith!.amount).toBe(100);
+    const [mis, apo] = Object.values(s.units).filter(u => u.owner === a.id && s.content.units[u.type].religious).sort((x, y) => x.id - y.id);
+    expect([mis.type, apo.type]).toEqual(['missionary', 'apostle']);
+    expect(s.events.filter(e => /sends out/.test(e.text))).toHaveLength(2);
+    // spread: a city of b's that is not its holy city, with the missionary beside it
+    const g = gridOf(s), capB = citiesOf(s, b.id).find(c => c.capital)!;
+    const town = { ...structuredClone(capB), id: s.nextId++, capital: false, name: 'Faithville', tile: g.neighbors(capB.tile).flatMap(n => g.neighbors(n)).find(t => g.distance(t, capB.tile) === 2 && s.terrain[t] !== 'water' && !Object.values(s.units).some(u => u.tile === t))!, faith: undefined };
+    s.cities[town.id] = town;
+    mis.tile = g.neighbors(town.tile).find(t => s.terrain[t] !== 'water' && !Object.values(s.units).some(u => u.tile === t) && !Object.values(s.cities).some(c => c.tile === t))!;
+    expect(spreadProblem(s, mis, capB)).not.toBeNull();
+    expect(viewFor(s, a.id).units.find(u => u.id === mis.id)!.religious!.spread).toContain(town.id);
+    runHooks(s, 'choices', new Map([[a.id, { player: a.id, units: [{ unit: mis.id, spread: town.id }], cities: [] }]]));
+    expect(town.pull).toEqual({ by: a.id, points: 10 });
+    runHooks(s, 'choices', new Map([[a.id, { player: a.id, units: [{ unit: mis.id, spread: town.id }], cities: [] }]]));
+    expect(town.faith).toBe(a.id);
+    expect(chargesOf(s, mis)).toBe(1);
+    // theological combat: b's missionary beside a's apostle
+    const bm = spawnUnit(s, b.id, 'missionary', g.neighbors(apo.tile).find(t => s.terrain[t] !== 'water' && !Object.values(s.units).some(u => u.tile === t) && !Object.values(s.cities).some(c => c.tile === t))!);
+    expect(debateProblem(s, bm, apo)).toMatch(/Apostle/);
+    for (let i = 0; i < 6 && s.units[bm.id] && s.units[apo.id]; i++) theologicalCombat(s, apo, bm);
+    expect(!!s.units[bm.id] && !!s.units[apo.id]).toBe(false);
+    expect(s.events.some(e => e.kind === 'theology')).toBe(true);
+    const ev = playAll(s, 60);
+    expect(problems(s)).toEqual([]);
+    expect(ev.some(e => e.kind === 'faith' && /sends out/.test(e.text))).toBe(true);
+  }, 180000);
+  it('leaves no trace when off', () => {
+    const s = game6({ religion: true }, 6141);
+    expect(s.content.units.missionary).toBeUndefined();
+    founded(s);
+    const ev = playAll(s, 60);
+    expect(Object.values(s.units).some(u => s.content.units[u.type]?.religious || u.zeal !== undefined)).toBe(false);
+    expect(ev.some(e => e.kind === 'theology')).toBe(false);
+    expect(viewFor(s, 0).faith!.units).toBeUndefined();
+    expect(ev.some(e => /mission to/.test(e.text))).toBe(true);
+  }, 180000);
 });

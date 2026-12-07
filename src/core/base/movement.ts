@@ -1,13 +1,14 @@
 // The core game: movement. Split from engine.ts; engine.ts re-exports everything.
 import { bombardCity, cityAssault, strike, unitCombat } from '../base/combat';
 import { fire } from '../base/effects';
-import { dieMean, terrainOk, unitAt } from '../base/helpers';
+import { dieMean, event, terrainOk, unitAt } from '../base/helpers';
 import { bounce, embark } from '../base/placement';
 import { canStrikeWater, carrySpace, cityAt } from '../base/world';
 import { isMonster } from '../mech/monsters';
 import { exploreRuin } from '../mech/ruins';
 import { cityOnly } from '../mech/siege';
 import { canEscort, captureLoneSupport, captureSupport, isSupport, supportOn } from '../mech/support';
+import { isReligious } from '../mech/theology';
 import type { GameState, Unit } from '../types';
 
 // ---------------------------------------------------------------- movement
@@ -69,6 +70,8 @@ export function resolveMovement(state: GameState, paths: Map<number, number[]>) 
           const fc = cityAt(state, t);
           if ((holder && holder.owner !== u.owner) || (fc && fc.owner !== u.owner)) { intents.delete(id); remaining.delete(id); changed = true; continue; }
         }
+        // Religious units: never step onto a foe or into a foreign city
+        if (isReligious(state, u) && ((holder && holder.owner !== u.owner) || (cityAt(state, t) && cityAt(state, t)!.owner !== u.owner))) { intents.delete(id); remaining.delete(id); changed = true; continue; }
         // Siege engines: never step onto a foe's unit in the field
         if (holder && holder.owner !== u.owner && !cityAt(state, t) && cityOnly(state, u)) { intents.delete(id); remaining.delete(id); changed = true; continue; }
         // ...and a fighter that steps onto a friendly support unit standing alone takes it along
@@ -95,7 +98,7 @@ export function resolveMovement(state: GameState, paths: Map<number, number[]>) 
       if (!other || fought.has(other.id) || other.owner === u.owner) continue;
       if (intents.get(other.id) === u.tile) {
         fought.add(id); fought.add(other.id);
-        if (!atWar(state, u.owner, other.owner)) { intents.delete(id); intents.delete(other.id); continue; }
+        if (!atWar(state, u.owner, other.owner) || isReligious(state, u) || isReligious(state, other)) { intents.delete(id); intents.delete(other.id); continue; }
         // they meet in the middle: winner ends on the loser's tile
         const tu = u.tile, to = other.tile;
         const res = unitCombat(state, u, other, 'clash', tu, to);
@@ -136,6 +139,9 @@ export function resolveMovement(state: GameState, paths: Map<number, number[]>) 
           if (!atWar(state, m.owner, holder.owner)) { bounce(state, m, prevTile.get(m.id)); continue; }
           if (supportOn(state) && isSupport(state, holder) && !isSupport(state, m)) { const h = holder; h.tile = prevTile.get(h.id) ?? h.startTile; captureSupport(state, h, m.owner); holder = m; continue; }
           if (supportOn(state) && isSupport(state, m)) { bounce(state, m, prevTile.get(m.id)); continue; }
+          // Religious units: one never attacks; a soldier meeting one in the field ends it
+          if (isReligious(state, m)) { bounce(state, m, prevTile.get(m.id)); continue; }
+          if (isReligious(state, holder)) { const h = holder; delete state.units[h.id]; event(state, 'theology', `${state.players[m.owner].name}'s soldiers drove off ${state.players[h.owner].name}'s ${state.content.units[h.type].name}.`, [m.owner, h.owner], tile); holder = m; continue; }
           // a siege engine meeting a foe in the field (both stepping onto an empty tile) falls back: it never attacks there
           if (!city && cityOnly(state, m)) { bounce(state, m, prevTile.get(m.id)); continue; }
           const mode = holder === holders[0] && holderStayed ? 'assault' : 'clash';

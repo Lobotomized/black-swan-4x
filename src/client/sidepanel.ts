@@ -4,7 +4,7 @@ import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { DISTRICT_MARK, DOES_NOTHING_ALONE, WORK_MARK, districtCard, buildingCard, diceRow, esc, foodCard, foodChip, knowledgeCard, knowledgeDoes, resChips, resourceCard, unitCard, workCard } from './cards';
 import { resourceSVG } from './ink';
 import { drawIdle, reachableFrom, showRoute } from './input';
-import { type Selection, canOrder, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, found, goals, instant, laneV, lanesHere, paths, pendingCivics, promoOrder, joinOrder, setLane, shots, workOrder } from './orders';
+import { type Selection, canOrder, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, found, goals, instant, laneV, lanesHere, paths, pendingCivics, promoOrder, joinOrder, faithOrder, setLane, shots, workOrder } from './orders';
 import { moodSection } from './panels/amenities';
 import { minorsPanel } from './panels/cityStates';
 import { civicsPanel } from './panels/civics';
@@ -136,6 +136,7 @@ export function unitPanel(u: ViewUnit): string {
   const t = v.unitTypes[u.type];
   let h = unitCard(v, u.type, u);
   if (u.maxHp) h += hpBar(u.hp ?? u.maxHp, u.maxHp);
+  if (u.religious) h += `<p class="muted">${u.religious.kind === 'apostle' ? 'An Apostle' : 'A Missionary'}: ${u.religious.charges} ${u.religious.charges === 1 ? 'charge' : 'charges'} left, ${u.religious.zeal}/100 in theological combat. It never fights soldiers.</p>`;
   if (u.formation) h += `<p class="muted">${u.formation === 'Army' || u.formation === 'Armada' ? 'An' : 'A'} ${esc(u.formation)}: ${u.formation === 'Army' || u.formation === 'Armada' ? 'three units joined in one, fighting 28% stronger' : 'two units joined in one, fighting 17% stronger'}.</p>`;
   const hostOf = u.carriedBy !== undefined ? v.units.find(x => x.id === u.carriedBy) : undefined;
   if (u.support && hostOf && !hostOf.support && hostOf.domain !== 'water') h += `<p class="muted">Escorting ${esc(v.unitTypes[hostOf.type]?.name ?? 'a unit')}: it moves with it, and its abilities work through it. Tap a tile next to it to step away.</p>`;
@@ -171,6 +172,13 @@ export function unitPanel(u: ViewUnit): string {
   if (u.promoChoices?.length) {
     const picked = promoOrder.get(u.id);
     h += `</div><p class="muted">${picked ? `Will take ${esc(u.promoChoices.find(x => x.id === picked)?.name ?? picked)} when the turn ends (tap it again to undo).` : 'A promotion is ready: pick one.'}</p><div class="opts">` + u.promoChoices.map(c => `<div class="opt ${picked === c.id ? 'sel' : ''}"><button class="pick" data-promo="${esc(c.id)}"><span class="nm">★ ${esc(c.name)}</span><span class="why">${esc(c.text)}</span></button></div>`).join('') + `</div><div class="row">`;
+  }
+  // Religious units: spread the religion to a city next to it, or challenge a foe's religious unit
+  if (u.religious?.spread?.length || u.religious?.debate?.length) {
+    const fo = faithOrder.get(u.id);
+    h += `</div><p class="muted">${fo ? 'Acts when the turn ends (tap it again to undo).' : 'Can act on what stands next to it.'}</p><div class="opts">`
+      + (u.religious.spread ?? []).map(id => `<div class="opt ${fo?.spread === id ? 'sel' : ''}"><button class="pick" data-spread="${id}"><span class="nm">☼ Spread to ${esc(v.cities.find(c => c.id === id)?.name ?? 'the city')}</span><span class="why">uses a charge</span></button></div>`).join('')
+      + (u.religious.debate ?? []).map(id => { const x = v.units.find(y => y.id === id); return `<div class="opt ${fo?.debate === id ? 'sel' : ''}"><button class="pick" data-debate="${id}"><span class="nm">✝ Challenge ${esc(v.players[x?.owner ?? 0]?.name ?? '')}'s ${esc(v.unitTypes[x?.type ?? '']?.name ?? 'unit')}</span><span class="why">theological combat</span></button></div>`; }).join('') + `</div><div class="row">`;
   }
   // Corps and armies: join a unit of the same type next to it
   if (u.joinable?.length) {
@@ -425,6 +433,16 @@ export function wirePanel() {
     panel.querySelectorAll<HTMLButtonElement>('[data-unenvoy]').forEach(b => { b.onclick = () => { const id = Number(b.dataset.unenvoy), i = ui.pendingEnvoys.lastIndexOf(id); if (i >= 0) ui.pendingEnvoys.splice(i, 1); drawTop(); renderPanel(); }; });
     panel.querySelectorAll<HTMLButtonElement>('[data-ungift]').forEach(b => { b.onclick = () => { ui.pendingGifts = ui.pendingGifts.filter(g => g.to !== Number(b.dataset.ungift)); drawTop(); renderPanel(); }; });
   }
+  if (ui.selection?.kind === 'unit') { const id = ui.selection.id; panel.querySelectorAll<HTMLButtonElement>('[data-spread],[data-debate]').forEach(b => { b.onclick = () => {
+    const o = b.dataset.spread !== undefined ? { spread: Number(b.dataset.spread) } : { debate: Number(b.dataset.debate) }, cur = faithOrder.get(id);
+    if (cur && cur.spread === o.spread && cur.debate === o.debate) faithOrder.delete(id); else { faithOrder.set(id, o); paths.delete(id); goals.delete(id); }
+    renderPanel();
+  }; }); }
+  if (ui.selection?.kind === 'faith') panel.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach(b => { b.onclick = () => {
+    const unit = b.dataset.buy as 'missionary' | 'apostle', city = Number(b.dataset.buyCity), i = ui.pendingBuys.findIndex(x => x.unit === unit && x.city === city);
+    if (i >= 0) ui.pendingBuys.splice(i, 1); else ui.pendingBuys.push({ unit, city });
+    drawTop(); renderPanel();
+  }; });
   if (ui.selection?.kind === 'faith') panel.querySelectorAll<HTMLButtonElement>('[data-faith]').forEach(b => { b.onclick = () => {
     const what = b.dataset.faith as 'pantheon' | 'found', g = b.dataset.gift as Gift;
     ui.pendingFaith = ui.pendingFaith?.[what] === g ? null : { [what]: g }; drawTop(); renderPanel();

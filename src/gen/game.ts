@@ -14,7 +14,7 @@ import { applyBoosts } from './boosts';
 import { applyCiv6Civics } from './civ6civics';
 import { civ6Words } from './civ6words';
 import { applyCivTree } from './civtree';
-import { DEBT_TURNS, MINOR_PEACE, canFoundAt, workerDef, defaultTopic, earlyFighters, foundCity, revealAround, spawnUnit, placeStartUnits, setupDynasties, gridOf, pickCentre, spawnMonster, unitAt, victoryConditions, visibleTiles } from '../core/engine';
+import { DEBT_TURNS, MINOR_PEACE, canFoundAt, workerDef, religiousDefs, defaultTopic, earlyFighters, foundCity, revealAround, spawnUnit, placeStartUnits, setupDynasties, gridOf, pickCentre, spawnMonster, unitAt, victoryConditions, visibleTiles } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { Content, Domain, GameSettings, GameState, PlayerState, SettingChoice, Terrain, TreeShape } from '../core/types';
 import { type LandKind, MINOR_KINDS, BREADTH_RANGE, clampTree, DEFAULT_MECHANICS, DEFAULT_TREE, DEPTH_RANGE, FOOD_RANGE, MECHANIC_IDS, TICK_RANGE, DEFAULT_VICTORY, DOMINION_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SURPLUS_RANGE, STOCK_RANGE, SCIENCE_PCT_RANGE, CULTURE_BRANCHES_RANGE, DIPLO_TURNS_RANGE, WIN_IDS, type VictorySettings, DEFAULT_MONSTERS, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type MonsterSettings, resolveChoice, SEASON_RANGE, MAP_SIZE_RANGE, DRAFT_RANGE, DRAFT_POOL, DEFAULT_SEASON_LENGTH, type Mechanics, type ToggleChoice, CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, BASIC_UNITS_RANGE, WIDE_COST_RANGE, STRATEGIC_RANGE, CITY_STATES_RANGE, FREE_UNITS_RANGE, DEFAULT_EXPANSION, type ExpansionSettings } from '../core/types';
@@ -379,6 +379,8 @@ export function createGame(opts: NewGameOptions): GameState {
   if (setup.mechanics.boosts && setup.mechanics.science) content = applyBoosts(content, setup.mechanics, seed);
   // Workers: a Worker unit anyone can train, which raises works on the spot (added after everything else)
   if (setup.mechanics.workers && content.works && !Object.values(content.units).some(u => u.canWork)) content = { ...content, units: { ...content.units, worker: setup.mechanics.civPace ? { ...workerDef(), cost: 70 } : workerDef() } };
+  // Religious units (with Religion): the Missionary and the Apostle, bought with faith
+  if (setup.mechanics.theology && setup.mechanics.religion && !custom) content = { ...content, units: { ...content.units, ...religiousDefs() } };
   // One Power die: every unit's two dice become one, rolled to attack and to defend (after every other pass, the Worker too)
   if (setup.mechanics.onePower) content = applyOnePower(content);
   let map = generateMap(seed, opts.players.length, opts.shape, setup.mapSize);

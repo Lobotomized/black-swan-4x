@@ -87,3 +87,4 @@ export * from './mech/civ6diplo';
 export * from './mech/corps';
 export * from './mech/traderRoads';
 export * from './mech/tileWonders';
+export * from './mech/theology';

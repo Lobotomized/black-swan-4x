@@ -48,7 +48,7 @@ export function spawnUnit(state: GameState, owner: number, typeId: string, tile:
 /** The lowest-tier land fighters of the tree (no settlers, support units, ships or monsters), shuffled on a seed of their own. */
 export function earlyFighters(state: GameState, label: string): string[] {
   const c = state.content;
-  const fighters = Object.values(c.units).filter(u => !u.monster && !u.canFound && !u.canWork && !u.support && u.domain !== 'water' && u.id !== c.settler)
+  const fighters = Object.values(c.units).filter(u => !u.monster && !u.canFound && !u.canWork && !u.support && !u.religious && u.domain !== 'water' && u.id !== c.settler)
     .sort((a, b) => a.tier - b.tier || a.id.localeCompare(b.id));
   if (!fighters.length) return [];
   const low = fighters[0].tier;
