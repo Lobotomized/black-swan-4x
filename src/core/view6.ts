@@ -1,5 +1,6 @@
 // What a player sees of the Civilization VI options (districts and the rest), kept apart from view.ts.
 import { cityDistricts, districtAdjacency, districtCap, districtCost, districtDef, districtProblem, districtSites, districtsOn } from './mech/districts';
+import { loyaltyBreakdown, loyaltyOf, loyaltyOn, loyaltyShare, loyaltyWord } from './mech/loyalty';
 import type { City, GameState, PlayerState } from './types';
 import type { BuildOption, ViewCity, PlayerView } from './view';
 
@@ -33,4 +34,11 @@ export function cityDistrictsView(state: GameState, p: PlayerState, c: City, til
     const sites = why ? [] : districtSites(state, c, def.id, tiles, terr);
     opts.push({ id: `district:${def.id}`, label: `${def.name} (district)`, cost: districtCost(state, p, def.id), resources: {}, kind: 'district', food: 0, affordable: true, sites, blocked: why ?? (sites.length ? undefined : 'no free tile of this city\'s land fits it') });
   }
+}
+
+/** Loyalty (yours): the city's loyalty, its change each round in parts, and what it leaves of production. */
+export function cityLoyaltyView(state: GameState, c: City, terr: Int32Array, vc: ViewCity) {
+  if (!loyaltyOn(state)) return;
+  const l = loyaltyOf(c), b = loyaltyBreakdown(state, c, terr);
+  vc.loyalty = { now: l, change: b.total, parts: b.parts, word: loyaltyWord(l), share: loyaltyShare(l) };
 }

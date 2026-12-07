@@ -19,5 +19,6 @@ export function civ6Words(state: GameState): string {
   if (on('builderCharges') && Object.values(c.units).some(u => u.canWork)) parts.push('builder charges: a Worker raises a work in one round, using one of its 3 charges');
   const boosted = Object.values(c.knowledge).filter(k => k.boost);
   if (on('boosts') && boosted.length) parts.push(`Eurekas and Inspirations: ${boosted.length} discoveries each have a feat that makes them 40% cheaper to research`);
+  if (on('loyalty')) parts.push('loyalty: cities feel the pull of the citizens around them, and a city with none left declares for its neighbour');
   return parts.map(p => `; ${p}`).join('');
 }

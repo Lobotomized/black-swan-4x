@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activePlayer, buildBlocker, citiesOf, cityTiles, civDamage, districtAdjacency, districtCap, districtCost, districtProblem, districtSiteProblem, gridOf, ponderPowerOf,
-  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit,
+  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty,
 } from '../src/core/engine';
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import { MECHANIC_IDS, type GameState, type Mechanics, type ToggleChoice } from '../src/core/types';
@@ -247,4 +247,36 @@ describe('Civ 6 governments', () => {
     expect(Object.values(s.content.governments!.governments).some(g => g.model || g.civic)).toBe(false);
     expect(Object.values(s.content.governments!.cards).some(g => g.model || g.wild)).toBe(false);
   });
+});
+
+describe('Loyalty', () => {
+  it('pulls a small city toward the big foreign city beside it until it declares for it', () => {
+    const s = game6({ loyalty: true }, 6051);
+    expect(s.events[0].text).toContain('loyalty');
+    play(s, 3);
+    const cap0 = citiesOf(s, 0).find(c => c.capital)!, cap1 = citiesOf(s, 1).find(c => c.capital)!;
+    const g = gridOf(s);
+    const tile = [...g.neighbors(cap1.tile)].find(t => s.terrain[t] !== 'water' && s.terrain[t] !== 'mountains' && !Object.values(s.cities).some(c => c.tile === t))!;
+    const id = s.nextId++;
+    s.cities[id] = { ...structuredClone(cap0), id, tile, capital: false, name: 'Outpost', size: 1, build: null, progress: 0, loyalty: 3 };
+    cap1.size = 8; s.players[0].explored[tile] = true;
+    const b = loyaltyBreakdown(s, s.cities[id]);
+    expect(b.total).toBeLessThan(-3);
+    expect(b.parts[0]).toMatchObject({ label: 'foreign citizens nearby', amount: -20 });
+    expect(loyaltyBreakdown(s, cap0).parts.some(p => p.label === 'the capital' && p.amount === 8)).toBe(true);
+    expect(viewFor(s, 0).cities.find(c => c.id === id)?.loyalty).toMatchObject({ now: 3, share: 0 });
+    updateLoyalty(s, territory(s));
+    expect(s.cities[id].owner).toBe(1);
+    expect(s.cities[id].loyalty).toBe(50);
+    expect(s.events.some(e => /declared for/.test(e.text))).toBe(true);
+    cap0.loyalty = 0.5; cap0.size = 1; updateLoyalty(s, territory(s));
+    expect(cap0.owner).toBe(0);
+  }, 120000);
+  it('leaves no trace when off', () => {
+    const s = game6({}, 6051);
+    play(s, 40);
+    expect(Object.values(s.cities).some(c => c.loyalty !== undefined)).toBe(false);
+    expect(viewFor(s, 0).cities.some(c => c.loyalty)).toBe(false);
+    expect(s.events[0].text).not.toContain('loyalty');
+  }, 120000);
 });

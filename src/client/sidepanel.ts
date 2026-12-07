@@ -193,6 +193,7 @@ export function cityPanel(c: ViewCity): string {
     return h;
   }
   const build = cityBuild.has(c.id) ? cityBuild.get(c.id) : c.build;
+  if (c.loyalty) { const L = c.loyalty; h += `<p class="${L.share < 100 ? 'warn' : 'muted'}">Loyalty ${L.now}/100 (${esc(L.word)}${L.share < 100 ? `, ${L.share}% production` : ''}), ${L.change >= 0 ? '+' : ''}${L.change} a round${L.parts.length ? `: ${L.parts.map(x => `${esc(x.label)} ${x.amount >= 0 ? '+' : ''}${x.amount}`).join(', ')}` : ''}.</p>`; }
   if (c.districts) h += `<h3>Districts · ${c.districts.filter(d => !v.districts?.types[d.kind]?.housing).length} of ${c.districtCap} specialty</h3>${c.districts.length ? `<ul class="abilities">${c.districts.map(d => `<li><a href="#" data-card="district:${esc(d.kind)}">${DISTRICT_MARK[d.kind] ?? '▣'} ${esc(d.name)}</a>${d.gives ? `: +${d.amount} ${esc(d.gives)} from what lies beside it` : ''}</li>`).join('')}</ul>` : '<p class="muted">None yet: pick one below, then its tile.</p>'}`;
   if (c.extras?.length) h += `<h3>${v.works ? 'Works and neighbourhood' : 'Neighbourhood'}</h3><ul class="abilities">${c.extras.map(x => `<li>${esc(x.label)}: +${x.amount} ${esc(giveWord(v, x.gives))}</li>`).join('')}</ul>`;
   if (c.pop) h += popSection(c);
