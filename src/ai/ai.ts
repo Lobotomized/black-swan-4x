@@ -6,6 +6,7 @@ import { districtsOn, districtProblem, districtSites, districtAdjacency, maxHp, 
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
   civTechOn, civWorksOn, civFoodOn, civSupply, civRoadsOn, connectedCities, connectionGold, roadProblem, defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
+  envoysOn, freeEnvoys, envoysAt, envoyProblem, SUZERAIN_AT,
   governorsOn, freeTitles, GOVERNOR_MAX_RANK, type GovernorId,
   policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
 import { Rng } from '../core/rng';
@@ -170,6 +171,7 @@ function planOrders(state: GameState, pid: number): Orders {
   // ---------------- spells (Global Effects): one cast a turn, where it helps
   if (policiesOn(state)) { const pol = choosePolicy(state, p); if (pol) orders.policy = pol; }
   // City-states: gold where it wins or keeps friendship
+  if (envoysOn(state)) { const e = chooseEnvoys(state, p); if (e.length) orders.envoys = e; }
   if (cityStatesOn(state) && !savingForAgreement(state, p)) { const g = minorGifts(state, p); if (g.length) orders.gifts = g; }
   // City-states: a strong realm may take a weak one next door (not one it befriends, nor while it fights another)
   if (cityStatesOn(state) && !p.minor && state.turn > 50 && aimOf(state, p) !== 'culture' && !minorsOf(state).some(m => atWar(state, p.id, m.id))) {
@@ -1079,5 +1081,22 @@ function chooseGovernors(state: GameState, p: PlayerState): NonNullable<Orders['
   const taken = new Set(have.map(id => gs[id]?.city).filter((c): c is number => c !== undefined));
   const cities = citiesOf(state, p.id).filter(c => !taken.has(c.id)).sort((a, b) => Number(b.capital) - Number(a.capital) || (b.size ?? 1) - (a.size ?? 1) || a.id - b.id);
   for (const id of have) if (gs[id]?.city === undefined || state.cities[gs[id]!.city!]?.owner !== p.id) { const c = cities.shift(); if (c) out.push({ assign: { id, city: c.id } }); }
+  return out;
+}
+
+/** Envoys: each free envoy goes where it wins the most: a first envoy (a friend), the 3rd and 6th, or the lead (suzerain). */
+function chooseEnvoys(state: GameState, p: PlayerState): number[] {
+  const out: number[] = [];
+  const mine = new Map<number, number>();
+  for (let n = freeEnvoys(state, p); n > 0; n--) {
+    const best = minorsOf(state).filter(m => !envoyProblem(state, p, m.id)).map(m => {
+      const have = envoysAt(m, p.id) + (mine.get(m.id) ?? 0), rival = Math.max(0, ...Object.entries(m.minor!.envoys ?? {}).filter(([k]) => Number(k) !== p.id).map(([, v]) => v));
+      const lead = have + 1 >= SUZERAIN_AT && have + 1 > rival && !(m.minor!.ally === p.id);
+      const score = (have === 0 ? 3 : 0) + (have + 1 === 3 || have + 1 === 6 ? 2 : 0) + (lead ? 3 : 0) + (m.minor!.kind === 'militaristic' ? 0 : 0.5) - have * 0.1;
+      return { m, score };
+    }).sort((a, b) => b.score - a.score || a.m.id - b.m.id)[0];
+    if (!best) break;
+    out.push(best.m.id); mine.set(best.m.id, (mine.get(best.m.id) ?? 0) + 1);
+  }
   return out;
 }

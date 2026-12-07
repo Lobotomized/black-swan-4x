@@ -415,6 +415,8 @@ export function wirePanel() {
   if (ui.selection?.kind === 'minors') {
     panel.querySelectorAll<HTMLButtonElement>('[data-gift]').forEach(b => { b.onclick = () => { ui.pendingGifts.push({ to: Number(b.dataset.gift), gold: Number(b.dataset.gold) }); drawTop(); renderPanel(); }; });
     panel.querySelectorAll<HTMLButtonElement>('[data-minor-war]').forEach(b => { b.onclick = () => { const id = Number(b.dataset.minorWar); ui.pendingWar = ui.pendingWar.includes(id) ? ui.pendingWar.filter(x => x !== id) : [...ui.pendingWar, id]; renderPanel(); }; });
+    panel.querySelectorAll<HTMLButtonElement>('[data-envoy]').forEach(b => { b.onclick = () => { ui.pendingEnvoys.push(Number(b.dataset.envoy)); drawTop(); renderPanel(); }; });
+    panel.querySelectorAll<HTMLButtonElement>('[data-unenvoy]').forEach(b => { b.onclick = () => { const id = Number(b.dataset.unenvoy), i = ui.pendingEnvoys.lastIndexOf(id); if (i >= 0) ui.pendingEnvoys.splice(i, 1); drawTop(); renderPanel(); }; });
     panel.querySelectorAll<HTMLButtonElement>('[data-ungift]').forEach(b => { b.onclick = () => { ui.pendingGifts = ui.pendingGifts.filter(g => g.to !== Number(b.dataset.ungift)); drawTop(); renderPanel(); }; });
   }
   if (ui.selection?.kind === 'faith') panel.querySelectorAll<HTMLButtonElement>('[data-faith]').forEach(b => { b.onclick = () => {

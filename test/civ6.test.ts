@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activePlayer, buildBlocker, citiesOf, cityTiles, civDamage, districtAdjacency, districtCap, districtCost, districtProblem, districtSiteProblem, gridOf, ponderPowerOf,
-  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE,
+  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, suzerainOf, envoyGift, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE,
 } from '../src/core/engine';
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import { MECHANIC_IDS, type GameState, type Mechanics, type ToggleChoice } from '../src/core/types';
@@ -339,5 +339,35 @@ describe('Golden and dark ages', () => {
     expect(s.players.some(p => p.age)).toBe(false);
     expect(ev.some(e => e.kind === 'age')).toBe(false);
     expect(viewFor(s, 0).age).toBeUndefined();
+  }, 120000);
+});
+
+describe('Envoys', () => {
+  it('sends envoys, makes friends and suzerains, and gold buys nothing', () => {
+    const s = game6({ cityStates: true, envoys: true }, 6081, 3);
+    expect(s.events[0].text).toContain('envoys');
+    const ev = playAll(s, 60);
+    expect(problems(s)).toEqual([]);
+    const minors = s.players.filter(p => p.minor);
+    expect(minors.length).toBeGreaterThan(0);
+    expect(minors.some(m => Object.keys(m.minor!.envoys ?? {}).length)).toBe(true);
+    for (const m of minors) { expect(m.minor!.influence).toEqual({}); if (m.minor!.ally !== undefined) expect(suzerainOf(m)).toBe(m.minor!.ally); }
+    expect(ev.some(e => /sends an envoy/.test(e.text))).toBe(true);
+    const p = s.players[0], m = minors[0];
+    m.minor!.envoys = { [p.id]: 3 }; delete m.minor!.ally;
+    expect(suzerainOf(m)).toBe(p.id);
+    m.minor!.ally = p.id; m.minor!.envoys[1] = 3;
+    expect(suzerainOf(m)).toBe(p.id);
+    expect(envoyGift(m, p.id)).toBe(6);
+    const v = viewFor(s, 0).cityStates!;
+    expect(v.envoys).toBeDefined();
+    expect(v.goldOn).toBe(false);
+  }, 120000);
+  it('leaves no trace when off', () => {
+    const s = game6({ cityStates: true }, 6081, 3);
+    const ev = playAll(s, 40);
+    expect(s.players.some(p => p.minor?.envoys)).toBe(false);
+    expect(ev.some(e => /envoy/.test(e.text))).toBe(false);
+    expect(viewFor(s, 0).cityStates!.envoys).toBeUndefined();
   }, 120000);
 });

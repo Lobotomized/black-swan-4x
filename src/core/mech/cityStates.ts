@@ -6,6 +6,7 @@ import { canBuildUnit } from '../base/pondering';
 import { citiesOf } from '../base/world';
 import { goldOn } from '../mech/gold';
 import { cultureOn } from '../mech/lanes';
+import { envoyGift, envoysOn, suzerainOf } from '../mech/envoys';
 import { defineMechanic } from '../rules';
 import type { GameState, MinorKind, PlayerState } from '../types';
 
@@ -23,6 +24,7 @@ export const influenceOf = (m: PlayerState, pid: number) => m.minor?.influence[p
 /** A realm's standing with a city-state: 0 nothing, 1 friend, 2 ally. */
 export function standing(m: PlayerState, pid: number): 0 | 1 | 2 {
   if (!m.minor || !m.alive) return 0;
+  if (m.minor.envoys) return m.minor.ally === pid ? 2 : (m.minor.envoys[pid] ?? 0) >= 1 ? 1 : 0; // Envoys
   return m.minor.ally === pid ? 2 : influenceOf(m, pid) >= FRIEND_AT ? 1 : 0;
 }
 export type MinorGift = 'culture' | 'thought' | 'production' | 'gold' | 'units';
@@ -33,7 +35,7 @@ export function minorGiftKind(state: GameState, kind: MinorKind): MinorGift {
 /** What a realm gains of one kind from its city-state friends and allies each turn (2 a friend, 4 an ally). */
 export function minorBonus(state: GameState, p: PlayerState, g: MinorGift): number {
   if (!cityStatesOn(state) || p.minor) return 0;
-  return minorsOf(state).reduce((s, m) => s + (minorGiftKind(state, m.minor!.kind) === g ? 2 * standing(m, p.id) : 0), 0);
+  return minorsOf(state).reduce((s, m) => s + (minorGiftKind(state, m.minor!.kind) === g ? (m.minor!.envoys ? envoyGift(m, p.id) : 2 * standing(m, p.id)) : 0), 0);
 }
 /** City-states: a realm goes to war with one. Its influence there is lost; the city-state offers peace after 10 turns. */
 export const MINOR_WAR_TURNS = 10;
@@ -49,13 +51,14 @@ export function warOnMinor(state: GameState, p: PlayerState, to: number) {
   const m = state.players[to];
   delete p.truces[to]; delete m.truces[p.id];
   delete m.minor!.influence[p.id];
+  if (m.minor!.envoys) delete m.minor!.envoys[p.id]; // Envoys: recalled
   (m.minor!.foes ??= {})[p.id] = state.turn + MINOR_WAR_TURNS;
   event(state, 'war', `${p.name} goes to war with the city-state ${m.name}.`, [], citiesOf(state, to)[0]?.tile);
 }
 /** Gold given to a city-state: influence, then friendship. */
 export function giveToMinor(state: GameState, p: PlayerState, to: number, gold: number) {
   const m = state.players[to];
-  if (!goldOn(state) || !m?.minor || !m.alive || p.minor || p.wild || gold < GOLD_PER_INFLUENCE || (p.gold ?? 0) < gold || atWar(state, p.id, to)) return;
+  if (!goldOn(state) || envoysOn(state) || !m?.minor || !m.alive || p.minor || p.wild || gold < GOLD_PER_INFLUENCE || (p.gold ?? 0) < gold || atWar(state, p.id, to)) return;
   p.gold = (p.gold ?? 0) - gold;
   m.minor.influence[p.id] = influenceOf(m, p.id) + Math.floor(gold / GOLD_PER_INFLUENCE);
   event(state, 'minor', `${p.name} gives ${gold} gold to ${m.name}: influence ${m.minor.influence[p.id]}.`, [p.id]);
@@ -68,9 +71,20 @@ export function updateCityStates(state: GameState) {
       const pid = Number(k); delete m.minor!.foes![pid];
       if (state.players[pid]?.alive) { state.players[pid].truces[m.id] = MINOR_PEACE; m.truces[pid] = MINOR_PEACE; event(state, 'peace', `${m.name} makes peace with ${state.players[pid].name}.`, [pid], city?.tile); }
     }
-    for (const r of state.routes ?? []) if (state.cities[r.to]?.owner === m.id && !state.players[r.owner]?.minor) inf[r.owner] = (inf[r.owner] ?? 0) + 2;
-    if (city?.faith !== undefined && state.players[city.faith] && !state.players[city.faith].minor) inf[city.faith] = (inf[city.faith] ?? 0) + 1;
+    if (envoysOn(state)) {
+      // Envoys: no influence; the suzerain is the realm with the most envoys
+      const env = (m.minor!.envoys ??= {});
+      for (const k of Object.keys(env)) if (!state.players[Number(k)]?.alive) delete env[Number(k)];
+      const was = m.minor!.ally, ally = suzerainOf(m);
+      if (ally !== was) {
+        if (ally === undefined) delete m.minor!.ally; else m.minor!.ally = ally;
+        event(state, 'minor', ally !== undefined ? `${state.players[ally].name} is now the suzerain of ${m.name}.` : `${m.name} has no suzerain any more.`, [...(ally !== undefined ? [ally] : []), ...(was !== undefined ? [was] : [])], city?.tile);
+      }
+    }
+    if (!envoysOn(state)) for (const r of state.routes ?? []) if (state.cities[r.to]?.owner === m.id && !state.players[r.owner]?.minor) inf[r.owner] = (inf[r.owner] ?? 0) + 2;
+    if (!envoysOn(state) && city?.faith !== undefined && state.players[city.faith] && !state.players[city.faith].minor) inf[city.faith] = (inf[city.faith] ?? 0) + 1;
     for (const k of Object.keys(inf)) { const pid = Number(k); inf[pid] = Math.min(MAX_INFLUENCE, Math.max(0, inf[pid] - 1)); if (!inf[pid] || !state.players[pid]?.alive) delete inf[pid]; }
+    if (envoysOn(state)) { militaristicGifts(state, m, Object.keys(m.minor!.envoys ?? {}).map(Number)); continue; }
     const top = Object.entries(inf).map(([k, v]) => [Number(k), v] as [number, number]).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
     const was = m.minor!.ally;
     const keep = was !== undefined && (inf[was] ?? 0) >= ALLY_AT && (inf[was] ?? 0) >= (top?.[1] ?? 0);
@@ -79,17 +93,20 @@ export function updateCityStates(state: GameState) {
       if (ally === undefined) delete m.minor!.ally; else m.minor!.ally = ally;
       event(state, 'minor', ally !== undefined ? `${state.players[ally].name} is now the ally of ${m.name}.` : `${m.name} has no ally any more.`, [...(ally !== undefined ? [ally] : []), ...(was !== undefined ? [was] : [])], city?.tile);
     }
-    // militaristic: a fighter for every friend now and then, at its capital
-    if (m.minor!.kind === 'militaristic') for (const pid of Object.keys(inf).map(Number).sort((a, b) => a - b)) {
-      const st = standing(m, pid);
-      if (!st || state.turn % (st === 2 ? 6 : 12) !== 0) continue;
-      const p = state.players[pid], cap = citiesOf(state, pid).find(c => c.capital);
-      const type = Object.values(state.content.units).filter(d => !d.monster && !d.canFound && !d.canWork && !d.support && d.domain === 'land' && canBuildUnit(state, p, d.id)).sort((a, b) => b.tier - a.tier || a.cost - b.cost || a.id.localeCompare(b.id))[0];
-      const t = cap && type ? spawnTile(state, cap, type, pid) : undefined;
-      if (t === undefined || !type) continue;
-      spawnUnit(state, pid, type.id, t);
-      event(state, 'minor', `${m.name} sends ${p.name} a ${type.name}.`, [pid], t);
-    }
+    militaristicGifts(state, m, Object.keys(inf).map(Number));
+  }
+}
+/** Militaristic city-states: a fighter for every friend now and then (every 6 turns for the ally), at its capital. */
+function militaristicGifts(state: GameState, m: PlayerState, ids: number[]) {
+  if (m.minor!.kind === 'militaristic') for (const pid of [...ids].sort((a, b) => a - b)) {
+    const st = standing(m, pid);
+    if (!st || state.turn % (st === 2 ? 6 : 12) !== 0) continue;
+    const p = state.players[pid], cap = citiesOf(state, pid).find(c => c.capital);
+    const type = Object.values(state.content.units).filter(d => !d.monster && !d.canFound && !d.canWork && !d.support && d.domain === 'land' && canBuildUnit(state, p, d.id)).sort((a, b) => b.tier - a.tier || a.cost - b.cost || a.id.localeCompare(b.id))[0];
+    const t = cap && type ? spawnTile(state, cap, type, pid) : undefined;
+    if (t === undefined || !type) continue;
+    spawnUnit(state, pid, type.id, t);
+    event(state, 'minor', `${m.name} sends ${p.name} a ${type.name}.`, [pid], t);
   }
 }
 defineMechanic({

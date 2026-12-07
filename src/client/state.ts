@@ -34,6 +34,8 @@ export const ui = {
   pendingFaith: null as { pantheon?: Gift; found?: Gift } | null,
   /** City-states: gold to give this turn */
   pendingGifts: [] as { to: number; gold: number }[],
+  /** Envoys: the city-states to send an envoy to this turn */
+  pendingEnvoys: [] as number[],
   /** City-states: the ones to go to war with this turn */
   pendingWar: [] as number[],
   aiming: null as string | null,

@@ -22,5 +22,6 @@ export function civ6Words(state: GameState): string {
   if (on('loyalty')) parts.push('loyalty: cities feel the pull of the citizens around them, and a city with none left declares for its neighbour');
   if (on('governors')) parts.push('governors: seven governors, appointed and promoted with titles earned by learning, each running a city');
   if (on('ages')) parts.push('golden and dark ages: historic moments earn era score, judged as each new era begins');
+  if (on('envoys') && on('cityStates')) parts.push('envoys: city-states are won with envoys (one every 8 rounds), and the most envoys makes a suzerain');
   return parts.map(p => `; ${p}`).join('');
 }
