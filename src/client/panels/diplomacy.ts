@@ -17,7 +17,7 @@ export function termsText(t: DealTerms | undefined): string {
 export function draftText(o: Extract<DiploOrder, { kind: 'offer' }>): string {
   const bits: string[] = [];
   if (o.peace) bits.push(`peace for ${o.peace} turns`);
-  if (o.pact) bits.push(({ borders: 'open borders', research: 'a research agreement', defense: 'a defensive pact' } as const)[o.pact]);
+  if (o.pact) bits.push(({ borders: 'open borders', research: 'a research agreement', defense: 'a defensive pact', alliance: 'an alliance' } as const)[o.pact]);
   if (termsText(o.give)) bits.push(`you give ${termsText(o.give)}`);
   if (termsText(o.take)) bits.push(`they give ${termsText(o.take)}`);
   return bits.join('; ');
@@ -27,6 +27,13 @@ export function diploPanel(): string {
   const name = (id: number) => `<b style="color:${v.players[id].color}">${esc(v.players[id].name)}</b>`;
   const parts = [d.parts.peace && 'peace', d.parts.trade && 'resources', d.parts.lore && 'discoveries', d.rivals.some(r => r.pacts) && 'agreements'].filter(Boolean).join(', ');
   let h = `<h2>Diplomacy</h2><div class="meta">in this match you can deal in ${parts}</div>`;
+  const c6 = v.civ6Diplo;
+  if (c6) {
+    const nm = (id: number) => esc(v.players[id]?.name ?? 'a realm');
+    if (c6.grievances?.length) h += `<h3>Grievances</h3><ul class="abilities">${c6.grievances.map(g => `<li>${nm(g.id)}: you hold ${g.mine}${g.mine >= c6.casusBelliAt! ? ' (a casus belli: +10% attacking them)' : ''}; they hold ${g.theirs}${g.theirs >= c6.casusBelliAt! ? ' (a casus belli against you)' : ''}.</li>`).join('')}</ul>`;
+    if (c6.alliances?.length) h += `<h3>Alliances</h3><ul class="abilities">${c6.alliances.map(a => `<li>${nm(a.id)}: level ${a.level}, until turn ${a.until}.</li>`).join('')}</ul>`;
+    if (c6.emergencies?.length) h += `<h3>Emergencies</h3><ul class="abilities">${c6.emergencies.map(e => `<li>Against ${nm(e.target)} for ${esc(e.city)}, until turn ${e.until}${e.member ? ' (you are in it: +10% attacking them)' : ''}.</li>`).join('')}</ul>`;
+  }
   h += `<h3>Offers to you</h3>`;
   if (!d.incoming.length) h += `<p class="muted">None this turn.</p>`;
   for (const x of d.incoming) {

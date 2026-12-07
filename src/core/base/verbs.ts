@@ -30,7 +30,7 @@ export function startOfTurnUpkeep(state: GameState) {
   const t = state.turn;
   for (const u of Object.values(state.units)) {
     if (u.expires !== undefined && u.expires <= t) { killUnit(state, u); continue; }
-    for (const d of [u.attack, u.defense]) for (let i = d.length - 1; i >= 0; i--) if (d[i].until !== undefined && d[i].until! <= t) d.splice(i, 1);
+    for (const d of [u.attack, u.defense]) for (let i = d.length - 1; i >= 0; i--) if (d[i].until !== undefined && d[i].until! <= t && d.length > 1) d.splice(i, 1); // (a die keeps at least one face)
   }
   if (state.fog) state.fog = state.fog.filter(f => f.until > t);
   if (state.watches) state.watches = state.watches.filter(w => w.until > t);

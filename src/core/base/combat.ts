@@ -19,6 +19,7 @@ import { gainXp } from '../mech/promotions';
 import { razeCity, razeOn } from '../mech/razeCities';
 import { breachOf } from '../mech/siege';
 import { aidOf, escortsOf, supportOn } from '../mech/support';
+import { runHooks } from '../rules';
 import { fortifyOf } from '../mech/works';
 import { type BattleMod, battleMods as sumBattleMods } from '../rules';
 import type { City, Die, DieKind, Face, GameState, Unit } from '../types';
@@ -490,6 +491,7 @@ export function cityAssault(state: GameState, u: Unit, city: City, prev: number)
     return false;
   }
   u.tile = city.tile;
+  runHooks(state, 'cityTaken', city, pd.id, u.owner);
   if (razeOn(state)) {
     // Taken cities are destroyed: the city burns; a fallen capital (with Conquest) still ends its realm
     const fallen = city.capital && conquestOn(state) && !civDominationOn(state);

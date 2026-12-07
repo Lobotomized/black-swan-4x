@@ -138,7 +138,7 @@ export function cleanDiplomacy(x: unknown): DiploOrder[] {
     const o = raw as Record<string, unknown>;
     if ((o.kind === 'accept' || o.kind === 'decline') && int(o.deal) !== undefined) out.push({ kind: o.kind, deal: int(o.deal)! });
     else if (o.kind === 'offer' && int(o.to) !== undefined) {
-      const pact = typeof o.pact === 'string' && (PACT_KINDS as string[]).includes(o.pact) ? o.pact as PactKind : undefined;
+      const pact = typeof o.pact === 'string' && ([...PACT_KINDS, 'alliance'] as string[]).includes(o.pact) ? o.pact as PactKind : undefined;
       out.push({ kind: 'offer', to: int(o.to)!, peace: int(o.peace), ...(pact ? { pact } : {}), give: terms(o.give), take: terms(o.take) });
     }
   }

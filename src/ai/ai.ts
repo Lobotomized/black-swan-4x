@@ -6,6 +6,7 @@ import { districtsOn, districtProblem, districtSites, districtAdjacency, maxHp, 
   visibleTiles,
   unitSeenBy, atWar, anyDiplomacy, dealProblem, diploOn, knownResources,
   civTechOn, civWorksOn, civFoodOn, civSupply, civRoadsOn, connectedCities, connectionGold, roadProblem, defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
+  alliancesOn, casusBelli,
   envoysOn, freeEnvoys, envoysAt, envoyProblem, SUZERAIN_AT,
   governorsOn, freeTitles, GOVERNOR_MAX_RANK, type GovernorId,
   policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
@@ -1018,6 +1019,7 @@ function pactWorth(state: GameState, p: PlayerState, other: number, kind: PactKi
   const me = might(state, p.id), them = might(state, other);
   if (kind === 'research') return (p.gold ?? 0) >= researchAgreementCost(state, p.id, other) + 40 ? 4 : -2;
   if (kind === 'borders') return me > them * 1.5 ? -3 : 2; // a realm eyeing the other's land keeps its own counsel
+  if (kind === 'alliance' && casusBelli(state, p.id, other)) return -9; // Grievances: no alliance with whoever wronged it
   // a defensive pact: worth it against a foe both are at war with, or beside a stronger friend
   const sharedFoe = state.players.some(q => q.alive && !q.minor && !q.wild && q.id !== p.id && q.id !== other && atWar(state, p.id, q.id) && atWar(state, other, q.id) && might(state, q.id) > me * 0.8);
   return sharedFoe || them > me * 1.3 ? 3 : -1;
@@ -1031,7 +1033,7 @@ function diplomacy(state: GameState, p: PlayerState, losing: boolean): DiploOrde
     if (dealProblem(state, d)) { out.push({ kind: 'decline', deal: d.id }); continue; }
     const stronger = might(state, d.from) > might(state, p.id);
     let v = termsWorth(state, p, d.give, true, stronger) - termsWorth(state, p, d.take, false, stronger);
-    if (d.peace) v += peaceWorth(state, p.id, d.from, losing);
+    if (d.peace) v += casusBelli(state, p.id, d.from) ? -99 : peaceWorth(state, p.id, d.from, losing); // Grievances: no peace with whoever wronged it
     if (d.pact) v += pactWorth(state, p, d.from, d.pact);
     out.push(v >= 0 ? { kind: 'accept', deal: d.id } : { kind: 'decline', deal: d.id });
   }
@@ -1064,6 +1066,8 @@ function diplomacy(state: GameState, p: PlayerState, losing: boolean): DiploOrde
       const pact = PACT_KINDS.filter(k => k !== 'borders' || (state.turn + p.id) % 12 < 6).find(k => !pactProblem(state, p, rival, k, war ? 10 : undefined) && pactWorth(state, p, rival.id, k) + Math.min(0, calm) > 0);
       if (pact) { offer.pact = pact; if (war) offer.peace = 10; }
     }
+    // Alliances: with a realm at peace, against a shared foe or beside a stronger friend
+    if (alliancesOn(state) && !offer.pact && !offer.give?.resources && !offer.give?.knowledge && !atWar(state, p.id, rival.id) && !pactProblem(state, p, rival, 'alliance') && pactWorth(state, p, rival.id, 'alliance') > 0) offer.pact = 'alliance';
     if (offer.peace || offer.pact || offer.give?.resources || offer.give?.knowledge) out.push(offer);
   }
   return out;

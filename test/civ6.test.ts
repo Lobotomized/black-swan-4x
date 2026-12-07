@@ -2,9 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   activePlayer, buildBlocker, citiesOf, cityTiles, civDamage, districtAdjacency, districtCap, districtCost, districtProblem, districtSiteProblem, gridOf, ponderPowerOf,
-  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, suzerainOf, envoyGift, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE,
+  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, suzerainOf, envoyGift, grievanceAgainst, casusBelli, pactProblem, signPact, alliesOf, allianceLevel, visibleTiles, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE,
 } from '../src/core/engine';
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
+import { runHooks } from '../src/core/rules';
 import { MECHANIC_IDS, type GameState, type Mechanics, type ToggleChoice } from '../src/core/types';
 import { createGame } from '../src/gen/game';
 import { validateContent } from '../src/gen/content';
@@ -369,5 +370,41 @@ describe('Envoys', () => {
     expect(s.players.some(p => p.minor?.envoys)).toBe(false);
     expect(ev.some(e => /envoy/.test(e.text))).toBe(false);
     expect(viewFor(s, 0).cityStates!.envoys).toBeUndefined();
+  }, 120000);
+});
+
+describe('Grievances, alliances and emergencies', () => {
+  it('takes a city: grievances, a casus belli and an emergency; alliances share sight and wars', () => {
+    const s = game6({ peace: true, grievances: true, alliances: true, emergencies: true }, 6091, 3);
+    expect(s.events[0].text).toMatch(/grievances.*alliances.*emergencies/);
+    play(s, 3);
+    const [a, b, c] = s.players;
+    const capB = citiesOf(s, b.id).find(x => x.capital)!;
+    runHooks(s, 'cityTaken', capB, b.id, a.id);
+    expect(grievanceAgainst(b, a.id)).toBe(40);
+    expect(casusBelli(s, b.id, a.id)).toBe(true);
+    expect(s.emergencies).toEqual([{ target: a.id, city: capB.id, until: s.turn + 30, members: [b.id, c.id] }]);
+    // an alliance between b and c: sight is shared
+    const until = s.turn + 30;
+    b.truces[c.id] = until; c.truces[b.id] = until;
+    expect(pactProblem(s, b, c, 'alliance')).toBeNull();
+    signPact(s, b, c, 'alliance');
+    expect(alliesOf(s, b.id)).toEqual([c.id]);
+    expect(allianceLevel(s, b.id, c.id)).toBe(1);
+    const capC = citiesOf(s, c.id).find(x => x.capital)!;
+    expect(visibleTiles(s, b.id).has(capC.tile)).toBe(true);
+    expect(viewFor(s, b.id).civ6Diplo).toMatchObject({ alliances: [{ id: c.id, level: 1 }], emergencies: [{ target: a.id, member: true }] });
+    const ev = playAll(s, 40);
+    expect(problems(s)).toEqual([]);
+    expect(ev.some(e => e.kind === 'emergency')).toBe(true);
+  }, 120000);
+  it('leaves no trace when off', () => {
+    const s = game6({ peace: true }, 6091, 3);
+    const ev = playAll(s, 40);
+    expect(s.players.some(p => p.grievances)).toBe(false);
+    expect(s.emergencies).toBeUndefined();
+    expect((s.pacts ?? []).some(x => x.kind === 'alliance')).toBe(false);
+    expect(ev.some(e => e.kind === 'grievance' || e.kind === 'emergency')).toBe(false);
+    expect(viewFor(s, 0).civ6Diplo).toBeUndefined();
   }, 120000);
 });

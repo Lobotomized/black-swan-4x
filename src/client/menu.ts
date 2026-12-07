@@ -178,7 +178,7 @@ export function showMenu() {
     <section class="menu-sec"><h2>Diplomacy</h2>
       <div class="setting"><div class="setting-head"><span class="setting-title">Quick pick</span><span class="setting-help">Each part below is its own On / Off / Random.</span></div>
         <div class="chips"><button class="chip-opt" data-diplo="true">All on</button><button class="chip-opt" data-diplo="false">All off</button><button class="chip-opt" data-diplo="random">Random subset</button></div></div>
-      ${toggleRow('peace')}${toggleRow('trade')}${toggleRow('lore')}${toggleRow('civPacts')}
+      ${toggleRow('peace')}${toggleRow('trade')}${toggleRow('lore')}${toggleRow('civPacts')}${toggleRow('grievances')}${toggleRow('alliances')}${toggleRow('emergencies')}
     </section>
     <section class="menu-sec"><h2>Monsters</h2>
       <div class="setting-help">Roaming beasts belong to no one. They wander near their lairs and attack nearby units. With any of them on, abilities deal with them: hunt them better (bane), tame one you beat (tame), keep them off your land (ward), call one over to your side (beckon), turn them on your rivals so they hunt their units and raid their cities (rouse), and gain thought for each one slain (bounty).</div>

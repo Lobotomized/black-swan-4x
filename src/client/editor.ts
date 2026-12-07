@@ -189,7 +189,7 @@ const MECH_GROUPS: [string, (keyof Mechanics)[]][] = [
   ['Map and world', ['civTerrain', 'civPace', 'civBuildings', 'civWorks', 'civWonders', 'strategic', 'fog', 'twoWorlds', 'ruins', 'naturalWonders', 'seasons', 'monstersLand', 'monstersWater', 'monstersAmphibious']],
   ['Knowledge', ['evenEras', 'bundles', 'strictOrder', 'openTree', 'science', 'civTech', 'civTree', 'boosts', 'civ6Civics', 'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'spells', 'cultureTree', 'magicTree']],
   ['Cities', ['food', 'population', 'civGrowth', 'civFood', 'borderGrowth', 'production', 'works', 'workers', 'builderCharges', 'neighbourhood', 'districts', 'wonders', 'policies', 'governments', 'civ6Governments', 'civics', 'characters', 'gold', 'civUpkeep', 'civDeficit', 'housing', 'amenities', 'loyalty', 'governors', 'ages', 'happiness', 'tradeRoutes', 'greatPeople', 'religion', 'cityStates', 'envoys']],
-  ['Diplomacy', ['peace', 'trade', 'lore', 'civPacts']],
+  ['Diplomacy', ['peace', 'trade', 'lore', 'civPacts', 'grievances', 'alliances', 'emergencies']],
   ['Victory', ['winConquest', 'winDominion', 'winCentre', 'winScore', 'winFood', 'winStock', 'winScience', 'winCulture', 'winDiplo', 'worldCongress']],
 ];
 function rulesTab(): string {

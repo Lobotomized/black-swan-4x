@@ -2,6 +2,7 @@
 import { event, mechanicOn } from '../base/helpers';
 import { atWar } from '../base/movement';
 import { civTechId } from '../mech/civTechYields';
+import { allianceProblem } from '../mech/civ6diplo';
 import { PEACE_COOLDOWN } from '../mech/diplomacy';
 import { goldOn } from '../mech/gold';
 import { researchCost, researchable } from '../mech/science';
@@ -17,8 +18,8 @@ import type { GameState, Pact, PactKind, PlayerState, Unit } from '../types';
  */
 export const civPactsOn = (state: GameState) => mechanicOn(state, 'civPacts') && !!state.content.knowledge.cv0?.model;
 export const PACT_KINDS: PactKind[] = ['borders', 'research', 'defense'];
-export const PACT_TECH: Record<PactKind, string> = { borders: 'Writing', research: 'Philosophy', defense: 'Chivalry' };
-export const PACT_NAME: Record<PactKind, string> = { borders: 'Open borders', research: 'A research agreement', defense: 'A defensive pact' };
+export const PACT_TECH: Record<PactKind, string> = { borders: 'Writing', research: 'Philosophy', defense: 'Chivalry', alliance: '' };
+export const PACT_NAME: Record<PactKind, string> = { borders: 'Open borders', research: 'A research agreement', defense: 'A defensive pact', alliance: 'An alliance' };
 export const PACT_TURNS = 30;
 export const pactBetween = (state: GameState, a: number, b: number, kind: PactKind) =>
   (state.pacts ?? []).find(x => x.kind === kind && ((x.a === a && x.b === b) || (x.a === b && x.b === a)) && x.until > state.turn);
@@ -35,6 +36,7 @@ export function researchAgreementCost(state: GameState, a: number, b: number): n
 }
 /** Can these two sign this agreement now? (peace: a peace signed in the same deal) */
 export function pactProblem(state: GameState, a: PlayerState, b: PlayerState, kind: PactKind, peace?: number): string | null {
+  if (kind === 'alliance') return allianceProblem(state, a, b, peace); // Alliances
   if (!civPactsOn(state)) return 'agreements are off in this match';
   if (!PACT_KINDS.includes(kind)) return 'unknown agreement';
   const tech = civTechId(state, PACT_TECH[kind]);
@@ -49,7 +51,7 @@ export function pactProblem(state: GameState, a: PlayerState, b: PlayerState, ki
 export function signPact(state: GameState, a: PlayerState, b: PlayerState, kind: PactKind) {
   const until = state.turn + PACT_TURNS;
   if (kind === 'research') { const cost = researchAgreementCost(state, a.id, b.id); a.gold = (a.gold ?? 0) - cost; b.gold = (b.gold ?? 0) - cost; }
-  (state.pacts ??= []).push({ kind, a: a.id, b: b.id, until });
+  (state.pacts ??= []).push({ kind, a: a.id, b: b.id, until, ...(kind === 'alliance' ? { since: state.turn } : {}) });
   // an agreement keeps the peace while it holds
   if (!(a.truces[b.id] >= until)) { a.truces[b.id] = until; b.truces[a.id] = until; }
   a.truceCooldown[b.id] = b.truceCooldown[a.id] = Math.max(a.truceCooldown[b.id] ?? 0, until + PEACE_COOLDOWN);
@@ -78,7 +80,7 @@ export function upkeepPacts(state: GameState) {
 export function callAllies(state: GameState, attacker: number, defender: number) {
   if (!state.pacts?.length || attacker === defender) return;
   for (const x of state.pacts) {
-    if (x.kind !== 'defense' || x.until <= state.turn || (x.a !== defender && x.b !== defender)) continue;
+    if ((x.kind !== 'defense' && x.kind !== 'alliance') || x.until <= state.turn || (x.a !== defender && x.b !== defender)) continue;
     const ally = x.a === defender ? x.b : x.a;
     if (ally === attacker || !atWar(state, attacker, defender)) continue;
     const p = state.players[attacker], q = state.players[ally];

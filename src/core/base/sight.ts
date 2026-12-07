@@ -1,4 +1,5 @@
 // The core game: sight. Split from engine.ts; engine.ts re-exports everything.
+import { alliesOf } from '../mech/civ6diplo';
 import { FOOD_PASSIVE } from '../base/effects';
 import { gridOf, unitAt } from '../base/helpers';
 import { citiesOf, cityAt, passives, unitsOf } from '../base/world';
@@ -26,6 +27,12 @@ export function citySight(state: GameState, c: City): number {
 export const isBlind = (state: GameState, u: Unit) => fogOn(state) && (u.blindUntil ?? 0) > state.turn;
 export const isVeiled = (state: GameState, u: Unit) => fogOn(state) && passives(state, u.type, 'veil').length > 0;
 export function visibleTiles(state: GameState, playerId: number): Set<number> {
+  const vis = ownVisibleTiles(state, playerId);
+  // Alliances: allies see what each other sees
+  for (const a of alliesOf(state, playerId)) for (const t of ownVisibleTiles(state, a)) vis.add(t);
+  return vis;
+}
+function ownVisibleTiles(state: GameState, playerId: number): Set<number> {
   const grid = gridOf(state);
   if (!fogOn(state)) return new Set(Array.from({ length: grid.size }, (_, i) => i));
   const vis = new Set<number>();

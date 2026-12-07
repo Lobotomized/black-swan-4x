@@ -23,5 +23,8 @@ export function civ6Words(state: GameState): string {
   if (on('governors')) parts.push('governors: seven governors, appointed and promoted with titles earned by learning, each running a city');
   if (on('ages')) parts.push('golden and dark ages: historic moments earn era score, judged as each new era begins');
   if (on('envoys') && on('cityStates')) parts.push('envoys: city-states are won with envoys (one every 8 rounds), and the most envoys makes a suzerain');
+  if (on('grievances')) parts.push('grievances: taking a realm\'s city earns its grievances, and 20 of them are a casus belli');
+  if (on('alliances')) parts.push('alliances: realms at peace may ally for 30 turns, sharing sight and wars');
+  if (on('emergencies')) parts.push('emergencies: taking a capital or a city-state calls the world against the taker');
   return parts.map(p => `; ${p}`).join('');
 }

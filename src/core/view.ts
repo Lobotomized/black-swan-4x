@@ -5,7 +5,7 @@ import { fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoic
   spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
-  resourceIncome, foodBreakdown, foodOn, civFoodOn, civSupply, civRoadsOn, roadProblem, ROAD_WORKS, ROAD_COST, RAIL_COST, civWorkerActionsOn, clearingAt, builderChargesOn, chargesLeft, boostsOn, boostView, governorsOn, governorsView, agesOn, ageView, envoysOn, freeEnvoys, envoysAt, envoyProblem, ENVOY_EVERY, clearProblem, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
+  resourceIncome, foodBreakdown, foodOn, civFoodOn, civSupply, civRoadsOn, roadProblem, ROAD_WORKS, ROAD_COST, RAIL_COST, civWorkerActionsOn, clearingAt, builderChargesOn, chargesLeft, boostsOn, boostView, governorsOn, governorsView, agesOn, ageView, alliancesOn, civ6DiploView, grievancesOn, emergenciesOn, envoysOn, freeEnvoys, envoysAt, envoyProblem, ENVOY_EVERY, clearProblem, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
   seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, borderGrowthOn, borderNeed, borderCulture, minorWarProblem, atWar, cityStatesOn, GOLD_PER_INFLUENCE, FRIEND_AT, ALLY_AT, minorGiftKind, influenceOf, standing, religionOn, CONVERT_AT, faithIncome, PANTHEON_COST, FOUND_COST, MISSION_COST, giftsOpen, GIFT_WORDS, faithProblem, religionsFounded, maxReligions, followersOf, greatPeopleOn, greatRates, greatNeed, GREAT_NAMES, greatText, workersOn, workerProblem, routeYield, TRADE_COST, tradeCost, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, civDeficitOn, DEBT_TURNS, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, civPactsOn, PACT_KINDS, PACT_NAME, pactBetween, pactProblem, researchAgreementCost, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer, movesLeftNow,
 } from './engine';
@@ -319,6 +319,8 @@ export interface PlayerView {
     rivals: { realm: string; color: string; name: string; age: number; house: string; stats: number[]; traits: string[] }[];
   };
   /** Civics (null when off): where you stand on each axis and what each pole brings, the decisions open now, and those settled */
+  /** Grievances, alliances and emergencies (each absent when its option is off) */
+  civ6Diplo?: ReturnType<typeof civ6DiploView>;
   /** Golden and dark ages (absent when off) */
   age?: ReturnType<typeof ageView>;
   /** Governors (absent when off) */
@@ -726,6 +728,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     civics: civicsOn(state) ? civicsView(state, p) : null,
     ...(governorsOn(state) ? { governors: governorsView(state, p) } : {}),
     ...(agesOn(state) ? { age: ageView(state, p) } : {}),
+    ...(grievancesOn(state) || alliancesOn(state) || emergenciesOn(state) ? { civ6Diplo: civ6DiploView(state, p) } : {}),
     dynasty: charactersOn(state) && rulerOf(state, p) ? dynastyView(state, p) : null,
     lanes: lanesOf(state).slice(1).map(l => laneView(state, p, l as 'culture' | 'magic')),
     ...(actionPointsOn(state) ? { ap: actionPoints(state, p) } : {}),
@@ -976,7 +979,7 @@ function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
       resources: knownResources(state, x).filter(r => mine.has(r)).map(r => ({ id: r, name: state.content.resources[r].name })),
       theirLore: diploOn(state, 'lore') ? lore(x.known.filter(id => !p.known.includes(id))) : [],
       myLore: diploOn(state, 'lore') ? lore(p.known.filter(id => !x.known.includes(id))) : [],
-      ...(civPactsOn(state) ? { pacts: PACT_KINDS.map(kind => ({ kind, name: PACT_NAME[kind], until: pactBetween(state, pid, x.id, kind)?.until, problem: pactProblem(state, p, x, kind), ...(kind === 'research' && researchAgreementCost(state, pid, x.id) ? { cost: researchAgreementCost(state, pid, x.id) } : {}) })) } : {}),
+      ...(civPactsOn(state) || alliancesOn(state) ? { pacts: [...(civPactsOn(state) ? PACT_KINDS : []), ...(alliancesOn(state) ? ['alliance' as const] : [])].map(kind => ({ kind, name: PACT_NAME[kind], until: pactBetween(state, pid, x.id, kind)?.until, problem: pactProblem(state, p, x, kind), ...(kind === 'research' && researchAgreementCost(state, pid, x.id) ? { cost: researchAgreementCost(state, pid, x.id) } : {}) })) } : {}),
     })),
     peaceTurns: PEACE_TURNS,
     history: (state.dealLog ?? []).filter(r => r.from === pid || r.to === pid).reverse(),
