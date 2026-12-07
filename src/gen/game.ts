@@ -11,6 +11,7 @@ import { applyCiv6Wonders } from './civ6wonders';
 import { applyCiv6Tree } from './civ6tree';
 import { applyDistricts } from './civ6districts';
 import { applyBoosts } from './boosts';
+import { applyCiv6Civics } from './civ6civics';
 import { civ6Words } from './civ6words';
 import { applyCivTree } from './civtree';
 import { DEBT_TURNS, MINOR_PEACE, canFoundAt, workerDef, defaultTopic, earlyFighters, foundCity, revealAround, spawnUnit, placeStartUnits, setupDynasties, gridOf, pickCentre, spawnMonster, unitAt, victoryConditions, visibleTiles } from '../core/engine';
@@ -370,6 +371,8 @@ export function createGame(opts: NewGameOptions): GameState {
   if (!custom && setup.mechanics.civTree && setup.mechanics.civTech && setup.mechanics.science && setup.mechanics.openTree) content = applyCivTree(content, !!setup.mechanics.civWorkerActions && !!setup.mechanics.workers && !!setup.mechanics.civWorks);
   // Civ 6 tech tree: the knowledge tree becomes Civ 6's techs (after every roster)
   if (!custom && setup.mechanics.civ6Tree && setup.mechanics.civTech && setup.mechanics.science && setup.mechanics.openTree && !setup.mechanics.civTree) content = applyCiv6Tree(content);
+  // Civ 6 civics: the Culture tree becomes Civ 6's civics (after the tech trees, before the districts)
+  if (!custom && setup.mechanics.civ6Civics && setup.mechanics.cultureTree && setup.mechanics.civTech) content = applyCiv6Civics(content);
   // Districts (with Population): the kinds of district, each with its discovery (after the trees)
   if (setup.mechanics.districts && setup.mechanics.population) content = applyDistricts(content);
   // Eurekas and Inspirations (with Science): every discovery gets the feat that makes it cheaper (after the trees)

@@ -74,6 +74,60 @@ export const CIV6_EUREKAS: Record<string, BoostFeat> = {
   'Nuclear Fusion': F('buildings', 40), // a great scientist
 };
 
+/** Civ 6's Inspirations, by civic, as the nearest feat in our game (none: Code of Laws, Ideology, the Future era). */
+export const CIV6_INSPIRATIONS: Record<string, BoostFeat> = {
+  Craftsmanship: F('works', 3), // improve 3 tiles
+  'Foreign Trade': F('explore', 80), // find a second continent
+  'Military Tradition': F('army', 3), // clear a barbarian outpost
+  'State Workforce': F('district'), // build any district
+  'Early Empire': F('size', 6), // grow to 6 citizens
+  Mysticism: F('pantheon'), // found a pantheon
+  'Games and Recreation': F('known', 12), // research Construction
+  'Political Philosophy': F('met', 2), // meet 3 city-states
+  'Drama and Poetry': F('wonder'), // build a wonder
+  'Military Training': F('district', 2), // build an encampment
+  'Defensive Tactics': F('army', 5), // be declared war on
+  'Recorded History': F('district', 3), // build 2 campuses
+  Theology: F('pantheon'), // found a religion
+  'Naval Tradition': F('coastal', 2), // kill a unit with a quadrireme
+  Feudalism: F('works', 6), // build 6 farms
+  'Civil Service': F('size', 10), // grow a city to 10
+  Mercenaries: F('army', 8), // 8 land combat units
+  'Medieval Faires': F('route', 4), // 4 trade routes
+  Guilds: F('buildings', 8), // build 2 markets
+  'Divine Right': F('buildings', 9), // build 2 temples
+  Exploration: F('coastal', 3), // build 2 caravels
+  Humanism: F('buildings', 10), // earn a great artist
+  'Diplomatic Service': F('met', 3), // an alliance
+  'Reformed Church': F('cities', 6), // 6 cities following your religion
+  Mercantilism: F('gold', 200), // earn a great merchant
+  'The Enlightenment': F('buildings', 12), // earn 3 great people
+  Colonialism: F('known', 30), // research Astronomy
+  'Civil Engineering': F('district', 7), // 7 specialty districts
+  Nationalism: F('army', 12), // declare war with a casus belli
+  'Opera and Ballet': F('buildings', 14), // build an art museum
+  'Natural History': F('buildings', 15), // build an archaeological museum
+  Urbanization: F('size', 15), // grow a city to 15
+  'Scorched Earth': F('army', 14), // build 2 field cannons
+  Conservation: F('district', 8), // a neighborhood of breathtaking appeal
+  'Mass Media': F('known', 48), // research Radio
+  Mobilization: F('army', 16), // own 3 corps
+  Capitalism: F('gold', 500), // build 2 stock exchanges
+  'Nuclear Program': F('buildings', 20), // build a research lab
+  Suffrage: F('buildings', 22), // build 4 sewers
+  Totalitarianism: F('buildings', 22), // build 3 military academies
+  'Class Struggle': F('buildings', 22), // build 3 factories
+  'Cultural Heritage': F('wonder', 4), // a themed museum
+  'Cold War': F('known', 56), // research Nuclear Fission
+  'Professional Sports': F('district', 10), // build 2 entertainment complexes
+  'Rapid Deployment': F('cities', 10), // an aerodrome on a foreign continent
+  'Space Race': F('buildings', 26), // build a spaceport
+  Environmentalism: F('works', 14), // build 2 solar farms
+  Globalization: F('cities', 12), // build 2 airports
+  'Social Media': F('known', 62), // research Telecommunications
+  'Near Future Governance': F('government'), // a government with 8 slots
+};
+
 /** Is a kind of feat possible in a match with these options? */
 export function featPossible(kind: BoostKind, m: Partial<Mechanics>): boolean {
   switch (kind) {
@@ -113,8 +167,9 @@ export function applyBoosts(c: Content, m: Partial<Mechanics>, seed: number): Co
   const knowledge = { ...c.knowledge };
   for (const k of Object.values(knowledge)) {
     if (k.partOf || k.tree === 'magic') continue;
-    const civ6 = k.id.startsWith('c6t') && k.model ? CIV6_EUREKAS[k.model] : undefined;
-    if (k.id.startsWith('c6t') && !civ6) continue; // Civ 6 techs without a Eureka have none here either
+    const fixed = k.id.startsWith('c6t') ? CIV6_EUREKAS : k.id.startsWith('c6c') ? CIV6_INSPIRATIONS : undefined;
+    const civ6 = fixed && k.model ? fixed[k.model] : undefined;
+    if (fixed && !civ6) continue; // Civ 6 techs and civics without a boost have none here either
     const f = civ6 ?? rolled(hash(k.id, seed), k.tier, m);
     knowledge[k.id] = { ...k, boost: settle(f, m, k.tier) };
   }

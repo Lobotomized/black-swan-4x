@@ -12,6 +12,7 @@ import { viewFor } from '../src/core/view';
 import { decideOrders } from '../src/ai/ai';
 import { CIV6_TREE } from '../src/gen/civ6tree';
 import { CIV6_ROSTER } from '../src/gen/civ6units';
+import { CIV6_CIVICS } from '../src/gen/civ6civics';
 import { problems } from './invariants';
 
 const civ5 = PRESETS.find(p => p.id === 'civilization')!;
@@ -187,4 +188,29 @@ describe('Eurekas and Inspirations', () => {
     expect(s.players.some(p => p.boosted)).toBe(false);
     expect(viewFor(s, 0).atlas!.some(n => n.boost)).toBe(false);
   }, 120000);
+});
+
+describe('Civ 6 civics', () => {
+  it('lays the civics in their places with what the Culture tree held, Inspirations and civic districts', () => {
+    const s = game6({ civ6Tree: true, civ6Civics: true, cultureTree: true, boosts: true, districts: true }, 6031);
+    expect(validateContent(s.content)).toEqual([]);
+    const civics = Object.values(s.content.knowledge).filter(k => k.tree === 'culture' && !k.partOf);
+    expect(civics.length).toBe(CIV6_CIVICS.length);
+    expect(Object.values(s.content.knowledge).filter(k => k.tree === 'culture').every(k => k.id.startsWith('c6c'))).toBe(true);
+    const byModel = new Map(civics.map(k => [k.model!, k]));
+    for (const t of CIV6_CIVICS) for (const p of t.pre) expect(byModel.get(p)!.col!, `${t.civ} after ${p}`).toBeLessThan(byModel.get(t.civ)!.col!);
+    expect(byModel.get('Drama and Poetry')!.unlocks.district ?? s.content.knowledge[byModel.get('Drama and Poetry')!.bundle!.find(b => s.content.knowledge[b].unlocks.district === 'theater')!]?.unlocks.district).toBe('theater');
+    expect(byModel.get('Early Empire')!.boost).toEqual({ kind: 'size', n: 6 });
+    expect(byModel.get('Code of Laws')!.boost).toBeUndefined();
+    expect(s.events[0].text).toContain('Civ 6 civics');
+    play(s, 60);
+    expect(problems(s)).toEqual([]);
+    expect(s.players.some(p => p.known.some(id => id.startsWith('c6c')))).toBe(true);
+  }, 120000);
+  it('leaves the Culture tree as it was when off', () => {
+    const a = game6({ cultureTree: true }, 6031), b = createGame({ ...{ seed: 6031, players: [{ isAI: true }, { isAI: true }] }, mechanics: civ6Mix({ cultureTree: true, civ6Civics: false }), prebuilt: presetTree(civ5), shape: 'hex' });
+    expect(JSON.stringify(a.content)).toBe(JSON.stringify(b.content));
+    expect(Object.keys(a.content.knowledge).some(id => id.startsWith('c6c'))).toBe(false);
+    expect(a.events[0].text).not.toContain('Civ 6 civics');
+  });
 });

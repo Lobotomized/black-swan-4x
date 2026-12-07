@@ -7,6 +7,8 @@ export function civ6Words(state: GameState): string {
   const parts: string[] = [];
   const techs = Object.values(c.knowledge).filter(k => !k.tree && !k.partOf && k.id.startsWith('c6t'));
   if (techs.length) parts.push(`the Civ 6 tech tree: ${techs.length} techs in that game's places, with its prerequisites and costs (no tech known at the start)`);
+  const civics = Object.values(c.knowledge).filter(k => k.tree === 'culture' && !k.partOf && k.id.startsWith('c6c'));
+  if (civics.length) parts.push(`Civ 6 civics: the Culture tree is ${civics.length} civics in that game's places, with its prerequisites and costs`);
   if (on('civ6Units')) parts.push(`the Civ 6 roster: ${Object.values(c.units).filter(u => u.civ).length} units by era with that game's strengths (÷ 2.5), ranges, moves, costs, resources and class bonuses${Object.values(c.units).some(u => u.civ && u.support) ? ', support units among them' : ''}`);
   if (on('civ6Combat')) parts.push('Civ 6 combat: damage 30 × e^(D / 25) from the difference of the strengths');
   if (on('civ6Buildings')) parts.push(`Civ 6 buildings: ${Object.values(c.buildings).filter(b => b.civ && !b.wonder).length} buildings with that game's numbers`);
