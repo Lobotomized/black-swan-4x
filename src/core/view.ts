@@ -1,6 +1,6 @@
 import { CIV_ERAS } from '../gen/themes';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
-import { theologyOn, RELIGIOUS, religiousBuyProblem, isReligious, religiousChoices, religiousKind, chargesOf, zealOf, needsSite, wonderSites, tileWondersOn, traderRoadsOn, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
+import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyOn, RELIGIOUS, religiousBuyProblem, isReligious, religiousChoices, religiousKind, chargesOf, zealOf, needsSite, wonderSites, tileWondersOn, traderRoadsOn, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
   unitRange, cityRange, shotTargets, rangedOn, cityOnly,
   spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
@@ -323,6 +323,10 @@ export interface PlayerView {
   civ6Diplo?: ReturnType<typeof civ6DiploView>;
   /** Golden and dark ages (absent when off) */
   age?: ReturnType<typeof ageView>;
+  /** Climate change: the world's emissions, the phase reached, and the mark of the next */
+  climate?: { co2: number; phase: number; next?: number; emits: number };
+  /** Natural disasters: Food and production floods and eruptions added to tiles you have seen */
+  fertile?: Record<number, { food: number; prod: number }>;
   /** Governors (absent when off) */
   governors?: ReturnType<typeof governorsView>;
   civics: null | {
@@ -736,6 +740,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     civics: civicsOn(state) ? civicsView(state, p) : null,
     ...(governorsOn(state) ? { governors: governorsView(state, p) } : {}),
     ...(agesOn(state) ? { age: ageView(state, p) } : {}),
+    ...(climateOn(state) ? { climate: { co2: state.climate?.co2 ?? 0, phase: state.climate?.phase ?? 0, ...((state.climate?.phase ?? 0) < CLIMATE_PHASES ? { next: phaseAt(state, (state.climate?.phase ?? 0) + 1) } : {}), emits: emissionsOf(state, p) } } : {}),
+    ...(disastersOn(state) ? { fertile: Object.fromEntries(Object.entries(state.fertile ?? {}).filter(([t]) => everything || p.explored[+t])) } : {}),
     ...(grievancesOn(state) || alliancesOn(state) || emergenciesOn(state) ? { civ6Diplo: civ6DiploView(state, p) } : {}),
     dynasty: charactersOn(state) && rulerOf(state, p) ? dynastyView(state, p) : null,
     lanes: lanesOf(state).slice(1).map(l => laneView(state, p, l as 'culture' | 'magic')),

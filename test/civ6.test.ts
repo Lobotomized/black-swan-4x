@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activePlayer, buildBlocker, citiesOf, cityTiles, civDamage, districtAdjacency, districtCap, districtCost, districtProblem, districtSiteProblem, gridOf, ponderPowerOf,
-  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, suzerainOf, envoyGift, grievanceAgainst, casusBelli, pactProblem, signPact, alliesOf, allianceLevel, visibleTiles, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE, joinProblem, joinUnits, battleMods, CORPS_BONUS, ARMY_BONUS, landWay, stepCost, wonderSites, wonderSiteProblem, victoryConditions, spreadProblem, debateProblem, chargesOf, theologicalCombat, spawnUnit,
+  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, suzerainOf, envoyGift, grievanceAgainst, casusBelli, pactProblem, signPact, alliesOf, allianceLevel, visibleTiles, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE, joinProblem, joinUnits, battleMods, CORPS_BONUS, ARMY_BONUS, landWay, stepCost, wonderSites, wonderSiteProblem, victoryConditions, spreadProblem, debateProblem, chargesOf, theologicalCombat, spawnUnit, strikeDisaster, lowland, phaseAt, updateClimate, disasterChance,
 } from '../src/core/engine';
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import { runHooks } from '../src/core/rules';
@@ -607,5 +607,45 @@ describe('Religious units and theological combat', () => {
     expect(ev.some(e => e.kind === 'theology')).toBe(false);
     expect(viewFor(s, 0).faith!.units).toBeUndefined();
     expect(ev.some(e => /mission to/.test(e.text))).toBe(true);
+  }, 180000);
+});
+
+describe('Natural disasters and climate change', () => {
+  it('disasters strike, wreck works and leave richer land; the climate warms and the seas rise', () => {
+    const s = createGame({ seed: 6151, players: [{ isAI: true }, { isAI: true }], mechanics: civ6Mix({ disasters: true, climate: true, health: true }), prebuilt: presetTree(civ5), shape: 'hex', expansion: { disasters: 4 } });
+    expect(s.settings.disasters).toBe(4);
+    expect(s.events[0].text).toMatch(/natural disasters at intensity 4.*climate change/);
+    play(s, 3);
+    const c = citiesOf(s, 0)[0], g = gridOf(s);
+    const t = g.neighbors(c.tile).find(x => s.terrain[x] !== 'water' && s.terrain[x] !== 'mountains')!;
+    (s.works ??= {})[t] = Object.keys(s.content.works ?? { w: 1 })[0];
+    strikeDisaster(s, 'eruption', g.neighbors(t).find(x => x !== c.tile && s.terrain[x] !== 'water') ?? t);
+    expect(s.events.some(e => e.kind === 'disaster')).toBe(true);
+    expect(Object.keys(s.fertile ?? {}).length).toBeGreaterThan(0);
+    const [ft] = Object.keys(s.fertile!).map(Number);
+    s.players[0].explored[ft] = true;
+    expect(viewFor(s, 0).fertile![ft]).toEqual(s.fertile![ft]);
+    // climate: past the third phase's mark, the low coast drowns
+    const low = lowland(s).length;
+    expect(low).toBeGreaterThan(0);
+    s.climate = { co2: phaseAt(s, 3), phase: 0 };
+    updateClimate(s);
+    expect(s.climate.phase).toBe(3);
+    expect(lowland(s).length).toBeLessThan(low);
+    expect(viewFor(s, 0).climate).toMatchObject({ phase: 3, next: phaseAt(s, 4) });
+    expect(disasterChance(s)).toBe(3 * 4 + 2 * 3);
+    const ev = playAll(s, 120);
+    expect(problems(s)).toEqual([]);
+    expect(ev.some(e => e.kind === 'disaster')).toBe(true);
+  }, 180000);
+  it('leaves no trace when off', () => {
+    const s = createGame({ seed: 6151, players: [{ isAI: true }, { isAI: true }], mechanics: civ6Mix({ health: true }), prebuilt: presetTree(civ5), shape: 'hex', expansion: { disasters: 4 } });
+    expect(s.settings.disasters).toBeUndefined();
+    const ev = playAll(s, 120);
+    expect(ev.some(e => e.kind === 'disaster' || e.kind === 'climate')).toBe(false);
+    expect(s.fertile).toBeUndefined();
+    expect(s.climate).toBeUndefined();
+    expect(viewFor(s, 0).climate).toBeUndefined();
+    expect(viewFor(s, 0).fertile).toBeUndefined();
   }, 180000);
 });

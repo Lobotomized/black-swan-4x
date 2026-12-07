@@ -726,6 +726,10 @@ export interface Mechanics {
   tileWonders: boolean;
   /** Religious units and theological combat (with Religion): faith buys Missionaries and Apostles, which spread religion and fight each other */
   theology: boolean;
+  /** Natural disasters: storms, floods and eruptions strike now and then (intensity 1-4); floods and eruptions leave richer land */
+  disasters: boolean;
+  /** Climate change (with Natural disasters): industry's emissions pass seven phases; disasters come oftener and the seas rise */
+  climate: boolean;
   alliances: boolean;
   emergencies: boolean;
 }
@@ -737,7 +741,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civ6Civics: false, civ6Governments: false, loyalty: false, governors: false, ages: false, envoys: false, grievances: false, alliances: false, emergencies: false, corps: false, traderRoads: false, tileWonders: false, winReligion: false, theology: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civ6Civics: false, civ6Governments: false, loyalty: false, governors: false, ages: false, envoys: false, grievances: false, alliances: false, emergencies: false, corps: false, traderRoads: false, tileWonders: false, winReligion: false, theology: false, disasters: false, climate: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -764,8 +768,10 @@ export const WIDE_COST_RANGE: [number, number] = [1, 20];
 export const STRATEGIC_RANGE: [number, number] = [1, 6]; // units per source
 export const CITY_STATES_RANGE: [number, number] = [1, 12]; // how many
 export const FREE_UNITS_RANGE: [number, number] = [0, 6]; // Civ 5 upkeep: units free of gold upkeep
-export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number }
-export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2 };
+/** Natural disasters: how fierce (as Civ 6's disaster intensity 1-4) */
+export const DISASTER_RANGE: [number, number] = [1, 4];
+export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number; disasters: number }
+export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2, disasters: 2 };
 export interface VictorySettings { dominionPct: number; holdTurns: number; scoreTurns: number; foodSurplus: number; stockpile: number; /** Science victory only */ sciencePct?: number; /** Culture victory only */ cultureBranches?: number; /** Diplomacy victory only */ diploTurns?: number }
 export const DEFAULT_VICTORY: Required<VictorySettings> = { dominionPct: 50, holdTurns: 10, scoreTurns: 150, foodSurplus: 20, stockpile: 500, sciencePct: 90, cultureBranches: 5, diploTurns: 40 };
 /** Real time: seconds between turns. */
@@ -1110,6 +1116,10 @@ export interface GameState {
   districts?: Record<number, { kind: string; city: number }>;
   /** Roads and railroads: the level on each tile that has one (1 road, 2 railroad) */
   roads?: Record<number, number>;
+  /** Natural disasters: Food and production floods and eruptions added to tiles */
+  fertile?: Record<number, { food: number; prod: number }>;
+  /** Climate change: the world's emissions so far, and the phase reached (0-7) */
+  climate?: { co2: number; phase: number };
   /** turn-by-turn mode: whose turn it is */
   active?: number;
   /** turn-by-turn mode: how many single-player turns have been played (events are tagged with it) */
@@ -1164,6 +1174,8 @@ export interface GameSettings {
   strategicPer?: number;
   /** Civ 5 upkeep: how many units each realm keeps free of gold upkeep (only with that option) */
   freeUnits?: number;
+  /** Natural disasters: their intensity (1-4) */
+  disasters?: number;
   /** roaming monsters, when any are in play */
   monsters?: MonsterSettings;
   /** late-game pressure: from this turn on, every `erosionEvery` turns each city's walls lose their highest face */

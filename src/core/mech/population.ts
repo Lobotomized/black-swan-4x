@@ -24,7 +24,9 @@ export const SPECIALIST_PONDER = 2;
 export function tileYield(state: GameState, t: number, owner?: number): { food: number; prod: number } {
   const [f, p] = state.land ? LAND_YIELD[state.land[t]] : TILE_YIELD[state.terrain[t]] ?? [0, 0];
   const w = civWorkAt(state, t, owner);
-  return { food: f + ((state.foodDeposits?.[t] ?? 0) > 0 ? 1 : 0) + (w?.food ?? 0), prod: p + (state.deposits[t] ? 1 : 0) + (w?.prod ?? 0) };
+  // Natural disasters: land made richer by floods and eruptions
+  const rich = state.fertile?.[t];
+  return { food: f + ((state.foodDeposits?.[t] ?? 0) > 0 ? 1 : 0) + (w?.food ?? 0) + (rich?.food ?? 0), prod: p + (state.deposits[t] ? 1 : 0) + (w?.prod ?? 0) + (rich?.prod ?? 0) };
 }
 /** Kinds of land: gold a citizen gets from working this tile (coast, ocean, oases). */
 export const tileGold = (state: GameState, t: number, owner?: number) => (state.land ? LAND_YIELD[state.land[t]][2] : 0) + (civWorkAt(state, t, owner)?.gold ?? 0);

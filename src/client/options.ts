@@ -1,6 +1,6 @@
 // The client: the start menu's options: every toggle and number, with its words.
 import { MECHANIC_RULES } from '../core/mechanics';
-import { BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_STATES_RANGE, CULTURE_BRANCHES_RANGE, DEPTH_RANGE, DIPLO_TURNS_RANGE, DOMINION_RANGE, DRAFT_RANGE, FOOD_RANGE, FREE_UNITS_RANGE, HOLD_RANGE, MAP_SIZE_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type Mechanics, SCIENCE_PCT_RANGE, SCORE_TURNS_RANGE, SEASON_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, STRATEGIC_RANGE, SURPLUS_RANGE, type SettingChoice, TICK_RANGE, type VictorySettings, WIDE_COST_RANGE } from '../core/types';
+import { DISASTER_RANGE, BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_STATES_RANGE, CULTURE_BRANCHES_RANGE, DEPTH_RANGE, DIPLO_TURNS_RANGE, DOMINION_RANGE, DRAFT_RANGE, FOOD_RANGE, FREE_UNITS_RANGE, HOLD_RANGE, MAP_SIZE_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type Mechanics, SCIENCE_PCT_RANGE, SCORE_TURNS_RANGE, SEASON_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, STRATEGIC_RANGE, SURPLUS_RANGE, type SettingChoice, TICK_RANGE, type VictorySettings, WIDE_COST_RANGE } from '../core/types';
 
 /**
  * Start-screen settings. Each is a preset (a range the match rolls inside: a "soft" choice),
@@ -8,7 +8,7 @@ import { BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_STATES_RANGE, CU
  */
 export interface Preset { label: string; value: SettingChoice; tip: string }
 export interface SettingDef { key: string; title: string; help: string; presets: Preset[]; full: [number, number]; step: number; dflt: SettingChoice; fmt: (n: number) => string; range: (lo: number, hi: number) => string }
-export const SETTINGS: Record<'freeUnits' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+export const SETTINGS: Record<'freeUnits' | 'disasters' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
   draftCards: {
     key: 'draftCards', title: 'Cards dealt', help: 'How many mechanics the deal hands out.',
     presets: [
@@ -48,6 +48,15 @@ export const SETTINGS: Record<'freeUnits' | 'cityStates' | 'strategic' | 'wideCo
       { label: 'Lots', value: [5, 6], tip: '5-6' },
     ],
     full: FREE_UNITS_RANGE, step: 1, dflt: 2, fmt: n => `${n} free`, range: (a, b) => `${a}-${b} free`,
+  },
+  disasters: {
+    key: 'disasters', title: 'Disaster intensity', help: 'How often disasters strike, and so how much they wreck (Civ 6\'s disaster intensity): a 3% chance a round for each step.',
+    presets: [
+      { label: 'Light', value: 1, tip: '1' },
+      { label: 'Standard', value: 2, tip: '2' },
+      { label: 'Heavy', value: [3, 4], tip: '3-4' },
+    ],
+    full: DISASTER_RANGE, step: 1, dflt: 2, fmt: n => `intensity ${n}`, range: (a, b) => `intensity ${a}-${b}`,
   },
   cityStates: {
     key: 'cityStates', title: 'How many city-states', help: 'How many city-states to place (fewer if the land runs out: each stands 5 tiles or more from every other city).',
@@ -325,6 +334,8 @@ export const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off
   traderRoads: { title: 'Trader roads', help: 'As in Civilization VI, where traders lay the roads: when a trade route opens, a road is laid on every land tile of the shortest way over land between its two cities (none if the way crosses the sea). Moving from road to road, a city counting as one, costs half a step. Roads stay when the route ends. Needs Trade routes.', off: 'Off: trade routes lay no roads.' },
   tileWonders: { title: 'Wonders on tiles', help: 'As in Civilization VI: each Civ 6 wonder stands on a tile of its city\'s land, and wants its own kind of tile (desert for the Great Tombs, the coast for the Harbor Titan, flat land beside a Sacred Grove for the Holy Dome, ...). Pick the wonder, then its tile. The tile must be free of cities, districts, other wonders and natural wonders; a work on it goes. Needs Civ 6 wonders.', off: 'Off: a wonder stands in its city and needs no tile.' },
   theology: { title: 'Religious units', help: 'As in Civilization VI: a realm with a religion buys Missionaries (40 faith) and Apostles (60) in its cities that follow it. Next to a city, one spends a charge (3 each) to spread the religion there; an Apostle next to another religion\'s unit challenges it to theological combat (Civ 6\'s religious strengths and damage), and the loser\'s religion loses ground nearby. Religious units never fight soldiers, and a soldier at war that walks into one ends it. The automatic missions stop. Needs Religion.', off: 'Off: religion spreads on its own, and every 50 faith sends a mission.' },
+  disasters: { title: 'Natural disasters', help: 'As in Civilization VI: Gathering Storm. Each round there is a chance (3% for each step of intensity, set below) that a storm, a flood or an eruption strikes somewhere on land. It wrecks works around it, wounds units (with Health, never to death), and a city in it may lose a citizen. Floods leave +1 Food on the flat land they cover, eruptions +1 Food and +1 production around the mountain (each at most +2).', off: 'Off: the land is quiet.' },
+  climate: { title: 'Climate change', help: 'As in Civilization VI: Gathering Storm. Cities emit once their realm reaches the Industrial depth of the Knowledge tree (5/8 of the way down; twice as much from 7/8). The world\'s emissions pass seven phases: each makes disasters likelier (+2% a round), and from the third each new phase drowns an eighth of the low coast (flat land by the water without a city, district or wonder). Needs Natural disasters.', off: 'Off: the climate holds.' },
   greatPeople: { title: 'Great people', help: 'Every turn your realm gathers points toward four kinds of great person: thought makes Scholars, production Architects, gold (or resources) Merchants, culture and wonders Artists. The first kind to reach the need (50, then 50 more for each one born) is born and waits until you use it, once: a Scholar adds eight turns of thought; an Architect puts ten turns of production into what a city builds; a Merchant brings gold; an Artist begins a golden age (or brings culture).', off: 'Off: no great people.' },
   religion: { title: 'Religion', help: 'Cities make faith (1 each, 2 more for every wonder). At 20 faith take a pantheon: +1 production, ponder power, culture or gold in each of your cities. At 80 more found a religion (only so many realms can: half the realms, plus one), your capital its holy city: you gain its gift for every city that follows it, anywhere, and every city that follows a religion builds 1 faster. Religions spread by themselves to cities within 6 tiles of their followers, and after founding every 50 faith sends a mission that wins over the nearest city.', off: 'Off: no faith and no religions.' },
   cityStates: { title: 'City-states', help: 'Small realms of one city each, placed after everything else, at peace with every realm for good; they never expand. Win their friendship with gold (2 gold a point of influence), trade routes to them (+2 a turn) and your religion in their city (+1 a turn); influence fades by 1 a turn. At 30 you are a friend; whoever has the most, at 60 or more, is the ally and gets twice as much. Cultured ones give culture, maritime production in your capital, mercantile gold, militaristic a fighter now and then. With the Diplomacy victory, you must also be the ally of half the city-states.', off: 'Off: no city-states.' },

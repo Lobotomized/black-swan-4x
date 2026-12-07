@@ -29,6 +29,8 @@ export function civ6Words(state: GameState): string {
   if (on('corps')) parts.push('corps and armies: two or three units of a type join into one stronger unit');
   if (on('traderRoads')) parts.push('trader roads: each new trade route lays a road between its cities');
   if (on('theology') && c.units.missionary) parts.push('religious units: faith buys Missionaries and Apostles, which spread religion and meet in theological combat');
+  if (on('disasters')) parts.push(`natural disasters at intensity ${state.settings.disasters ?? 2}: storms, floods and eruptions strike now and then, and floods and eruptions leave richer land`);
+  if (on('climate')) parts.push('climate change: industry warms the world through seven phases, disasters come oftener and the seas rise');
   if (on('tileWonders') && Object.values(c.buildings).some(b => b.wonder && b.site)) parts.push('wonders on tiles: each wonder stands on a tile of its city\'s land that fits it');
   return parts.map(p => `; ${p}`).join('');
 }

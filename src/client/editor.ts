@@ -186,7 +186,7 @@ function tabBody(): string {
 const MECH_GROUPS: [string, (keyof Mechanics)[]][] = [
   ['Turns and battles', ['sequential', 'instantMoves', 'realtime', 'health', 'civCombat', 'civUnits', 'civ6Combat', 'civDomination', 'ranged', 'actionPoints', 'support', 'siegeEngines', 'razeCities', 'corps']],
   ['Expansion', ['settlerStart', 'startUnits', 'basicUnits', 'cityCap', 'settlerCost', 'wideCost']],
-  ['Map and world', ['civTerrain', 'civPace', 'civBuildings', 'civWorks', 'civWonders', 'strategic', 'fog', 'twoWorlds', 'ruins', 'naturalWonders', 'seasons', 'monstersLand', 'monstersWater', 'monstersAmphibious']],
+  ['Map and world', ['civTerrain', 'civPace', 'civBuildings', 'civWorks', 'civWonders', 'strategic', 'fog', 'twoWorlds', 'ruins', 'naturalWonders', 'seasons', 'disasters', 'climate', 'monstersLand', 'monstersWater', 'monstersAmphibious']],
   ['Knowledge', ['evenEras', 'bundles', 'strictOrder', 'openTree', 'science', 'civTech', 'civTree', 'boosts', 'civ6Civics', 'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'spells', 'cultureTree', 'magicTree']],
   ['Cities', ['food', 'population', 'civGrowth', 'civFood', 'borderGrowth', 'production', 'works', 'workers', 'builderCharges', 'neighbourhood', 'districts', 'wonders', 'tileWonders', 'policies', 'governments', 'civ6Governments', 'civics', 'characters', 'gold', 'civUpkeep', 'civDeficit', 'housing', 'amenities', 'loyalty', 'governors', 'ages', 'happiness', 'tradeRoutes', 'traderRoads', 'greatPeople', 'religion', 'theology', 'cityStates', 'envoys']],
   ['Diplomacy', ['peace', 'trade', 'lore', 'civPacts', 'grievances', 'alliances', 'emergencies']],

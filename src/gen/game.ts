@@ -17,7 +17,7 @@ import { applyCivTree } from './civtree';
 import { DEBT_TURNS, MINOR_PEACE, canFoundAt, workerDef, religiousDefs, defaultTopic, earlyFighters, foundCity, revealAround, spawnUnit, placeStartUnits, setupDynasties, gridOf, pickCentre, spawnMonster, unitAt, victoryConditions, visibleTiles } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { Content, Domain, GameSettings, GameState, PlayerState, SettingChoice, Terrain, TreeShape } from '../core/types';
-import { type LandKind, MINOR_KINDS, BREADTH_RANGE, clampTree, DEFAULT_MECHANICS, DEFAULT_TREE, DEPTH_RANGE, FOOD_RANGE, MECHANIC_IDS, TICK_RANGE, DEFAULT_VICTORY, DOMINION_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SURPLUS_RANGE, STOCK_RANGE, SCIENCE_PCT_RANGE, CULTURE_BRANCHES_RANGE, DIPLO_TURNS_RANGE, WIN_IDS, type VictorySettings, DEFAULT_MONSTERS, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type MonsterSettings, resolveChoice, SEASON_RANGE, MAP_SIZE_RANGE, DRAFT_RANGE, DRAFT_POOL, DEFAULT_SEASON_LENGTH, type Mechanics, type ToggleChoice, CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, BASIC_UNITS_RANGE, WIDE_COST_RANGE, STRATEGIC_RANGE, CITY_STATES_RANGE, FREE_UNITS_RANGE, DEFAULT_EXPANSION, type ExpansionSettings } from '../core/types';
+import { type LandKind, MINOR_KINDS, BREADTH_RANGE, clampTree, DEFAULT_MECHANICS, DEFAULT_TREE, DEPTH_RANGE, FOOD_RANGE, MECHANIC_IDS, TICK_RANGE, DEFAULT_VICTORY, DOMINION_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SURPLUS_RANGE, STOCK_RANGE, SCIENCE_PCT_RANGE, CULTURE_BRANCHES_RANGE, DIPLO_TURNS_RANGE, WIN_IDS, type VictorySettings, DEFAULT_MONSTERS, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type MonsterSettings, resolveChoice, SEASON_RANGE, MAP_SIZE_RANGE, DRAFT_RANGE, DRAFT_POOL, DEFAULT_SEASON_LENGTH, type Mechanics, type ToggleChoice, CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, BASIC_UNITS_RANGE, WIDE_COST_RANGE, STRATEGIC_RANGE, CITY_STATES_RANGE, FREE_UNITS_RANGE, DISASTER_RANGE, DEFAULT_EXPANSION, type ExpansionSettings } from '../core/types';
 import { STATE_VERSION } from '../core/types';
 import { Grid } from '../core/grid';
 import { generateContent, validateContent } from './content';
@@ -127,7 +127,8 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
     wideCost: roll(opts.expansion?.wideCost, WIDE_COST_RANGE, DEFAULT_EXPANSION.wideCost, 1),
     strategic: DEFAULT_EXPANSION.strategic, // rolled later, below
     cityStates: DEFAULT_EXPANSION.cityStates, // rolled later, below
-    freeUnits: DEFAULT_EXPANSION.freeUnits, // rolled last
+    freeUnits: DEFAULT_EXPANSION.freeUnits, // rolled later, below
+    disasters: DEFAULT_EXPANSION.disasters, // rolled last
   };
   // strategic resources: units per source, rolled after the expansion numbers
   out.expansion.strategic = roll(opts.expansion?.strategic, STRATEGIC_RANGE, DEFAULT_EXPANSION.strategic, 1);
@@ -140,6 +141,8 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
   out.expansion.cityStates = roll(opts.expansion?.cityStates, CITY_STATES_RANGE, DEFAULT_EXPANSION.cityStates, 1);
   // Civ 5 upkeep: how many units are free (after the city-states, so the earlier rolls stay as they were)
   out.expansion.freeUnits = roll(opts.expansion?.freeUnits, FREE_UNITS_RANGE, DEFAULT_EXPANSION.freeUnits, 1);
+  // Natural disasters: their intensity (after everything above, so the earlier rolls stay as they were)
+  out.expansion.disasters = roll(opts.expansion?.disasters, DISASTER_RANGE, DEFAULT_EXPANSION.disasters, 1);
   // Draft mode: the deal, from its own seed. Every mechanic in the pool is off but the cards dealt.
   if (out.mechanics.draft) out.dealt = dealMechanics(opts.seed >>> 0, opts.draftCards, out.mechanics);
   // a pre-built tree (rolled from its own seed, so nothing else changes): it fixes the tree's shape too
@@ -400,7 +403,7 @@ export function createGame(opts: NewGameOptions): GameState {
   const foodDeposits = setup.mechanics.food ? placeFoodDeposits(seed, new Grid(map.spec), map.terrain, deposits, map.starts, food) : new Array<number>(map.terrain.length).fill(0);
   const state: GameState = {
     version: STATE_VERSION, deposits, foodDeposits, seed, turn: 1, rng: Rng.derive(seed, 'play').state, grid: map.spec, terrain: map.terrain, content, players,
-    units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS, foodAbundance: food, mechanics: { ...setup.mechanics }, ...(setup.mechanics.realtime ? { tickSeconds: setup.tick } : {}), ...(setup.mechanics.seasons ? { seasonLength: setup.seasonLength } : {}), ...(setup.mapSize !== 1 ? { mapSize: setup.mapSize } : {}), ...(setup.mechanics.cityCap ? { cityCap: setup.expansion.cityCap } : {}), ...(setup.mechanics.settlerCost ? { settlerGrowth: setup.expansion.settlerGrowth } : {}), ...(setup.mechanics.startUnits ? { startUnits: setup.expansion.startUnits } : {}), ...(setup.mechanics.wideCost ? { wideCost: setup.expansion.wideCost } : {}), ...(setup.mechanics.strategic ? { strategicPer: setup.expansion.strategic } : {}), ...(setup.mechanics.civUpkeep && setup.mechanics.gold ? { freeUnits: setup.expansion.freeUnits } : {}), ...(setup.mechanics.draft ? { dealt: setup.dealt } : {}), ...(bp ? { prebuilt: bp.id } : {}), ...(custom ? { custom: custom.name } : {}), victory: setup.victory },
+    units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS, foodAbundance: food, mechanics: { ...setup.mechanics }, ...(setup.mechanics.realtime ? { tickSeconds: setup.tick } : {}), ...(setup.mechanics.seasons ? { seasonLength: setup.seasonLength } : {}), ...(setup.mapSize !== 1 ? { mapSize: setup.mapSize } : {}), ...(setup.mechanics.cityCap ? { cityCap: setup.expansion.cityCap } : {}), ...(setup.mechanics.settlerCost ? { settlerGrowth: setup.expansion.settlerGrowth } : {}), ...(setup.mechanics.startUnits ? { startUnits: setup.expansion.startUnits } : {}), ...(setup.mechanics.wideCost ? { wideCost: setup.expansion.wideCost } : {}), ...(setup.mechanics.strategic ? { strategicPer: setup.expansion.strategic } : {}), ...(setup.mechanics.civUpkeep && setup.mechanics.gold ? { freeUnits: setup.expansion.freeUnits } : {}), ...(setup.mechanics.disasters ? { disasters: setup.expansion.disasters } : {}), ...(setup.mechanics.draft ? { dealt: setup.dealt } : {}), ...(bp ? { prebuilt: bp.id } : {}), ...(custom ? { custom: custom.name } : {}), victory: setup.victory },
   };
   gridOf(state);
   // Start with a settler: each realm has a settler where its capital would stand, and founds it itself
