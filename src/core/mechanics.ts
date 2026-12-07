@@ -54,6 +54,7 @@ export const MECHANIC_RULES: Partial<Record<MechanicId, MechanicRule>> = {
   winFood: { requires: ['food'] },
   winCulture: { requires: ['policies'] },
   winDiplo: { requires: ['peace'] },
+  winReligion: { requires: ['religion'] },
   worldCongress: { requires: ['winDiplo'] },
   civDomination: { requires: ['winConquest'] },
   // Civilization VI

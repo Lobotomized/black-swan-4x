@@ -7,6 +7,7 @@ import { alive } from '../mech/characters';
 import { cityStatesOn, minorsOf } from '../mech/cityStates';
 import { foodOn, foodSpare } from '../mech/food';
 import { razeCity, razeOn } from '../mech/razeCities';
+import { majorRealms, swayedRealms } from '../mech/religion';
 import { type City, DEFAULT_VICTORY, type GameState, type Mechanics, type PlayerState } from '../types';
 
 /** A realm whose capital was razed (Conquest): it ends, and its other cities are razed too. */
@@ -115,6 +116,7 @@ export function victoryConditions(state: GameState): VictoryCondition[] {
   if (winOn(state, 'winScience')) out.push({ id: 'science', name: 'Science', text: `Know ${v.sciencePct}% of the knowledge tree (${scienceTarget(state)} of its ${baseKnowledge(state).length} discoveries).`, progress: alive.map(p => ({ player: p.id, value: baseKnown(state, p), target: scienceTarget(state), label: `${baseKnown(state, p)}/${scienceTarget(state)} discoveries` })) });
   if (winOn(state, 'winCulture')) out.push({ id: 'culture', name: 'Culture', text: `Complete ${cultureTarget(state)} policy ${cultureTarget(state) === 1 ? 'branch' : 'branches'} (every policy in them adopted).`, progress: alive.map(p => ({ player: p.id, value: crownsOf(p), target: cultureTarget(state), label: `${crownsOf(p)}/${cultureTarget(state)} branches complete` })) });
   if (winOn(state, 'winDiplo')) out.push({ id: 'diplo', name: 'Diplomacy', text: `${worldCongressOn(state) ? `Once you know a discovery of tier ${congressTier(state)} or higher (the world congress), be` : 'Be'} at peace with every other realm at once${cityStatesOn(state) && minorsOf(state).length ? `, and the ally of ${Math.ceil(minorsOf(state).length / 2)} of the ${minorsOf(state).length} city-states,` : ''} for ${v.diploTurns} rounds in a row.`, progress: alive.map(p => ({ player: p.id, value: p.winTurns?.diplo ?? 0, target: v.diploTurns, label: `at peace with ${friendsOf(state, p)} of ${alive.length - 1}, ${p.winTurns?.diplo ?? 0}/${v.diploTurns} rounds` })) });
+  if (winOn(state, 'winReligion')) out.push({ id: 'religion', name: 'Religion', text: 'Found a religion, and have it followed by more than half the cities of every realm, yours included (as in Civ 6).', progress: alive.filter(p => !p.wild).map(p => ({ player: p.id, value: p.faith?.founder ? swayedRealms(state, p.id) : 0, target: majorRealms(state), label: p.faith?.founder ? `followed in ${swayedRealms(state, p.id)} of ${majorRealms(state)} realms` : 'no religion yet' })) });
   if (winOn(state, 'winStock')) out.push({ id: 'stock', name: 'Resource stockpile', text: `Hold ${v.stockpile} resources in total.`, progress: alive.map(p => ({ player: p.id, value: stockOf(state, p), target: v.stockpile, label: `${stockOf(state, p)}/${v.stockpile}` })) });
   return out;
 }

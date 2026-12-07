@@ -287,6 +287,7 @@ export const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off
   winScience: { title: 'Science', help: 'Know a share of the knowledge tree: the first realm to learn that much of it wins.', off: 'Off.' },
   winCulture: { title: 'Culture', help: 'Complete a number of policy branches (every policy in each adopted): the first realm to do it wins.', off: 'Off.' },
   winDiplo: { title: 'Diplomacy', help: 'Be at peace with every other living realm at once, and keep it for the rounds set below (with several at once, the highest score wins).', off: 'Off.' },
+  winReligion: { title: 'Religion', help: 'As in Civilization VI: found a religion, and have it followed by more than half the cities of every living realm, your own included. Needs Religion.', off: 'Off.' },
   winStock: { title: 'Stockpile', help: 'Hold a stockpile of resources at once.', off: 'Off.' },
   monstersLand: { title: 'Land monsters', help: 'Beasts that roam the land near their lairs and attack units that come close. They never take cities.', off: 'Off: no beasts on land.' },
   monstersWater: { title: 'Sea monsters', help: 'Beasts of the open water that attack ships (and coastal units they can reach).', off: 'Off: no beasts at sea.' },

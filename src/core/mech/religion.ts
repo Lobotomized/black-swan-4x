@@ -28,6 +28,11 @@ export function faithIncome(state: GameState, pid: number): number {
   runHooks(state, 'faith', state.players[pid], cities, (_l, n) => { more += n; });
   return cities.length + 2 * cities.reduce((s, c) => s + c.buildings.filter(b => state.content.buildings[b]?.wonder).length, 0) + cities.reduce((s, c) => s + civB(state, c, 'faith'), 0) + more;
 }
+/** Religious victory: the living realms (city-states aside) where more than half the cities follow this realm's religion. */
+export function swayedRealms(state: GameState, pid: number): number {
+  return state.players.filter(q => q.alive && !q.wild && !q.minor && citiesOf(state, q.id).length).filter(q => { const cs = citiesOf(state, q.id); return cs.filter(c => c.faith === pid).length * 2 > cs.length; }).length;
+}
+export const majorRealms = (state: GameState) => state.players.filter(q => q.alive && !q.wild && !q.minor && citiesOf(state, q.id).length).length;
 /** The cities that follow a realm's religion. */
 export const followersOf = (state: GameState, pid: number) => Object.values(state.cities).filter(c => c.faith === pid);
 /** What a realm's faith gives it of one kind: its pantheon in each of its cities, its religion's gift for each follower city. */

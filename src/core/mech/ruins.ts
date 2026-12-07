@@ -12,6 +12,7 @@ import { minorsOf } from '../mech/cityStates';
 import { foodOn, foodSpare } from '../mech/food';
 import { cultureOn } from '../mech/lanes';
 import { monstersOn } from '../mech/monsters';
+import { majorRealms, swayedRealms } from '../mech/religion';
 import { Rng } from '../rng';
 import type { Domain, GameState, Unit, UnitTypeDef } from '../types';
 
@@ -149,6 +150,7 @@ export function checkVictory(state: GameState) {
     if (winOn(state, 'winScience') && baseKnown(state, p) >= scienceTarget(state)) winners.push({ pid: p.id, reason: 'science', why: `knows ${v.sciencePct}% of the knowledge tree` });
     if (winOn(state, 'winCulture') && crownsOf(p) >= cultureTarget(state)) winners.push({ pid: p.id, reason: 'culture', why: `has completed ${cultureTarget(state)} policy ${cultureTarget(state) === 1 ? 'branch' : 'branches'}` });
     if (winOn(state, 'winDiplo')) { const others = alive.filter(q => !q.wild && q.id !== p.id).length, allies = minorsOf(state).filter(m => m.minor!.ally === p.id).length; w.diplo = others > 0 && friendsOf(state, p) >= others && allies >= Math.ceil(minorsOf(state).length / 2) && congressOpen(state, p) ? (w.diplo ?? 0) + 1 : 0; if (w.diplo >= v.diploTurns) winners.push({ pid: p.id, reason: 'diplomacy', why: allies ? 'has kept the peace with every realm, with the city-states as allies' : 'has kept the peace with every realm' }); }
+    if (winOn(state, 'winReligion') && p.faith?.founder && majorRealms(state) > 1 && swayedRealms(state, p.id) >= majorRealms(state)) winners.push({ pid: p.id, reason: 'religion', why: 'is followed by most of the cities of every realm' });
     if (winOn(state, 'winStock') && stockOf(state, p) >= v.stockpile) winners.push({ pid: p.id, reason: 'stockpile', why: `has stockpiled ${v.stockpile} resources` });
   }
   if (!winners.length && winOn(state, 'winScore') && state.turn >= v.scoreTurns) for (const p of alive) winners.push({ pid: p.id, reason: 'score', why: `has the highest score when time ran out` });

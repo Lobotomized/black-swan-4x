@@ -871,10 +871,12 @@ function chooseCast(state: GameState, p: PlayerState, enemies: Unit[], myCities:
 
 /** Science: keep the goal while it holds; otherwise aim at what is worth most for the research it takes. */
 /** What this AI realm aims at, when the Science or Culture victories are in play: one of them, or a balanced game. Fixed per realm. */
-export function aimOf(state: GameState, p: PlayerState): 'science' | 'culture' | 'balanced' {
-  const aims: ('science' | 'culture' | 'balanced')[] = ['balanced'];
+export function aimOf(state: GameState, p: PlayerState): 'science' | 'culture' | 'religion' | 'balanced' {
+  const aims: ('science' | 'culture' | 'religion' | 'balanced')[] = ['balanced'];
   if (winOn(state, 'winScience')) aims.push('science');
   if (winOn(state, 'winCulture') && policiesOn(state)) aims.push('culture');
+  // Religion victory: faith buildings weigh more
+  if (winOn(state, 'winReligion') && religionOn(state)) aims.push('religion');
   if (aims.length === 1) return 'balanced';
   return aims[(((state.seed >>> 0) % 7) + p.id) % aims.length];
 }
@@ -882,7 +884,7 @@ export function aimOf(state: GameState, p: PlayerState): 'science' | 'culture' |
 function civBuildScore(f: BuildingDef['civ'], size: number, aim: string): number {
   if (!f) return 0;
   const sci = (f.sci ?? 0) * 1.5 + (f.sciPerPop ?? 0) * size * 1.5 + (f.sciPct ?? 0) / 15;
-  return (f.prod ?? 0) * 1.3 + (f.prodPct ?? 0) / 10 + sci * (aim === 'science' ? 1.6 : 1) + (f.goldPct ?? 0) / 20 + (f.faith ?? 0) * 0.6
+  return (f.prod ?? 0) * 1.3 + (f.prodPct ?? 0) / 10 + sci * (aim === 'science' ? 1.6 : 1) + (f.goldPct ?? 0) / 20 + (f.faith ?? 0) * (aim === 'religion' ? 2 : 0.6)
     + Math.min(size, f.happy ?? 0) * 0.6 + (f.defense ?? 0) / 4 + (f.keep ?? 0) / 20;
 }
 function chooseResearch(state: GameState, p: PlayerState, rng: Rng): string | undefined {

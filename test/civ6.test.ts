@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activePlayer, buildBlocker, citiesOf, cityTiles, civDamage, districtAdjacency, districtCap, districtCost, districtProblem, districtSiteProblem, gridOf, ponderPowerOf,
-  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, suzerainOf, envoyGift, grievanceAgainst, casusBelli, pactProblem, signPact, alliesOf, allianceLevel, visibleTiles, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE, joinProblem, joinUnits, battleMods, CORPS_BONUS, ARMY_BONUS, landWay, stepCost, wonderSites, wonderSiteProblem,
+  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, suzerainOf, envoyGift, grievanceAgainst, casusBelli, pactProblem, signPact, alliesOf, allianceLevel, visibleTiles, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE, joinProblem, joinUnits, battleMods, CORPS_BONUS, ARMY_BONUS, landWay, stepCost, wonderSites, wonderSiteProblem, victoryConditions,
 } from '../src/core/engine';
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import { runHooks } from '../src/core/rules';
@@ -528,4 +528,29 @@ describe('Wonders on tiles', () => {
     expect(viewFor(s, 0).wonderTiles).toBeUndefined();
     expect(Object.values(s.cities).some(c => c.build?.split(':').length === 3 && c.build.startsWith('building:'))).toBe(false);
   }, 180000);
+});
+
+describe('Religious victory', () => {
+  it('a religion followed by most cities of every realm wins', () => {
+    const s = game6({ religion: true, winReligion: true }, 6131);
+    expect(s.events[0].text).toMatch(/followed by more than half the cities of every realm/);
+    play(s, 4);
+    const [a] = s.players;
+    a.faith = { amount: 0, pantheon: 'production', founder: 'production', holy: citiesOf(s, a.id)[0].id };
+    expect(victoryConditions(s).find(c => c.id === 'religion')!.progress.find(x => x.player === a.id)!.value).toBe(0);
+    for (const c of Object.values(s.cities)) c.faith = a.id;
+    play(s, s.turn + 1);
+    expect(s.winner).toBe(a.id);
+    expect(s.winReason).toBe('religion');
+  }, 120000);
+  it('leaves no trace when off', () => {
+    const s = game6({ religion: true }, 6131);
+    play(s, 4);
+    const [a] = s.players;
+    a.faith = { amount: 0, pantheon: 'production', founder: 'production', holy: citiesOf(s, a.id)[0].id };
+    for (const c of Object.values(s.cities)) c.faith = a.id;
+    play(s, s.turn + 1);
+    expect(s.winReason).not.toBe('religion');
+    expect(victoryConditions(s).some(c => c.id === 'religion')).toBe(false);
+  }, 120000);
 });

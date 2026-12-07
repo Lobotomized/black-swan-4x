@@ -145,6 +145,7 @@ At least one way to win is always in play: if every victory condition is off or 
 | Culture: branches to complete | Two 2, Three 3, Five 5, All 7 | 1-7 (default 5). Kept only when Culture victory is on |
 | Victory: Diplomacy | On, Off (default), Random | Only with Peace treaties (otherwise switched off). Be at peace with every other living realm at once, for a number of rounds in a row. With several at once, the highest score wins |
 | World congress | On, Off (default), Random | With the Diplomacy victory: it counts only for a realm that knows a discovery of tier ⌈⅔ of the deepest tier⌉ or higher (tier 6 of 8), as if a congress had to be founded first. World event: notes the world congress |
+| Victory: Religion | On, Off (default), Random | Only with Religion (otherwise switched off). As in Civilization VI: found a religion, and have it followed by more than half the cities of every living realm, your own included (city-states aside). AI realms that aim at it value faith more. Victory panel |
 | Diplomacy: rounds of peace | Short 15-20, Standard 40, Long 60-70, An age 100 | 10-100 (default 40). Kept only when Diplomacy victory is on |
 | Rounds to hold (Dominion, centre, Food) | Brief 3-5, Standard 8-12, Long 15-20, Siege 25-30 | 3-30 (default 10) |
 

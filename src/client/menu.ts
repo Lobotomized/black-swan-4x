@@ -196,6 +196,7 @@ export function showMenu() {
       ${toggleRow('winScience')}${toggles.winScience !== false ? settingRow('sciencePct') : ''}
       ${toggleRow('winCulture')}${toggles.winCulture !== false ? dependent('winCulture', settingRow('cultureBranches')) : ''}
       ${toggleRow('winDiplo')}${toggles.winDiplo !== false ? dependent('winDiplo', settingRow('diploTurns')) + toggleRow('worldCongress') : ''}
+      ${toggleRow('winReligion')}
       ${toggles.winDominion !== false || toggles.winCentre !== false || toggles.winFood !== false ? settingRow('holdTurns') : ''}
     </section>
     <div class="menu-start"><button class="ink-btn primary big" id="m-start">Start on this device</button>

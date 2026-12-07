@@ -40,7 +40,7 @@ const played = (s: GameState) => hash(JSON.stringify({ ...s, settings: undefined
 // yet (Conquest is the fallback anyway), a view or a clock for human players, rules for fights or Civ 5 pieces that
 // do not come up this early. Each is checked by its own test file; every other option must change the match.
 const QUIET = new Set<MechanicId>([
-  'winConquest', 'winStock', 'winScience', 'winCulture', 'cityCap', 'razeCities',
+  'winConquest', 'winStock', 'winScience', 'winCulture', 'winReligion', 'cityCap', 'razeCities',
   'realtime', 'instantMoves', 'openTree',
   'civCombat', 'civ6Combat', 'terrainDefense', 'flanking', 'promotions',
   'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'civDeficit', 'builderCharges', 'grievances', 'emergencies', 'corps',

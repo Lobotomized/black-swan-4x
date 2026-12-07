@@ -632,6 +632,8 @@ export interface Mechanics {
   winCulture: boolean;
   /** Victory: Diplomacy (needs Peace treaties). Be at peace with every other realm for a number of rounds */
   winDiplo: boolean;
+  /** Victory: Religion (needs Religion). Your religion is followed by most cities of every realm, as in Civ 6 */
+  winReligion: boolean;
   /** Even eras: every tier of the knowledge tree holds about as many discoveries (new ideas fill the thin upper tiers) */
   evenEras: boolean;
   /** Strategic resources: units no longer use up resources; each source of a resource supports a few units that need it, while they live */
@@ -731,7 +733,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civ6Civics: false, civ6Governments: false, loyalty: false, governors: false, ages: false, envoys: false, grievances: false, alliances: false, emergencies: false, corps: false, traderRoads: false, tileWonders: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civ6Civics: false, civ6Governments: false, loyalty: false, governors: false, ages: false, envoys: false, grievances: false, alliances: false, emergencies: false, corps: false, traderRoads: false, tileWonders: false, winReligion: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -739,7 +741,7 @@ export const MONSTER_DENSITY_RANGE: [number, number] = [0.5, 6];
 export const MONSTER_STRENGTH_RANGE: [number, number] = [1, 5];
 export interface MonsterSettings { density: number; strength: number }
 export const DEFAULT_MONSTERS: MonsterSettings = { density: 2, strength: 2 };
-export const WIN_IDS = ['winConquest', 'winDominion', 'winScore', 'winCentre', 'winFood', 'winStock', 'winScience', 'winCulture', 'winDiplo'] as const;
+export const WIN_IDS = ['winConquest', 'winDominion', 'winScore', 'winCentre', 'winFood', 'winStock', 'winScience', 'winCulture', 'winDiplo', 'winReligion'] as const;
 /** Victory numbers: ranges for the start menu. */
 export const DOMINION_RANGE: [number, number] = [30, 80]; // % of land
 export const HOLD_RANGE: [number, number] = [3, 30]; // rounds to hold dominion / the centre / a Food surplus

@@ -190,7 +190,7 @@ const MECH_GROUPS: [string, (keyof Mechanics)[]][] = [
   ['Knowledge', ['evenEras', 'bundles', 'strictOrder', 'openTree', 'science', 'civTech', 'civTree', 'boosts', 'civ6Civics', 'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'spells', 'cultureTree', 'magicTree']],
   ['Cities', ['food', 'population', 'civGrowth', 'civFood', 'borderGrowth', 'production', 'works', 'workers', 'builderCharges', 'neighbourhood', 'districts', 'wonders', 'tileWonders', 'policies', 'governments', 'civ6Governments', 'civics', 'characters', 'gold', 'civUpkeep', 'civDeficit', 'housing', 'amenities', 'loyalty', 'governors', 'ages', 'happiness', 'tradeRoutes', 'traderRoads', 'greatPeople', 'religion', 'cityStates', 'envoys']],
   ['Diplomacy', ['peace', 'trade', 'lore', 'civPacts', 'grievances', 'alliances', 'emergencies']],
-  ['Victory', ['winConquest', 'winDominion', 'winCentre', 'winScore', 'winFood', 'winStock', 'winScience', 'winCulture', 'winDiplo', 'worldCongress']],
+  ['Victory', ['winConquest', 'winDominion', 'winCentre', 'winScore', 'winFood', 'winStock', 'winScience', 'winCulture', 'winDiplo', 'worldCongress', 'winReligion']],
 ];
 function rulesTab(): string {
   const s = set()!, c = C(), m = { ...DEFAULT_MECHANICS, ...c.mechanics };
