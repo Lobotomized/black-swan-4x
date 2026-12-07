@@ -387,6 +387,8 @@ export function wirePanel() {
   if (ui.selection?.kind === 'spells') wireSpells();
   const later = document.getElementById('policy-later');
   if (later) later.onclick = () => { ui.policyLater = ui.view?.turn ?? 0; drawTop(); renderPanel(); };
+  const faithLater = document.getElementById('faith-later');
+  if (faithLater) faithLater.onclick = () => { ui.faithLater = ui.view?.turn ?? 0; drawTop(); renderPanel(); };
   if (ui.selection?.kind === 'dynasty') {
     const wrap = panel.querySelector<HTMLElement>('.ft-wrap');
     // keep the tree where it was after a tap; otherwise open it on the ruler

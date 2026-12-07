@@ -1,12 +1,19 @@
 // The client: the religion panel.
 import { esc } from '../cards';
 import { ui } from '../state';
+import { faithReady, faithReadyText } from '../faithready';
 
 export function faithPanel(): string {
   const f = ui.view!.faith;
   if (!f) return '';
   const name = (pid: number) => esc(ui.view!.players[pid]?.name ?? 'a realm');
   let h = `<h2>Faith</h2><p class="muted">${f.amount} faith stored, +${f.income} a turn (1 a city, 2 more for every wonder).</p>`;
+  const ready = ui.submitted ? null : faithReady(f, ui.pendingFaith);
+  if (ready) {
+    const later = ui.faithLater === ui.view!.turn;
+    h += `<p class="warn">${faithReadyText(ready)} Pick its gift below${later ? '' : ', or keep your faith for later'}.</p>`;
+    if (!later) h += `<p><button class="ink-btn small" id="faith-later">Keep faith for later</button></p>`;
+  }
   const pick = (what: 'pantheon' | 'found') => `<div class="row">${f.gifts.map(g => `<button class="ink-btn small ${ui.pendingFaith?.[what] === g ? 'primary' : ''}" data-faith="${what}" data-gift="${g}">+1 ${esc(f.words[g])}</button>`).join('')}</div>`;
   h += `<h3>Pantheon</h3>`;
   if (f.pantheon) h += `<p>+1 ${esc(f.words[f.pantheon])} in each of your cities.</p>`;

@@ -13,6 +13,7 @@ import { closeScreen, renderScreen } from './screens';
 import { openCard, renderPanel } from './sidepanel';
 import { $, renderer, topbar, ui } from './state';
 import { toast } from './toast';
+import { faithReady, faithReadyText } from './faithready';
 
 // ---------------------------------------------------------------- top bar
 /** The topic pondered, or (Science) the research goal. */
@@ -68,7 +69,7 @@ export function drawTop() {
     chips +
     (ui.view.policies ? `<button class="chip culture ${canAdoptPolicy() ? 'ready' : ''}" id="chip-culture" title="${esc(`Culture: ${ui.view.policies.culture} stored, +${ui.view.policies.perTurn} a turn. The next policy costs ${ui.view.policies.cost}.`)}">✿ Culture <b>${ui.view.policies.culture}/${ui.view.policies.cost}</b>${ui.view.policies.perTurn ? `<small>+${ui.view.policies.perTurn}</small>` : ''}</button>`
  : '') +
-    (ui.view.faith ? (() => { const f = ui.view.faith!, ready = !ui.pendingFaith && (!f.pantheonProblem || !f.foundProblem); const next = !f.pantheon ? f.pantheonCost : !f.founder && f.founded < f.max ? f.foundCost : f.founder ? (f.units ? 0 : f.missionCost) : 0; return `<button class="chip faith ${ready ? 'ready' : ''}" id="chip-faith" title="${esc(`Faith: ${f.amount} stored, +${f.income} a turn.${f.pantheon ? ` Pantheon: +1 ${f.words[f.pantheon]} a city.` : ''}${f.founder ? ` Your religion: +1 ${f.words[f.founder]} for every follower city.` : ''}`)}">☼ Faith <b>${f.amount}${next ? `/${next}` : ''}</b><small>+${f.income}</small></button>`; })() : '') +
+    (ui.view.faith ? (() => { const f = ui.view.faith!, ready = !!faithReady(f, ui.pendingFaith); const next = !f.pantheon ? f.pantheonCost : !f.founder && f.founded < f.max ? f.foundCost : f.founder ? (f.units ? 0 : f.missionCost) : 0; return `<button class="chip faith ${ready ? 'ready' : ''}" id="chip-faith" title="${esc(`Faith: ${f.amount} stored, +${f.income} a turn.${f.pantheon ? ` Pantheon: +1 ${f.words[f.pantheon]} a city.` : ''}${f.founder ? ` Your religion: +1 ${f.words[f.founder]} for every follower city.` : ''}`)}">☼ Faith <b>${f.amount}${next ? `/${next}` : ''}</b><small>+${f.income}</small></button>`; })() : '') +
     (ui.view.gold ? `<span class="chip gold" title="${esc(`Gold: ${ui.view.gold.amount} in the treasury, ${ui.view.gold.net >= 0 ? '+' : '−'}${Math.abs(ui.view.gold.net)} a turn. In: ${ui.view.gold.income.map(x => `${x.label} +${x.amount}`).join(', ') || 'nothing'}. Upkeep: ${ui.view.gold.upkeep.map(x => `${x.label} −${x.amount}`).join(', ') || 'none'}. ${ui.view.gold.debt === null ? 'If the treasury runs dry, units are disbanded.' : `If the treasury runs dry, what it is short comes out of research (or culture), and after ${ui.view.gold.debt.at} rounds in debt a unit is disbanded each round.${ui.view.gold.debt.turns ? ` In debt for ${ui.view.gold.debt.turns} ${ui.view.gold.debt.turns === 1 ? 'round' : 'rounds'}.` : ''}`}`)}">● Gold <b>${goldLeft()}</b><small>${ui.view.gold.net >= 0 ? '+' : '−'}${Math.abs(ui.view.gold.net)}</small></span>` : '') +
     (ui.view.greats ? (() => { const g = ui.view.greats!, w = g.waiting.length - ui.pendingGreats.length, top = GREAT_KINDS.reduce((a, k) => g.points[k] / Math.max(1, g.rates[k]) > g.points[a] / Math.max(1, g.rates[a]) ? k : a, GREAT_KINDS[0]); return `<button class="chip greats ${w > 0 ? 'ready' : ''}" id="chip-greats" title="${esc(`Great people: ${GREAT_KINDS.map(k => `${g.names[k]} ${g.points[k]}/${g.need} (+${g.rates[k]})`).join(', ')}.${w > 0 ? ` ${w} waiting to be used.` : ''}`)}">✪ ${w > 0 ? `<b>${w} waiting</b>` : `<b>${g.points[top]}/${g.need}</b>`}</button>`; })() : '');
   $('resources').innerHTML =
@@ -97,10 +98,10 @@ export function drawTop() {
   const end = $<HTMLButtonElement>('btn-end');
   const notMine = !!ui.view.turnOrder && ui.view.turnOrder.active !== ui.view.me;
   end.disabled = ui.submitted || ui.view.winner !== null || !me.alive || notMine;
-  const mustPick = needsPonder(), idle = idleCities().length, adopt = needsPolicy();
-  end.textContent = notMine ? `${ui.view.players[ui.view.turnOrder!.active].name}'s turn` : ui.submitted ? 'Waiting…' : foundPending() ? 'See what you found' : mustPick ? (ui.view.research ? 'Pick a research goal' : 'Pick what to ponder') : idle || adopt ? 'Next' : 'End turn';
-  end.title = !ui.submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : !ui.submitted && !mustPick && adopt ? 'You can adopt a policy' : '';
-  end.classList.toggle('must-ponder', (mustPick || !!idle || adopt || foundPending()) && !ui.submitted);
+  const mustPick = needsPonder(), idle = idleCities().length, adopt = needsPolicy(), pray = needsFaith();
+  end.textContent = notMine ? `${ui.view.players[ui.view.turnOrder!.active].name}'s turn` : ui.submitted ? 'Waiting…' : foundPending() ? 'See what you found' : mustPick ? (ui.view.research ? 'Pick a research goal' : 'Pick what to ponder') : idle || adopt || pray ? 'Next' : 'End turn';
+  end.title = !ui.submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : !ui.submitted && !mustPick && adopt ? 'You can adopt a policy' : !ui.submitted && !mustPick && pray ? faithReadyText(pray) : '';
+  end.classList.toggle('must-ponder', (mustPick || !!idle || adopt || !!pray || foundPending()) && !ui.submitted);
   $('btn-victory').classList.toggle('must-ponder', !ui.victorySeen && ui.view.turn <= 1);
   const sb = $<HTMLButtonElement>('btn-spells');
   sb.hidden = !ui.view.spells;
@@ -179,6 +180,11 @@ export function canAdoptPolicy(): boolean {
 export function needsPolicy(): boolean {
   return !!ui.view && ui.view.winner === null && ui.view.players[ui.view.me].alive && ui.policyLater !== ui.view.turn && canAdoptPolicy();
 }
+/** Religion: Next asks for a pantheon or a religion once your faith is enough, unless you chose to keep your faith this turn. */
+export function needsFaith(): 'pantheon' | 'found' | null {
+  if (!ui.view || ui.view.winner !== null || !ui.view.players[ui.view.me].alive || ui.faithLater === ui.view.turn) return null;
+  return faithReady(ui.view.faith, ui.pendingFaith);
+}
 /** A turn can't end while nothing is being pondered (unless there is nothing you could ponder). */
 export function needsPonder(): boolean { return !!laneNeedingPick(); }
 /** The first tree with nothing pondered (or no goal) while something could be: a turn can't end until it has one. */
@@ -216,6 +222,7 @@ export function endTurn() {
   if (needsPonder()) { setLane(laneNeedingPick()!); ui.selection = { kind: 'ponder' }; drawTop(); renderPanel(); return; }
   if (promptIdleCity()) return;
   if (needsPolicy() && ui.selection?.kind !== 'policies') { ui.selection = { kind: 'policies' }; renderPanel(); return; }
+  if (needsFaith() && ui.selection?.kind !== 'faith') { ui.selection = { kind: 'faith' }; renderPanel(); return; }
   const orders = buildOrders();
   ui.submitted = true;
   drawTop();

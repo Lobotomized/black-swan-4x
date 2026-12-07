@@ -11,6 +11,7 @@ import type { Session, SessionEvent } from './session';
 import { renderPanel } from './sidepanel';
 import { overlay, renderer, topbar, ui } from './state';
 import { hideToast, toast } from './toast';
+import { faithNewlyReady, faithReady, faithReadyText } from './faithready';
 import { drawTop, idleCities, laneNeedingPick, needsPonder } from './topbar';
 
 // ---------------------------------------------------------------- loop
@@ -39,6 +40,8 @@ export function applyView(v: PlayerView) {
   const animate = !!ui.view && ui.view.me === v.me && (v.turn !== ui.view.turn || (!!v.mechanics.sequential && !!v.mechanics.instantMoves));
   const newTurn = !ui.view || v.turn !== ui.view.turn || v.me !== ui.view.me || (v.turnOrder?.step ?? 0) !== (ui.view.turnOrder?.step ?? 0);
   const hadView = !!ui.view;
+  // Religion: what faith could buy before this view, to say so when a pantheon or a religion becomes affordable
+  const faithBefore = hadView && ui.view!.me === v.me ? faithReady(ui.view!.faith, null) : null;
   // Moves at once: what a move just now led to (a battle, a ruin, a city taken) is told at once
   const told = !newTurn && ui.view && ui.view.me === v.me && v.mechanics.sequential && v.mechanics.instantMoves
     ? v.events.filter(e => !ui.view!.events.some(o => o.text === e.text && o.step === e.step && o.tile === e.tile)) : [];
@@ -84,6 +87,9 @@ export function applyView(v: PlayerView) {
   drawTop();
   if (lost.length) toast(`⚔ ${lost.join(' ')}${told.length ? ` ${told.map(e => e.text).join(' ')}` : ''}`, 8000);
   else if (told.length) toast(told.map(e => e.text).join(' '), 6000);
+  // Religion: enough faith for a pantheon or a religion is told when it comes, like a finished research
+  const faithNow = faithReady(v.faith, ui.pendingFaith), faithNews = newTurn && hadView && faithNewlyReady(faithBefore, faithNow);
+  if (faithNews && !told.length && !lost.length) toast(`☼ ${faithReadyText(faithNow!)} Open Faith to choose its gift.`, 6000);
   if (newTurn && v.events.length && v.turn > 1 && (!ui.selection || ui.selection.kind === 'log')) ui.selection = { kind: 'log' };
   // nothing chosen to ponder: ask, and explain how it works
   if (newTurn && v.dealt && v.turn <= 1 && ui.dealSeen !== v.seed) ui.selection = { kind: 'deal' };
@@ -91,6 +97,7 @@ export function applyView(v: PlayerView) {
   else if (newTurn && !v.cities.some(c => c.mine) && v.units.some(u => u.mine && u.canFoundHere !== undefined)) ui.selection = { kind: 'unit', id: v.units.find(u => u.mine && u.canFoundHere !== undefined)!.id };
   else if (newTurn && needsPonder()) { setLane(laneNeedingPick()!); ui.selection = { kind: 'ponder' }; }
   else if (newTurn && v.turn > 1 && idleCities().length && (!ui.selection || ui.selection.kind === 'log')) { const c = idleCities()[0]; ui.selection = { kind: 'city', id: c.id }; }
+  else if (faithNews && (!ui.selection || ui.selection.kind === 'log')) ui.selection = { kind: 'faith' };
   renderPanel();
   if (ui.openScreen) renderScreen();
   if (v.winner !== null) showGameOver();

@@ -51,6 +51,8 @@ export const ui = {
   pendingGovernors: [] as { appoint?: string; promote?: string; assign?: { id: string; city: number } }[],
   /** Social policies: the turn on which you chose to keep your culture for later (Next stops asking until the next turn) */
   policyLater: 0,
+  /** Religion: the turn on which you chose to keep your faith for later (Next stops asking until the next turn) */
+  faithLater: 0,
   /** Governments: the government to take and the cards to slot when the turn ends (null: no change) */
   pendingGov: null as { id?: string; cards: string[] } | null,
   submitted: false,
