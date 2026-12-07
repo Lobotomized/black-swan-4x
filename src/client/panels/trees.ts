@@ -41,7 +41,7 @@ function knowledgeNow(): string {
 function pickKnowledge(id: string) {
   const sk = skillOf(id);
   // the list stands for the Civ options: they follow the entry chosen
-  Object.assign(toggles, { civTech: false, civTree: false, civ6Tree: false }, sk ? { ...sk.mechanics, openTree: true, science: true } : {});
+  Object.assign(toggles, { civTech: false, civTree: false, civ6Tree: false, starterTree: false }, sk ? { ...sk.mechanics, openTree: true, science: true } : {});
   localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles));
   setPrebuilt(id);
 }

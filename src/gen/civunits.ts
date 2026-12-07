@@ -97,6 +97,8 @@ export interface RosterSpec {
   prefix: string;
   /** the last era of the roster (8 for both) */
   eras: number;
+  /** barbarians are made stronger to fight on the roster's scale (default true; false for a roster on the generated scale) */
+  scaleMonsters?: boolean;
 }
 const CIV5_ROSTER: RosterSpec = { roster: CIV_ROSTER, settler: CIV_SETTLER, strScale: 1, resOrder: ['horses', 'iron', 'oil', 'coal', 'aluminum', 'uranium'], prefix: 'cv', eras: 8 };
 /** a die that averages `mean`, spread a little either side (whole faces) */
@@ -234,7 +236,7 @@ export function applyRoster(c0: Content, rs: RosterSpec): Content {
     rescale(c.techs[`unit:${id}`], id, mean(units[host].attack), mean(units[host].defense));
   }
   // barbarians fight on the roster's scale
-  for (const u of Object.values(units)) if (u.monster) for (const d of [u.attack, u.defense]) for (const f of d) f.value = Math.max(1, Math.round(f.value * CIV_SCALE));
+  if (rs.scaleMonsters !== false) for (const u of Object.values(units)) if (u.monster) for (const d of [u.attack, u.defense]) for (const f of d) f.value = Math.max(1, Math.round(f.value * CIV_SCALE));
   return c;
 }
 

@@ -47,7 +47,7 @@ export const blueprintOf = (id?: string): TreeBlueprint | undefined => TREE_BLUE
  * Prebuilt skills: ready-made trees that are data from other games, chosen like a pre-built tree. Each sets the
  * Civ options it stands for (and the visible tree and Science they need); a tree of its own lies under it.
  */
-export interface PrebuiltSkill { id: string; name: string; blurb: string; tree?: string; mechanics: { civTech: boolean; civTree: boolean; civ6Tree: boolean } }
+export interface PrebuiltSkill { id: string; name: string; blurb: string; tree?: string; mechanics: { civTech: boolean; civTree: boolean; civ6Tree: boolean; starterTree?: boolean } }
 export const PREBUILT_SKILLS: PrebuiltSkill[] = [
   { id: 'civ5costs', name: 'Civ 5 tech costs', mechanics: { civTech: true, civTree: false, civ6Tree: false },
     blurb: 'A generated tree researched at Civilization V\'s costs: each era dearer on that game\'s curve, every prerequisite needed, science from citizens, no refinements. Sets the visible tree and Science.' },
@@ -55,6 +55,8 @@ export const PREBUILT_SKILLS: PrebuiltSkill[] = [
     blurb: 'The 74 techs of Civilization V, each in its place with its prerequisites, its cost and its unlocks, under names of our own, at Civ 5 costs. Sets the visible tree and Science.' },
   { id: 'civ6', name: 'Civ 6 tech tree', tree: 'civ', mechanics: { civTech: true, civTree: false, civ6Tree: true },
     blurb: 'The 77 techs of Civilization VI (with Gathering Storm and the Future era), each in its place with its prerequisites, its cost and its unlocks, under names of our own, at Civ 5 costs. Sets the visible tree and Science.' },
+  { id: 'starter', name: 'Starter tree', tree: 'even', mechanics: { civTech: false, civTree: false, civ6Tree: false, starterTree: true },
+    blurb: 'For new players: 12 discoveries in four tiers, each unlocking one thing you can see (Farming, Bronze Working, Scouting; Pottery, Writing, Archery, Horseback Riding; Masonry, Currency, Iron Working; Mathematics and Philosophy, which unlocks the Great Library when the Wonder victory is on). Sets the visible tree and Science.' },
 ];
 export const skillOf = (id?: string): PrebuiltSkill | undefined => PREBUILT_SKILLS.find(s => s.id === id);
 /** What "Random" in the Prebuilt skills list picks from: a generated tree, every pre-built tree, every prebuilt skill. */

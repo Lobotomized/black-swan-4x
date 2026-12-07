@@ -1,6 +1,7 @@
 // A generic AI. It never reads hand-authored strategy: it judges generated content by its parts
 // (dice, movement, effect costs) and only uses information its player could know.
 import { isGuarded, standsFree } from '../core/mech/civilians';
+import { wonderBuilders } from '../core/mech/winWonder';
 import { districtsOn, districtProblem, districtSites, districtAdjacency, maxHp, minorWarProblem, cityStatesOn, minorsOf, influenceOf, FRIEND_AT, ALLY_AT, GOLD_PER_INFLUENCE, religionOn, faithProblem, greatPeopleOn, buildCost, workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
   buildBlocker, wonderCity, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, civPactsOn, closedLand, pactProblem, pactBetween, researchAgreementCost, PACT_KINDS, unitAt, unitsOf,
@@ -154,7 +155,9 @@ function planOrders(state: GameState, pid: number): Orders {
   const leaders = new Set(state.players.filter(x => x.alive && hostile(x.id) && (
     Math.max(x.winTurns?.dominion ?? 0, x.winTurns?.centre ?? 0, x.winTurns?.food ?? 0) >= v.holdTurns / 2
     || (winOn(state, 'winStock') && stockOf(state, x) >= v.stockpile * 0.7)
-    || (winOn(state, 'winScore') && state.turn >= v.scoreTurns - 20 && scoreOf(state, x.id) > scoreOf(state, pid)))).map(x => x.id));
+    || (winOn(state, 'winScore') && state.turn >= v.scoreTurns - 20 && scoreOf(state, x.id) > scoreOf(state, pid))
+    // Wonder victory: a realm raising the winning wonder (everyone was told) must be stopped
+    || wonderBuilders(state).some(b => b.city.owner === x.id))).map(x => x.id));
   // Hold the centre: the nearest soldiers go and stand on it (more of them when a rival holds it)
   const centreGuards = new Set<number>();
   if (winOn(state, 'winCentre') && state.centreTile !== undefined && state.turn >= 4) {
@@ -626,7 +629,7 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   // Wonders: one of a kind, and a rival may take it first; one city of the realm at a time works on each
   if (!o.threatened && o.militaryCount >= 2) {
     const mine = citiesOf(state, p.id);
-    const wonder = bOpts.filter(b => b.wonder && !mine.some(x => x.id !== c.id && x.build?.startsWith('building:') && x.build.split(':')[1] === b.id)).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id))[0];
+    const wonder = bOpts.filter(b => b.wonder && !mine.some(x => x.id !== c.id && x.build?.startsWith('building:') && x.build.split(':')[1] === b.id)).sort((a, b) => Number(!!b.victory) - Number(!!a.victory) || a.cost - b.cost || a.id.localeCompare(b.id))[0];
     if (wonder) return bBuild(wonder.id);
   }
   // Civ 5 improvements: a worker for every city comes before more soldiers (improved tiles are how cities grow)
@@ -927,7 +930,7 @@ function chooseResearch(state: GameState, p: PlayerState, rng: Rng): string | un
     if (k.unlocks.unit) { const u = c.units[k.unlocks.unit]; return 2 + unitValue(u) / 6 + (u.domain === 'water' ? -0.8 : 0); }
     if (k.unlocks.resource) return 3;
     if (k.unlocks.policy) return 2.2;
-    if (k.unlocks.building) return c.buildings[k.unlocks.building].wonder ? 3.4 : 2.4;
+    if (k.unlocks.building) return c.buildings[k.unlocks.building].victory ? 6 : c.buildings[k.unlocks.building].wonder ? 3.4 : 2.4;
     if (k.unlocks.spell) return 2.6;
     if (k.unlocks.work) return 2.4;
     return 1.6;
@@ -987,7 +990,9 @@ function chooseMilitaryTarget(state: GameState, p: PlayerState, u: Unit, enemies
   // 2. attack known enemy cities (capitals first)
   const cities = enemyCities.filter(c => reachable(c.tile));
   if (attackPhase && cities.length) {
-    const sorted = [...cities].sort((a, b) => (Number(leaders.has(b.owner)) - Number(leaders.has(a.owner))) * 10 + (Number(b.capital) - Number(a.capital)) * 6 + (grid.distance(u.tile, a.tile) - grid.distance(u.tile, b.tile)) * 0.3);
+    // Wonder victory: the city raising the winning wonder comes first of all
+    const racing = new Set(wonderBuilders(state).map(b => b.city.id));
+    const sorted = [...cities].sort((a, b) => (Number(racing.has(b.id)) - Number(racing.has(a.id))) * 20 + (Number(leaders.has(b.owner)) - Number(leaders.has(a.owner))) * 10 + (Number(b.capital) - Number(a.capital)) * 6 + (grid.distance(u.tile, a.tile) - grid.distance(u.tile, b.tile)) * 0.3);
     return sorted[0].tile;
   }
   // 3. hit weak visible enemies

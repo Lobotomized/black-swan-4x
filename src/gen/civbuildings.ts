@@ -26,9 +26,11 @@ export interface CivBuildingSpec extends CivBuildingFacts {
   food?: number; gold?: number; culture?: number; coastal?: boolean;
   /** Civ 6 buildings: the district it stands in (its model's name), housing and amenities it adds */
   district?: string; housing?: number; amenity?: number;
+  /** the core game's own numbers (the Starter tree): Food limit, ponder power, flat production */
+  foodCap?: number; ponder?: number; flatProd?: number;
 }
 /** How a fixed set of buildings is laid over the generated ones. */
-export interface BuildingSetSpec { list: CivBuildingSpec[]; settler: number; prefix: string }
+export interface BuildingSetSpec { list: CivBuildingSpec[]; settler: number; prefix: string; /** how many eras the set has (8 by default) */ eras?: number }
 
 /** a Civ 5 Settler's cost: the buildings' costs keep their share of it */
 const CIV_SETTLER = 106;
@@ -96,7 +98,7 @@ export function applyBuildingSet(c0: Content, set: BuildingSetSpec): Content {
   const slots = Object.values(c0.buildings).filter(b => !b.wonder && !b.natural && nodeIn(c0, b.id))
     .sort((a, b) => a.tier - b.tier || a.id.localeCompare(b.id, undefined, { numeric: true }));
   const depth = Math.max(1, c0.tree?.depth ?? Math.max(1, ...Object.values(c0.knowledge).filter(k => !k.tree).map(k => k.tier)));
-  const tierOf = (s: CivBuildingSpec) => depth === 1 ? 1 : 1 + Math.round((s.era - 1) * (depth - 1) / 7);
+  const tierOf = (s: CivBuildingSpec) => depth === 1 ? 1 : 1 + Math.round((s.era - 1) * (depth - 1) / ((set.eras ?? 8) - 1));
   const free = [...slots];
   const assigned = new Map<string, CivBuildingSpec>();
   const rest: CivBuildingSpec[] = [];
@@ -141,7 +143,8 @@ export function applyBuildingSet(c0: Content, set: BuildingSetSpec): Content {
     const civ: CivBuildingFacts = {};
     for (const key of ['prod', 'sci', 'sciPerPop', 'sciPct', 'goldPct', 'faith', 'happy', 'defense', 'keep'] as const) if (spec[key]) civ[key] = spec[key];
     return {
-      id, name: spec.name, cost: Math.max(3, Math.round(spec.cost * scale)), resources: {}, produces: {}, ponderPower: 0, effects, tier, glyph,
+      id, name: spec.name, cost: Math.max(3, Math.round(spec.cost * scale)), resources: {}, produces: spec.foodCap ? { food: spec.foodCap } : {}, ponderPower: spec.ponder ?? 0, effects, tier, glyph,
+      ...(spec.flatProd ? { prod: spec.flatProd } : {}),
       ...(spec.coastal ? { coastal: true } : {}), ...(spec.district ? { district: spec.district } : {}), civ,
     };
   };

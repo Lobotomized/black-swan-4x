@@ -87,7 +87,7 @@ export function researchable(state: GameState, p: PlayerState, id: string): bool
   if (id.startsWith('tech:')) return refinements(state, p).includes(id);
   const k = state.content.knowledge[id];
   if (!k || p.known.includes(id) || !inLane(k) || k.partOf) return false;
-  if (civTechOn(state) && !civPrereqs(state, id).every(n => p.known.includes(n))) return false;
+  if ((civTechOn(state) || k.needsAll) && !civPrereqs(state, id).every(n => p.known.includes(n))) return false;
   // Civ 5 tech tree: no tier gate (the prerequisites are the gate)
   return (k.col !== undefined || (tierAllowed(p, k.tier) && requirementsKnown(state, p, k))) && k.sources.some(t => sourceOpen(state, p, t));
 }
@@ -130,7 +130,7 @@ export function researchPlanner(state: GameState, p: PlayerState, keepFailures: 
     // (Civ 5 tech tree: a tech needs only its prerequisites; what its units are made of is the units' own business)
     if (k.col === undefined) for (const n of knowledgeNeeds(state, id)) { const pl = plan(n, stack); if (!pl) { ok = false; break; } parts.push(pl); }
     // Civ 5 tech tree: every prerequisite first
-    if (ok && civTech) for (const n of civPrereqs(state, id)) { const pl = plan(n, stack); if (!pl) { ok = false; break; } parts.push(pl); }
+    if (ok && (civTech || k.needsAll)) for (const n of civPrereqs(state, id)) { const pl = plan(n, stack); if (!pl) { ok = false; break; } parts.push(pl); }
     // then the cheapest open source (Civ 5 tech tree: only through earlier eras, the way its prerequisites run)
     const down = (n: string | undefined) => !n || (civTech && (k.col !== undefined ? (c.knowledge[n]?.col ?? 0) >= k.col : (c.knowledge[n]?.tier ?? 0) >= k.tier)) ? null : plan(n, stack);
     let best: string[] | null = null;

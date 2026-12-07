@@ -13,6 +13,8 @@ export interface CivTech {
   /** Civ 5 research turns shown on its tree (cost / 10, rounded up) */
   turns: number;
   pre: string[];
+  /** every prerequisite is needed, not just one (the Starter tree; the Civ trees need all of them anyway) */
+  all?: boolean;
   units?: string[]; buildings?: string[]; wonders?: string[]; works?: string[]; res?: string[];
 }
 
@@ -151,13 +153,15 @@ export interface HistoryTreeSpec {
   cost: (t: CivTech) => number;
   /** a wonder's name in this match, from the wonder it stands for */
   wonderName: (model: string) => string | undefined;
+  /** how many eras the tree has (8 for the Civ trees) */
+  eras?: number;
   /** more unlocks placed before the rest (each listed in the plan by the tech's index) */
   extra?: (plan: Item[][]) => void;
 }
 export type { Item as TreeItem };
 
 export function applyHistoryTree(c0: Content, spec: HistoryTreeSpec): Content {
-  const CIV_TREE = spec.tree, CIV_TREE_ERA = spec.era, P = spec.prefix;
+  const CIV_TREE = spec.tree, CIV_TREE_ERA = spec.era, P = spec.prefix, E = spec.eras ?? 8;
   const c: Content = { ...c0, knowledge: { ...c0.knowledge }, techs: { ...c0.techs } };
   const main = Object.values(c0.knowledge).filter(k => !k.tree);
   // what the old tree unlocked (each thing once), and the era it came in
@@ -193,7 +197,7 @@ export function applyHistoryTree(c0: Content, spec: HistoryTreeSpec): Content {
     // units anyone can train (Warriors, Scouts) need no tech
     if (it.kind === 'unit' && c0.units[it.id]?.civ?.basic) continue;
     if (it.kind === 'resource') { plan[0].push(it); continue; }
-    const era = depth === 1 ? 1 : Math.min(8, Math.max(1, 1 + Math.round((it.tier - 1) * 7 / (depth - 1))));
+    const era = depth === 1 ? 1 : Math.min(E, Math.max(1, 1 + Math.round((it.tier - 1) * (E - 1) / (depth - 1))));
     const pool = CIV_TREE.map((t, i) => i).filter(i => CIV_TREE_ERA[CIV_TREE[i].col] === era && i > 0);
     const i = (pool.length ? pool : [0]).sort((a, b) => plan[a].length - plan[b].length || a - b)[0];
     plan[i].push(it);
@@ -216,7 +220,7 @@ export function applyHistoryTree(c0: Content, spec: HistoryTreeSpec): Content {
   for (const k of main) {
     const u = k.unlocks, key = u.unit ? `unit:${u.unit}` : u.building ? `building:${u.building}` : u.work ? `work:${u.work}` : u.resource ? `resource:${u.resource}` : '';
     let i = key ? plan.findIndex(its => its.some(x => `${x.kind}:${x.id}` === key)) : -1;
-    if (i < 0) { const era = depth === 1 ? 1 : Math.min(8, Math.max(1, 1 + Math.round((k.tier - 1) * 7 / (depth - 1)))); i = Math.max(0, CIV_TREE.findIndex(t => CIV_TREE_ERA[t.col] === era)); }
+    if (i < 0) { const era = depth === 1 ? 1 : Math.min(E, Math.max(1, 1 + Math.round((k.tier - 1) * (E - 1) / (depth - 1)))); i = Math.max(0, CIV_TREE.findIndex(t => CIV_TREE_ERA[t.col] === era)); }
     oldTo.set(k.id, idOf0(i));
   }
   // the old tree goes (the culture and magic trees stay, led from the techs that took its place)
@@ -239,7 +243,7 @@ export function applyHistoryTree(c0: Content, spec: HistoryTreeSpec): Content {
     const after = CIV_TREE.filter(x => x.pre.includes(t.civ)).map(x => idOf.get(x.civ)!);
     const related = [...t.pre.map(p => idOf.get(p)!), ...after];
     const its = plan[i];
-    const base = { tier, related, sources, model: t.civ, col: t.col, row: t.row, cost: spec.cost(t) };
+    const base = { tier, related, sources, model: t.civ, col: t.col, row: t.row, cost: spec.cost(t), ...(t.all ? { needsAll: true } : {}) };
     if (!its.length) {
       c.knowledge[id] = { id, name: t.name, kind: 'bonus', unlocks: { effects: [] }, text: 'A step on the way: it opens later techs.', ...base };
       return;

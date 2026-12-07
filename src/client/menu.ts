@@ -79,7 +79,7 @@ export function applyPreset(p: ModePreset) {
   localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); saveSetup();
 }
 /** Switches the menu sets through the skill trees and their lists, not as rows of their own. */
-const TREE_SWITCHES: (keyof Mechanics)[] = ['cultureTree', 'magicTree', 'civTech', 'civTree', 'civ6Tree'];
+const TREE_SWITCHES: (keyof Mechanics)[] = ['cultureTree', 'magicTree', 'civTech', 'civTree', 'civ6Tree', 'starterTree'];
 export function setPrebuilt(v: string) { ui.prebuilt = v; localStorage.setItem(PREBUILT_KEY, v); }
 export function prebuiltRow(): string {
   const opts: [string, string, string][] = [['generated', 'Generated', 'A new tree every match, made from the seed (the standard).'], ...TREE_BLUEPRINTS.map(b => [b.id, b.name, b.blurb] as [string, string, string]), ['random', 'Random', 'Any of these, chosen when the match starts.']];
@@ -201,6 +201,7 @@ export function showMenu() {
       ${toggleRow('winCulture')}${toggles.winCulture !== false ? dependent('winCulture', settingRow('cultureBranches')) : ''}
       ${toggleRow('winDiplo')}${toggles.winDiplo !== false ? dependent('winDiplo', settingRow('diploTurns')) + toggleRow('worldCongress') : ''}
       ${toggleRow('winReligion')}
+      ${toggleRow('winWonder')}
       ${toggles.winDominion !== false || toggles.winCentre !== false || toggles.winFood !== false ? settingRow('holdTurns') : ''}
     </section>
     <div class="menu-start"><button class="ink-btn primary big" id="m-start">Start on this device</button>
