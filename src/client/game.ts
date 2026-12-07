@@ -1,6 +1,7 @@
 // The client: the session and the view it sends.
 import { Grid } from '../core/grid';
 import type { PlayerView } from '../core/view';
+import { citiesLost, forgetHeldCities } from './cityLoss';
 import { collectFound, unseenFound } from './found';
 import { acting, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, diploAnswers, foeOn, found, goals, instant, laneChoices, moveNowAll, paths, pendingCivics, promoOrder, joinOrder, faithOrder, setLane, shots, workOrder } from './orders';
 import { showDefeat, showGameOver, showHandoff, showLobby } from './overlays';
@@ -23,7 +24,7 @@ export function startSession(s: Session) {
   ui.session?.close?.();
   ui.session = s;
   goals.clear(); paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); joinOrder.clear(); faithOrder.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
-  ui.view = null; unseenFound.clear();
+  ui.view = null; unseenFound.clear(); forgetHeldCities();
   closeScreen();
   s.subscribe(onSessionEvent);
 }
@@ -41,6 +42,8 @@ export function applyView(v: PlayerView) {
   // Moves at once: what a move just now led to (a battle, a ruin, a city taken) is told at once
   const told = !newTurn && ui.view && ui.view.me === v.me && v.mechanics.sequential && v.mechanics.instantMoves
     ? v.events.filter(e => !ui.view!.events.some(o => o.text === e.text && o.step === e.step && o.tile === e.tile)) : [];
+  // a city of yours was taken (captured, razed, turned by loyalty, any option and turn order): always say so
+  const lost = citiesLost(v, hadView);
   ui.view = v;
   ui.grid = new Grid(v.grid);
   overlay.hidden = true;
@@ -79,7 +82,8 @@ export function applyView(v: PlayerView) {
   if (sel?.kind === 'city' && !v.cities.some(c => c.id === sel.id)) ui.selection = null;
   renderer.plannedPaths = paths;
   drawTop();
-  if (told.length) toast(told.map(e => e.text).join(' '), 6000);
+  if (lost.length) toast(`⚔ ${lost.join(' ')}${told.length ? ` ${told.map(e => e.text).join(' ')}` : ''}`, 8000);
+  else if (told.length) toast(told.map(e => e.text).join(' '), 6000);
   if (newTurn && v.events.length && v.turn > 1 && (!ui.selection || ui.selection.kind === 'log')) ui.selection = { kind: 'log' };
   // nothing chosen to ponder: ask, and explain how it works
   if (newTurn && v.dealt && v.turn <= 1 && ui.dealSeen !== v.seed) ui.selection = { kind: 'deal' };
