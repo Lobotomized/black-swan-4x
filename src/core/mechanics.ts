@@ -37,6 +37,7 @@ export const MECHANIC_RULES: Partial<Record<MechanicId, MechanicRule>> = {
   civGrowth: { requires: ['population'] },
   workers: { requires: ['works'] },
   builderCharges: { requires: ['workers'] },
+  boosts: { requires: ['science'] },
   civWorks: { requires: ['works'] },
   civWonders: { requires: ['wonders'] },
   civUpkeep: { requires: ['gold'] },

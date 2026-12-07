@@ -244,11 +244,11 @@ export function atlasSVG(v: PlayerView, goal = '', path: string[] = []): string 
     // pondering: an open discovery names what you can ponder now to find it (all of it; a few, then "+N"); others name their land
     const ponderable = !v.research && n.open ? n.sources.filter(s => v.ponder?.topics.some(t => t.topic === s.topic)).map(s => s.topic.startsWith('terrain:') ? s.label.toLowerCase() : s.label) : [];
     const listed = (xs: string[], room: number) => { const out: string[] = []; for (const x of xs) { if ((out.join(', ') + ', ' + x).length > room && out.length) break; out.push(x); } return out.join(', ') + (xs.length > out.length ? ` +${xs.length - out.length}` : ''); };
-    const sub = n.known ? 'known' : v.research ? `${n.open ? 'open · ' : ''}${n.cost} research` : ponderable.length ? `ponder ${listed(ponderable, 24)}` : `${n.open ? 'open · ' : ''}${land.length ? `from ${land.join(', ')}` : `tier ${n.tier}`}`;
+    const sub = n.known ? 'known' : v.research ? `${n.open ? 'open · ' : ''}${n.cost} research${n.boost?.done ? ' ✧' : ''}` : ponderable.length ? `ponder ${listed(ponderable, 24)}` : `${n.open ? 'open · ' : ''}${land.length ? `from ${land.join(', ')}` : `tier ${n.tier}`}`;
     const pct = (x: number) => x >= 0.995 ? '100%' : x < 0.01 ? '<1%' : `${Math.round(x * 100)}%`;
     const tip = n.odds?.length && !n.known
       ? `${n.name} · ponder to find it: ${n.odds.map(o => `${o.label} ${pct(o.chance)}`).join(', ')}`
-      : `${n.name}${n.sources.length ? ` · comes from ${n.sources.map(s => s.label).join(', ')}` : ''}${ponderable.length ? ` · ponder one of: ${ponderable.join(', ')}` : ''}`;
+      : `${n.name}${n.sources.length ? ` · comes from ${n.sources.map(s => s.label).join(', ')}` : ''}${ponderable.length ? ` · ponder one of: ${ponderable.join(', ')}` : ''}${n.boost ? ` · ${n.boost.name}: ${n.boost.text} (${n.boost.done ? 'done' : `${n.boost.have}/${n.boost.need}`})` : ''}`;
     const label = n.name.length > 24 ? n.name.slice(0, 23) + '…' : n.name;
     out.push(`<g class="tnode click ${n.known ? 'known' : n.open ? 'open' : 'far'}${inPath || isGoal ? ' path' : ''}" data-atlas="${esc(n.id)}" data-tip="${esc(tip)}">
       <rect x="${p.x}" y="${p.y - BH / 2}" width="${BW}" height="${BH}" rx="5" fill="${n.known ? '#efe2c4' : '#faf3e0'}" stroke="${isGoal || inPath ? '#b08428' : col}" stroke-width="${isGoal ? 3.5 : inPath ? 2.4 : n.open ? 2 : 1}" ${n.known || n.open || isGoal ? '' : 'stroke-dasharray="4 3"'}/>

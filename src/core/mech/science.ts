@@ -6,6 +6,7 @@ import { TIER_COST, canBuildBuilding, canBuildUnit, grantKnowledge, grantTech, i
 import { LANE, inLane, techLane } from '../mech/lanes';
 import { knownSpells } from '../mech/spells';
 import { paceMul } from '../mech/tradeRoutes';
+import { BOOST_SHARE, isBoosted } from '../mech/boosts';
 import type { GameState, PlayerState, Topic } from '../types';
 
 // ---------------------------------------------------------------- visible tree and Science (optional)
@@ -68,6 +69,7 @@ export function researchCost(state: GameState, p: PlayerState, id: string): numb
   const own = state.content.knowledge[k.partOf ?? id]?.cost;
   let cost = Math.round((own !== undefined ? own : civTechOn(state) ? civTierCost(state, k.tier) : TIER_COST[k.tier]) * SCIENCE_FACTOR * wide * paceMul(state));
   if (k.related.some(r => p.known.includes(r))) for (const e of FOOD_PASSIVE(state, p.globalEffects, 'mentor')) if (e.action.kind === 'mentor') cost -= e.action.amount;
+  if (isBoosted(state, p, id)) cost = Math.round(cost * (1 - BOOST_SHARE)); // Eurekas and Inspirations
   return Math.max(2, cost);
 }
 /** Is one of a discovery's sources open to this realm? Land always is; a discovery, unit or building needs knowing it. */

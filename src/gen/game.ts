@@ -10,6 +10,7 @@ import { applyCiv6Buildings } from './civ6buildings';
 import { applyCiv6Wonders } from './civ6wonders';
 import { applyCiv6Tree } from './civ6tree';
 import { applyDistricts } from './civ6districts';
+import { applyBoosts } from './boosts';
 import { civ6Words } from './civ6words';
 import { applyCivTree } from './civtree';
 import { DEBT_TURNS, MINOR_PEACE, canFoundAt, workerDef, defaultTopic, earlyFighters, foundCity, revealAround, spawnUnit, placeStartUnits, setupDynasties, gridOf, pickCentre, spawnMonster, unitAt, victoryConditions, visibleTiles } from '../core/engine';
@@ -371,6 +372,8 @@ export function createGame(opts: NewGameOptions): GameState {
   if (!custom && setup.mechanics.civ6Tree && setup.mechanics.civTech && setup.mechanics.science && setup.mechanics.openTree && !setup.mechanics.civTree) content = applyCiv6Tree(content);
   // Districts (with Population): the kinds of district, each with its discovery (after the trees)
   if (setup.mechanics.districts && setup.mechanics.population) content = applyDistricts(content);
+  // Eurekas and Inspirations (with Science): every discovery gets the feat that makes it cheaper (after the trees)
+  if (setup.mechanics.boosts && setup.mechanics.science) content = applyBoosts(content, setup.mechanics, seed);
   // Workers: a Worker unit anyone can train, which raises works on the spot (added after everything else)
   if (setup.mechanics.workers && content.works && !Object.values(content.units).some(u => u.canWork)) content = { ...content, units: { ...content.units, worker: setup.mechanics.civPace ? { ...workerDef(), cost: 70 } : workerDef() } };
   // One Power die: every unit's two dice become one, rolled to attack and to defend (after every other pass, the Worker too)

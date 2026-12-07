@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activePlayer, buildBlocker, citiesOf, cityTiles, civDamage, districtAdjacency, districtCap, districtCost, districtProblem, districtSiteProblem, gridOf, ponderPowerOf,
-  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory,
+  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost,
 } from '../src/core/engine';
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import { MECHANIC_IDS, type GameState, type Mechanics, type ToggleChoice } from '../src/core/types';
@@ -156,5 +156,35 @@ describe('Builder charges', () => {
     expect(Object.values(off.units).some(u => u.spent !== undefined)).toBe(false);
     expect(offEv.some(e => /charge/.test(e.text))).toBe(false);
     for (let p = 0; p < 2; p++) expect(viewFor(off, p).units.some(u => u.charges !== undefined)).toBe(false);
+  }, 120000);
+});
+
+describe('Eurekas and Inspirations', () => {
+  it('gives Civ 6 techs their Eurekas, earns them by feats, and makes research 40% cheaper', () => {
+    const s = game6({ civ6Tree: true, boosts: true, cultureTree: true }, 6021);
+    expect(validateContent(s.content)).toEqual([]);
+    const sailing = Object.values(s.content.knowledge).find(k => k.model === 'Sailing')!;
+    expect(sailing.boost).toEqual({ kind: 'coastal', n: 1 });
+    expect(Object.values(s.content.knowledge).find(k => k.model === 'Pottery')!.boost).toBeUndefined();
+    expect(Object.values(s.content.knowledge).filter(k => k.tree === 'culture' && !k.partOf).every(k => k.boost)).toBe(true);
+    expect(s.events[0].text).toContain('Eurekas and Inspirations');
+    const p = s.players[0], full = researchCost(s, p, sailing.id);
+    p.boosted = [sailing.id];
+    expect(researchCost(s, p, sailing.id)).toBe(Math.max(2, Math.round(full * 0.6)));
+    expect(viewFor(s, 0).atlas!.find(n => n.id === sailing.id)?.boost).toMatchObject({ name: 'Eureka', done: true });
+    p.boosted = [];
+    const ev = playAll(s, 60);
+    expect(problems(s)).toEqual([]);
+    expect(ev.some(e => e.kind === 'boost' && /^Eureka!/.test(e.text))).toBe(true);
+    expect(ev.some(e => e.kind === 'boost' && /^Inspiration!/.test(e.text))).toBe(true);
+  }, 120000);
+  it('leaves no trace when off', () => {
+    const s = game6({ civ6Tree: true, cultureTree: true }, 6021);
+    expect(Object.values(s.content.knowledge).some(k => k.boost)).toBe(false);
+    expect(s.events[0].text).not.toContain('Eureka');
+    const ev = playAll(s, 40);
+    expect(ev.some(e => e.kind === 'boost')).toBe(false);
+    expect(s.players.some(p => p.boosted)).toBe(false);
+    expect(viewFor(s, 0).atlas!.some(n => n.boost)).toBe(false);
   }, 120000);
 });

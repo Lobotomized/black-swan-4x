@@ -430,7 +430,12 @@ export interface KnowledgeDef {
   col?: number; row?: number; cost?: number;
   /** Civ 5 tech tree: the Civ 5 tech it stands for */
   model?: string;
+  /** Eurekas and Inspirations: the feat that makes it 40% cheaper to research */
+  boost?: BoostFeat;
 }
+/** Eurekas and Inspirations: a feat of a realm (n of something). */
+export type BoostKind = 'cities' | 'coastal' | 'size' | 'works' | 'buildings' | 'wonder' | 'army' | 'explore' | 'met' | 'district' | 'gold' | 'known' | 'government' | 'pantheon' | 'route';
+export interface BoostFeat { kind: BoostKind; n: number }
 
 /**
  * Global Effects: a spell in the spellbook. Learned like any discovery, refined like any tech.
@@ -701,6 +706,7 @@ export interface Mechanics {
   /** Districts (with Population): cities build specialty districts on tiles of their land, which earn adjacency bonuses; buildings stand in their district; districts are capped by population */
   districts: boolean;
   builderCharges: boolean;
+  boosts: boolean;
 }
 /** Civ 5 roster: barbarians and cities are on the generated scale; on the roster's scale they are this much stronger. */
 export const CIV_SCALE = 2.5;
@@ -710,7 +716,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -825,6 +831,8 @@ export interface PonderState {
 }
 
 export interface PlayerState {
+  /** Eurekas and Inspirations: discoveries whose feat this realm has done (each 40% cheaper) */
+  boosted?: string[];
   /** Start with a settler: true until this realm founds its first city (it is not ended, nor starved, meanwhile) */
   /** Empire-wide happiness: golden-age points stored, ages had so far, and the turn the current golden age ends */
   golden?: { points: number; ages: number; until?: number };

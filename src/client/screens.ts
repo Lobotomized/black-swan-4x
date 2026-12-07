@@ -168,6 +168,7 @@ export function showAtlasCard(id: string) {
   const leads = v.atlas!.filter(x => x.id !== n.id && x.sources.some(s => s.via === n.id));
   if (leads.length) h += `<p class="muted">Leads to: ${leads.map(x => `<a href="#" data-atlas-go="${esc(x.id)}">${esc(x.name)}</a>${x.known ? ' ✓' : ''}`).join(', ')}.</p>`;
   h += `<p class="muted small"><span class="lk in">━</span> lines lead here, <span class="lk out">━</span> lines lead on.</p>`;
+  if (n.boost) h += `<p class="muted">${n.boost.name}: ${esc(n.boost.text)} (${n.boost.done ? 'done: 40% cheaper' : `${n.boost.have}/${n.boost.need}; makes it 40% cheaper`}).</p>`;
   if (n.needs?.length) h += `<p class="muted">Learned only after: ${n.needs.map(x => `<a href="#" data-atlas-go="${esc(x.id)}">${esc(x.name)}</a>${x.known ? ' ✓' : ''}`).join(', ')}.</p>`;
   if (v.research && !n.known) {
     const isGoal = currentTopic() === n.id;

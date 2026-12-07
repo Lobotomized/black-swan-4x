@@ -13,5 +13,7 @@ export function civ6Words(state: GameState): string {
   if (on('civ6Wonders') && on('wonders')) parts.push(`Civ 6 wonders: ${Object.values(c.buildings).filter(b => b.wonder && !b.natural).length} wonders in the roles of that game's`);
   if (on('districts') && c.districts) parts.push(`districts: ${Object.values(c.districts).map(d => d.name).join(', ')}, built on tiles and earning adjacency bonuses; one specialty district a city, and one more every 3 citizens`);
   if (on('builderCharges') && Object.values(c.units).some(u => u.canWork)) parts.push('builder charges: a Worker raises a work in one round, using one of its 3 charges');
+  const boosted = Object.values(c.knowledge).filter(k => k.boost);
+  if (on('boosts') && boosted.length) parts.push(`Eurekas and Inspirations: ${boosted.length} discoveries each have a feat that makes them 40% cheaper to research`);
   return parts.map(p => `; ${p}`).join('');
 }
