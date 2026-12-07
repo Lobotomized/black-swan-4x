@@ -15,6 +15,8 @@ export interface CivUnitSpec {
   str: number;
   /** ranged strength and range (ranged units only) */
   rs?: number; range?: number;
+  /** hand-picked dice faces, in the same units as `str` (e.g. [2, 3, 4, 4, 5, 6]); left out, the die is built from `rs`/`str` as before */
+  attackDie?: number[]; defenseDie?: number[];
   mv: number; cost: number; res?: CivRes;
   vsMounted?: number; vsCity?: number; vsArmor?: number;
   /** trainable from the start, with no discovery */
@@ -193,14 +195,16 @@ export function applyRoster(c0: Content, rs: RosterSpec): Content {
     if (spec.carry) effects.push(fx(`cvc${spec.carry}`, { kind: 'carry', amount: spec.carry }, `It carries ${spec.carry} land unit${spec.carry > 1 ? 's' : ''}.`, 2));
     if (spec.aid) effects.push(fx(`${rs.prefix}aid${spec.aid}`, { kind: 'aid', amount: spec.aid }, `Support: the fighter it escorts is ${spec.aid} stronger in every fight.`, 2));
     const st = (n: number) => Math.max(1, Math.round(n * rs.strScale * 10) / 10);
+    const faces = (list: number[] | undefined, fallback: number): Die => list?.length ? list.map(v => ({ value: Math.max(1, Math.round(v * rs.strScale)) })) : civDie(st(fallback));
+    const attack = faces(spec.attackDie, spec.rs ?? spec.str), defense = faces(spec.defenseDie, spec.str);
     const res: Record<string, number> = {};
     if (spec.res) { const r = resOf.get(spec.res); if (r) res[r] = strategic ? 1 : 2 + tier * 2; }
     const tags: string[] = [];
     if (spec.mv >= 4 && !water) tags.push('swift');
     if (water) tags.push('naval');
-    if (spec.rs && spec.rs > spec.str) tags.push('fierce');
+    if (spec.attackDie?.length || spec.defenseDie?.length ? mean(attack) > mean(defense) : spec.rs && spec.rs > spec.str) tags.push('fierce');
     return {
-      id, name: spec.name, attack: civDie(st(spec.rs ?? spec.str)), defense: civDie(st(spec.str)), movement: spec.mv, ponderPower: 0, canFound: false, ...(spec.aid ? { support: true } : {}),
+      id, name: spec.name, attack, defense, movement: spec.mv, ponderPower: 0, canFound: false, ...(spec.aid ? { support: true } : {}),
       domain: water ? 'water' : 'land', cost: Math.max(3, Math.round(spec.cost * scale)), resources: res, food: 1, tags, effects, tier, sigil,
       civ: { cls: spec.cls, vsMounted: spec.vsMounted, vsCity: spec.vsCity, vsArmor: spec.vsArmor, basic: spec.basic },
     };
