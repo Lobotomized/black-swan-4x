@@ -28,8 +28,8 @@ describe('preset modes', () => {
   });
   it('Civilization 6 has every Civ 6 option, and none of the Civ 5 pieces it replaces', () => {
     const m = presetMechanics(PRESETS.find(p => p.id === 'civilization6')!);
-    for (const id of ['civ6Tree', 'civ6Units', 'civ6Combat', 'civ6Buildings', 'civ6Wonders', 'districts', 'builderCharges', 'boosts', 'civ6Civics', 'civ6Governments', 'loyalty', 'governors', 'ages', 'envoys', 'grievances', 'alliances', 'emergencies', 'corps', 'traderRoads', 'tileWonders', 'theology', 'winReligion', 'disasters', 'climate', 'housing', 'amenities', 'support'] as const) expect(m[id], id).toBe(true);
-    for (const id of ['civTree', 'civUnits', 'civBuildings', 'civWonders', 'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'civPacts', 'civUpkeep', 'civDeficit', 'civPace', 'policies', 'happiness', 'wideCost'] as const) expect(m[id], id).toBe(false);
+    for (const id of ['civ6Tree', 'civ6Units', 'civ6Combat', 'civ6Buildings', 'civ6Wonders', 'districts', 'builderCharges', 'boosts', 'civ6Civics', 'civ6Governments', 'loyalty', 'governors', 'ages', 'envoys', 'grievances', 'alliances', 'emergencies', 'corps', 'traderRoads', 'tileWonders', 'theology', 'winReligion', 'disasters', 'climate', 'housing', 'amenities', 'support', 'civUpkeep'] as const) expect(m[id], id).toBe(true);
+    for (const id of ['civTree', 'civUnits', 'civBuildings', 'civWonders', 'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'civPacts', 'civDeficit', 'civPace', 'policies', 'happiness', 'wideCost'] as const) expect(m[id], id).toBe(false);
     const r = resolveSetup({ seed: 61, mechanics: m });
     for (const id of ['civ6Tree', 'civ6Civics', 'civ6Governments', 'tileWonders', 'climate', 'envoys', 'theology'] as const) expect(r.mechanics[id], `${id} in play`).toBe(true);
   });
