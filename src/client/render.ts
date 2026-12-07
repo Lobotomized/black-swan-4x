@@ -5,6 +5,7 @@ import {
   INK, PAPER_LIGHT, SEPIA, TERRAIN_FILL, LAND_FILL, drawFood, drawResource, drawSigil, drawTerrainGlyph, makePaper, roughLine, roughPolygon, seeded, sigilSpec,
 } from './ink';
 import { DISTRICT_MARK, WORK_MARK } from './cards';
+import { turnStops } from './turnplan';
 
 export interface Camera { x: number; y: number; scale: number } // screen = (world - cam) * scale
 
@@ -38,7 +39,7 @@ export class MapRenderer {
   targets = new Set<number>();
   shots: { from: number; to: number }[] = [];
   /** A route to show before (or after) it is ordered: the whole way, with where each turn ends. */
-  preview: { unit: number; path: number[]; perTurn: number; firm: boolean } | null = null;
+  preview: { unit: number; path: number[]; perTurn: number; first: number; firm: boolean } | null = null;
   private dpr = 1;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -486,10 +487,12 @@ export class MapRenderer {
         for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
         ctx.strokeStyle = col; ctx.globalAlpha = pv.firm ? 0.35 : 0.6; ctx.lineWidth = 3.4 * px; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         ctx.setLineDash([7 * px, 5 * px]); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-        const turns = Math.ceil(pv.path.length / Math.max(1, pv.perTurn));
+        const stops = turnStops(pv.path.length, pv.perTurn, pv.first), turns = stops.length;
         ctx.font = `bold ${11 * px}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         for (let n = 1; n <= turns; n++) {
-          const i = Math.min(pv.path.length, n * pv.perTurn) - 1;
+          // a unit out of moves goes nowhere this turn: no ring for it
+          if (stops[n - 1] === 0) continue;
+          const i = stops[n - 1] - 1;
           const c = pts[i + 1], rr = 7.5 * px;
           ctx.beginPath(); ctx.arc(c.x, c.y, rr, 0, Math.PI * 2);
           ctx.fillStyle = '#f4ecd8'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.8 * px; ctx.stroke();

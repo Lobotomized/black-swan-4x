@@ -5,6 +5,7 @@ import { resourceSVG } from './ink';
 import { acting, canOrder, cityShots, foeOn, found, goals, instant, moveNowAll, paths, shots, workOrder } from './orders';
 import { buyTileAt } from './panels/gold';
 import { aimAt } from './panels/spells';
+import { stepsThisTurn } from './turnplan';
 import { canStand, planPath, routeTo, specialStep, turnWord, turnsFor } from './pathing';
 import { closeScreen, renderScreen } from './screens';
 import { placeAt, renderPanel } from './sidepanel';
@@ -32,14 +33,14 @@ export function showRoute() {
   const gl = u && goals.get(u.id);
   if (!u || !u.mine || gl === undefined || gl === u.tile) return;
   const r = routeTo(u, gl);
-  if (r.length) renderer.preview = { unit: u.id, path: r, perTurn: u.movement, firm: true };
+  if (r.length) renderer.preview = { unit: u.id, path: r, perTurn: u.movement, first: stepsThisTurn(u), firm: true };
 }
 /** Preview the way to a tile for the selected unit (on hover, or on a first tap). Returns the route. */
 export function previewTo(tile: number): number[] {
   const u = moverFor(tile);
   if (!u) { showRoute(); return []; }
   const r = routeTo(u, tile);
-  if (r.length) renderer.preview = { unit: u.id, path: r, perTurn: u.movement, firm: false };
+  if (r.length) renderer.preview = { unit: u.id, path: r, perTurn: u.movement, first: stepsThisTurn(u), firm: false };
   else showRoute();
   return r;
 }

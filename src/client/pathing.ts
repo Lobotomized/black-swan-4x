@@ -1,6 +1,7 @@
 // The client: paths on the tiles the player knows.
 import type { ViewUnit } from '../core/view';
 import { ui } from './state';
+import { stepsThisTurn, turnStops } from './turnplan';
 
 // ---------------------------------------------------------------- pathing (client side, on known tiles)
 export function canStand(u: ViewUnit, t: number): boolean {
@@ -42,5 +43,6 @@ export function routeTo(u: ViewUnit, goal: number): number[] {
 export function planPath(u: ViewUnit, goal: number): number[] {
   return routeTo(u, goal).slice(0, u.movement);
 }
-export const turnsFor = (u: ViewUnit, route: number[]) => Math.ceil(route.length / Math.max(1, u.movement));
+/** The turns a route takes, counting this one: a unit out of moves only starts next turn. */
+export const turnsFor = (u: ViewUnit, route: number[]) => turnStops(route.length, u.movement, stepsThisTurn(u)).length;
 export const turnWord = (n: number) => `${n} ${n === 1 ? 'turn' : 'turns'}`;
