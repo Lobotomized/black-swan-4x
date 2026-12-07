@@ -11,6 +11,7 @@ import { cityExtras, extraOf, neighbourhoodOn, worksOn } from '../mech/works';
 import { defineMechanic } from '../rules';
 import { standsFree } from '../mech/civilians';
 import type { City, GameState, Unit } from '../types';
+import { bonusFood } from './treeBonuses';
 
 // ---------------------------------------------------------------- Food
 // One universal resource on top of the generated ones. Food is a limit, not a stockpile: cities, the
@@ -67,6 +68,7 @@ export function foodBreakdown(state: GameState, pid: number, terr = territory(st
   for (const u of unitsOf(state, pid)) for (const a of passives(state, u.type, 'harvest')) if (a.kind === 'harvest') byType.set(u.type, (byType.get(u.type) ?? 0) + a.amount);
   for (const [t, n] of [...byType].sort()) addG(c.units[t].name, n);
   for (const e of FOOD_PASSIVE(state, p.globalEffects, 'harvest')) if (e.action.kind === 'harvest') addG(e.name, e.action.amount);
+  bonusFood(state, p, addG);
   for (const m of p.foodMods ?? []) if (m.until === 0 || m.until >= state.turn) addG(m.until ? `${m.source} (until turn ${m.until})` : m.source, m.amount);
   const ruler = rulerOf(state, p);
   if (ruler) addG(`${ruler.name}'s Stewardship`, Math.floor(ruler.stats[3] / 3));

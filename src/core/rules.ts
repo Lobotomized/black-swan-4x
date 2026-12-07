@@ -36,6 +36,10 @@ export interface HookPoints {
   faith: [p: PlayerState, cities: City[], add: (label: string, n: number) => void];
   /** A city is taken (or razed) by a realm: before it changes hands */
   cityTaken: [c: City, from: number, by: number];
+  /** A realm learns a discovery (pondered, researched, traded or given; not the rest of its bundle) */
+  learned: [p: PlayerState, kid: string];
+  /** A city is founded */
+  cityFounded: [c: City];
   /** A building (or wonder) is finished in a city: the build order as given */
   built: [c: City, build: string];
   /** A trade route has just opened between two cities */

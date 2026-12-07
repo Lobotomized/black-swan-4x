@@ -15,7 +15,7 @@ import { applyCiv6Civics } from './civ6civics';
 import { civ6Words } from './civ6words';
 import { applyCivTree } from './civtree';
 import { addVictoryWonder, applyStarterTree, STARTER_PHILOSOPHY } from './startertree';
-import { DEBT_TURNS, MINOR_PEACE, canFoundAt, workerDef, religiousDefs, defaultTopic, earlyFighters, foundCity, revealAround, spawnUnit, placeStartUnits, setupDynasties, gridOf, pickCentre, spawnMonster, unitAt, victoryConditions, visibleTiles } from '../core/engine';
+import { DEBT_TURNS, MINOR_PEACE, canFoundAt, workerDef, religiousDefs, defaultTopic, earlyFighters, foundCity, revealAround, spawnUnit, placeStartUnits, setupDynasties, gridOf, pickCentre, grantBonuses, spawnMonster, unitAt, victoryConditions, visibleTiles } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { Content, Domain, GameSettings, GameState, PlayerState, SettingChoice, Terrain, TreeShape } from '../core/types';
 import { type LandKind, MINOR_KINDS, BREADTH_RANGE, clampTree, DEFAULT_MECHANICS, DEFAULT_TREE, DEPTH_RANGE, FOOD_RANGE, MECHANIC_IDS, TICK_RANGE, DEFAULT_VICTORY, DOMINION_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SURPLUS_RANGE, STOCK_RANGE, SCIENCE_PCT_RANGE, CULTURE_BRANCHES_RANGE, DIPLO_TURNS_RANGE, WIN_IDS, type VictorySettings, DEFAULT_MONSTERS, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type MonsterSettings, resolveChoice, SEASON_RANGE, MAP_SIZE_RANGE, DRAFT_RANGE, DRAFT_POOL, DEFAULT_SEASON_LENGTH, type Mechanics, type ToggleChoice, CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, BASIC_UNITS_RANGE, WIDE_COST_RANGE, STRATEGIC_RANGE, CITY_STATES_RANGE, FREE_UNITS_RANGE, DISASTER_RANGE, DEFAULT_EXPANSION, type ExpansionSettings } from '../core/types';
@@ -481,6 +481,8 @@ export function createGame(opts: NewGameOptions): GameState {
     units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS, foodAbundance: food, mechanics: { ...setup.mechanics }, ...(setup.mechanics.realtime ? { tickSeconds: setup.tick } : {}), ...(setup.mechanics.seasons ? { seasonLength: setup.seasonLength } : {}), ...(setup.mapSize !== 1 ? { mapSize: setup.mapSize } : {}), ...(setup.mechanics.cityCap ? { cityCap: setup.expansion.cityCap } : {}), ...(setup.mechanics.settlerCost ? { settlerGrowth: setup.expansion.settlerGrowth } : {}), ...(setup.mechanics.startUnits ? { startUnits: setup.expansion.startUnits } : {}), ...(setup.mechanics.wideCost ? { wideCost: setup.expansion.wideCost } : {}), ...(setup.mechanics.strategic ? { strategicPer: setup.expansion.strategic } : {}), ...(setup.mechanics.civUpkeep && setup.mechanics.gold ? { freeUnits: setup.expansion.freeUnits } : {}), ...(setup.mechanics.disasters ? { disasters: setup.expansion.disasters } : {}), ...(setup.mechanics.draft ? { dealt: setup.dealt } : {}), ...(bp ? { prebuilt: bp.id } : {}), ...(custom ? { custom: custom.name } : {}), ...(setup.trees ? { trees: setup.trees } : {}), victory: setup.victory },
   };
   gridOf(state);
+  // Tech bonuses: the root every realm starts with brings its bonuses too
+  if (root?.col === 0) for (const p of players) for (const kid of ['cv0', ...(root.bundle ?? [])]) grantBonuses(state, p, kid);
   // Start with a settler: each realm has a settler where its capital would stand, and founds it itself
   if (setup.mechanics.settlerStart) map.starts.forEach((tile, i) => { spawnUnit(state, i, content.settler, tile); players[i].settling = true; revealAround(state, players[i], tile, state.settings.cityVision + 1); });
   else map.starts.forEach((tile, i) => foundCity(state, i, tile, true));

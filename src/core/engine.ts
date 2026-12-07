@@ -73,6 +73,7 @@ export * from './mech/spells';
 export * from './mech/strategic';
 export * from './mech/support';
 export * from './mech/tradeRoutes';
+export * from './mech/treeBonuses';
 export * from './mech/wonders';
 export * from './mech/workers';
 export * from './mech/works';

@@ -6,6 +6,7 @@ import { withRng } from '../base/random';
 import { civDominationOn } from '../base/victory';
 import { playerUnitStats, unitsOf } from '../base/world';
 import { populationOn } from '../mech/population';
+import { runHooks } from '../rules';
 import { Rng } from '../rng';
 import type { City, GameState, Unit, UnitTypeDef } from '../types';
 
@@ -29,6 +30,7 @@ export function foundCity(state: GameState, owner: number, tile: number, capital
   state.cities[id] = city;
   if (state.works?.[tile] !== undefined) delete state.works[tile];
   revealAround(state, state.players[owner], tile, city.radius + state.settings.cityVision);
+  runHooks(state, 'cityFounded', city);
   return city;
 }
 export function spawnUnit(state: GameState, owner: number, typeId: string, tile: number): Unit {

@@ -482,6 +482,43 @@ export interface KnowledgeDef {
   needsAll?: boolean;
   /** Eurekas and Inspirations: the feat that makes it 40% cheaper to research */
   boost?: BoostFeat;
+  /** Tech bonuses (hand-made trees): what learning it improves, besides what it unlocks */
+  bonuses?: KnowledgeBonus[];
+}
+/**
+ * Tech bonuses: one improvement a discovery of a hand-made tree brings (`bonuses` on its entry in src/gen, resolved
+ * to ids). Unit changes are made once, when it is learned (to the realm's units and the ones it trains later);
+ * production, ponder power, resources, gold and Food count every turn while it is known; city defence and radius
+ * go to each city once (its cities now, and the ones it founds or the buildings it raises later).
+ */
+export interface KnowledgeBonus {
+  /** units: the unit types listed; building: each of its cities with that building; perCity: each of its cities; realm: once for the realm */
+  scope: 'units' | 'building' | 'perCity' | 'realm';
+  units?: string[];
+  building?: string;
+  /** units: the die it changes (both: attack and defense) */
+  die?: DieKind | 'both';
+  /** units: raise the lowest face by this much */
+  improve?: number;
+  /** units: add a face of this value */
+  face?: number;
+  /** units: drop the lowest face */
+  removeLowest?: boolean;
+  /** units: more movement */
+  movement?: number;
+  /** this much of a resource each turn: a generated resource's id, or 'food' (the Food limit) or 'gold' */
+  resource?: string;
+  amount?: number;
+  /** production each turn (per city; realm: in the capital) */
+  production?: number;
+  /** ponder power each turn */
+  ponder?: number;
+  /** a face of this value on the city's defence die */
+  defense?: number;
+  /** the city's radius grows this much */
+  radius?: number;
+  /** what it says on the tree */
+  text: string;
 }
 /** Eurekas and Inspirations: a feat of a realm (n of something). */
 export type BoostKind = 'cities' | 'coastal' | 'size' | 'works' | 'buildings' | 'wonder' | 'army' | 'explore' | 'met' | 'district' | 'gold' | 'known' | 'government' | 'pantheon' | 'route';

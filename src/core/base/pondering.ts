@@ -230,6 +230,7 @@ export function grantKnowledge(state: GameState, p: PlayerState, kid: string, to
   event(state, 'discovery', `${p.name} discovered ${k.name}${along.length ? ` (with ${along.map(m => state.content.knowledge[m].name).join(', ')})` : ''}${pondered ? ` by pondering ${topicLabel(state, topic)}` : ''}.`, [p.id], undefined, { knowledge: kid, topic, ...(pondered ? { via: topicLabel(state, topic) } : {}), ...(along.length ? { along } : {}) });
   // Several unlocks a discovery: the rest of the bundle comes with it (quietly: the event above names them)
   for (const m of along) grantMember(state, p, m, topic);
+  runHooks(state, 'learned', p, kid);
 }
 /** A bundle's member, learned along with its bundle. */
 export function grantMember(state: GameState, p: PlayerState, kid: string, topic: Topic) {

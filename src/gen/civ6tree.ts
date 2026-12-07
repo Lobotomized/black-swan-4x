@@ -2,6 +2,11 @@
 // Buttress, Refining and the Future era), each in its place, with its prerequisites, its cost (Civ 6's, in proportion)
 // and what it unlocks there: the Civ 6 units, buildings, wonders, districts, improvements and strategic resources in
 // play, under names of our own. There are no aircraft and no spaceport. Unlike Civ 5, a realm starts knowing nothing.
+//
+// Tech bonuses: any entry may also list `bonuses`, improvements it brings besides its unlocks (the full list of targets
+// and changes is at TreeBonus in civtree.ts). Entries without it play as before. For example:
+//   { civ: 'Bronze Working', ..., units: ['Spearmen'], bonuses: [{ target: 'class', name: 'melee', die: 'attack', improve: 1 }] }
+//   { civ: 'Pottery', ..., bonuses: [{ target: 'perCity', resource: 'food', amount: 1 }, { target: 'allUnits', movement: 1 }] }
 import type { Content } from '../core/types';
 import { type CivTech, applyHistoryTree } from './civtree';
 import { CIV6_WONDERS } from './civ6wonders';

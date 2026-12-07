@@ -3,6 +3,11 @@
 // The army and the buildings become a small fixed set on the generated scale (dice battles as usual); nothing costs
 // resources, and there are no refinements. Philosophy, at the top, unlocks the Great Library when the Wonder
 // victory is in play (addVictoryWonder, which also serves every other tree).
+//
+// Tech bonuses: any entry may also list `bonuses`, improvements it brings besides its unlocks (the full list of targets
+// and changes is at TreeBonus in civtree.ts). Entries without it play as before. For example:
+//   { civ: 'Bronze Working', ..., units: ['Spearmen'], bonuses: [{ target: 'class', name: 'melee', die: 'attack', improve: 1 }] }
+//   { civ: 'Pottery', ..., bonuses: [{ target: 'perCity', resource: 'food', amount: 1 }, { target: 'allUnits', movement: 1 }] }
 import type { BuildingDef, Content, Effect } from '../core/types';
 import { applyBuildingSet, type CivBuildingSpec } from './civbuildings';
 import { applyHistoryTree, type CivTech } from './civtree';

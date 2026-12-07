@@ -2,7 +2,12 @@
 // each in its place (column and row), with its prerequisites, its cost (Civ 5's, in proportion) and what it unlocks, under
 // names of our own. What it unlocks comes from the Civ 5 rosters (units, buildings, wonders, improvements, strategic
 // resources) where they are in play; anything else the tree held goes to a tech of its era.
-import type { Content, KnowledgeDef } from '../core/types';
+//
+// Tech bonuses: any entry may also list `bonuses`, improvements it brings besides its unlocks (the full list of targets
+// and changes is at TreeBonus in civtree.ts). Entries without it play as before. For example:
+//   { civ: 'Bronze Working', ..., units: ['Spearmen'], bonuses: [{ target: 'class', name: 'melee', die: 'attack', improve: 1 }] }
+//   { civ: 'Pottery', ..., bonuses: [{ target: 'perCity', resource: 'food', amount: 1 }, { target: 'allUnits', movement: 1 }] }
+import type { Content, DieKind, KnowledgeBonus, KnowledgeDef } from '../core/types';
 import { CIV_WONDERS } from './civwonders';
 
 export interface CivTech {
@@ -16,6 +21,67 @@ export interface CivTech {
   /** every prerequisite is needed, not just one (the Starter tree; the Civ trees need all of them anyway) */
   all?: boolean;
   units?: string[]; buildings?: string[]; wonders?: string[]; works?: string[]; res?: string[];
+  /** Tech bonuses: improvements it brings besides its unlocks (see TreeBonus) */
+  bonuses?: TreeBonus[];
+}
+
+/**
+ * Tech bonuses: one improvement a tech brings when learned, written in a tree's file by name. Who it improves:
+ * - `unit` (name: a unit's name), `class` (name: a unit class: melee, ranged, mounted, siege, recon, naval, ...;
+ *   only units of the Civ / Starter rosters have one), `allUnits` (every unit that fights: no settlers, workers or monsters):
+ *   `improve` (raise the lowest face), `face` (add a face of this value), `removeLowest`, on `die` (attack, the default,
+ *   defense or both), and `movement`;
+ * - `building` (name: a building's name; each of your cities that has it), `perCity` (each of your cities) or `realm`
+ *   (once; production goes to the capital): `production`, `ponder` (ponder power), `resource` + `amount` (a resource
+ *   by name, or 'food' for the Food limit, or 'gold'), `defense` (a face on the city's defence die) and `radius`.
+ * One bonus may hold several changes. A name that is not in the match (a roster that is off) is left out.
+ * Examples:
+ *   bonuses: [{ target: 'allUnits', die: 'attack', improve: 1 }]
+ *   bonuses: [{ target: 'class', name: 'mounted', movement: 1 }, { target: 'perCity', resource: 'food', amount: 1 }]
+ *   bonuses: [{ target: 'building', name: 'Library', ponder: 1 }, { target: 'realm', resource: 'Iron', amount: 2 }]
+ */
+export interface TreeBonus {
+  target: 'unit' | 'class' | 'allUnits' | 'building' | 'perCity' | 'realm';
+  name?: string;
+  die?: DieKind | 'both'; improve?: number; face?: number; removeLowest?: boolean; movement?: number;
+  production?: number; ponder?: number; resource?: string; amount?: number; defense?: number; radius?: number;
+}
+
+/** A tree's bonus in this match's ids, with its text (undefined when what it names is not in the match). */
+export function resolveBonus(c: Content, t: TreeBonus): KnowledgeBonus | undefined {
+  const fighters = Object.values(c.units).filter(u => !u.monster && !u.canFound && !u.canWork).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  let scope: KnowledgeBonus['scope'], units: string[] | undefined, building: string | undefined, who: string;
+  if (t.target === 'unit' || t.target === 'class' || t.target === 'allUnits') {
+    const pick = t.target === 'allUnits' ? fighters : t.target === 'class' ? fighters.filter(u => u.civ?.cls === t.name) : Object.values(c.units).filter(u => u.name === t.name);
+    if (!pick.length) return undefined;
+    scope = 'units'; units = pick.map(u => u.id);
+    who = t.target === 'allUnits' ? 'Every unit' : t.target === 'class' ? `${t.name![0].toUpperCase()}${t.name!.slice(1)} units` : `The ${t.name}`;
+  } else if (t.target === 'building') {
+    const b = Object.values(c.buildings).find(x => x.name === t.name);
+    if (!b) return undefined;
+    scope = 'building'; building = b.id; who = `Each city with a ${b.name}`;
+  } else { scope = t.target; who = t.target === 'perCity' ? 'Each city' : 'Your realm'; }
+  let resource: string | undefined;
+  if (t.resource) {
+    resource = t.resource === 'food' || t.resource === 'gold' ? t.resource : Object.values(c.resources).find(r => r.name === t.resource || r.id === t.resource)?.id;
+    if (!resource) return undefined;
+  }
+  const die = t.die === 'both' ? 'Attack and Defense' : t.die === 'defense' ? 'Defense' : 'Attack';
+  const parts = [
+    t.improve ? `${die}: lowest face +${t.improve}` : '', t.face ? `${die}: gains a ${t.face} face` : '', t.removeLowest ? `${die}: loses its lowest face` : '',
+    t.movement ? `+${t.movement} movement` : '', t.production ? `+${t.production} production${t.target === 'realm' ? ' in the capital' : ''}` : '',
+    t.ponder ? `+${t.ponder} ponder power` : '',
+    resource && t.amount ? `+${t.amount} ${resource === 'food' ? 'Food limit' : resource === 'gold' ? 'gold' : c.resources[resource].name}${resource === 'food' ? '' : ' a turn'}` : '',
+    t.defense ? `a ${t.defense} face on the city's defence` : '', t.radius ? `+${t.radius} city radius` : '',
+  ].filter(Boolean);
+  if (!parts.length) return undefined;
+  const pos = (n?: number) => n && n > 0 ? n : undefined;
+  return {
+    scope, ...(units ? { units } : {}), ...(building ? { building } : {}),
+    ...(scope === 'units' ? { die: t.die ?? 'attack', improve: pos(t.improve), face: pos(t.face), removeLowest: t.removeLowest || undefined, movement: t.movement || undefined }
+      : { production: t.production || undefined, ponder: t.ponder || undefined, resource, amount: resource ? t.amount : undefined, defense: pos(t.defense), radius: t.radius || undefined }),
+    text: `${who}: ${parts.join(', ')}.`,
+  };
 }
 
 /** our era (tier) of each column of the tree */
@@ -243,15 +309,19 @@ export function applyHistoryTree(c0: Content, spec: HistoryTreeSpec): Content {
     const after = CIV_TREE.filter(x => x.pre.includes(t.civ)).map(x => idOf.get(x.civ)!);
     const related = [...t.pre.map(p => idOf.get(p)!), ...after];
     const its = plan[i];
-    const base = { tier, related, sources, model: t.civ, col: t.col, row: t.row, cost: spec.cost(t), ...(t.all ? { needsAll: true } : {}) };
+    // tech bonuses: what it improves besides its unlocks (none: as before)
+    const bonuses = (t.bonuses ?? []).map(b => resolveBonus(c0, b)).filter((b): b is KnowledgeBonus => !!b);
+    const extra = bonuses.length ? { bonuses } : {};
+    const more = (text: string) => bonuses.length ? `${text} ${bonuses.map(b => b.text).join(' ')}` : text;
+    const base = { tier, related, sources, model: t.civ, col: t.col, row: t.row, cost: spec.cost(t), ...(t.all ? { needsAll: true } : {}), ...extra };
     if (!its.length) {
-      c.knowledge[id] = { id, name: t.name, kind: 'bonus', unlocks: { effects: [] }, text: 'A step on the way: it opens later techs.', ...base };
+      c.knowledge[id] = { id, name: t.name, kind: 'bonus', unlocks: { effects: [] }, text: bonuses.length ? more('') .trim() : 'A step on the way: it opens later techs.', ...base };
       return;
     }
-    const [first, ...more] = its;
-    c.knowledge[id] = { id, name: t.name, kind: first.kind, unlocks: unlockOf(first), text: textOf(first), ...base } as KnowledgeDef;
-    if (more.length) c.knowledge[id].bundle = more.map((_, j) => `${id}m${j}`);
-    more.forEach((it, j) => {
+    const [first, ...rest] = its;
+    c.knowledge[id] = { id, name: t.name, kind: first.kind, unlocks: unlockOf(first), text: more(textOf(first)), ...base } as KnowledgeDef;
+    if (rest.length) c.knowledge[id].bundle = rest.map((_, j) => `${id}m${j}`);
+    rest.forEach((it, j) => {
       const nm = it.kind === 'unit' ? c0.units[it.id].name : it.kind === 'building' ? c0.buildings[it.id].name : it.kind === 'work' ? c0.works![it.id].name : c0.resources[it.id].name;
       c.knowledge[`${id}m${j}`] = { id: `${id}m${j}`, name: nm, kind: it.kind, unlocks: unlockOf(it), text: textOf(it), tier, related: [id], sources, partOf: id } as KnowledgeDef;
     });
