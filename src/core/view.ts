@@ -11,7 +11,7 @@ import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyO
 } from './engine';
 import type { GridSpec } from './grid';
 import { STATS, LAND_YIELD, LAND_NAMES, type LandKind, GREAT_KINDS, type GreatKind, type Gift, type MinorKind } from './types';
-import type { BuildingDef, Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, PactKind, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
+import type { BuildingDef, Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, PactKind, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane, WorkDef } from './types';
 import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOWN, AXES, POLE_STEPS, type SlotKind, type CardKind, type CityFocus, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
 import { cityDistrictsView, cityLoyaltyView, districtsView } from './view6';
@@ -121,6 +121,12 @@ export interface ViewCity {
 }
 export interface PopPlan { worked: number[]; specialists: number; idle: number; food: number; prod: number; eats: number; net: number }
 /** Buildings outside cities: a kind of work. */
+/** The kind a work is shown as on the map. Civ 5 improvements carry no action of their own (they add to their tile's
+ *  yield), so they are shown by what they give: a farm by its Food, a trading post by its gold, a mine by production. */
+export function workMarkKind(w: WorkDef): string {
+  if (!w.civ || w.action.kind === 'fortify') return w.action.kind;
+  return w.civ.food ? 'harvest' : w.civ.gold && !w.civ.prod ? 'gold' : 'produce';
+}
 export interface ViewWork {
   id: string; name: string; tier: number; kind: string; text: string; terrains: Terrain[];
   cost?: number; resources?: Record<string, number>; known: boolean;
@@ -523,7 +529,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     const w = c.works[id];
     const known = everything || canBuildWork(state, p, id);
     works[id] = {
-      id, name: w.name, tier: w.tier, kind: w.action.kind, text: w.text, terrains: w.terrains, known,
+      id, name: w.name, tier: w.tier, kind: workMarkKind(w), text: w.text, terrains: w.terrains, known,
       ...(known ? { cost: w.cost, resources: w.resources } : {}),
       ...(neighbourhoodOn(state) && w.adjacency ? { adjacency: adjacencyText(state, p, w.adjacency, 'it') } : {}),
     };

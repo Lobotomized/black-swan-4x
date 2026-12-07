@@ -190,7 +190,7 @@ export function districtCard(v: PlayerView, id: string): string {
 /** Map marks for districts. */
 export const DISTRICT_MARK: Record<string, string> = { campus: '☉', holySite: '✝', encampment: '⚔', commercialHub: '¤', harbor: '⚓', theater: '♫', entertainment: '✦', aqueduct: '≈', industrialZone: '⚙', govPlaza: '♛', neighborhood: '⌂' };
 /** Map marks for works, by what they do. */
-export const WORK_MARK: Record<string, string> = { produce: '⚒', harvest: '❦', ponderPower: '☉', industry: '⚙', fortify: '⛨', sight: '◉', ward: '✶', road: '═', clear: '⸙' };
+export const WORK_MARK: Record<string, string> = { produce: '⚒', harvest: '❦', ponderPower: '☉', industry: '⚙', fortify: '⛨', sight: '◉', ward: '✶', road: '═', clear: '⸙', gold: '●' };
 
 export const DOES_NOTHING_ALONE = 'Does nothing by itself. It only works together with something you have not discovered yet.';
 

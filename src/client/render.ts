@@ -431,22 +431,6 @@ export class MapRenderer {
       ctx.restore();
     }
 
-    // works outside cities: a small mark in the lower part of the tile, in the owner's colour
-    if (v.works) {
-      const r = 0.36 * unitScale;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      for (const w of v.works.tiles) {
-        const c = g.center(w.tile);
-        const x = c.x + unitScale * 0.32, y = c.y + unitScale * 0.3;
-        const col = w.owner >= 0 ? v.players[w.owner].color : '#6b4a2b';
-        ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, Math.PI * 2);
-        ctx.fillStyle = '#faf3e0'; ctx.fill(); ctx.lineWidth = 1.6 * px; ctx.strokeStyle = col; ctx.stroke();
-        ctx.font = `${r * 0.75}px Georgia, serif`; ctx.fillStyle = col;
-        ctx.fillText(WORK_MARK[v.works.types[w.id]?.kind ?? ''] ?? '⚒', x, y + r * 0.04);
-      }
-      ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
-    }
-
     // Wonders on tiles: a star on the wonder's tile, in the owner's colour
     if (v.wonderTiles) {
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -629,6 +613,23 @@ export class MapRenderer {
         ctx.strokeStyle = v.players[u.owner].color; ctx.lineWidth = r * 0.1; ctx.stroke();
         ctx.font = `bold ${r * 0.55}px Georgia, serif`; ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.fillText(String(u.cargo.length), bx, by + r * 0.19); ctx.textAlign = 'start';
       }
+    }
+
+    // works outside cities: a small mark in the lower part of the tile, in the owner's colour. Drawn over the units, so a
+    // Worker that stays on the farm it raised (or any unit standing there) doesn't hide it
+    if (v.works) {
+      const r = 0.36 * unitScale;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const w of v.works.tiles) {
+        const c = g.center(w.tile);
+        const x = c.x + unitScale * 0.32, y = c.y + unitScale * 0.3;
+        const col = w.owner >= 0 ? v.players[w.owner].color : '#6b4a2b';
+        ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, Math.PI * 2);
+        ctx.fillStyle = '#faf3e0'; ctx.fill(); ctx.lineWidth = 1.6 * px; ctx.strokeStyle = col; ctx.stroke();
+        ctx.font = `${r * 0.75}px Georgia, serif`; ctx.fillStyle = col;
+        ctx.fillText(WORK_MARK[v.works.types[w.id]?.kind ?? ''] ?? '⚒', x, y + r * 0.04);
+      }
+      ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     }
 
     // ghosts of fallen units
