@@ -173,6 +173,7 @@ export type Action =
   | { kind: 'delve' } // passive: ruins spring no traps on this unit (or your units), and give it more
   | { kind: 'grow'; amount: number } // passive (building): this city gets this much more Food for growth each turn
   | { kind: 'mana'; amount: number } // passive: this much more magic each turn (a building, or the whole realm)
+  | { kind: 'treePower'; tree: string; name: string; amount: number } // passive: this much more of a skill tree's power each turn (a building, a unit, or the whole realm)
   | { kind: 'amplify'; amount: number } // passive: this city's (or every city's) production is amplified by this many percent
   | { kind: 'hasten'; amount: number } // the season turns this many seasons ahead, for everyone
   | { kind: 'perennial' } // passive: its seasonal abilities work in every season
@@ -386,6 +387,43 @@ export interface PolicyDef { id: string; name: string; branch: string; effect: s
 export interface LaneState { ponderTopic: Topic; ponder: Record<Topic, PonderState>; barren: Topic[]; research?: { target: string; progress: number } }
 /** A tree: 'knowledge', or the id of an entry in TREE_DEFS (core/treeDefs.ts) */
 export type Lane = string;
+/** Skill trees: how much of its power every city gives a tree each turn, as a share of a first-tier discovery's cost. */
+export type CityYield = 'small' | 'mid' | 'lot';
+export const CITY_YIELD_SHARE: Record<CityYield, number> = { small: 0.125, mid: 0.25, lot: 0.5 };
+/** The rules a skill tree can set for itself (absent = the Knowledge tree's). */
+export const TREE_RULES = ['strictOrder', 'openTree', 'science', 'boosts'] as const;
+export type TreeRule = typeof TREE_RULES[number];
+/**
+ * Skill trees: a tree as chosen on the start menu. Each setting is exact or 'random'; absent = like the Knowledge tree.
+ * base: one of the built-in trees (Culture with its policies and civics, Magic with the spells); none = a new tree.
+ */
+export interface SkillTreeSetup {
+  base?: 'culture' | 'magic';
+  /** the tree's resource, which names the tree ("Lore") */
+  name?: string;
+  /** what gathering it is called ("Study") */
+  gather?: string;
+  /** in play: on, or 'random' (absent = on) */
+  inPlay?: ToggleChoice;
+  depth?: SettingChoice; breadth?: SettingChoice;
+  cityYield?: CityYield | 'random';
+  strictOrder?: ToggleChoice; openTree?: ToggleChoice; science?: ToggleChoice; boosts?: ToggleChoice;
+  /** usable effects: a spellbook of its own */
+  spells?: ToggleChoice;
+  /** the spellbook's name */
+  spellbook?: string;
+}
+/** Skill trees: a tree as a match plays it (every choice rolled). */
+export interface SkillTree {
+  id: string; base?: 'culture' | 'magic';
+  name: string; gather: string;
+  depth: number; breadth: number;
+  /** its power from every city each turn */
+  cityYield: CityYield;
+  /** rules of its own (absent = the Knowledge tree's) */
+  rules?: Partial<Record<TreeRule | 'civTech', boolean>>;
+  spells?: boolean; spellbook?: string;
+}
 /** Social policies: culture per turn from every city, before buildings and effects. */
 export const CULTURE_PER_CITY = 1;
 
@@ -448,6 +486,8 @@ export interface BoostFeat { kind: BoostKind; n: number }
 export type SpellTarget = 'foeUnit' | 'ownUnit' | 'tile' | 'foeCity' | 'realm' | 'army';
 export interface SpellDef {
   id: string; name: string; tier: number; target: SpellTarget;
+  /** Skill trees: the tree whose spellbook it is in (none: the Knowledge tree's, or the Magic tree's) */
+  tree?: string;
   /** what it does, from the effect grammar */
   action: Action;
   /** resources spent on each cast */
@@ -1163,6 +1203,8 @@ export interface GameSettings {
   custom?: string;
   /** Map size: the multiplier on the number of tiles the match was made with (absent = 1) */
   mapSize?: number;
+  /** Skill trees: the trees besides Knowledge as chosen on the start menu, rolled (absent = only the Culture and Magic switches) */
+  trees?: SkillTree[];
   /** Seasons: turns each season lasts (only when seasons are in play) */
   seasonLength?: number;
   /** City cap: how many cities a realm may have before it can build no more settlers (only with the City cap) */

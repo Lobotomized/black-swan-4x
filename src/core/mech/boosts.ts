@@ -2,6 +2,7 @@
 import { event, mechanicOn } from '../base/helpers';
 import { citiesOf, isCoastal, territory, unitsOf } from '../base/world';
 import { landCity } from '../mech/works';
+import { treesOf } from '../mech/lanes';
 import { defineMechanic } from '../rules';
 import type { BoostFeat, GameState, KnowledgeDef, PlayerState } from '../types';
 
@@ -74,4 +75,5 @@ function earnBoosts(state: GameState) {
     }
   }
 }
-defineMechanic({ id: 'boosts', on: boostsOn, hooks: { newTurn: { order: 160, run: earnBoosts } } });
+// Skill trees: a tree may have Eurekas of its own when the Knowledge tree has none
+defineMechanic({ id: 'boosts', on: state => boostsOn(state) || treesOf(state).some(t => t.skill?.rules?.boosts), hooks: { newTurn: { order: 160, run: earnBoosts } } });

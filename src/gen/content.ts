@@ -3,9 +3,9 @@ import { Rng } from '../core/rng';
 import type {
   Action, Adjacency, BranchDef, BuildingDef, CardDef, CivicDef, CardKind, GovernmentDef, SlotKind, PolicyDef, Content, Die, Domain, Effect, KnowledgeDef, ResourceDef, SpellDef, SpellTarget, TechDef, Terrain, TraitDef, UnitTypeDef, WorkDef,
 } from '../core/types';
-import { AXES, clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type TreeShape } from '../core/types';
+import { AXES, clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type SkillTree, type TreeShape } from '../core/types';
 import { knowledgeNeedsIn, simplifyDie } from '../core/engine';
-import { TREE_DEFS, type TreeDef } from '../core/treeDefs';
+import { matchTrees, type TreeDef } from '../core/treeDefs';
 import { actionText, describeEffect, makeAction, makeEffect, mechanicAllows, validateEffect, type GenCtx, type Namer } from './effects';
 import { applyTheme, type TreeTheme } from './themes';
 import { CIV6_CIVICS, CIV6_CIVIC_ERA } from './civ6civics';
@@ -40,12 +40,15 @@ function pickFaces(rng: Rng): number {
 
 const dieMean = (d: Die) => d.reduce((s, f) => s + f.value, 0) / d.length;
 
-export function generateContent(seed: number, treeShape?: Partial<TreeShape>, mech: Partial<Mechanics> = {}, theme?: TreeTheme): Content {
-  const c = generateRaw(seed, treeShape, mech);
+export function generateContent(seed: number, treeShape?: Partial<TreeShape>, mech: Partial<Mechanics> = {}, theme?: TreeTheme, trees?: SkillTree[]): Content {
+  const c = generateRaw(seed, treeShape, mech, trees);
   return theme ? applyTheme(c, theme) : c;
 }
-function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial<Mechanics> = {}): Content {
+function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial<Mechanics> = {}, skillTrees?: SkillTree[]): Content {
   const mechanics: Mechanics = { ...DEFAULT_MECHANICS, ...mech };
+  // Skill trees: the trees besides Knowledge, and the new ones whose power the grammar can make (treePower)
+  const treeDefs = matchTrees(id => !!mechanics[id], skillTrees);
+  const powerTrees = treeDefs.filter(t => t.power === 'treePower').map(t => ({ id: t.id, name: t.name }));
   const food = mechanics.food;
   const tree = clampTree(treeShape);
   const { depth, breadth } = tree;
@@ -99,7 +102,7 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     knowledge: id => knowledge[id]?.name ?? id,
   };
 
-  const baseCtx = (): GenCtx => ({ mechanics, resources: resIds, unitTypes: Object.keys(units).filter(u => u !== 'settler'), knowledge: Object.keys(knowledge), tags: ['swift', 'stalwart', 'fierce', 'learned'] });
+  const baseCtx = (): GenCtx => ({ mechanics, resources: resIds, unitTypes: Object.keys(units).filter(u => u !== 'settler'), knowledge: Object.keys(knowledge), tags: ['swift', 'stalwart', 'fierce', 'learned'], ...(powerTrees.length ? { trees: powerTrees } : {}) });
   const newEffect = (host: Parameters<typeof makeEffect>[1], tier: number, budget?: number, force?: Parameters<typeof makeEffect>[6], domain?: Domain) => {
     const e = makeEffect(rng, host, tier, baseCtx(), `e${effN++}`, budget, force, domain);
     if (e) effects[e.id] = e;
@@ -714,10 +717,11 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
   const laneTree = (def: TreeDef) => {
     const lane = def.id, P = def.prefix;
     const lr = Rng.derive(seed, def.seed);
-    const lctx = baseCtx();
+    const lctx: GenCtx = { ...baseCtx(), tree: lane };
     let n = 0;
-    const tiers = Math.max(2, Math.min(depth, 6));
-    const per = Math.max(2, Math.round(3 * breadth));
+    // a skill tree set on the start menu has its own depth and breadth (up to 8 tiers); else the Knowledge tree's, up to 6
+    const tiers = def.skill ? Math.max(2, Math.min(def.skill.depth, 8)) : Math.max(2, Math.min(depth, 6));
+    const per = Math.max(2, Math.round(3 * (def.skill?.breadth ?? breadth)));
     const nouns = def.nouns;
     const bnouns = def.buildingNouns;
     const power = def.power;
@@ -774,10 +778,9 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
       ids.push(row);
     }
   };
-  for (const def of TREE_DEFS) {
-    if (!mechanics[def.mechanic]) continue;
+  for (const def of treeDefs) {
     // discoveries of the kinds it claims (spells, for the Magic tree) belong to it
-    if (def.claims) for (const k of Object.values(knowledge)) if (def.claims.includes(k.kind)) k.tree = def.id;
+    if (def.claims) for (const k of Object.values(knowledge)) if (!k.tree && def.claims.includes(k.kind)) k.tree = def.id;
     laneTree(def);
   }
 

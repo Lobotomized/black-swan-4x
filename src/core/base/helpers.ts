@@ -46,7 +46,10 @@ export const cargoOf = (state: GameState, carrier: Unit) => Object.values(state.
 // through the unit it escorts) and never attacks. A support unit left alone, or whose escort falls, is
 // captured by an enemy that reaches it.
 /** Whether an optional mechanic is in play: switched on, with everything it needs (src/core/mechanics.ts). */
-export const mechanicOn = (state: GameState, id: keyof Mechanics) => mechanicActive(state.settings.mechanics, id);
+export const mechanicOn = (state: GameState, id: keyof Mechanics) => treeRules?.[id as keyof typeof treeRules] ?? mechanicActive(state.settings.mechanics, id);
+/** Skill trees: while a tree with rules of its own is worked (withLane), its rules stand in for the Knowledge tree's. */
+let treeRules: Partial<Record<string, boolean>> | undefined;
+export function setTreeRules(r: Partial<Record<string, boolean>> | undefined) { treeRules = r; }
 export function event(state: GameState, kind: string, text: string, players: number[], tile?: number, data?: Record<string, unknown>) {
   const e: GameEvent = { kind, turn: state.turn, players, tile, text, data };
   if (state.step !== undefined) e.step = state.step;

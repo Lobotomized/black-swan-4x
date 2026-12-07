@@ -339,7 +339,7 @@ export function ponderPanel(): string {
   const L = laneV();
   if (L.research) return sciencePanel();
   const cur = currentTopic();
-  let h = laneTabs() + `<h2>${ui.uiLane === 'knowledge' ? '∴ Pondering' : `${L.mark} ${L.name} tree: pondering`}</h2><div class="meta">one topic at a time · ${L.ponder.power} ${L.unit} per turn</div>`;
+  let h = laneTabs() + `<h2>${ui.uiLane === 'knowledge' ? '∴ Pondering' : `${L.mark} ${L.name} tree: ${(L.gather ?? 'pondering').toLowerCase()}`}</h2><div class="meta">one topic at a time · ${L.ponder.power} ${L.unit} per turn</div>`;
   if (!cur) h += `<p class="warn">Choose what your realm ponders${ui.uiLane === 'knowledge' ? '' : ` in the ${L.name} tree`}. Each turn your ${L.unit} adds thought to it, and when enough gathers you discover something linked to it${ui.uiLane === 'knowledge' ? '' : ` in this tree`}.</p>`;
   let power = `<h3>${ui.uiLane === 'knowledge' ? 'Ponder power' : `${L.name} per turn`}</h3><ul class="breakdown">${L.ponder.parts.map(p => `<li><span>${esc(p.label)}</span><b class="${p.amount < 0 ? 'neg' : ''}">${p.amount >= 0 ? '+' : '−'}${Math.abs(p.amount)}</b></li>`).join('')}<li class="tot"><span>Total</span><b>${L.ponder.power}</b></li></ul>`;
   if (L.ponder.power === 0) power += `<p class="warn">Your ponder power is 0: no thought advances until it rises.</p>`;

@@ -163,10 +163,10 @@ function rolled(h: number, tier: number, m: Partial<Mechanics>): BoostFeat {
 const hash = (s: string, seed: number) => { let h = (seed ^ 0x9e3779b9) >>> 0; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 2654435761) >>> 0; return (h ^ (h >>> 15)) >>> 0; };
 
 /** Eurekas and Inspirations: gives every discovery that is researched on its own (not a bundled one) its feat. */
-export function applyBoosts(c: Content, m: Partial<Mechanics>, seed: number): Content {
+export function applyBoosts(c: Content, m: Partial<Mechanics>, seed: number, trees: ReadonlySet<string> = new Set(['knowledge', 'culture'])): Content {
   const knowledge = { ...c.knowledge };
   for (const k of Object.values(knowledge)) {
-    if (k.partOf || (k.tree && k.tree !== 'culture')) continue; // only the Knowledge and Culture trees have feats
+    if (k.partOf || !trees.has(k.tree ?? 'knowledge')) continue; // only the trees with Eurekas (Knowledge and Culture, or as the start menu set them)
     const fixed = k.id.startsWith('c6t') ? CIV6_EUREKAS : k.id.startsWith('c6c') ? CIV6_INSPIRATIONS : undefined;
     const civ6 = fixed && k.model ? fixed[k.model] : undefined;
     if (fixed && !civ6) continue; // Civ 6 techs and civics without a boost have none here either

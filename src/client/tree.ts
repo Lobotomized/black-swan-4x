@@ -18,8 +18,9 @@ export interface TreeNode {
 /** One tree's discoveries (Knowledge, Culture or Magic), each under what led to it. */
 export function buildTree(v: PlayerView, lane: Lane = 'knowledge'): TreeNode[] {
   const nodes = new Map<string, TreeNode>();
+  const nameOf = (l?: string) => v.lanes.find(x => x.id === l)?.name ?? treeName(l);
   const add = (n: TreeNode) => { if (!nodes.has(n.id)) nodes.set(n.id, n); return nodes.get(n.id)!; };
-  add({ id: 'root', label: lane === 'knowledge' ? 'What you know' : `${treeName(lane)} you know`, kind: 'root', turn: 0 });
+  add({ id: 'root', label: lane === 'knowledge' ? 'What you know' : `${nameOf(lane)} you know`, kind: 'root', turn: 0 });
   const all = v.knowledge;
   v = { ...v, knowledge: all.filter(k => (k.lane ?? 'knowledge') === lane), upgrades: v.upgrades.filter(u => (u.lane ?? 'knowledge') === lane) };
   const byUnlock = (key: 'unit' | 'building', id: string) => v.knowledge.find(k => k.unlocks[key] === id);
@@ -30,7 +31,7 @@ export function buildTree(v: PlayerView, lane: Lane = 'knowledge'): TreeNode[] {
       if (v.knowledge.some(k => k.id === id)) return `k:${id}`;
       // led to by a discovery in another tree: name it, and that tree
       const other = all.find(k => k.id === id);
-      return other ? add({ id: `g:${topic}`, label: other.name, sub: `from the ${treeName(other.lane)} tree`, kind: 'group', parent: 'root', turn: 0, card: `know:${id}` }).id : 'root';
+      return other ? add({ id: `g:${topic}`, label: other.name, sub: `from the ${nameOf(other.lane)} tree`, kind: 'group', parent: 'root', turn: 0, card: `know:${id}` }).id : 'root';
     }
     if (kind === 'terrain') return add({ id: `g:${topic}`, label: id[0].toUpperCase() + id.slice(1), sub: 'pondering the land', kind: 'group', parent: 'root', turn: 0, card: `topic:${topic}` }).id;
     if (kind === 'unit') {

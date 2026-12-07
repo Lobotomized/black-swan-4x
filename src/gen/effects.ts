@@ -28,7 +28,7 @@ const UNIT_COMBAT: Combo[] = [
 export const COMBOS: Record<Host, Combo[]> = {
   unit: [
     { trigger: 'passive', target: 'self', actions: ['carry', 'canAttackWater', 'ranged', 'aid', 'breach', 'waterMovement', 'explode', 'convert', 'upkeep', 'ambush', 'forage', 'siege', 'sight', 'veil', 'toughness', 'pierce', 'regenerate', 'bane', 'tame', 'perennial', 'delve', 'bounty'] },
-    { trigger: 'passive', target: 'owner', actions: ['harvest'] },
+    { trigger: 'passive', target: 'owner', actions: ['harvest', 'treePower'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'ponderBoost', 'shield', 'fog', 'summon', 'decoy', 'plague', 'heal', 'beckon'] },
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['movement', 'shield'] },
     { trigger: 'turnStart', target: 'owner', actions: ['produce', 'reveal', 'inspire', 'barter'] },
@@ -41,14 +41,14 @@ export const COMBOS: Record<Host, Combo[]> = {
   ],
   building: [
     { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce', 'summon', 'heal', 'beckon'] },
-    { trigger: 'passive', target: 'thisCity', actions: ['harvest', 'sight', 'tariff', 'ward', 'culture', 'amplify', 'mana', 'grow', 'command', 'charter', 'coin', 'shelter', 'delight', 'marvel'] },
+    { trigger: 'passive', target: 'thisCity', actions: ['harvest', 'sight', 'tariff', 'ward', 'culture', 'amplify', 'mana', 'treePower', 'grow', 'command', 'charter', 'coin', 'shelter', 'delight', 'marvel'] },
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['shield', 'movement'] },
     { trigger: 'buildingBuilt', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'coastalDefense', 'flood', 'drain', 'fog'] },
     { trigger: 'buildingBuilt', target: 'allCities', actions: ['cityDefense'] },
     { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry', 'prolong', 'barter', 'acclaim', 'eureka', 'channel', 'zeal', 'hasten', 'rouse', 'sway', 'tutor'] },
   ],
   global: [
-    { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight', 'tariff', 'scholars', 'bane', 'mentor', 'attune', 'culture', 'amplify', 'mana', 'delve', 'command', 'bounty', 'coin', 'shelter', 'delight'] },
+    { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight', 'tariff', 'scholars', 'bane', 'mentor', 'attune', 'culture', 'amplify', 'mana', 'treePower', 'delve', 'command', 'bounty', 'coin', 'shelter', 'delight'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'shield'] },
     { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce'] },
     ...UNIT_COMBAT,
@@ -71,7 +71,7 @@ export const HURTS: ActionKind[] = ['removeHighestFace', 'crushDie', 'curseFace'
 const STACKING: ActionKind[] = ['addFace', 'improveFace', 'cityRadius', 'cityDefense', 'coastalDefense', 'stealFace', 'growDie', 'shrinkDie'];
 const WATER_ONLY: ActionKind[] = ['carry', 'waterMovement'];
 /** passives the generator may roll at random (water ones and drawbacks are handed out on purpose) */
-const RANDOM_PASSIVE: ActionKind[] = ['explode', 'convert', 'ambush', 'echo', 'harvest', 'forage', 'siege', 'sight', 'veil', 'tariff', 'scholars', 'toughness', 'pierce', 'regenerate', 'bane', 'mentor', 'attune', 'culture', 'perennial', 'amplify', 'mana', 'grow', 'delve', 'command', 'bounty', 'charter', 'coin', 'shelter', 'delight', 'marvel'];
+const RANDOM_PASSIVE: ActionKind[] = ['explode', 'convert', 'ambush', 'echo', 'harvest', 'forage', 'siege', 'sight', 'veil', 'tariff', 'scholars', 'toughness', 'pierce', 'regenerate', 'bane', 'mentor', 'attune', 'culture', 'perennial', 'amplify', 'mana', 'treePower', 'grow', 'delve', 'command', 'bounty', 'charter', 'coin', 'shelter', 'delight', 'marvel'];
 const NEEDS_FOE: ActionKind[] = ['blight', 'stealThought', 'forget', 'tribute', 'spoil', 'stealFace', 'envoy', 'stealLore'];
 const COMBAT_TRIGGERS: Trigger[] = ['combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
 
@@ -157,6 +157,7 @@ export function actionValue(a: Action): number {
     case 'culture': return 1.4 * a.amount;
     case 'amplify': return 0.12 * a.amount;
     case 'mana': return 1.4 * a.amount;
+    case 'treePower': return 1.4 * a.amount;
     case 'grow': return 1.2 * a.amount;
     case 'delve': return 1.5;
     case 'command': return 1.6 * a.amount;
@@ -203,6 +204,9 @@ export interface GenCtx {
   unitTypes: string[];
   knowledge: string[];
   tags: string[];
+  /** Skill trees: the start menu's trees whose power the treePower verb can make, and the tree being generated */
+  trees?: { id: string; name: string }[];
+  tree?: string;
 }
 
 export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number): Action | null {
@@ -265,6 +269,11 @@ export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number
     case 'culture': return { kind, amount: rng.range(1, 1 + Math.floor(tier / 2)) };
     case 'amplify': return { kind, amount: 5 * rng.range(2, 3 + tier) };
     case 'mana': return { kind, amount: rng.range(1, 1 + Math.floor(tier / 2)) };
+    case 'treePower': {
+      // Skill trees: the power of one of the start menu's trees (the tree being generated, else any of them)
+      const t = ctx.trees?.find(x => x.id === ctx.tree) ?? (ctx.trees?.length ? rng.pick(ctx.trees) : undefined);
+      return t ? { kind, tree: t.id, name: t.name, amount: rng.range(1, 1 + Math.floor(tier / 2)) } : null;
+    }
     case 'grow': return { kind, amount: rng.range(1, 1 + Math.ceil(tier / 2)) };
     case 'delve': return { kind };
     case 'command': return { kind, amount: rng.range(1, 1 + Math.floor(tier / 2)) };
@@ -524,7 +533,7 @@ export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean
 export function makeEffect(rng: Rng, host: Host, tier: number, ctx: GenCtx, id: string, budget = 99, forceAction?: ActionKind, domain?: Domain): Effect | null {
   for (let attempt = 0; attempt < 40; attempt++) {
     // passive water abilities are handed out deliberately by the generator, not rolled at random
-    const allowed = (k: ActionKind) => mechanicAllows(ctx.mechanics, k);
+    const allowed = (k: ActionKind) => mechanicAllows(ctx.mechanics, k) && (k !== 'treePower' || !!ctx.trees?.length);
     if (forceAction && !allowed(forceAction)) return null;
     const combos = forceAction
       ? COMBOS[host].filter(c => c.actions.includes(forceAction))
@@ -695,6 +704,7 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'empower': return ({ power: 'the spell grows stronger', cheaper: 'the spell costs less', radius: 'the spell reaches farther', quicker: 'the spell is ready sooner' } as const)[a.what];
     case 'culture': return `+${a.amount} culture each turn`;
     case 'mana': return `+${a.amount} magic each turn`;
+    case 'treePower': return `+${a.amount} ${a.name.toLowerCase()} each turn`;
     case 'grow': return `+${a.amount} Food for this city's growth each turn`;
     case 'beckon': return tgt === 'this city' ? 'a monster within 2 tiles of this city leaves the Wilds and joins you' : 'a monster next to it leaves the Wilds and joins you';
     case 'rouse': return `the monsters turn on your rivals for ${a.turns} turns: they hunt their units, raid their cities, and leave yours alone`;

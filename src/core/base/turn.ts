@@ -21,7 +21,7 @@ import { anyDiplomacy, resolveDiplomacy } from '../mech/diplomacy';
 import { raiseDistrict } from '../mech/districts';
 import { foodOn, foodSpare, supplyCap, typeFood } from '../mech/food';
 import { buyPrice, buyProblem, buyTile, goldOn } from '../mech/gold';
-import { lanePower, lanesOf, topicUseful, withLane } from '../mech/lanes';
+import { lanePower, lanesOf, topicUseful, treeOf, withLane } from '../mech/lanes';
 import { monsterOrders } from '../mech/monsters';
 import { populationOn } from '../mech/population';
 import { promoteUnit, promotionsOn } from '../mech/promotions';
@@ -139,7 +139,7 @@ export function ponderAdd(state: GameState, p: PlayerState, lane: Lane) {
     return;
   }
   if (p.ponderTopic && (!canPonder(state, p, p.ponderTopic) || !topicUseful(state, p, p.ponderTopic))) {
-    if (!p.isAI) event(state, 'ponder-lost', `${p.name} can no longer ponder ${topicLabel(state, p.ponderTopic)}${lane === 'knowledge' ? '' : ` in the ${lane === 'culture' ? 'Culture' : 'Magic'} tree`}. Choose something new to ponder.`, [p.id], undefined, { topic: p.ponderTopic, lane });
+    if (!p.isAI) event(state, 'ponder-lost', `${p.name} can no longer ponder ${topicLabel(state, p.ponderTopic)}${lane === 'knowledge' ? '' : ` in the ${treeOf(state, lane)?.name ?? lane} tree`}. Choose something new to ponder.`, [p.id], undefined, { topic: p.ponderTopic, lane });
     p.ponderTopic = p.isAI ? defaultTopic(state, p) : '';
   } else if (!p.ponderTopic && p.isAI) p.ponderTopic = defaultTopic(state, p);
   if (p.ponderTopic) addPonder(state, p, p.ponderTopic, power);
@@ -350,7 +350,8 @@ export function endRound(state: GameState) {
   // (every realm adds its thought, then every realm's complete topics are discovered: one tree after another)
   for (const lane of lanesOf(state)) {
     for (const p of state.players) if (p.alive) withLane(state, p, lane, () => ponderAdd(state, p, lane));
-    if (!scienceOn(state)) for (const p of state.players) if (p.alive) withLane(state, p, lane, () => ponderComplete(state, p));
+    // (each tree by its own rules: a skill tree may be pondered while another is researched)
+    for (const p of state.players) if (p.alive) withLane(state, p, lane, () => { if (!scienceOn(state)) ponderComplete(state, p); });
   }
 
   // ---- phase 6: elimination / victory

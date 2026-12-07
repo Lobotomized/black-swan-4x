@@ -130,8 +130,8 @@ describe('trees come from TREE_DEFS', () => {
     for (const t of TREE_DEFS) {
       expect(t.id).not.toBe(KNOWLEDGE_TREE);
       expect(t.prefix).toMatch(/^[a-z]$/);
-      expect(t.mechanic in DEFAULT_MECHANICS).toBe(true);
-      expect(TOGGLES[t.mechanic]).toBeDefined();
+      expect(t.mechanic! in DEFAULT_MECHANICS).toBe(true);
+      expect(TOGGLES[t.mechanic!]).toBeDefined();
     }
   });
   it('a new entry is a whole new tree: generated, shown, chosen by the AI and worked', () => {
