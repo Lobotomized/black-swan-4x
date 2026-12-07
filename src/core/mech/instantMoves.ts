@@ -4,14 +4,17 @@ import { canFoundAt, validPath } from '../base/orders';
 import { visibleTiles } from '../base/sight';
 import { act, settle } from '../base/turn';
 import { cityAt, moveAllowance } from '../base/world';
+import { rangedShot } from '../base/combat';
 import { actionPointsOn, affordableOrders } from '../mech/actionPoints';
 import { buyTile, goldOn } from '../mech/gold';
 import { acted } from '../mech/battleMods';
 import { standsFree } from '../mech/civilians';
 import { stepCost } from '../mech/civRoads';
+import { cityOnly } from '../mech/siege';
+import { cityRange, rangedOn, shotTargets, unitRange } from '../mech/ranged';
 import { promoteUnit, promotionsOn } from '../mech/promotions';
 import { activePlayer } from '../mech/sequential';
-import type { GameState, Orders, Unit } from '../types';
+import type { City, GameState, Orders, Unit } from '../types';
 
 // ---------------------------------------------------------------- moves at once (optional, turn by turn only)
 
@@ -25,8 +28,9 @@ export function movesLeftNow(state: GameState, u: Unit): number {
  * when the turn ends. A unit moves as far as its moves allow and can move again while it has moves left;
  * an attack (a step onto a foe) ends its turn. A unit held up on the way (by a unit it could not see, a closed
  * border) keeps what it did not spend. A tile bought with gold joins the city's land at once too, and a settler
- * with moves left founds its city at once (one with none left founds it when the turn ends, as before). Shots
- * and everything else still wait for the end of the turn.
+ * with moves left founds its city at once (one with none left founds it when the turn ends, as before). A shot
+ * (Ranged attacks) is fired at once too: by a unit that has not acted this turn (the shot ends its turn), or by a
+ * walled city once a turn. Everything else still waits for the end of the turn.
  * Returns whether anything happened.
  */
 export function moveNow(state: GameState, o: Orders): boolean {
@@ -61,6 +65,7 @@ export function moveNow(state: GameState, o: Orders): boolean {
     founded = true;
   }
   if (founded) for (const p of state.players) if (p.alive) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
+  const shot = shootNow(state, pid, o);
   const spent = (state.spentNow ??= {});
   const plans: { u: Unit; path: number[]; costs: number[]; foeAt: boolean[] }[] = [];
   for (const uo of o.units ?? []) {
@@ -82,7 +87,7 @@ export function moveNow(state: GameState, o: Orders): boolean {
   }
   const paid = affordableOrders(state, pid, plans.map(x => ({ unit: x.u.id, path: x.path })));
   const go = actionPointsOn(state) ? plans.filter(x => paid.has(x.u.id)) : plans;
-  if (!go.length) return promoted || bought || founded;
+  if (!go.length) return promoted || bought || founded || shot;
   const from = new Map(go.map(x => [x.u.id, { tile: x.u.tile, carrier: x.u.carriedBy }]));
   // a unit thrown back goes to where this move began, not to where its turn began
   for (const x of go) { x.u.startTile = x.u.tile; x.u.startCarrier = x.u.carriedBy; acted(state, x.u); }
@@ -109,4 +114,42 @@ export function moveNow(state: GameState, o: Orders): boolean {
   }
   for (const p of state.players) if (p.alive) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
   return true;
+}
+
+/**
+ * Moves at once: the active player's shots (Ranged attacks), fired right away, units then cities, as at the end of
+ * a turn. A unit that has acted this turn (moved, or shot) shoots no more, and a city shoots once a turn.
+ * Returns whether any shot was fired.
+ */
+function shootNow(state: GameState, pid: number, o: Orders): boolean {
+  if (!rangedOn(state)) return false;
+  const vis = visibleTiles(state, pid);
+  let fired = false;
+  const fire = (target: number, unit?: Unit, city?: City) => {
+    const step = state.step;
+    state.step = (step ?? 0) + 1;
+    if (unit) unit.moved = true;
+    rangedShot(state, pid, target, unit, city);
+    state.step = step;
+    fired = true;
+  };
+  for (const uo of [...(o.units ?? [])].sort((a, b) => a.unit - b.unit)) {
+    const u = state.units[uo.unit];
+    if (uo.shoot === undefined || !u || u.owner !== pid || u.carriedBy !== undefined || state.spentNow?.[u.id] !== undefined) continue;
+    const range = unitRange(state, u);
+    if (range <= 0 || !shotTargets(state, pid, u.tile, range, vis, cityOnly(state, u)).includes(uo.shoot)) continue;
+    if (actionPointsOn(state) && !affordableOrders(state, pid, [{ unit: u.id, shoot: uo.shoot }]).has(u.id)) continue;
+    fire(uo.shoot, u);
+    // the shot ends its turn (and spends its action point)
+    if (state.units[u.id]) (state.spentNow ??= {})[u.id] = moveAllowance(state, u);
+  }
+  for (const co of o.cities ?? []) {
+    const c = state.cities[co.city];
+    if (co.shoot === undefined || !c || c.owner !== pid || state.shotNow?.includes(c.id)) continue;
+    if (!shotTargets(state, pid, c.tile, cityRange(state, c), vis).includes(co.shoot)) continue;
+    fire(co.shoot, undefined, c);
+    (state.shotNow ??= []).push(c.id);
+  }
+  if (fired) for (const p of state.players) if (p.alive) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
+  return fired;
 }

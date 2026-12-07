@@ -196,6 +196,13 @@ export function onTap(tile: number) {
   if (!ui.submitted && ui.selection?.kind === 'unit') {
     const sid = ui.selection.id, su = v.units.find(u => u.id === sid);
     if (su?.mine && su.targets?.includes(tile)) {
+      if (instant() && v.turnOrder?.active === v.me) {
+        // Moves at once: the shot is fired now
+        if (!canOrder(su.id)) return;
+        shots.delete(su.id); paths.delete(su.id); goals.delete(su.id); found.delete(su.id);
+        ui.session!.move!({ player: v.me, units: [{ unit: su.id, shoot: tile }], cities: [] });
+        return;
+      }
       if (shots.get(su.id) === tile) { shots.delete(su.id); toast('Shot called off.', 1500); }
       else { if (!canOrder(su.id)) return; shots.set(su.id, tile); paths.delete(su.id); goals.delete(su.id); found.delete(su.id); toast(`${v.unitTypes[su.type]?.name ?? 'It'} will shoot at ${targetName(tile)} when the turn ends (instead of moving).`, 3000); }
       renderPanel(); return;
@@ -204,6 +211,11 @@ export function onTap(tile: number) {
   if (!ui.submitted && ui.selection?.kind === 'city') {
     const cid = ui.selection.id, sc = v.cities.find(c => c.id === cid);
     if (sc?.mine && sc.targets?.includes(tile)) {
+      if (instant() && v.turnOrder?.active === v.me) {
+        cityShots.delete(sc.id);
+        ui.session!.move!({ player: v.me, units: [], cities: [{ city: sc.id, shoot: tile }] });
+        return;
+      }
       if (cityShots.get(sc.id) === tile) { cityShots.delete(sc.id); toast('Shot called off.', 1500); }
       else { cityShots.set(sc.id, tile); toast(`${sc.name} will shoot at ${targetName(tile)} when the turn ends.`, 3000); }
       renderPanel(); return;

@@ -519,7 +519,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       const cap = carryCapacity(state, u);
       if (cap) vu.carrySpace = cap - vu.cargo.length;
       const r = unitRange(state, u);
-      if (r && p.alive) { vu.range = r; vu.targets = u.carriedBy === undefined ? shotTargets(state, pid, u.tile, r, vis, cityOnly(state, u)) : []; }
+      if (r && p.alive) { vu.range = r; vu.targets = u.carriedBy === undefined && state.spentNow?.[u.id] === undefined ? shotTargets(state, pid, u.tile, r, vis, cityOnly(state, u)) : []; }
       if (supportOn(state)) { if (isSupport(state, u)) vu.support = true; const es = escortsOf(state, u)[0]; if (es) vu.escort = es.id; }
       for (const f of [...u.attack, ...u.defense]) if (f.effect && canSee(f.effect)) effectIds.add(f.effect);
     }
@@ -601,7 +601,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       if (mine && city.pull) vc.pull = { ...city.pull, need: CONVERT_AT };
     }
     const cr = cityRange(state, city);
-    if (cr && (mine || vis.has(city.tile))) { vc.range = cr; if (mine && p.alive) vc.targets = shotTargets(state, pid, city.tile, cr, vis); }
+    if (cr && (mine || vis.has(city.tile))) { vc.range = cr; if (mine && p.alive) vc.targets = state.shotNow?.includes(city.id) ? [] : shotTargets(state, pid, city.tile, cr, vis); }
     for (const b of vc.buildings) addB(b);
     const foresight = (p.foresightUntil ?? 0) >= state.turn;
     if (!mine && foresight && city.build) {

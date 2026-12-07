@@ -36,9 +36,15 @@ export function resolveStep(state: GameState, allOrders: Orders[]): GameState {
   const o = allOrders.find(x => x.player === pid);
   // Moves at once: a unit that has acted this turn shoots no more (it moves on with what moves it has left); it may still found a city or start a work
   const acted = new Set(Object.keys(state.spentNow ?? {}).map(Number));
-  if (o) byPlayer.set(pid, acted.size ? { ...o, units: (o.units ?? []).map(uo => acted.has(uo.unit) ? { unit: uo.unit, found: uo.found, work: uo.work, path: uo.path } : uo) } : o);
+  // and a city that has shot at once shoots no more this turn
+  const cityShot = new Set(state.shotNow ?? []);
+  if (o) byPlayer.set(pid, acted.size || cityShot.size ? {
+    ...o,
+    units: (o.units ?? []).map(uo => acted.has(uo.unit) ? { unit: uo.unit, found: uo.found, work: uo.work, path: uo.path } : uo),
+    ...(o.cities ? { cities: o.cities.map(co => cityShot.has(co.city) ? { ...co, shoot: undefined } : co) } : {}),
+  } : o);
   act(state, byPlayer);
-  delete state.spentNow; delete state.foundedNow;
+  delete state.spentNow; delete state.foundedNow; delete state.shotNow;
   // what everyone sees changes as soon as someone moves
   for (const p of state.players) if (p.alive) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
   for (const u of unitsOf(state, pid)) u.moved = false;

@@ -254,12 +254,12 @@ function onMessage(ws: WebSocket, raw: string) {
     const o = msg.orders as Orders;
     if (!o || typeof o !== 'object' || !Array.isArray(o.units)) return;
     if (!awaiting(room.state).includes(s.seat) || room.pending.has(s.seat)) return;
-    // a move, or (a settler with moves left) founding a city
-    const units = o.units.slice(0, 500).filter(u => u && Number.isInteger(u.unit) && (Array.isArray(u.path) || u.found === true))
-      .map(u => u.found === true ? { unit: u.unit, found: true } : { unit: u.unit, path: u.path!.slice(0, 200).filter(x => Number.isInteger(x)) });
-    // Gold: a tile bought for a city, also at once
-    const cities = (Array.isArray(o.cities) ? o.cities : []).slice(0, 50).filter(c => c && Number.isInteger(c.city) && Number.isInteger(c.buyTile))
-      .map(c => ({ city: c.city, buyTile: c.buyTile }));
+    // a move, (a settler with moves left) founding a city, or (Ranged attacks) a shot
+    const units = o.units.slice(0, 500).filter(u => u && Number.isInteger(u.unit) && (Array.isArray(u.path) || u.found === true || Number.isInteger(u.shoot)))
+      .map(u => u.found === true ? { unit: u.unit, found: true } : Number.isInteger(u.shoot) ? { unit: u.unit, shoot: u.shoot } : { unit: u.unit, path: u.path!.slice(0, 200).filter(x => Number.isInteger(x)) });
+    // Gold: a tile bought for a city, and (Ranged attacks) a walled city's shot, also at once
+    const cities = (Array.isArray(o.cities) ? o.cities : []).slice(0, 50).filter(c => c && Number.isInteger(c.city) && (Number.isInteger(c.buyTile) || Number.isInteger(c.shoot)))
+      .map(c => Number.isInteger(c.shoot) ? { city: c.city, shoot: c.shoot } : { city: c.city, buyTile: c.buyTile });
     if (!moveNow(room.state, { player: s.seat, units, cities })) return;
     saveRoom(room);
     return sendViews(room);

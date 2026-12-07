@@ -1,6 +1,6 @@
 // Moves at once (optional, only with turn-by-turn play): a move order is carried out as soon as it is given.
 import { describe, expect, it } from 'vitest';
-import { actionPoints, activePlayer, citiesOf, cityAt, moveNow, resolveTurn, spawnUnit } from '../src/core/engine';
+import { actionPoints, activePlayer, citiesOf, cityAt, moveNow, resolveTurn, settle, spawnUnit } from '../src/core/engine';
 import type { Orders } from '../src/core/types';
 import { DEFAULT_MECHANICS } from '../src/core/types';
 import { PRESETS } from '../src/core/presets';
@@ -9,6 +9,7 @@ import { viewFor } from '../src/core/view';
 
 const at = (x: number, y: number) => y * 10 + x;
 const move = (player: number, unit: number, path: number[]): Orders => ({ player, units: [{ unit, path }], cities: [] });
+const settleAt = (s: ReturnType<typeof match>, player: number, tile: number) => settle(s, spawnUnit(s, player, s.content.settler, tile));
 
 /** a small turn-by-turn match, its units cleared, on open plains */
 function match(instantMoves: boolean, extra: Partial<typeof DEFAULT_MECHANICS> = {}) {
@@ -191,5 +192,58 @@ describe('moves at once', () => {
   });
   it('the Civilization mode turns it on', () => {
     expect(PRESETS.find(p => p.id === 'civilization')!.mechanics.instantMoves).toBe(true);
+  });
+  it('a shot (Ranged attacks) is fired as soon as it is ordered; it ends the unit\'s turn, and a walled city shoots once a turn', () => {
+    const s = match(true, { ranged: true, health: true });
+    const archer = Object.values(s.content.units).find(u => !u.monster && u.domain === 'land' && u.effects.some(e => s.content.effects[e]?.action.kind === 'ranged'))!.id;
+    const foot = Object.values(s.content.units).find(u => !u.canFound && u.domain === 'land' && !u.monster && !u.effects.some(e => s.content.effects[e]?.action.kind === 'ranged'))!.id;
+    const a = spawnUnit(s, 0, archer, at(2, 2)), d = spawnUnit(s, 1, foot, at(4, 2));
+    // shots fired so far (events are pruned as rounds pass, so count each one once)
+    const seen = new Set<object>();
+    const shotEvents = () => { for (const e of s.events) if ((e.data as { mode?: string })?.mode === 'shot') seen.add(e); return seen.size; };
+    expect(viewFor(s, 0).units.find(u => u.id === a.id)?.targets).toContain(d.tile);
+    const target = d.tile;
+    expect(moveNow(s, { player: 0, units: [{ unit: a.id, shoot: target }], cities: [] })).toBe(true);
+    expect(shotEvents()).toBe(1); // fired now, not at the end of the turn
+    expect(activePlayer(s)).toBe(0);
+    expect(a.tile).toBe(at(2, 2));
+    // the shot ends its turn: no more moves, no more shots, and none at the end of the turn
+    expect(viewFor(s, 0).units.find(u => u.id === a.id)?.movesLeft).toBe(0);
+    expect(viewFor(s, 0).units.find(u => u.id === a.id)?.targets).toEqual([]);
+    expect(moveNow(s, { player: 0, units: [{ unit: a.id, shoot: target }], cities: [] })).toBe(false);
+    resolveTurn(s, [{ player: 0, units: [{ unit: a.id, shoot: target }], cities: [] }]);
+    expect(shotEvents()).toBe(1);
+    // a unit that has moved this turn shoots no more
+    resolveTurn(s, [{ player: 1, units: [], cities: [] }]);
+    if (!s.units[d.id]) spawnUnit(s, 1, foot, at(4, 2));
+    const n = shotEvents();
+    expect(moveNow(s, move(0, a.id, [at(2, 3)]))).toBe(true);
+    expect(moveNow(s, { player: 0, units: [{ unit: a.id, shoot: at(4, 2) }], cities: [] })).toBe(false);
+    expect(shotEvents()).toBe(n);
+    // a walled city shoots at once, once a turn
+    const walls = Object.values(s.content.buildings).find(b => b.effects.some(e => s.content.effects[e]?.action.kind === 'cityDefense'));
+    expect(walls).toBeDefined();
+    if (walls) {
+      const c = settleAt(s, 0, at(6, 6)); c.buildings.push(walls.id);
+      const e = spawnUnit(s, 1, foot, at(7, 7));
+      const before = shotEvents();
+      expect(moveNow(s, { player: 0, units: [], cities: [{ city: c.id, shoot: e.tile }] })).toBe(true);
+      expect(shotEvents()).toBe(before + 1);
+      expect(viewFor(s, 0).cities.find(x => x.id === c.id)?.targets).toEqual([]);
+      expect(moveNow(s, { player: 0, units: [], cities: [{ city: c.id, shoot: e.tile }] })).toBe(false);
+      resolveTurn(s, [{ player: 0, units: [], cities: [{ city: c.id, shoot: e.tile }] }]);
+      expect(shotEvents()).toBe(before + 1);
+    }
+  });
+  it('without moves at once, a shot still waits for the end of the turn', () => {
+    const s = match(false, { ranged: true, health: true });
+    const archer = Object.values(s.content.units).find(u => !u.monster && u.domain === 'land' && u.effects.some(e => s.content.effects[e]?.action.kind === 'ranged'))!.id;
+    const foot = Object.values(s.content.units).find(u => !u.canFound && u.domain === 'land' && !u.monster && !u.effects.some(e => s.content.effects[e]?.action.kind === 'ranged'))!.id;
+    const a = spawnUnit(s, 0, archer, at(2, 2)), d = spawnUnit(s, 1, foot, at(4, 2));
+    const shotEvents = () => s.events.filter(e => (e.data as { mode?: string })?.mode === 'shot').length;
+    expect(moveNow(s, { player: 0, units: [{ unit: a.id, shoot: d.tile }], cities: [] })).toBe(false);
+    expect(shotEvents()).toBe(0);
+    resolveTurn(s, [{ player: 0, units: [{ unit: a.id, shoot: d.tile }], cities: [] }]);
+    expect(shotEvents()).toBe(1);
   });
 });
