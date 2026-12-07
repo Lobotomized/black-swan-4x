@@ -6,7 +6,7 @@ import { drawFoundNote, foundPending, openFound } from './found';
 import { resourceSVG } from './ink';
 import { drawIdle, focusTile } from './input';
 import { TOGGLES } from './options';
-import { type UILane, acting, choicesOf, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, diploAnswers, found, laneV, lanesHere, paths, pendingCivics, promoOrder, setLane, shots, topicOf, workOrder } from './orders';
+import { type UILane, acting, choicesOf, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, diploAnswers, found, laneV, lanesHere, paths, pendingCivics, promoOrder, joinOrder, setLane, shots, topicOf, workOrder } from './orders';
 import { goldLeft } from './panels/gold';
 import { fits, freeSlots, govCards, govSlots, slotTotal } from './panels/governments';
 import { closeScreen, renderScreen } from './screens';
@@ -32,7 +32,7 @@ export const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁', winScience: '⚛', winCulture: '❦', winDiplo: '☮', evenEras: '☰', strategic: '⛓', bundles: '⧉',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪', religion: '☼', cityStates: '♖', worldCongress: '⚖', civGrowth: '⤴', civTerrain: '▦', civCombat: '⚔', civUnits: '♙', civTech: '⚗', civBuildings: '⌂', civWorks: '⚘', civDomination: '♛', civWonders: '⛩', civPace: '⏳', civFood: '❦', civTree: '⚛', civTechYields: '⊕', civEmbark: '⛵', civRoads: '═', civWorkerActions: '⚒', civPacts: '✍', civUpkeep: '⚖', civDeficit: '⚠', instantMoves: '➔', onePower: '⚀', terrainDefense: '⛰', flanking: '⇶', fortifying: '⛉', promotions: '★', generals: '✠', borderGrowth: '⛶', civ6Tree: '⚛', civ6Units: '♙', civ6Combat: '⚔', civ6Buildings: '⌂', civ6Wonders: '⛩', districts: '▣', builderCharges: '⚒', boosts: '✧', civ6Civics: '✿', civ6Governments: '♔', loyalty: '⚑', governors: '⚜', ages: '⌛', envoys: '✉', grievances: '⚡', alliances: '⚭', emergencies: '⚠',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪', religion: '☼', cityStates: '♖', worldCongress: '⚖', civGrowth: '⤴', civTerrain: '▦', civCombat: '⚔', civUnits: '♙', civTech: '⚗', civBuildings: '⌂', civWorks: '⚘', civDomination: '♛', civWonders: '⛩', civPace: '⏳', civFood: '❦', civTree: '⚛', civTechYields: '⊕', civEmbark: '⛵', civRoads: '═', civWorkerActions: '⚒', civPacts: '✍', civUpkeep: '⚖', civDeficit: '⚠', instantMoves: '➔', onePower: '⚀', terrainDefense: '⛰', flanking: '⇶', fortifying: '⛉', promotions: '★', generals: '✠', borderGrowth: '⛶', civ6Tree: '⚛', civ6Units: '♙', civ6Combat: '⚔', civ6Buildings: '⌂', civ6Wonders: '⛩', districts: '▣', builderCharges: '⚒', boosts: '✧', civ6Civics: '✿', civ6Governments: '♔', loyalty: '⚑', governors: '⚜', ages: '⌛', envoys: '✉', grievances: '⚡', alliances: '⚭', emergencies: '⚠', corps: '⚔',
 };
 export function drawRules() {
   const el = $('rules');
@@ -248,6 +248,7 @@ export function buildOrders(): Orders {
     const o: Orders['units'][number] = { unit: u.id };
     if (workOrder.has(u.id) && !paths.get(u.id)?.length) o.work = workOrder.get(u.id);
     if (promoOrder.has(u.id)) o.promote = promoOrder.get(u.id);
+    if (joinOrder.has(u.id)) o.join = joinOrder.get(u.id);
     if (found.has(u.id)) o.found = true;
     else if (shots.has(u.id)) o.shoot = shots.get(u.id);
     else if (paths.get(u.id)?.length) o.path = paths.get(u.id);

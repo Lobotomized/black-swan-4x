@@ -2,11 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   activePlayer, buildBlocker, citiesOf, cityTiles, civDamage, districtAdjacency, districtCap, districtCost, districtProblem, districtSiteProblem, gridOf, ponderPowerOf,
-  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, suzerainOf, envoyGift, grievanceAgainst, casusBelli, pactProblem, signPact, alliesOf, allianceLevel, visibleTiles, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE,
+  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory, researchCost, governmentProblem, cardsFit, loyaltyBreakdown, updateLoyalty, governorTitles, governorProblem, suzerainOf, envoyGift, grievanceAgainst, casusBelli, pactProblem, signPact, alliesOf, allianceLevel, visibleTiles, applyGovernorOrder, cityGovernor, GOVERNOR_SETTLE, joinProblem, joinUnits, battleMods, CORPS_BONUS, ARMY_BONUS,
 } from '../src/core/engine';
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import { runHooks } from '../src/core/rules';
-import { MECHANIC_IDS, type GameState, type Mechanics, type ToggleChoice } from '../src/core/types';
+import { MECHANIC_IDS, type GameState, type Mechanics, type Unit, type ToggleChoice } from '../src/core/types';
 import { createGame } from '../src/gen/game';
 import { validateContent } from '../src/gen/content';
 import { viewFor } from '../src/core/view';
@@ -406,5 +406,53 @@ describe('Grievances, alliances and emergencies', () => {
     expect((s.pacts ?? []).some(x => x.kind === 'alliance')).toBe(false);
     expect(ev.some(e => e.kind === 'grievance' || e.kind === 'emergency')).toBe(false);
     expect(viewFor(s, 0).civ6Diplo).toBeUndefined();
+  }, 120000);
+});
+
+describe('Corps and armies', () => {
+  /** a copy of a fighter of player 0, on a free land tile next to it */
+  function twin(s: GameState): [Unit, Unit] {
+    const u = Object.values(s.units).find(x => x.owner === 0 && !s.content.units[x.type].canFound && !s.content.units[x.type].canWork && x.domain === 'land')!;
+    const g = gridOf(s), t = g.neighbors(u.tile).find(n => s.terrain[n] !== 'water' && !Object.values(s.units).some(x => x.tile === n) && !Object.values(s.cities).some(c => c.tile === n))!;
+    const v: Unit = { ...structuredClone(u), id: s.nextId++, tile: t, startTile: t };
+    delete v.formation;
+    s.units[v.id] = v;
+    return [u, v];
+  }
+  const deepest = (s: GameState) => Object.values(s.content.knowledge).filter(k => !k.tree).sort((a, b) => b.tier - a.tier)[0].id;
+  it('two units join into a corps, three into an army, each fighting stronger', () => {
+    const s = game6({ corps: true }, 6101);
+    expect(s.events[0].text).toMatch(/corps and armies/);
+    const [u, v] = twin(s);
+    expect(joinProblem(s, v, u)).toMatch(/Nationalism/);
+    s.players[0].known.push(deepest(s));
+    expect(joinProblem(s, v, u)).toBeUndefined();
+    expect(viewFor(s, 0).units.find(x => x.id === v.id)!.joinable).toContain(u.id);
+    runHooks(s, 'choices', new Map([[0, { player: 0, units: [{ unit: v.id, join: u.id }], cities: [] }]]));
+    expect(s.units[v.id]).toBeUndefined();
+    expect(u.formation).toBe(2);
+    expect(battleMods(s, u, 'attack').why).toContain(`Corps +${CORPS_BONUS * 100}%`);
+    const [, w] = twin(s);
+    expect(joinProblem(s, w, u)).toBeUndefined();
+    joinUnits(s, w, u);
+    expect(u.formation).toBe(3);
+    expect(viewFor(s, 0).units.find(x => x.id === u.id)!.formation).toBe('Army');
+    expect(battleMods(s, u, 'defense').why).toContain(`Army +${ARMY_BONUS * 100}%`);
+    const [, x] = twin(s);
+    expect(joinProblem(s, x, u)).toMatch(/three units/);
+    const ev = playAll(s, 60);
+    expect(ev.filter(e => e.kind === 'corps').length).toBeGreaterThan(0);
+    expect(problems(s)).toEqual([]);
+  }, 120000);
+  it('leaves no trace when off', () => {
+    const s = game6({}, 6101);
+    const [u, v] = twin(s);
+    s.players[0].known.push(deepest(s));
+    expect(joinProblem(s, v, u)).toBeDefined();
+    runHooks(s, 'choices', new Map([[0, { player: 0, units: [{ unit: v.id, join: u.id }], cities: [] }]]));
+    expect(s.units[v.id]).toBeDefined();
+    play(s, 40);
+    expect(Object.values(s.units).some(x => x.formation)).toBe(false);
+    expect(viewFor(s, 0).units.some(x => x.formation || x.joinable)).toBe(false);
   }, 120000);
 });

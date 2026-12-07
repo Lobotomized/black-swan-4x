@@ -1,6 +1,6 @@
 import { CIV_ERAS } from '../gen/themes';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
-import { fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
+import { corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
   unitRange, cityRange, shotTargets, rangedOn, cityOnly,
   spellsOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
@@ -67,7 +67,7 @@ export interface ViewUnit {
   /** Ranged attacks: how far it shoots, and (yours) the tiles it can shoot at now */
   range?: number; targets?: number[];
   /** Workers (yours): the work it is raising here, and the works it could raise where it stands */
-  working?: { work: string; name: string; progress: number; cost: number }; charges?: number; workHere?: { id: string; name: string; cost: number; resources: Record<string, number>; blocked?: string }[];
+  working?: { work: string; name: string; progress: number; cost: number }; charges?: number; /** Corps and armies: its formation's name (Corps, Army, ...), and (yours) the units it could join now */ formation?: string; joinable?: number[]; workHere?: { id: string; name: string; cost: number; resources: Record<string, number>; blocked?: string }[];
 }
 export interface BuildOption {
   id: string; label: string; cost: number; resources: Record<string, number>; kind: 'unit' | 'building' | 'work' | 'route' | 'district';
@@ -452,6 +452,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     if (healthOn(state)) { vu.hp = unitHp(state, u); vu.maxHp = maxHp(state, u); }
     if (u.fortified && fortifyingOn(state)) vu.fortified = u.fortified;
     if (u.general && generalsOn(state)) vu.general = true;
+    if (corpsOn(state)) { if (u.formation) vu.formation = formationName(u); if (mine) { const j = joinTargets(state, u).map(x => x.id); if (j.length) vu.joinable = j; } }
     if (promotionsOn(state) && !isMonster(state, u)) {
       vu.xp = u.xp ?? 0; vu.nextXp = nextPromotionAt(u);
       if (u.promos?.length) vu.promos = u.promos.map(x => PROMOTIONS[x]?.name ?? x);

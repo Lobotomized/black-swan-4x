@@ -4,7 +4,7 @@ import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { DISTRICT_MARK, DOES_NOTHING_ALONE, WORK_MARK, districtCard, buildingCard, diceRow, esc, foodCard, foodChip, knowledgeCard, knowledgeDoes, resChips, resourceCard, unitCard, workCard } from './cards';
 import { resourceSVG } from './ink';
 import { drawIdle, reachableFrom, showRoute } from './input';
-import { type Selection, canOrder, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, found, goals, instant, laneV, lanesHere, paths, pendingCivics, promoOrder, setLane, shots, workOrder } from './orders';
+import { type Selection, canOrder, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, found, goals, instant, laneV, lanesHere, paths, pendingCivics, promoOrder, joinOrder, setLane, shots, workOrder } from './orders';
 import { moodSection } from './panels/amenities';
 import { minorsPanel } from './panels/cityStates';
 import { civicsPanel } from './panels/civics';
@@ -136,6 +136,7 @@ export function unitPanel(u: ViewUnit): string {
   const t = v.unitTypes[u.type];
   let h = unitCard(v, u.type, u);
   if (u.maxHp) h += hpBar(u.hp ?? u.maxHp, u.maxHp);
+  if (u.formation) h += `<p class="muted">${u.formation === 'Army' || u.formation === 'Armada' ? 'An' : 'A'} ${esc(u.formation)}: ${u.formation === 'Army' || u.formation === 'Armada' ? 'three units joined in one, fighting 28% stronger' : 'two units joined in one, fighting 17% stronger'}.</p>`;
   const hostOf = u.carriedBy !== undefined ? v.units.find(x => x.id === u.carriedBy) : undefined;
   if (u.support && hostOf && !hostOf.support && hostOf.domain !== 'water') h += `<p class="muted">Escorting ${esc(v.unitTypes[hostOf.type]?.name ?? 'a unit')}: it moves with it, and its abilities work through it. Tap a tile next to it to step away.</p>`;
   else if (u.carriedBy !== undefined) h += `<p class="muted">Aboard a ship. Tap the shore next to it to step off.</p>`;
@@ -170,6 +171,11 @@ export function unitPanel(u: ViewUnit): string {
   if (u.promoChoices?.length) {
     const picked = promoOrder.get(u.id);
     h += `</div><p class="muted">${picked ? `Will take ${esc(u.promoChoices.find(x => x.id === picked)?.name ?? picked)} when the turn ends (tap it again to undo).` : 'A promotion is ready: pick one.'}</p><div class="opts">` + u.promoChoices.map(c => `<div class="opt ${picked === c.id ? 'sel' : ''}"><button class="pick" data-promo="${esc(c.id)}"><span class="nm">★ ${esc(c.name)}</span><span class="why">${esc(c.text)}</span></button></div>`).join('') + `</div><div class="row">`;
+  }
+  // Corps and armies: join a unit of the same type next to it
+  if (u.joinable?.length) {
+    const j = joinOrder.get(u.id);
+    h += `</div><p class="muted">${j !== undefined ? 'Will join the unit when the turn ends, and be gone into it (tap it again to undo).' : 'Can join a unit of its type next to it into a stronger formation.'}</p><div class="opts">` + u.joinable.map(id => { const x = v.units.find(y => y.id === id); return `<div class="opt ${j === id ? 'sel' : ''}"><button class="pick" data-join="${id}"><span class="nm">⚔ Join the ${esc(x?.formation ?? v.unitTypes[x?.type ?? '']?.name ?? 'unit')}</span><span class="why">${x?.formation ? 'into an Army' : 'into a Corps'}</span></button></div>`; }).join('') + `</div><div class="row">`;
   }
   if (t.canFound) h += `<button class="ink-btn small" id="u-found" ${u.canFoundHere ? '' : 'disabled title="Too close to another city, or not on land"'}>Found city here</button>`;
   h += `</div>`;
@@ -443,6 +449,11 @@ export function wirePanel() {
     // moves at once: a promotion is taken at once too
     if (instant()) { ui.session!.move!({ player: ui.view!.me, units: [{ unit: id, promote: pr }], cities: [] }); return; }
     if (promoOrder.get(id) === pr) promoOrder.delete(id); else promoOrder.set(id, pr);
+    renderPanel();
+  }; }); }
+  if (ui.selection?.kind === 'unit') { const id = ui.selection.id; panel.querySelectorAll<HTMLButtonElement>('[data-join]').forEach(b => { b.onclick = () => {
+    const to = Number(b.dataset.join);
+    if (joinOrder.get(id) === to) joinOrder.delete(id); else joinOrder.set(id, to);
     renderPanel();
   }; }); }
   const fb = document.getElementById('u-found');

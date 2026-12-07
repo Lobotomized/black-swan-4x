@@ -8,7 +8,7 @@ import { districtsOn, districtProblem, districtSites, districtAdjacency, maxHp, 
   civTechOn, civWorksOn, civFoodOn, civSupply, civRoadsOn, connectedCities, connectionGold, roadProblem, defaultTopic, spellsOn, knownSpells, castProblem, scienceOn, researchPath, researchCost, refinements, winOn, vset, centreHolder, stockOf, scoreOf,
   alliancesOn, casusBelli,
   envoysOn, freeEnvoys, envoysAt, envoyProblem, SUZERAIN_AT,
-  governorsOn, freeTitles, GOVERNOR_MAX_RANK, type GovernorId,
+  governorsOn, freeTitles, corpsOn, joinTargets, GOVERNOR_MAX_RANK, type GovernorId,
   policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { BuildingDef, SpellCast, CivicDef, City, CityOrder, DealTerms, PactKind, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
@@ -368,6 +368,18 @@ function planOrders(state: GameState, pid: number): Orders {
       if (safe.length) uo.path = safe;
     }
     orders.units.push(uo);
+  }
+  // Corps and armies: with more than three fighters, a unit joins one of its type next to it
+  if (corpsOn(state) && military.length > 3) {
+    const busy = new Set<number>();
+    for (const u of [...military].sort((a, b) => a.id - b.id)) {
+      if (busy.has(u.id)) continue;
+      const into = joinTargets(state, u).find(x => !busy.has(x.id));
+      if (!into) continue;
+      busy.add(u.id); busy.add(into.id);
+      const uo = orders.units.find(x => x.unit === u.id);
+      if (uo) { uo.join = into.id; delete uo.path; delete uo.shoot; } else orders.units.push({ unit: u.id, join: into.id });
+    }
   }
   return orders;
 }

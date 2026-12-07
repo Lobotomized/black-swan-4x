@@ -13,6 +13,8 @@ export const found = new Set<number>();
 export const workOrder = new Map<number, string>();
 /** Promotions: the promotion picked for a unit (sent with the orders, or at once with moves at once) */
 export const promoOrder = new Map<number, string>();
+/** Corps and armies: the unit each unit joins this turn */
+export const joinOrder = new Map<number, number>();
 /** Ranged attacks: the tile each of your units, and each of your walled cities, shoots at this turn */
 export const shots = new Map<number, number>();
 export const cityShots = new Map<number, number>();

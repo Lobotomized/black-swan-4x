@@ -580,6 +580,8 @@ export class MapRenderer {
       if (u.maxHp) drawHpBar(ctx, at.x, at.y + r * 1.05, r * 2.2, r * 0.26, (u.hp ?? u.maxHp) / u.maxHp, px);
       // Great Generals: a small cross above the seal; Fortifying: a low rampart under it
       if (u.general) { ctx.font = `bold ${r * 0.85}px Georgia, serif`; ctx.fillStyle = v.players[u.owner].color; ctx.textAlign = 'center'; ctx.fillText('✠', at.x, at.y - r * 1.35); ctx.textAlign = 'start'; }
+      // Corps and armies: two or three small bars under the seal's right side
+      if (u.formation) { ctx.fillStyle = v.players[u.owner].color; const n = u.formation === 'Army' || u.formation === 'Armada' ? 3 : 2; for (let k = 0; k < n; k++) ctx.fillRect(at.x + r * 0.95, at.y - r * 0.6 + k * r * 0.32, r * 0.5, r * 0.18); }
       if (u.fortified) { ctx.strokeStyle = '#5a4a2a'; ctx.lineWidth = r * 0.12; ctx.beginPath(); ctx.moveTo(at.x - r, at.y + r * 0.82); for (let k = 0; k <= 4; k++) { const x = at.x - r + (k * r) / 2; ctx.lineTo(x, at.y + r * (k % 2 ? 0.66 : 0.82)); } ctx.stroke(); }
       if (u.shield) { ctx.beginPath(); ctx.arc(at.x, at.y - r * 0.15, r * 1.25, 0, Math.PI * 2); ctx.strokeStyle = '#8a7a3a'; ctx.lineWidth = 1.4 * px; ctx.stroke(); }
       if (u.upgrades > 0) {
