@@ -2,6 +2,7 @@
 import { event, mechanicOn } from '../base/helpers';
 import { territory } from '../base/world';
 import { RAIL_COST, ROAD_COST, knowsCiv, roadProblem } from '../mech/civRoads';
+import { builderChargesOn, spendCharge } from '../mech/builderCharges';
 import { WORKER_RATE, workersOn } from '../mech/workers';
 import { canBuildWork, landCity, workSiteProblem } from '../mech/works';
 import type { GameState, Unit, UnitTypeDef } from '../types';
@@ -63,10 +64,11 @@ export function updateWorkers(state: GameState, terr: Int32Array) {
     if (u.tile !== job.tile || workerProblem(state, u, job.work, terr)) { delete u.working; continue; }
     if (job.work === 'clear') {
       const cost = clearingAt(state, u.tile)!.cost;
-      job.progress = Math.min(cost, job.progress + WORKER_RATE);
+      job.progress = builderChargesOn(state) ? cost : Math.min(cost, job.progress + WORKER_RATE);
       if (job.progress < cost) continue;
       finishClearing(state, u, terr);
       delete u.working;
+      if (builderChargesOn(state)) spendCharge(state, u);
       continue;
     }
     if (job.work === 'road' || job.work === 'rail') {
@@ -79,12 +81,13 @@ export function updateWorkers(state: GameState, terr: Int32Array) {
       continue;
     }
     const w = state.content.works![job.work], p = state.players[u.owner];
-    job.progress = Math.min(w.cost, job.progress + WORKER_RATE);
+    job.progress = builderChargesOn(state) ? w.cost : Math.min(w.cost, job.progress + WORKER_RATE);
     if (job.progress < w.cost) continue;
     if (Object.entries(w.resources).some(([r, n]) => (p.resources[r] ?? 0) < n)) continue; // waits for the resources
     for (const [r, n] of Object.entries(w.resources)) p.resources[r] -= n;
     (state.works ??= {})[u.tile] = job.work;
     delete u.working;
     event(state, 'building', `A Worker of ${p.name} raised a ${w.name}.`, [u.owner], u.tile);
+    if (builderChargesOn(state)) spendCharge(state, u);
   }
 }

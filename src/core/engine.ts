@@ -77,3 +77,4 @@ export * from './mech/wonders';
 export * from './mech/workers';
 export * from './mech/works';
 export * from './mech/districts';
+export * from './mech/builderCharges';

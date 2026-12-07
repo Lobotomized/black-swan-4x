@@ -12,5 +12,6 @@ export function civ6Words(state: GameState): string {
   if (on('civ6Buildings')) parts.push(`Civ 6 buildings: ${Object.values(c.buildings).filter(b => b.civ && !b.wonder).length} buildings with that game's numbers`);
   if (on('civ6Wonders') && on('wonders')) parts.push(`Civ 6 wonders: ${Object.values(c.buildings).filter(b => b.wonder && !b.natural).length} wonders in the roles of that game's`);
   if (on('districts') && c.districts) parts.push(`districts: ${Object.values(c.districts).map(d => d.name).join(', ')}, built on tiles and earning adjacency bonuses; one specialty district a city, and one more every 3 citizens`);
+  if (on('builderCharges') && Object.values(c.units).some(u => u.canWork)) parts.push('builder charges: a Worker raises a work in one round, using one of its 3 charges');
   return parts.map(p => `; ${p}`).join('');
 }

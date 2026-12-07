@@ -158,8 +158,9 @@ export function unitPanel(u: ViewUnit): string {
   if (u.mine && gl !== undefined && gl !== u.tile) { const r = routeTo(u, gl); if (r.length) h += `<p class="muted small">Arrives in ${turnWord(turnsFor(u, r))}. The numbered rings on the map show where each turn ends.</p>`; }
   if (p?.length || shots.has(u.id)) h += `<button class="ink-btn small" id="u-hold">Hold</button>`;
   if (u.workHere) {
+    if (u.charges !== undefined) h += `<p class="muted small">${u.charges} ${u.charges === 1 ? 'charge' : 'charges'} left.</p>`;
     const told = workOrder.get(u.id), now = told === undefined ? u.working?.work : told || undefined;
-    if (now) { const w = u.workHere.find(x => x.id === now); h += `<p class="muted">${u.working?.work === now ? `Raising the ${esc(u.working.name)}: ${u.working.progress}/${u.working.cost} (4 a turn).` : `Will raise the ${esc(w?.name ?? 'work')} here.`}</p>`; }
+    if (now) { const w = u.workHere.find(x => x.id === now); h += `<p class="muted">${u.working?.work === now ? `Raising the ${esc(u.working.name)}: ${u.working.progress}/${u.working.cost} (${u.charges !== undefined && u.working.work !== 'road' && u.working.work !== 'rail' ? 'done at the end of the round' : '4 a turn'}).` : `Will raise the ${esc(w?.name ?? 'work')} here.`}</p>`; }
     else if (!u.workHere.length) h += `<p class="muted small">No work you know can stand on this tile.</p>`;
     h += `</div><div class="opts">` + u.workHere.map(w => `<div class="opt ${now === w.id ? 'sel' : ''} ${w.blocked ? 'blocked' : ''}"><button class="pick" data-work="${esc(w.id)}" ${w.blocked && now !== w.id ? 'disabled' : ''}><span class="nm">${WORK_MARK[v.works?.types[w.id]?.kind ?? ''] ?? '⚒'} ${now === w.id ? 'Stop raising' : 'Raise'} ${esc(w.name)}</span><span class="cost">${w.cost}⚒ ${resChips(v, w.resources)}</span>${w.blocked ? `<span class="why">${esc(w.blocked)}</span>` : ''}</button><button class="info" data-card="work:${esc(w.id)}" aria-label="What is this?" title="What is this?">ⓘ</button></div>`).join('') + `</div><div class="row">`;
   }

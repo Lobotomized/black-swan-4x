@@ -127,3 +127,34 @@ describe('the Civ 6 options leave Civ 5 alone', () => {
     for (const id of MECHANIC_IDS.filter(x => x.startsWith('civ6') || x === 'districts')) expect(presetMechanics(civ5)[id]).toBe(false);
   });
 });
+
+/** Plays like play(), keeping every event of the match. */
+function playAll(s: GameState, turns: number) {
+  const all = [...s.events];
+  for (let t = 0; s.winner === null && s.turn < turns && t < turns * 10; t++) {
+    const seen = new Set(s.events);
+    if (sequentialOn(s)) resolveTurn(s, [decideOrders(s, activePlayer(s))]); else playTurn(s, [], decideOrders);
+    all.push(...s.events.filter(e => !seen.has(e)));
+  }
+  return all;
+}
+
+describe('Builder charges', () => {
+  it('raises works in a round with 3 charges a worker, and leaves no trace when off', () => {
+    const s = game6({ builderCharges: true }, 6011);
+    expect(s.events[0].text).toContain('builder charges');
+    const ev = playAll(s, 90);
+    expect(problems(s)).toEqual([]);
+    expect(ev.filter(e => /A Worker of .* raised a/.test(e.text)).length).toBeGreaterThan(0);
+    expect(ev.filter(e => /used its last charge/.test(e.text)).length).toBeGreaterThan(0);
+    expect(Object.values(s.units).every(u => (u.spent ?? 0) < 3)).toBe(true);
+    for (let p = 0; p < 2; p++) for (const u of viewFor(s, p).units.filter(x => x.mine && x.workHere)) expect(u.charges).toBeGreaterThan(0);
+
+    const off = game6({}, 6011);
+    expect(off.events[0].text).not.toContain('charge');
+    const offEv = playAll(off, 90);
+    expect(Object.values(off.units).some(u => u.spent !== undefined)).toBe(false);
+    expect(offEv.some(e => /charge/.test(e.text))).toBe(false);
+    for (let p = 0; p < 2; p++) expect(viewFor(off, p).units.some(u => u.charges !== undefined)).toBe(false);
+  }, 120000);
+});

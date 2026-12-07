@@ -451,6 +451,7 @@ export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   civ6Buildings: [],
   civ6Wonders: [],
   districts: [],
+  builderCharges: [],
 };
 /** Grammar conditions that belong to an optional mechanic. */
 export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> = {
@@ -475,6 +476,7 @@ export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> =
   civ6Buildings: [],
   civ6Wonders: [],
   districts: [],
+  builderCharges: [],
 };
 export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean {
   if (!m) return true;
