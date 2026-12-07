@@ -38,7 +38,7 @@ export const ui = {
   pendingWar: [] as number[],
   aiming: null as string | null,
   /** Buildings outside cities: a work waiting for its tile */
-  placing: null as { city: number; work: string; sites: number[] } | null,
+  placing: null as { city: number; work: string; build?: string; sites: number[] } | null,
   /** Quick order: the next tap on the map sends every unit there */
   marching: false,
   /** Social policies: the policy (or branch) to adopt when the turn ends */

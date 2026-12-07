@@ -177,6 +177,18 @@ export function workCard(v: PlayerView, id: string): string {
   h += `<p class="muted">A city raises it on a free tile of its land (pick the tile on the map). It needs no building slot. A foe at war that ends its move on it razes it.${mine ? ` You have ${mine}.` : ''}</p>`;
   return h;
 }
+/** Districts: a kind of district. */
+export function districtCard(v: PlayerView, id: string): string {
+  const d = v.districts?.types[id];
+  if (!d) return '<p class="muted">Unknown.</p>';
+  let h = `<h2>${DISTRICT_MARK[id] ?? '▣'} ${esc(d.name)}</h2><div class="meta">district · in the role of Civ 6's ${esc(d.model)}</div>`;
+  h += `<h3>What it does</h3><p>${esc(d.text)}</p>`;
+  const mine = (v.districts?.tiles ?? []).filter(x => x.kind === id && x.owner === v.me).length;
+  h += `<p class="muted">A city builds it on a tile of its land (pick the tile on the map). Its cost rises as your realm learns its tree. Buildings that belong to it need it. A city may have one specialty district, and one more for every 3 citizens past the first.${mine ? ` You have ${mine}.` : ''}</p>`;
+  return h;
+}
+/** Map marks for districts. */
+export const DISTRICT_MARK: Record<string, string> = { campus: '☉', holySite: '✝', encampment: '⚔', commercialHub: '¤', harbor: '⚓', theater: '♫', entertainment: '✦', aqueduct: '≈', industrialZone: '⚙', govPlaza: '♛', neighborhood: '⌂' };
 /** Map marks for works, by what they do. */
 export const WORK_MARK: Record<string, string> = { produce: '⚒', harvest: '❦', ponderPower: '☉', industry: '⚙', fortify: '⛨', sight: '◉', ward: '✶', road: '═', clear: '⸙' };
 

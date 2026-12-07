@@ -184,11 +184,11 @@ function tabBody(): string {
 
 // ---------------------------------------------------------------- Set & rules
 const MECH_GROUPS: [string, (keyof Mechanics)[]][] = [
-  ['Turns and battles', ['sequential', 'instantMoves', 'realtime', 'health', 'civCombat', 'civUnits', 'civDomination', 'ranged', 'actionPoints', 'support', 'siegeEngines', 'razeCities']],
+  ['Turns and battles', ['sequential', 'instantMoves', 'realtime', 'health', 'civCombat', 'civUnits', 'civ6Combat', 'civDomination', 'ranged', 'actionPoints', 'support', 'siegeEngines', 'razeCities']],
   ['Expansion', ['settlerStart', 'startUnits', 'basicUnits', 'cityCap', 'settlerCost', 'wideCost']],
   ['Map and world', ['civTerrain', 'civPace', 'civBuildings', 'civWorks', 'civWonders', 'strategic', 'fog', 'twoWorlds', 'ruins', 'naturalWonders', 'seasons', 'monstersLand', 'monstersWater', 'monstersAmphibious']],
   ['Knowledge', ['evenEras', 'bundles', 'strictOrder', 'openTree', 'science', 'civTech', 'civTree', 'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'spells', 'cultureTree', 'magicTree']],
-  ['Cities', ['food', 'population', 'civGrowth', 'civFood', 'borderGrowth', 'production', 'works', 'workers', 'neighbourhood', 'wonders', 'policies', 'governments', 'civics', 'characters', 'gold', 'civUpkeep', 'civDeficit', 'housing', 'amenities', 'happiness', 'tradeRoutes', 'greatPeople', 'religion', 'cityStates']],
+  ['Cities', ['food', 'population', 'civGrowth', 'civFood', 'borderGrowth', 'production', 'works', 'workers', 'neighbourhood', 'districts', 'wonders', 'policies', 'governments', 'civics', 'characters', 'gold', 'civUpkeep', 'civDeficit', 'housing', 'amenities', 'happiness', 'tradeRoutes', 'greatPeople', 'religion', 'cityStates']],
   ['Diplomacy', ['peace', 'trade', 'lore', 'civPacts']],
   ['Victory', ['winConquest', 'winDominion', 'winCentre', 'winScore', 'winFood', 'winStock', 'winScience', 'winCulture', 'winDiplo', 'worldCongress']],
 ];

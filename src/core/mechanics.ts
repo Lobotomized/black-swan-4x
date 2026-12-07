@@ -46,6 +46,13 @@ export const MECHANIC_RULES: Partial<Record<MechanicId, MechanicRule>> = {
   winDiplo: { requires: ['peace'] },
   worldCongress: { requires: ['winDiplo'] },
   civDomination: { requires: ['winConquest'] },
+  // Civilization VI
+  civ6Tree: { requires: ['civTech'], excludedBy: ['civTree'] },
+  civ6Units: { requires: ['civCombat'], excludedBy: ['civUnits'] },
+  civ6Combat: { requires: ['civCombat'] },
+  civ6Buildings: { excludedBy: ['civBuildings'] },
+  civ6Wonders: { requires: ['wonders'], excludedBy: ['civWonders'] },
+  districts: { requires: ['population'] },
 };
 
 const rule = (id: MechanicId): MechanicRule => MECHANIC_RULES[id] ?? {};

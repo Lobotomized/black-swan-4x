@@ -1,7 +1,7 @@
 // The core game: cities. Split from engine.ts; engine.ts re-exports everything.
 import { isWater } from '../base/helpers';
 import { rulerProduction } from '../mech/characters';
-import { civB, civBuildingsOn, marvelOf } from '../mech/civBuildings';
+import { civ6BuildingsOn, civB, civBuildingsOn, marvelOf } from '../mech/civBuildings';
 import { cityCitizens, populationOn } from '../mech/population';
 import { cityExtras, extraOf, neighbourhoodOn, worksOn } from '../mech/works';
 import { applyMods } from '../rules';
@@ -27,7 +27,7 @@ export function cityOutput(state: GameState, c: City, tiles: number[]): number {
 }
 /** Building slots a city has used (wonders take none). */
 /** Building slots a city has (Civ 5 buildings: no limit). */
-export const buildingSlotsOf = (state: GameState) => civBuildingsOn(state) ? Infinity : state.settings.buildingSlots;
+export const buildingSlotsOf = (state: GameState) => civBuildingsOn(state) || civ6BuildingsOn(state) ? Infinity : state.settings.buildingSlots;
 export function slotsUsed(state: GameState, c: City): number {
   return c.buildings.filter(b => !state.content.buildings[b]?.wonder).length;
 }

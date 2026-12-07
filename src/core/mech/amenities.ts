@@ -5,7 +5,7 @@ import { territory } from '../base/world';
 import { resourceIncome } from '../base/yields';
 import type { CityPart, Mood } from '../mech/housing';
 import { populationOn } from '../mech/population';
-import { defineMechanic } from '../rules';
+import { defineMechanic, runHooks } from '../rules';
 import type { City, GameState } from '../types';
 
 export const amenitiesOn = (state: GameState) => mechanicOn(state, 'amenities');
@@ -18,6 +18,7 @@ export function cityAmenities(state: GameState, c: City, terr = territory(state)
   for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b]?.effects ?? [], 'delight')) if (e.action.kind === 'delight') parts.push({ label: state.content.buildings[b].name, amount: e.action.amount });
   const p = state.players[c.owner];
   if (p) for (const e of FOOD_PASSIVE(state, p.globalEffects, 'delight')) if (e.action.kind === 'delight') parts.push({ label: e.name || 'an ability', amount: e.action.amount });
+  runHooks(state, 'cityParts', c, 'amenity', (label, amount) => { if (amount) parts.push({ label, amount }); });
   const have = parts.reduce((s, x) => s + x.amount, 0);
   const need = populationOn(state) ? Math.ceil(Math.max(1, c.size ?? 1) / 2) : 1 + Math.floor(c.buildings.filter(b => !state.content.buildings[b]?.wonder).length / 2);
   const d = have - need;

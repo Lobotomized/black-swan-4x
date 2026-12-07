@@ -3,7 +3,7 @@
 // (faith, a free discovery, gold, Food, a burst of culture toward a policy, defence, happiness, culture, science),
 // costing its share of a Settler. Each takes a wonder discovery of its era, or comes bundled with one; wonder
 // discoveries left over teach nothing of their own.
-import type { BuildingDef, Content, Effect, KnowledgeDef } from '../core/types';
+import type { BuildingDef, Content, Effect, KnowledgeDef, WonderSite } from '../core/types';
 import type { CivBuildingFacts } from './civbuildings';
 import { rewriteNames } from './themes';
 
@@ -14,7 +14,11 @@ export interface CivWonderSpec extends CivBuildingFacts {
   eureka?: number; eurekas?: number;
   /** when built: culture at once (toward a policy) */
   zeal?: number;
+  /** Civ 6 wonders: housing and amenities it adds, and where it may stand (Wonders on tiles) */
+  housing?: number; amenity?: number; site?: WonderSite;
 }
+/** How a fixed set of wonders is laid over the generated ones. */
+export interface WonderSetSpec { list: CivWonderSpec[]; settler: number; prefix: string }
 const CIV_SETTLER = 106;
 
 export const CIV_WONDERS: CivWonderSpec[] = [
@@ -37,8 +41,11 @@ export const CIV_WONDERS: CivWonderSpec[] = [
   { era: 8, name: 'Sky Spire', teach: 'Tall Structures', model: 'CN Tower', cost: 1600, food: 4, happy: 5 },
 ];
 
-export function applyCivWonders(c0: Content): Content {
-  const scale = (c0.units[c0.settler]?.cost ?? 14) / CIV_SETTLER;
+export const applyCivWonders = (c0: Content): Content => applyWonderSet(c0, { list: CIV_WONDERS, settler: CIV_SETTLER, prefix: 'cwn' });
+
+export function applyWonderSet(c0: Content, set: WonderSetSpec): Content {
+  const CIV_WONDERS = set.list;
+  const scale = (c0.units[c0.settler]?.cost ?? 14) / set.settler;
   const nodeIn = (c: Content, bid: string) => Object.values(c.knowledge).find(k => !k.tree && k.unlocks.building === bid);
   const slots = Object.values(c0.buildings).filter(b => b.wonder && !b.natural && nodeIn(c0, b.id))
     .sort((a, b) => a.tier - b.tier || a.id.localeCompare(b.id, undefined, { numeric: true }));
@@ -75,12 +82,14 @@ export function applyCivWonders(c0: Content): Content {
     if (spec.culture) effects.push(fx(`cwc${spec.culture}`, { trigger: 'passive', target: 'self', action: { kind: 'culture', amount: spec.culture }, text: `+${spec.culture} culture each turn.` }));
     if (spec.gold) effects.push(fx(`cwg${spec.gold}`, { trigger: 'passive', target: 'self', action: { kind: 'coin', amount: spec.gold }, text: `+${spec.gold} gold each turn in it.` }));
     if (spec.eureka) for (let i = 0; i < (spec.eurekas ?? 1); i++) effects.push(fx(`cwe${spec.eureka}_${i}`, { trigger: 'buildingBuilt', target: 'owner', action: { kind: 'eureka', tier: spec.eureka }, text: `When built: a free discovery: your current research step is learned at once if it is tier ${spec.eureka} or lower (otherwise it gains a tier-${spec.eureka} step's worth).` }));
+    if (spec.housing) effects.push(fx(`cwh${spec.housing}`, { trigger: 'passive', target: 'self', action: { kind: 'shelter', amount: spec.housing }, text: `This city houses ${spec.housing} more citizens.` }));
+    if (spec.amenity) effects.push(fx(`cwa${spec.amenity}`, { trigger: 'passive', target: 'self', action: { kind: 'delight', amount: spec.amenity }, text: `+${spec.amenity} ${spec.amenity > 1 ? 'amenities' : 'amenity'} in this city.` }));
     if (spec.zeal) effects.push(fx(`cwz${spec.zeal}`, { trigger: 'buildingBuilt', target: 'owner', action: { kind: 'zeal', amount: spec.zeal }, text: `When built: you gain ${spec.zeal} culture at once (toward a policy).` }));
     const civ: CivBuildingFacts = {};
     for (const key of ['prod', 'prodPct', 'sci', 'sciPerPop', 'sciPct', 'goldPct', 'faith', 'happy', 'defense', 'keep'] as const) if (spec[key]) civ[key] = spec[key];
     return {
       id, name: spec.name, cost: Math.max(10, Math.round(spec.cost * scale)), resources: {}, produces: {}, ponderPower: 0, effects, tier, glyph, wonder: true,
-      ...(spec.coastal ? { coastal: true } : {}), civ,
+      ...(spec.coastal ? { coastal: true } : {}), ...(spec.site ? { site: spec.site } : {}), civ,
     };
   };
   for (const [bid, spec] of assigned) c.buildings[bid] = build(bid, spec, nodeIn(c, bid)!.tier, c.buildings[bid].glyph);
@@ -91,7 +100,7 @@ export function applyCivWonders(c0: Content): Content {
     const pool = leads(t).length ? leads(t) : Object.values(c.knowledge).filter(k => !k.tree && !k.partOf).sort((a, b) => Math.abs(a.tier - t) - Math.abs(b.tier - t));
     const lead: KnowledgeDef | undefined = [...pool].sort((a, b) => (a.bundle?.length ?? 0) - (b.bundle?.length ?? 0) || a.id.localeCompare(b.id, undefined, { numeric: true }))[0];
     if (!lead) continue;
-    const id = `cwn${n}`, kid = `kcwn${n++}`;
+    const id = `${set.prefix}${n}`, kid = `k${set.prefix}${n++}`;
     c.buildings[id] = build(id, spec, lead.tier, spec.cost * 13 + spec.era);
     const name = used.has(spec.teach) ? `${spec.name} Works` : spec.teach;
     used.add(name);

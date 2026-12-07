@@ -1,7 +1,7 @@
 // The client: the side panel.
 import type { CityFocus, Gift, GreatKind } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
-import { DOES_NOTHING_ALONE, WORK_MARK, buildingCard, diceRow, esc, foodCard, foodChip, knowledgeCard, knowledgeDoes, resChips, resourceCard, unitCard, workCard } from './cards';
+import { DISTRICT_MARK, DOES_NOTHING_ALONE, WORK_MARK, districtCard, buildingCard, diceRow, esc, foodCard, foodChip, knowledgeCard, knowledgeDoes, resChips, resourceCard, unitCard, workCard } from './cards';
 import { resourceSVG } from './ink';
 import { drawIdle, reachableFrom, showRoute } from './input';
 import { type Selection, canOrder, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, found, goals, instant, laneV, lanesHere, paths, pendingCivics, promoOrder, setLane, shots, workOrder } from './orders';
@@ -98,6 +98,7 @@ export function cardHTML(key: string): string {
     return buildingCard(v, id, city && !v.mechanics.civBuildings ? { used: city.buildings.filter(b => !v.buildings[b]?.wonder).length, max: 4 } : undefined);
   }
   if (kind === 'work') return workCard(v, id);
+  if (kind === 'district') return districtCard(v, id);
   if (kind === 'res' && id === 'food') return foodCard(v);
   if (kind === 'res') return resourceCard(v, id);
   if (kind === 'know') return knowledgeCard(v, id, cardHTML);
@@ -191,6 +192,7 @@ export function cityPanel(c: ViewCity): string {
     return h;
   }
   const build = cityBuild.has(c.id) ? cityBuild.get(c.id) : c.build;
+  if (c.districts) h += `<h3>Districts · ${c.districts.filter(d => !v.districts?.types[d.kind]?.housing).length} of ${c.districtCap} specialty</h3>${c.districts.length ? `<ul class="abilities">${c.districts.map(d => `<li><a href="#" data-card="district:${esc(d.kind)}">${DISTRICT_MARK[d.kind] ?? '▣'} ${esc(d.name)}</a>${d.gives ? `: +${d.amount} ${esc(d.gives)} from what lies beside it` : ''}</li>`).join('')}</ul>` : '<p class="muted">None yet: pick one below, then its tile.</p>'}`;
   if (c.extras?.length) h += `<h3>${v.works ? 'Works and neighbourhood' : 'Neighbourhood'}</h3><ul class="abilities">${c.extras.map(x => `<li>${esc(x.label)}: +${x.amount} ${esc(giveWord(v, x.gives))}</li>`).join('')}</ul>`;
   if (c.pop) h += popSection(c);
   if (c.housing || c.amenities) h += moodSection(c);
@@ -207,10 +209,10 @@ export function cityPanel(c: ViewCity): string {
   if (v.gold) h += goldSection(c, build ?? null);
   h += `<div class="opts">`;
   for (const o of c.buildOptions ?? []) {
-    const here = o.kind === 'work' && !!build && build.startsWith(o.id + ':');
+    const here = (o.kind === 'work' || !!o.sites) && !!build && build.startsWith(o.id + ':');
     const cls = `opt ${o.id === build || here ? 'sel' : ''} ${o.blocked ? 'blocked' : ''}`;
-    const mark = o.kind === 'route' ? '⇄ ' : o.kind === 'building' ? (v.buildings[o.id.slice(9)]?.wonder ? '★ ' : '⌂ ') : o.kind === 'work' ? `${WORK_MARK[v.works?.types[o.id.slice(5)]?.kind ?? ''] ?? '⚒'} ` : '';
-    h += `<div class="${cls}"><button class="pick" data-build="${esc(o.id)}" ${o.blocked ? 'disabled' : ''}><span class="nm">${mark}${esc(o.label)}${o.kind === 'work' ? ` <span class="muted">(outside${here ? ', placed' : ', pick a tile'})</span>` : ''}</span>` +
+    const mark = o.kind === 'route' ? '⇄ ' : o.kind === 'building' ? (v.buildings[o.id.slice(9)]?.wonder ? '★ ' : '⌂ ') : o.kind === 'work' ? `${WORK_MARK[v.works?.types[o.id.slice(5)]?.kind ?? ''] ?? '⚒'} ` : o.kind === 'district' ? `${DISTRICT_MARK[o.id.slice(9)] ?? '▣'} ` : '';
+    h += `<div class="${cls}"><button class="pick" data-build="${esc(o.id)}" ${o.blocked ? 'disabled' : ''}><span class="nm">${mark}${esc(o.label)}${o.kind === 'work' || o.sites ? ` <span class="muted">(${o.kind === 'work' ? 'outside' : 'on a tile'}${here ? ', placed' : ', pick a tile'})</span>` : ''}</span>` +
       `<span class="cost">${o.cost}⚒ ${resChips(v, o.resources)}${o.kind === 'unit' && v.food ? foodChip(v, o.food) : ''}</span>${o.yields ? `<span class="why">${esc(o.yields)}</span>` : ''}${o.blocked ? `<span class="why">${esc(o.blocked)}</span>` : ''}</button>` +
       (allable(o) ? `<button class="all" data-build-all="${esc(o.id)}" title="Build this in every city that can" aria-label="Build this in every city that can">All</button>` : '') +
       (o.kind === 'route' ? '' : `<button class="info" data-card="${esc(o.id)}" aria-label="What is this?" title="What is this?">ⓘ</button>`) + `</div>`;
@@ -219,8 +221,8 @@ export function cityPanel(c: ViewCity): string {
   return h;
 }
 /** Quick order: can this be given to every city at once? (not works, which need a tile, nor wonders, which only one city may raise) */
-export function allable(o: { id: string; kind: string; blocked?: string }): boolean {
-  if (o.kind === 'work' || o.kind === 'route' || o.blocked) return false;
+export function allable(o: { id: string; kind: string; blocked?: string; sites?: number[] }): boolean {
+  if (o.kind === 'work' || o.kind === 'district' || o.sites || o.kind === 'route' || o.blocked) return false;
   if (o.kind === 'building' && ui.view?.buildings[o.id.slice(9)]?.wonder) return false;
   return (ui.view?.cities.filter(c => c.mine).length ?? 0) > 1;
 }
@@ -241,7 +243,7 @@ export function giveWord(v: PlayerView, gives: string): string {
 export function placeAt(tile: number) {
   const pl = ui.placing!;
   if (!pl.sites.includes(tile)) { toast('Pick one of the highlighted tiles of this city\'s land.', 2500); return; }
-  cityBuild.set(pl.city, `work:${pl.work}:${tile}`);
+  cityBuild.set(pl.city, `${pl.build ?? `work:${pl.work}`}:${tile}`);
   ui.placing = null; hideToast();
   ui.selection = { kind: 'city', id: pl.city }; drawTop(); renderPanel();
 }
@@ -431,9 +433,9 @@ export function wirePanel() {
     panel.querySelectorAll<HTMLButtonElement>('[data-build]').forEach(b => { b.onclick = () => {
       const bid = b.dataset.build || null;
       const opt = ui.view!.cities.find(x => x.id === id)?.buildOptions?.find(o => o.id === bid);
-      if (opt?.kind === 'work' && opt.sites?.length) {
+      if ((opt?.kind === 'work' || opt?.kind === 'district' || opt?.kind === 'building') && opt.sites?.length) {
         // the panel steps aside so the map can be tapped; the city's free tiles light up
-        ui.placing = { city: id, work: opt.id.slice(5), sites: opt.sites };
+        ui.placing = { city: id, work: opt.id.slice(opt.id.indexOf(':') + 1), build: opt.id, sites: opt.sites };
         toast(`Tap a highlighted tile for the ${opt.label}. Esc to cancel.`, 8000); ui.selection = null; renderPanel();
         return;
       }

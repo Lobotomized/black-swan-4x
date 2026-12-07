@@ -3,6 +3,7 @@ import { FOOD_PASSIVE } from '../base/effects';
 import { mechanicOn } from '../base/helpers';
 import { cityTiles, isCoastal, territory } from '../base/world';
 import { workAt, worksOn } from '../mech/works';
+import { runHooks } from '../rules';
 import type { City, GameState } from '../types';
 
 // ---------------------------------------------------------------- Housing and Amenities
@@ -20,6 +21,7 @@ export function cityHousing(state: GameState, c: City, terr = territory(state)):
   const p = state.players[c.owner];
   if (p) for (const e of FOOD_PASSIVE(state, p.globalEffects, 'shelter')) if (e.action.kind === 'shelter') parts.push({ label: e.name || 'an ability', amount: e.action.amount });
   if (worksOn(state)) { const n = cityTiles(state, c, terr).filter(t => workAt(state, t)).length; if (n) parts.push({ label: `${n} ${n === 1 ? 'work' : 'works'} on its land`, amount: n }); }
+  runHooks(state, 'cityParts', c, 'housing', (label, amount) => { if (amount) parts.push({ label, amount }); });
   return { total: parts.reduce((s, x) => s + x.amount, 0), parts };
 }
 export type Mood = 'ecstatic' | 'happy' | 'content' | 'displeased' | 'unrest';

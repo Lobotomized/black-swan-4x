@@ -1,0 +1,16 @@
+// The first Chronicle entry's words for the Civilization VI options (empty when none is in play).
+import { mechanicOn } from '../core/base/helpers';
+import type { GameState } from '../core/types';
+
+export function civ6Words(state: GameState): string {
+  const c = state.content, on = (id: Parameters<typeof mechanicOn>[1]) => mechanicOn(state, id);
+  const parts: string[] = [];
+  const techs = Object.values(c.knowledge).filter(k => !k.tree && !k.partOf && k.id.startsWith('c6t'));
+  if (techs.length) parts.push(`the Civ 6 tech tree: ${techs.length} techs in that game's places, with its prerequisites and costs (no tech known at the start)`);
+  if (on('civ6Units')) parts.push(`the Civ 6 roster: ${Object.values(c.units).filter(u => u.civ).length} units by era with that game's strengths (÷ 2.5), ranges, moves, costs, resources and class bonuses${Object.values(c.units).some(u => u.civ && u.support) ? ', support units among them' : ''}`);
+  if (on('civ6Combat')) parts.push('Civ 6 combat: damage 30 × e^(D / 25) from the difference of the strengths');
+  if (on('civ6Buildings')) parts.push(`Civ 6 buildings: ${Object.values(c.buildings).filter(b => b.civ && !b.wonder).length} buildings with that game's numbers`);
+  if (on('civ6Wonders') && on('wonders')) parts.push(`Civ 6 wonders: ${Object.values(c.buildings).filter(b => b.wonder && !b.natural).length} wonders in the roles of that game's`);
+  if (on('districts') && c.districts) parts.push(`districts: ${Object.values(c.districts).map(d => d.name).join(', ')}, built on tiles and earning adjacency bonuses; one specialty district a city, and one more every 3 citizens`);
+  return parts.map(p => `; ${p}`).join('');
+}

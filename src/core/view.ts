@@ -14,6 +14,8 @@ import { STATS, LAND_YIELD, LAND_NAMES, type LandKind, GREAT_KINDS, type GreatKi
 import type { BuildingDef, Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, PactKind, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
 import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOWN, AXES, POLE_STEPS, type SlotKind, type CardKind, type CityFocus, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
+import { cityDistrictsView, districtsView } from './view6';
+import { districtsOn } from './mech/districts';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
@@ -68,8 +70,8 @@ export interface ViewUnit {
   working?: { work: string; name: string; progress: number; cost: number }; workHere?: { id: string; name: string; cost: number; resources: Record<string, number>; blocked?: string }[];
 }
 export interface BuildOption {
-  id: string; label: string; cost: number; resources: Record<string, number>; kind: 'unit' | 'building' | 'work' | 'route';
-  /** works: the tiles of this city's land it may stand on */
+  id: string; label: string; cost: number; resources: Record<string, number>; kind: 'unit' | 'building' | 'work' | 'route' | 'district';
+  /** works, districts (and wonders, with Wonders on tiles): the tiles of this city's land it may stand on */
   sites?: number[];
   /** Food a unit eats (0 for buildings) */
   food: number;
@@ -103,6 +105,8 @@ export interface ViewCity {
   /** Housing and Amenities: the share of the Food surplus that goes to growth, and why it is less than all */
   growthShare?: { pct: number; why: string };
   buildOptions?: BuildOption[];
+  /** Districts (yours): the districts it has, what each earns, and how many specialty districts it may have */
+  districts?: { kind: string; name: string; tile: number; gives: string; amount: number }[]; districtCap?: number;
   /** Trade routes (yours): the routes this city sends and receives, what each brings a turn, and the turns left */
   routes?: { from: string; to: string; out: boolean; abroad: boolean; amount: number; gives: 'gold' | 'production'; left: number }[];
   /** what works and neighbourhoods add to this city (yours only; empty when both are off) */
@@ -329,6 +333,8 @@ export interface PlayerView {
   works: null | { tiles: { tile: number; id: string; owner: number }[]; types: Record<string, ViewWork> };
   /** Roads and railroads on tiles you have seen (level 1 road, 2 railroad) */
   roads?: { tile: number; level: number }[];
+  /** Districts (absent when off): districts on tiles you have seen, and every kind */
+  districts?: { tiles: { tile: number; kind: string; owner: number }[]; types: Record<string, { id: string; name: string; model: string; gives: string; text: string; housing?: number; amenity?: number }> };
   /** null when the Food mechanic is off */
   food: null | { used: number; cap: number; parts: { label: string; amount: number }[]; eaters: { label: string; amount: number }[] };
 }
@@ -588,6 +594,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
         const sites = tiles.filter(t => !workSiteProblem(state, city, w, t, terr));
         opts.push({ id: `work:${w.id}`, label: w.name, cost: w.cost, resources: w.resources, kind: 'work', food: 0, affordable: resOk(w.resources), sites, blocked: sites.length ? undefined : `no free ${w.terrains.join(' or ')} in this city's land` });
       }
+      if (districtsOn(state)) cityDistrictsView(state, p, city, tiles, terr, vc, opts);
       if (tradeRoutesOn(state)) {
         for (const t of routeTargets(state, p, city)) {
           const id = `route:${t.id}`, abroad = t.owner !== pid;
@@ -692,6 +699,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     }) : null,
     research: scienceOn(state) ? researchView(state, p) : null,
     works: worksOn(state) ? { tiles: workTiles, types: works } : null,
+    ...(districtsOn(state) ? { districts: districtsView(state, pid, everything) } : {}),
     roads: civRoadsOn(state) ? Object.entries(state.roads ?? {}).filter(([t]) => everything || p.explored[+t]).map(([t, lvl]) => ({ tile: +t, level: lvl })) : undefined,
     policies: policiesOn(state) ? policiesView(state, p) : null,
     ...(cityStatesOn(state) && !p.minor ? { cityStates: { goldOn: goldOn(state), goldPer: GOLD_PER_INFLUENCE, friendAt: FRIEND_AT, allyAt: ALLY_AT, list: state.players.filter(m => m.minor).map(m => {

@@ -1,0 +1,129 @@
+// The Civilization VI options: the Civ 6 tech tree, roster, combat, buildings, wonders and districts.
+import { describe, expect, it } from 'vitest';
+import {
+  activePlayer, buildBlocker, citiesOf, cityTiles, civDamage, districtAdjacency, districtCap, districtCost, districtProblem, districtSiteProblem, gridOf, ponderPowerOf,
+  resolveTurn, sequentialOn, playTurn, raiseDistrict, territory,
+} from '../src/core/engine';
+import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
+import { MECHANIC_IDS, type GameState, type Mechanics, type ToggleChoice } from '../src/core/types';
+import { createGame } from '../src/gen/game';
+import { validateContent } from '../src/gen/content';
+import { viewFor } from '../src/core/view';
+import { decideOrders } from '../src/ai/ai';
+import { CIV6_TREE } from '../src/gen/civ6tree';
+import { CIV6_ROSTER } from '../src/gen/civ6units';
+import { problems } from './invariants';
+
+const civ5 = PRESETS.find(p => p.id === 'civilization')!;
+/** The Civilization mode with its Civ 5 pieces swapped for these. */
+export function civ6Mix(extra: Partial<Record<keyof Mechanics, ToggleChoice>>): Partial<Record<keyof Mechanics, ToggleChoice>> {
+  return { ...presetMechanics(civ5), civTree: false, civUnits: false, civBuildings: false, civWonders: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, ...extra };
+}
+export const game6 = (extra: Partial<Record<keyof Mechanics, ToggleChoice>>, seed = 6001, players = 2) =>
+  createGame({ seed, players: Array.from({ length: players }, () => ({ isAI: true })), mechanics: civ6Mix(extra), prebuilt: presetTree(civ5), shape: 'hex' });
+export function play(s: GameState, turns: number) {
+  for (let t = 0; s.winner === null && s.turn < turns && t < turns * 10; t++) {
+    if (sequentialOn(s)) resolveTurn(s, [decideOrders(s, activePlayer(s))]); else playTurn(s, [], decideOrders);
+  }
+}
+const ALL6 = { civ6Tree: true, civ6Units: true, civ6Combat: true, civ6Buildings: true, civ6Wonders: true, districts: true } as const;
+
+describe('Civ 6 tech tree', () => {
+  it('lays the techs of Civ 6 in their places, prerequisites always in earlier columns, and no tech known at the start', () => {
+    const s = game6({ civ6Tree: true });
+    expect(validateContent(s.content)).toEqual([]);
+    const techs = Object.values(s.content.knowledge).filter(k => !k.tree && !k.partOf);
+    expect(techs.length).toBe(CIV6_TREE.length);
+    expect(techs.every(k => k.model && k.col !== undefined)).toBe(true);
+    const byModel = new Map(techs.map(k => [k.model!, k]));
+    for (const t of CIV6_TREE) for (const p of t.pre) expect(byModel.get(p)!.col!, `${t.civ} after ${p}`).toBeLessThan(byModel.get(t.civ)!.col!);
+    expect(s.players[0].known).toEqual([]);
+    // Civ 6's costs, in proportion: Pottery the cheapest, Future Tech the dearest
+    expect(byModel.get('Pottery')!.cost!).toBeLessThan(byModel.get('Writing')!.cost!);
+    expect(byModel.get('Future Tech')!.cost!).toBeGreaterThan(byModel.get('Robotics')!.cost!);
+  });
+  it('is never in play with the Civ 5 tree', () => {
+    const s = game6({ civ6Tree: true, civTree: true });
+    expect(s.settings.mechanics!.civ6Tree).toBe(false);
+    expect(Object.values(s.content.knowledge).some(k => k.id.startsWith('c6t'))).toBe(false);
+  });
+});
+
+describe('Civ 6 roster and combat', () => {
+  it('brings Civ 6 units with their numbers on the Civ 5 scale, anti-cavalry bonuses, and support units only with support', () => {
+    const s = game6({ civ6Units: true });
+    const names = Object.values(s.content.units).map(u => u.name);
+    for (const n of ['Brawlers', 'Spear Wall', 'Horse Raiders', 'Matchlocks']) expect(names).toContain(n);
+    expect(Object.values(s.content.units).some(u => u.support)).toBe(false);
+    const spear = Object.values(s.content.units).find(u => u.name === 'Spear Wall')!;
+    expect(spear.civ!.vsMounted).toBeCloseTo(10 / 25);
+    const mean = (d: { value: number }[]) => d.reduce((a, f) => a + f.value, 0) / d.length;
+    expect(mean(spear.defense)).toBeCloseTo(25 / 2.5, 0);
+    const sup = game6({ civ6Units: true, support: true });
+    const supports = Object.values(sup.content.units).filter(u => u.support).map(u => u.name);
+    expect(supports).toContain('Rams');
+    expect(CIV6_ROSTER.filter(r => r.aid).length).toBeGreaterThanOrEqual(5);
+  });
+  it('deals 30 × e^(D / 25) at Civ 6\'s scale', () => {
+    const s = game6({ civ6Combat: true });
+    let even = 0, strong = 0;
+    for (let i = 0; i < 200; i++) { even += civDamage(s, 10, 10).toDef; strong += civDamage(s, 14, 10).toDef; }
+    expect(even / 200).toBeGreaterThan(27); expect(even / 200).toBeLessThan(33);
+    // 4 of ours is 10 of Civ 6's: 30 × e^0.4 ≈ 44.8
+    expect(strong / 200).toBeGreaterThan(41); expect(strong / 200).toBeLessThan(49);
+  });
+});
+
+describe('districts', () => {
+  it('off leaves no trace', () => {
+    const s = game6({ civ6Buildings: true });
+    expect(s.content.districts).toBeUndefined();
+    expect(Object.values(s.content.knowledge).some(k => k.unlocks.district)).toBe(false);
+    play(s, 30);
+    expect(s.districts).toBeUndefined();
+    expect(viewFor(s, 0).districts).toBeUndefined();
+  });
+  it('a Library needs a Scholars\' Quarter; the cap follows the citizens; adjacency counts what lies beside it', () => {
+    const s = game6({ civ6Buildings: true, districts: true, settlerStart: false });
+    const p = s.players[0], c = citiesOf(s, 0)[0];
+    const lib = Object.values(s.content.buildings).find(b => b.name === 'Library')!;
+    expect(lib.district).toBe('campus');
+    p.known.push(...Object.values(s.content.knowledge).filter(k => k.unlocks.building === lib.id || k.unlocks.district === 'campus' || k.unlocks.district === 'holySite').map(k => k.id));
+    expect(buildBlocker(s, p, c, `building:${lib.id}`)).toContain('Scholars');
+    const terr = territory(s), tiles = cityTiles(s, c, terr).filter(t => t !== c.tile && s.terrain[t] !== 'water');
+    const t = tiles.find(x => !districtSiteProblem(s, c, 'campus', x, terr))!;
+    expect(t).toBeDefined();
+    expect(districtCap(c)).toBe(1);
+    // mountains beside it raise the bonus
+    const before = districtAdjacency(s, 'campus', t);
+    const n = gridOf(s).neighbors(t).find(x => x !== c.tile && s.terrain[x] !== 'mountains' && s.land?.[x] !== 'jungle')!;
+    s.terrain[n] = 'mountains';
+    expect(districtAdjacency(s, 'campus', t)).toBe(before + 1);
+    const power = ponderPowerOf(s, p);
+    raiseDistrict(s, c, 'campus', t);
+    expect(ponderPowerOf(s, p)).toBe(power + districtAdjacency(s, 'campus', t));
+    expect(buildBlocker(s, p, c, `building:${lib.id}`)).toBeNull();
+    // one specialty district for a city of 1 to 3
+    expect(districtProblem(s, p, c, 'holySite')).toContain('specialty');
+    c.size = 4;
+    expect(districtProblem(s, p, c, 'holySite')).toBeNull();
+    // the cost rises with progress
+    const cheap = districtCost(s, p, 'holySite');
+    p.known.push(...Object.keys(s.content.knowledge).filter(k => !s.content.knowledge[k].tree).slice(0, 30));
+    expect(districtCost(s, p, 'holySite')).toBeGreaterThan(cheap);
+  });
+  it('the AI builds districts, and every Civ 6 option plays a sound match together', () => {
+    const s = game6(ALL6, 6002, 3);
+    expect(validateContent(s.content)).toEqual([]);
+    play(s, 80);
+    expect(problems(s)).toEqual([]);
+    expect(Object.keys(s.districts ?? {}).length).toBeGreaterThan(2);
+    for (const p of s.players) expect(() => JSON.stringify(viewFor(s, p.id))).not.toThrow();
+  });
+});
+
+describe('the Civ 6 options leave Civ 5 alone', () => {
+  it('every Civ 6 option is off by default', () => {
+    for (const id of MECHANIC_IDS.filter(x => x.startsWith('civ6') || x === 'districts')) expect(presetMechanics(civ5)[id]).toBe(false);
+  });
+});

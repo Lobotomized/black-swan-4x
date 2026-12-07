@@ -7,6 +7,7 @@ import { canStrikeWater, carryCapacity, citiesOf, cityAt, isCoastal, moveAllowan
 import { civEmbarkOn, embarked } from '../mech/civEmbark';
 import { civFoodOn } from '../mech/civFood';
 import { civPactsOn, closedTo } from '../mech/civPacts';
+import { districtProblem, districtSiteProblem, districtsOn, hasDistrict } from '../mech/districts';
 import { stepCost } from '../mech/civRoads';
 import { VERY_UNHAPPY, happinessOf, happinessOn } from '../mech/happiness';
 import { routeProblem } from '../mech/tradeRoutes';
@@ -18,7 +19,7 @@ import type { City, GameState, PlayerState, Unit } from '../types';
 /** A build in words ("a Spearman", "the Granary"). */
 export function buildLabel(state: GameState, build: string): string {
   const [kind, id] = build.split(':');
-  return kind === 'unit' ? `a ${state.content.units[id]?.name ?? 'unit'}` : kind === 'work' ? `a ${state.content.works?.[id]?.name ?? 'work'}` : kind === 'route' ? `a caravan to ${state.cities[+id]?.name ?? 'a city'}` : `the ${state.content.buildings[id]?.name ?? 'building'}`;
+  return kind === 'unit' ? `a ${state.content.units[id]?.name ?? 'unit'}` : kind === 'district' ? `the ${state.content.districts?.[id]?.name ?? 'district'}` : kind === 'work' ? `a ${state.content.works?.[id]?.name ?? 'work'}` : kind === 'route' ? `a caravan to ${state.cities[+id]?.name ?? 'a city'}` : `the ${state.content.buildings[id]?.name ?? 'building'}`;
 }
 // ---------------------------------------------------------------- orders validation
 
@@ -88,7 +89,14 @@ export function buildBlocker(state: GameState, p: PlayerState, c: City, build: s
       if (holder) return `already raised in ${holder.name}`;
     } else if (slotsUsed(state, c) >= buildingSlotsOf(state)) return 'no free building slot';
     if (b.coastal && !isCoastal(state, c)) return 'needs a coastal city';
+    // Districts: a building that belongs to a district needs it
+    if (b.district && districtsOn(state) && state.content.districts?.[b.district] && !hasDistrict(state, c, b.district)) return `needs the ${state.content.districts[b.district].name}`;
     return null;
+  }
+  if (kind === 'district') {
+    const why = districtProblem(state, p, c, id);
+    if (why) return why;
+    return districtSiteProblem(state, c, id, Number(build.split(':')[2]));
   }
   if (kind === 'route') return routeProblem(state, p, c, +id);
   if (kind === 'work') {

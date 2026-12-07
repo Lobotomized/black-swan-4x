@@ -64,6 +64,8 @@ export function workSiteProblem(state: GameState, c: City, w: WorkDef, tile: num
   if (terr[tile] !== c.id) return 'not this city\'s land';
   if (cityAt(state, tile)) return 'a city stands there';
   if (state.works?.[tile]) return 'a work already stands there';
+  if (state.districts?.[tile]) return 'a district stands there';
+  if (state.wonderTiles?.[tile]) return 'a wonder stands there';
   if (!w.terrains.includes(state.terrain[tile])) return `only on ${w.terrains.join(' or ')}`;
   if (w.onResource && !w.onResource.includes(state.deposits[tile] ?? '')) return `only on ${w.onResource.map(r => state.content.resources[r]?.name ?? r).join(', ')}`;
   const u = unitAt(state, tile);

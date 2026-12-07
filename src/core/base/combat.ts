@@ -11,7 +11,7 @@ import { acted } from '../mech/battleMods';
 import { valorOf } from '../mech/characters';
 import { civCombatOn, civDamage, civStrength } from '../mech/civCombat';
 import { callAllies } from '../mech/civPacts';
-import { civCityBase, civUnitsOn, civVs } from '../mech/civUnits';
+import { civCityBase, civVs, rosterOn } from '../mech/civUnits';
 import { GENERAL_BONUS, nearGeneral } from '../mech/generals';
 import { cityHp, cityMaxHp, healthOn, maxHp, pierceOf, scaleDmg, unitHp, wound } from '../mech/health';
 import { baneOf, collectBounty, isMonster, monsterRaid, tames } from '../mech/monsters';
@@ -37,7 +37,7 @@ export const modText = (who: string, m: BattleMod) => (m.why.length ? ` ${who}: 
 export const blow = (n: number) => Math.max(1, Math.round(n));
 export function cityStrength(state: GameState, c: City, extra = 0): number {
   // Civ 5 roster: as in Civ 5, a city's strength does not fall with its health
-  if (civUnitsOn(state)) return Math.max(0.5, civCityBase(state, c, extra));
+  if (rosterOn(state)) return Math.max(0.5, civCityBase(state, c, extra));
   return Math.max(0.5, (dieMean(c.defense) + extra) * (1 - (1 - cityHp(state, c) / cityMaxHp(state, c)) / 3));
 }
 // ---------------------------------------------------------------- combat

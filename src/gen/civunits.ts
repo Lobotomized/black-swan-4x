@@ -8,7 +8,7 @@ import { CIV_SCALE } from '../core/types';
 import { rewriteNames } from './themes';
 
 export type CivClass = 'recon' | 'melee' | 'ranged' | 'mounted' | 'siege' | 'gun' | 'armor' | 'naval' | 'navalRanged';
-export type CivRes = 'horses' | 'iron' | 'coal' | 'oil' | 'aluminum' | 'uranium';
+export type CivRes = 'horses' | 'iron' | 'coal' | 'oil' | 'aluminum' | 'uranium' | 'niter';
 export interface CivUnitSpec {
   name: string; teach: string; era: number; cls: CivClass;
   /** combat strength (melee, and defence for all) */
@@ -21,6 +21,8 @@ export interface CivUnitSpec {
   basic?: boolean;
   /** carries land units across water */
   carry?: number;
+  /** Support units (Civ 6 roster): joins a fighter and lends it this much (the aid verb); left out when support units are off */
+  aid?: number;
 }
 
 /** a Civ 5 Settler's cost: the roster's costs keep their share of it */
@@ -77,11 +79,26 @@ export interface CivUnitFacts { cls: CivClass; vsMounted?: number; vsCity?: numb
 
 const RES_NAMES: Record<CivRes, string[]> = {
   horses: ['Horses', 'Cattle'], iron: ['Iron', 'Copper'], coal: ['Coal', 'Iron'], oil: ['Oil', 'Coal'],
-  aluminum: ['Aluminum', 'Silver', 'Stone'], uranium: ['Uranium', 'Gems', 'Gold'],
+  aluminum: ['Aluminum', 'Silver', 'Stone'], uranium: ['Uranium', 'Gems', 'Gold'], niter: ['Niter', 'Saltpeter', 'Salt', 'Sulfur'],
 };
 const RES_LAND: Record<CivRes, string[]> = {
-  horses: ['plains'], iron: ['hills'], coal: ['hills', 'mountains'], oil: ['desert'], aluminum: ['mountains', 'hills'], uranium: ['mountains'],
+  horses: ['plains'], iron: ['hills'], coal: ['hills', 'mountains'], oil: ['desert'], aluminum: ['mountains', 'hills'], uranium: ['mountains'], niter: ['desert', 'plains'],
 };
+/** How a fixed roster is laid over the generated army. */
+export interface RosterSpec {
+  roster: CivUnitSpec[];
+  /** that game's Settler cost: the roster's costs keep their share of it */
+  settler: number;
+  /** strengths are multiplied by this (Civ 6's numbers stand on the Civ 5 roster's scale at 1/2.5) */
+  strScale: number;
+  /** the strategic resources, in the order they take a resource of the map */
+  resOrder: CivRes[];
+  /** prefix of the ids of roster units with no discovery of their own */
+  prefix: string;
+  /** the last era of the roster (8 for both) */
+  eras: number;
+}
+const CIV5_ROSTER: RosterSpec = { roster: CIV_ROSTER, settler: CIV_SETTLER, strScale: 1, resOrder: ['horses', 'iron', 'oil', 'coal', 'aluminum', 'uranium'], prefix: 'cv', eras: 8 };
 /** a die that averages `mean`, spread a little either side (whole faces) */
 function civDie(mean: number): Die {
   const f = [0.75, 0.875, 1, 1, 1.125, 1.25].map(x => Math.max(1, Math.round(mean * x)));
@@ -91,18 +108,22 @@ function civDie(mean: number): Die {
 }
 const mean = (d: Die) => d.reduce((s, f) => s + f.value, 0) / Math.max(1, d.length);
 
-export function applyCivUnits(c0: Content): Content {
+export const applyCivUnits = (c0: Content): Content => applyRoster(c0, CIV5_ROSTER);
+
+export function applyRoster(c0: Content, rs: RosterSpec): Content {
+  const CIV_ROSTER = rs.roster.filter(s => !s.aid || !!c0.mechanics?.support);
   const settler = c0.units[c0.settler];
-  const scale = (settler?.cost ?? 14) / CIV_SETTLER;
+  const scale = (settler?.cost ?? 14) / rs.settler;
   const strategic = !!c0.mechanics?.strategic, ranged = !!c0.mechanics?.ranged;
   const isWater = (d: Domain) => d !== 'land';
   const nodeIn = (c: Content, uid: string) => Object.values(c.knowledge).find(k => !k.tree && k.unlocks.unit === uid);
-  const slots = Object.values(c0.units).filter(u => !u.monster && !u.canFound && !u.canWork && !u.support && u.id !== c0.settler && nodeIn(c0, u.id))
+  const takesSupport = CIV_ROSTER.some(s => s.aid);
+  const slots = Object.values(c0.units).filter(u => !u.monster && !u.canFound && !u.canWork && (takesSupport || !u.support) && u.id !== c0.settler && nodeIn(c0, u.id))
     .sort((a, b) => a.tier - b.tier || a.id.localeCompare(b.id));
   const depth = Math.max(1, c0.tree?.depth ?? Math.max(1, ...Object.values(c0.knowledge).filter(k => !k.tree).map(k => k.tier)));
   const naval = (s: CivUnitSpec) => s.cls === 'naval' || s.cls === 'navalRanged';
   const tierOf = (s: CivUnitSpec) => {
-    const t = depth === 1 ? 1 : 1 + Math.round((s.era - 1) * (depth - 1) / 7);
+    const t = depth === 1 ? 1 : 1 + Math.round((Math.min(s.era, rs.eras) - 1) * (depth - 1) / (rs.eras - 1));
     return naval(s) ? Math.min(depth, Math.max(2, t)) : t;
   };
   const ren = new Map<string, string>();
@@ -110,7 +131,7 @@ export function applyCivUnits(c0: Content): Content {
   const resOf = new Map<CivRes, string>();
   const land = Object.values(c0.resources).filter(r => !r.terrains.includes('water'));
   const taken = new Set<string>();
-  for (const r of ['horses', 'iron', 'oil', 'coal', 'aluminum', 'uranium'] as CivRes[]) {
+  for (const r of rs.resOrder) {
     const late = r === 'aluminum' || r === 'uranium';
     const pick = land.find(x => !taken.has(x.id) && RES_NAMES[r].includes(x.name)) ?? land.find(x => !taken.has(x.id) && RES_LAND[r].includes(x.terrains[0]))
       ?? land.find(x => !taken.has(x.id) && x.terrains.some(t => RES_LAND[r].includes(t))) ?? (late ? undefined : land.find(x => !taken.has(x.id)));
@@ -122,12 +143,12 @@ export function applyCivUnits(c0: Content): Content {
   const assigned = new Map<string, CivUnitSpec>(); // unit id → spec
   const rest: CivUnitSpec[] = [];
   for (const spec of CIV_ROSTER) {
-    const t = tierOf(spec), i = free.findIndex(u => u.tier === t && isWater(u.domain) === naval(spec));
+    const t = tierOf(spec), i = free.findIndex(u => u.tier === t && isWater(u.domain) === naval(spec) && !!u.support === !!spec.aid);
     if (i >= 0) { assigned.set(free[i].id, spec); free.splice(i, 1); } else rest.push(spec);
   }
   const bundled: { spec: CivUnitSpec; host: string }[] = [];
   for (const spec of rest) {
-    const t = tierOf(spec), i = free.findIndex(u => u.tier === t);
+    const t = tierOf(spec), i = free.findIndex(u => u.tier === t && !!u.support === !!spec.aid);
     if (i >= 0) { assigned.set(free[i].id, spec); free.splice(i, 1); continue; }
     const host = slots.find(u => u.tier === t && isWater(u.domain) === naval(spec)) ?? slots.find(u => u.tier === t)
       ?? [...slots].sort((a, b) => Math.abs(a.tier - t) - Math.abs(b.tier - t))[0];
@@ -168,6 +189,8 @@ export function applyCivUnits(c0: Content): Content {
     const effects: string[] = [];
     if (ranged && spec.rs && spec.range) effects.push(fx(`cvr${spec.range}`, { kind: 'ranged', range: spec.range }, `It shoots at foes up to ${spec.range} tile${spec.range > 1 ? 's' : ''} away instead of moving; the target cannot strike back.`, 3));
     if (spec.carry) effects.push(fx(`cvc${spec.carry}`, { kind: 'carry', amount: spec.carry }, `It carries ${spec.carry} land unit${spec.carry > 1 ? 's' : ''}.`, 2));
+    if (spec.aid) effects.push(fx(`${rs.prefix}aid${spec.aid}`, { kind: 'aid', amount: spec.aid }, `Support: the fighter it escorts is ${spec.aid} stronger in every fight.`, 2));
+    const st = (n: number) => Math.max(1, Math.round(n * rs.strScale * 10) / 10);
     const res: Record<string, number> = {};
     if (spec.res) { const r = resOf.get(spec.res); if (r) res[r] = strategic ? 1 : 2 + tier * 2; }
     const tags: string[] = [];
@@ -175,7 +198,7 @@ export function applyCivUnits(c0: Content): Content {
     if (water) tags.push('naval');
     if (spec.rs && spec.rs > spec.str) tags.push('fierce');
     return {
-      id, name: spec.name, attack: civDie(spec.rs ?? spec.str), defense: civDie(spec.str), movement: spec.mv, ponderPower: 0, canFound: false,
+      id, name: spec.name, attack: civDie(st(spec.rs ?? spec.str)), defense: civDie(st(spec.str)), movement: spec.mv, ponderPower: 0, canFound: false, ...(spec.aid ? { support: true } : {}),
       domain: water ? 'water' : 'land', cost: Math.max(3, Math.round(spec.cost * scale)), resources: res, food: 1, tags, effects, tier, sigil,
       civ: { cls: spec.cls, vsMounted: spec.vsMounted, vsCity: spec.vsCity, vsArmor: spec.vsArmor, basic: spec.basic },
     };
@@ -200,14 +223,14 @@ export function applyCivUnits(c0: Content): Content {
   let n = 0;
   for (const { spec, host } of bundled) {
     const node = nodeIn(c, host)!, lead = node.partOf ? c.knowledge[node.partOf] : node;
-    const id = `cv${n}`, kid = `kcv${n++}`;
+    const id = `${rs.prefix}${n}`, kid = `k${rs.prefix}${n++}`;
     units[id] = build(id, spec, lead.tier, spec.str * 7919 + spec.era);
     const name = used.has(spec.teach) ? `${spec.name} Drill` : spec.teach;
     used.add(name);
     c.knowledge[kid] = { id: kid, name, tier: lead.tier, kind: 'unit', unlocks: { unit: id }, related: [lead.id], sources: [...lead.sources], text: `Lets you train ${spec.name}.`, partOf: lead.id };
     lead.bundle = [...(lead.bundle ?? []), kid];
     const src = c.techs[`unit:${host}`], hostName = units[host].name;
-    if (src) c.techs[`unit:${id}`] = src.map((t, lvl) => ({ ...t, id: `tcv${n}_${lvl}`, topic: `unit:${id}`, subject: { unit: id }, action: { ...t.action }, name: t.name.split(hostName).join(spec.name), text: t.text.split(hostName).join(spec.name) }));
+    if (src) c.techs[`unit:${id}`] = src.map((t, lvl) => ({ ...t, id: `t${rs.prefix}${n}_${lvl}`, topic: `unit:${id}`, subject: { unit: id }, action: { ...t.action }, name: t.name.split(hostName).join(spec.name), text: t.text.split(hostName).join(spec.name) }));
     rescale(c.techs[`unit:${id}`], id, mean(units[host].attack), mean(units[host].defense));
   }
   // barbarians fight on the roster's scale

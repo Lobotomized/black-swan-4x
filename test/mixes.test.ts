@@ -42,7 +42,7 @@ const played = (s: GameState) => hash(JSON.stringify({ ...s, settings: undefined
 const QUIET = new Set<MechanicId>([
   'winConquest', 'winStock', 'winScience', 'winCulture', 'cityCap', 'razeCities',
   'realtime', 'instantMoves', 'openTree',
-  'civCombat', 'terrainDefense', 'flanking', 'promotions',
+  'civCombat', 'civ6Combat', 'terrainDefense', 'flanking', 'promotions',
   'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'civDeficit',
 ]);
 

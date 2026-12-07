@@ -18,6 +18,7 @@ import { civFoodOn } from '../mech/civFood';
 import { upkeepPacts } from '../mech/civPacts';
 import { workerProblem } from '../mech/civWorkerActions';
 import { anyDiplomacy, resolveDiplomacy } from '../mech/diplomacy';
+import { raiseDistrict } from '../mech/districts';
 import { foodOn, foodSpare, supplyCap, typeFood } from '../mech/food';
 import { buyPrice, buyProblem, buyableTiles, goldOn } from '../mech/gold';
 import { lanePower, lanesOf, topicUseful, withLane } from '../mech/lanes';
@@ -285,7 +286,7 @@ export function endRound(state: GameState) {
       c.progress = cost;
       if (c.stalled !== c.build) {
         c.stalled = c.build;
-        const what = kind === 'unit' ? state.content.units[id].name : kind === 'work' ? state.content.works![id].name : kind === 'route' ? 'a caravan' : state.content.buildings[id].name;
+        const what = kind === 'unit' ? state.content.units[id].name : kind === 'district' ? state.content.districts![id].name : kind === 'work' ? state.content.works![id].name : kind === 'route' ? 'a caravan' : state.content.buildings[id].name;
         const need = strat ? missing.map(([r]) => `${state.content.resources[r].name} (no free source: every one supports units already)`).join(', ') : missing.map(([r, n]) => `${n} ${state.content.resources[r].name} (have ${p.resources[r] ?? 0})`).join(', ');
         event(state, 'stalled', `Production of ${what} in ${c.name} stalled: needs ${need}.`, [c.owner], c.tile, { city: c.id, resources: missing.map(m => m[0]) });
       }
@@ -315,6 +316,9 @@ export function endRound(state: GameState) {
       (state.routes ??= []).push({ from: c.id, to: +id, owner: c.owner, until: state.turn + TRADE_TURNS });
       c.build = null; c.progress = 0; c.stalled = undefined;
       event(state, 'trade', `A caravan from ${c.name} reached ${to.name}: a trade route for ${TRADE_TURNS} turns, worth ${routeYield(state, c, to)} a turn.`, to.owner === c.owner ? [c.owner] : [c.owner, to.owner], to.tile);
+    } else if (kind === 'district') {
+      raiseDistrict(state, c, id, Number(c.build.split(':')[2]));
+      c.build = null; c.progress = 0; c.stalled = undefined;
     } else if (kind === 'work') {
       const tile = Number(c.build.split(':')[2]);
       for (const [r, n] of Object.entries(res)) p.resources[r] -= n;

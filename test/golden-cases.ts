@@ -7,6 +7,16 @@ import { decideOrders } from '../src/ai/ai';
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import type { GridShape } from '../src/core/grid';
 
+/**
+ * The options that existed when the golden matches were first recorded. Options added since are left out of the
+ * fingerprints while they are off (and out of the random mixes), so adding an option never changes a match that
+ * does not use it: an older match, such as a preset that leaves the new options off, keeps its fingerprints.
+ */
+export const LEGACY_IDS: readonly (keyof Mechanics)[] = ["food", "fog", "peace", "trade", "lore", "sequential", "health", "realtime", "winConquest", "winDominion", "winScore", "winCentre", "winFood", "winStock", "monstersLand", "monstersWater", "monstersAmphibious", "openTree", "science", "spells", "works", "neighbourhood", "razeCities", "strictOrder", "policies", "seasons", "wonders", "production", "cultureTree", "magicTree", "population", "ruins", "actionPoints", "twoWorlds", "draft", "ranged", "governments", "gold", "housing", "amenities", "naturalWonders", "support", "civics", "characters", "siegeEngines", "cityCap", "settlerCost", "startUnits", "basicUnits", "wideCost", "settlerStart", "winScience", "winCulture", "winDiplo", "evenEras", "strategic", "bundles", "happiness", "tradeRoutes", "workers", "greatPeople", "religion", "cityStates", "worldCongress", "civGrowth", "borderGrowth", "civTerrain", "civCombat", "civUnits", "civTech", "civBuildings", "civWorks", "civDomination", "civWonders", "civPace", "civFood", "civTree", "civTechYields", "civEmbark", "civRoads", "civWorkerActions", "civPacts", "civUpkeep", "civDeficit", "instantMoves", "onePower", "terrainDefense", "flanking", "fortifying", "promotions", "generals"];
+const legacy = new Set<string>(LEGACY_IDS);
+const NEW_IDS = new Set<string>(MECHANIC_IDS.filter(id => !legacy.has(id)));
+/** JSON with every newer option that is off left out. */
+export const stable = (v: unknown): string => JSON.stringify(v, (k, x) => (NEW_IDS.has(k) && (x === false || x === undefined) ? undefined : x));
 /** FNV-1a over a string, 32 bits, as hex. */
 export function hash(s: string): string {
   let h = 0x811c9dc5;
@@ -20,7 +30,7 @@ const all = (v: boolean): M => Object.fromEntries(MECHANIC_IDS.map(id => [id, v]
 function mixes(n: number, p: number, seed: number): M[] {
   let r = seed;
   const rnd = () => { r ^= r << 13; r >>>= 0; r ^= r >>> 17; r ^= r << 5; r >>>= 0; return r / 4294967296; };
-  return Array.from({ length: n }, () => Object.fromEntries(MECHANIC_IDS.map(id => [id, rnd() < p])) as M);
+  return Array.from({ length: n }, () => Object.fromEntries(LEGACY_IDS.map(id => [id, rnd() < p])) as M);
 }
 
 export interface Case { name: string; opts: Omit<NewGameOptions, 'players'>; players: number; turns: number; human?: boolean }
@@ -44,16 +54,16 @@ export const cases: Case[] = [
 
 export function play(c: Case): string[] {
   const s = createGame({ ...c.opts, players: Array.from({ length: c.players }, (_, i) => ({ isAI: !(c.human && i === 0) })) });
-  const out = [`content ${hash(JSON.stringify(s.content))}`, `start ${hash(JSON.stringify(s))}`];
+  const out = [`content ${hash(stable(s.content))}`, `start ${hash(stable(s))}`];
   for (let t = 0; s.winner === null && s.turn <= c.turns && t < c.turns * 6; t++) {
     if (c.human) playTurn(s, s.players[0].alive ? [{ player: 0, units: [], cities: [] }] : [], decideOrders);
     else if (sequentialOn(s)) resolveTurn(s, [decideOrders(s, activePlayer(s))]);
     else playTurn(s, [], decideOrders);
     if (c.human && !s.players.some(p => p.alive && p.isAI)) break;
-    if (t % 10 === 9) out.push(`step ${t + 1} turn ${s.turn} ${hash(JSON.stringify(s))}`);
+    if (t % 10 === 9) out.push(`step ${t + 1} turn ${s.turn} ${hash(stable(s))}`);
   }
-  out.push(`end turn ${s.turn} winner ${s.winner} ${hash(JSON.stringify(s))}`);
-  out.push(`views ${s.players.map(p => hash(JSON.stringify(viewFor(s, p.id)))).join(' ')}`);
+  out.push(`end turn ${s.turn} winner ${s.winner} ${hash(stable(s))}`);
+  out.push(`views ${s.players.map(p => hash(stable(viewFor(s, p.id)))).join(' ')}`);
   return out;
 }
 

@@ -4,7 +4,7 @@ import { event, inOrder, mechanicOn } from '../base/helpers';
 import { citiesOf } from '../base/world';
 import { cityStatesOn, minorBonus } from '../mech/cityStates';
 import { faithGift, religionOn } from '../mech/religion';
-import { defineMechanic } from '../rules';
+import { defineMechanic, runHooks } from '../rules';
 import { CULTURE_PER_CITY, type GameState, type PlayerState } from '../types';
 
 // ---------------------------------------------------------------- Social policies
@@ -26,6 +26,7 @@ export function cultureBreakdown(state: GameState, p: PlayerState): { total: num
   for (const e of FOOD_PASSIVE(state, p.globalEffects, 'culture')) if (e.action.kind === 'culture') addG(e.name, e.action.amount);
   if (religionOn(state)) addG('faith', faithGift(state, p, 'culture'));
   if (cityStatesOn(state)) addG('city-states', minorBonus(state, p, 'culture'));
+  runHooks(state, 'culture', p, cities, addG);
   for (const [label, amount] of group) parts.push({ label, amount });
   return { total: Math.max(0, parts.reduce((s, x) => s + x.amount, 0)), parts };
 }

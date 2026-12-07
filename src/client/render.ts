@@ -4,7 +4,7 @@ import type { PlayerView, ViewUnit } from '../core/view';
 import {
   INK, PAPER_LIGHT, SEPIA, TERRAIN_FILL, LAND_FILL, drawFood, drawResource, drawSigil, drawTerrainGlyph, makePaper, roughLine, roughPolygon, seeded, sigilSpec,
 } from './ink';
-import { WORK_MARK } from './cards';
+import { DISTRICT_MARK, WORK_MARK } from './cards';
 
 export interface Camera { x: number; y: number; scale: number } // screen = (world - cam) * scale
 
@@ -442,6 +442,22 @@ export class MapRenderer {
         ctx.fillStyle = '#faf3e0'; ctx.fill(); ctx.lineWidth = 1.6 * px; ctx.strokeStyle = col; ctx.stroke();
         ctx.font = `${r * 0.75}px Georgia, serif`; ctx.fillStyle = col;
         ctx.fillText(WORK_MARK[v.works.types[w.id]?.kind ?? ''] ?? '⚒', x, y + r * 0.04);
+      }
+      ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+    }
+
+    // districts: a small square mark in the lower left of the tile, in the owner's colour
+    if (v.districts) {
+      const r = 0.36 * unitScale;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const d of v.districts.tiles) {
+        const c = g.center(d.tile);
+        const x = c.x - unitScale * 0.3, y = c.y + unitScale * 0.28, h = r * 0.62;
+        const col = d.owner >= 0 ? v.players[d.owner].color : '#6b4a2b';
+        ctx.fillStyle = '#faf3e0'; ctx.fillRect(x - h, y - h, h * 2, h * 2);
+        ctx.lineWidth = 1.8 * px; ctx.strokeStyle = col; ctx.strokeRect(x - h, y - h, h * 2, h * 2);
+        ctx.font = `${r * 0.8}px Georgia, serif`; ctx.fillStyle = col;
+        ctx.fillText(DISTRICT_MARK[d.kind] ?? '▣', x, y + r * 0.04);
       }
       ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     }

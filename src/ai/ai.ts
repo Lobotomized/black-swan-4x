@@ -1,6 +1,6 @@
 // A generic AI. It never reads hand-authored strategy: it judges generated content by its parts
 // (dice, movement, effect costs) and only uses information its player could know.
-import { maxHp, minorWarProblem, cityStatesOn, minorsOf, influenceOf, FRIEND_AT, ALLY_AT, GOLD_PER_INFLUENCE, religionOn, faithProblem, greatPeopleOn, buildCost, workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
+import { districtsOn, districtProblem, districtSites, districtAdjacency, maxHp, minorWarProblem, cityStatesOn, minorsOf, influenceOf, FRIEND_AT, ALLY_AT, GOLD_PER_INFLUENCE, religionOn, faithProblem, greatPeopleOn, buildCost, workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
   buildBlocker, wonderCity, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, civPactsOn, closedLand, pactProblem, pactBetween, researchAgreementCost, PACT_KINDS, unitAt, unitsOf,
   visibleTiles,
@@ -615,6 +615,9 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   // a work outside the city (Buildings outside cities), if one is worth more than any building
   const work = worksOn(state) && !workersOn(state) ? bestWork(state, p, c, tight, res) : undefined;
   const aim = aimOf(state, p);
+  // Districts: one the city has room for, where it earns the most, before the buildings that wait for it
+  const dist = districtsOn(state) && !o.threatened ? bestDistrict(state, p, c, aim) : undefined;
+  if (dist && (!bOpts.length || dist.score >= 3)) return dist.build;
   if (bOpts.length) {
     // Housing and Amenities: a city out of room, or unhappy, wants what fixes it
     const roomless = housingOn(state) && (c.size ?? 1) >= cityHousing(state, c).total - 1;
@@ -636,6 +639,24 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   return null;
 }
 
+/** Districts: the best district this city could start, and where (what waits for it, and what lies beside the tile). */
+function bestDistrict(state: GameState, p: PlayerState, c: City, aim: string): { build: string; score: number } | undefined {
+  const terr = territory(state), tiles = cityTiles(state, c, terr);
+  const roomless = housingOn(state) && (c.size ?? 1) >= cityHousing(state, c, terr).total - 1;
+  const sad = amenitiesOn(state) && ['displeased', 'unrest'].includes(cityAmenities(state, c, terr).mood);
+  let best: { build: string; score: number } | undefined;
+  for (const def of Object.values(state.content.districts ?? {}).sort((a, b) => a.id.localeCompare(b.id))) {
+    if (districtProblem(state, p, c, def.id)) continue;
+    const waiting = Object.values(state.content.buildings).filter(b => b.district === def.id && canBuildBuilding(state, p, b.id)).length;
+    const base = waiting * 2 + (def.housing ? (roomless ? 5 : 0) : 0) + (def.amenity ? (sad ? 5 : 0.5) : 0) + (def.gives === 'ponder' && aim === 'science' ? 1.5 : 0) + (def.gives === 'culture' && aim === 'culture' ? 1.5 : 0) + (def.realmOnce ? 1 : 0);
+    if (base <= 0 && def.gives === 'none') continue;
+    for (const t of districtSites(state, c, def.id, tiles, terr)) {
+      const sc = base + districtAdjacency(state, def.id, t) * 1.2;
+      if (!best || sc > best.score) best = { build: `district:${def.id}:${t}`, score: sc };
+    }
+  }
+  return best;
+}
 /** How much the AI values one point of what a neighbourhood or work gives. */
 function giveWeight(gives: string | undefined, tight: boolean): number {
   if (!gives) return 0;

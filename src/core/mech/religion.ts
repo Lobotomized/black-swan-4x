@@ -4,7 +4,7 @@ import { citiesOf } from '../base/world';
 import { civB } from '../mech/civBuildings';
 import { goldOn } from '../mech/gold';
 import { cultureOn } from '../mech/lanes';
-import { defineMechanic } from '../rules';
+import { defineMechanic, runHooks } from '../rules';
 import { type City, GIFTS, type GameState, type Gift, type PlayerState } from '../types';
 
 // ---------------------------------------------------------------- Religion (optional)
@@ -24,7 +24,9 @@ export const GIFT_WORDS: Record<Gift, string> = { production: 'production', thou
 /** Faith a realm makes each turn. */
 export function faithIncome(state: GameState, pid: number): number {
   const cities = citiesOf(state, pid);
-  return cities.length + 2 * cities.reduce((s, c) => s + c.buildings.filter(b => state.content.buildings[b]?.wonder).length, 0) + cities.reduce((s, c) => s + civB(state, c, 'faith'), 0);
+  let more = 0;
+  runHooks(state, 'faith', state.players[pid], cities, (_l, n) => { more += n; });
+  return cities.length + 2 * cities.reduce((s, c) => s + c.buildings.filter(b => state.content.buildings[b]?.wonder).length, 0) + cities.reduce((s, c) => s + civB(state, c, 'faith'), 0) + more;
 }
 /** The cities that follow a realm's religion. */
 export const followersOf = (state: GameState, pid: number) => Object.values(state.cities).filter(c => c.faith === pid);

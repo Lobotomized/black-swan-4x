@@ -277,10 +277,37 @@ export interface BuildingDef {
   adjacency?: Adjacency;
   /** Wonders: only one city in the world may raise it; it takes no building slot */
   wonder?: boolean;
+  /** Districts: the district (its kind's id) a city must have for this building */
+  district?: string;
+  /** Wonders on tiles: where it may stand */
+  site?: WonderSite;
   /** Civ 5 buildings: its numbers (production and percent, science flat, per citizen and percent, gold percent, faith, happiness, defence, Food kept) */
   civ?: { prod?: number; prodPct?: number; sci?: number; sciPerPop?: number; sciPct?: number; goldPct?: number; faith?: number; happy?: number; defense?: number; keep?: number };
 }
 
+/** Districts: what a district's adjacency bonus is paid in. */
+export type DistrictGives = 'ponder' | 'production' | 'gold' | 'culture' | 'faith' | 'none';
+/** Districts: what counts next to a district: a kind of land, water, another district (or one kind), a wonder, a natural wonder, the city centre, a work, a deposit. */
+export type DistrictNear = Terrain | 'jungle' | 'water' | 'district' | `district:${string}` | 'wonder' | 'naturalWonder' | 'city' | 'work' | 'deposit';
+/** Districts: a kind of district (Civ 6's, under our own names). Its adjacency: each `per` matching tiles give `amount`. */
+export interface DistrictDef {
+  id: string; name: string; model: string; gives: DistrictGives;
+  adj: { near: DistrictNear; per: number; amount: number }[];
+  /** stands on water next to land (Docks), else on land */
+  water?: boolean;
+  /** housing and amenities it adds to its city by itself */
+  housing?: number; amenity?: number;
+  /** not counted against the population cap (Water Channel, Residential Ward) */
+  free?: boolean;
+  /** one in the whole realm */
+  realmOnce?: boolean;
+  /** production before the rise with the realm's progress */
+  cost: number;
+  tier: number;
+  text: string;
+}
+/** Wonders on tiles: the tile a wonder needs: one of these kinds of land (absent: any land), and next to one of `near` (absent: anything). */
+export interface WonderSite { terrains?: Terrain[]; near?: ('water' | 'mountains' | 'hills' | 'desert' | 'forest' | 'city' | `district:${string}`)[]; text: string }
 /**
  * Neighbourhood: a bonus from what lies next door. Each matching tile around the host (the city's tile for
  * a city building, its own tile for a work) counts; every `per` of them give 1 of `gives`.
@@ -389,7 +416,7 @@ export interface KnowledgeDef {
   name: string;
   tier: number;
   kind: KnowledgeKind;
-  unlocks: { unit?: string; building?: string; resource?: string; effects?: string[]; spell?: string; work?: string; /** Culture tree: a policy it opens */ policy?: string };
+  unlocks: { unit?: string; building?: string; resource?: string; effects?: string[]; spell?: string; work?: string; /** Culture tree: a policy it opens */ policy?: string; /** Districts: a district it opens (besides anything else) */ district?: string };
   /** Three trees: the tree it belongs to (none: the Knowledge tree) */
   tree?: 'culture' | 'magic';
   related: string[]; // other knowledge ids
@@ -660,6 +687,19 @@ export interface Mechanics {
   civWonders: boolean;
   /** Civ 5 pace: Civilization V's own costs: a Settler 106 production (every unit and building scaled with it), a caravan 75, research about 3 times dearer */
   civPace: boolean;
+  // ---- Civilization VI (each its own option; the Civilization 6 mode turns them on)
+  /** Civ 6 tech tree (with Civ 5 tech costs, the research rules it shares): the techs of Civ 6, each in its place, with its prerequisites, cost and unlocks */
+  civ6Tree: boolean;
+  /** Civ 6 roster (with Strength battles): the army becomes Civ 6's roster by era (own names), support units included when they are on */
+  civ6Units: boolean;
+  /** Civ 6 combat (with Strength battles): damage from the difference of the strengths, 30 × e^(difference / 25) */
+  civ6Combat: boolean;
+  /** Civ 6 buildings: the cities' buildings become Civ 6's set, each in its district when Districts are on */
+  civ6Buildings: boolean;
+  /** Civ 6 wonders (with wonders): the world wonders become Civ 6's set, each with the tile it needs */
+  civ6Wonders: boolean;
+  /** Districts (with Population): cities build specialty districts on tiles of their land, which earn adjacency bonuses; buildings stand in their district; districts are capped by population */
+  districts: boolean;
 }
 /** Civ 5 roster: barbarians and cities are on the generated scale; on the roster's scale they are this much stronger. */
 export const CIV_SCALE = 2.5;
@@ -669,7 +709,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -752,6 +792,8 @@ export interface Content {
   naturalWonders?: Record<string, { id: string; name: string; building: string; find: string; findText: string }>;
   /** Governments: the governments and the policy cards */
   governments?: { governments: Record<string, GovernmentDef>; cards: Record<string, CardDef> };
+  /** Districts: the kinds of district */
+  districts?: Record<string, DistrictDef>;
   /** terrain → resources that terrain can yield */
   terrainResources: Record<Terrain, string[]>;
   settler: string; // unit id of the base settler
@@ -1014,6 +1056,10 @@ export interface GameState {
   seasonShift?: number;
   /** Buildings outside cities: tile → the work standing there (its owner is whoever's city holds the land) */
   works?: Record<number, string>;
+  /** Wonders on tiles: tile → the wonder standing there */
+  wonderTiles?: Record<number, string>;
+  /** Districts: tile → the district standing there and the city it belongs to */
+  districts?: Record<number, { kind: string; city: number }>;
   /** Roads and railroads: the level on each tile that has one (1 road, 2 railroad) */
   roads?: Record<number, number>;
   /** turn-by-turn mode: whose turn it is */

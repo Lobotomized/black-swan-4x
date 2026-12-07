@@ -1,5 +1,6 @@
 // The core game: costs. Split from engine.ts; engine.ts re-exports everything.
 import { citiesOf } from '../base/world';
+import { districtCost } from '../mech/districts';
 import { tradeCost } from '../mech/tradeRoutes';
 import type { City, GameState } from '../types';
 
@@ -30,9 +31,9 @@ export function unitCost(state: GameState, c: City | undefined, typeId: string):
 }
 export function buildCost(state: GameState, c: City | undefined, build: string): number {
   const [kind, id] = build.split(':');
-  return kind === 'unit' ? unitCost(state, c, id) : kind === 'work' ? state.content.works![id].cost : kind === 'route' ? tradeCost(state) : state.content.buildings[id].cost;
+  return kind === 'unit' ? unitCost(state, c, id) : kind === 'district' ? districtCost(state, c ? state.players[c.owner] : undefined, id) : kind === 'work' ? state.content.works![id].cost : kind === 'route' ? tradeCost(state) : state.content.buildings[id].cost;
 }
 export function buildResources(state: GameState, build: string): Record<string, number> {
   const [kind, id] = build.split(':');
-  return kind === 'unit' ? state.content.units[id].resources : kind === 'work' ? state.content.works![id].resources : kind === 'route' ? {} : state.content.buildings[id].resources;
+  return kind === 'unit' ? state.content.units[id].resources : kind === 'work' ? state.content.works![id].resources : kind === 'route' || kind === 'district' ? {} : state.content.buildings[id].resources;
 }

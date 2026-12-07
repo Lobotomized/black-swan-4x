@@ -30,6 +30,12 @@ export interface HookPoints {
   thought: [p: PlayerState, cities: City[], add: (label: string, n: number) => void];
   /** A realm's gold income each turn, in parts: `add` lists an amount under its label (nothing for 0) */
   goldIncome: [p: PlayerState, cities: City[], add: (label: string, n: number) => void];
+  /** A realm's culture each turn, in parts (same labels add up) */
+  culture: [p: PlayerState, cities: City[], add: (label: string, n: number) => void];
+  /** A realm's faith each turn, in parts */
+  faith: [p: PlayerState, cities: City[], add: (label: string, n: number) => void];
+  /** A city's housing or amenities, in parts */
+  cityParts: [c: City, what: 'housing' | 'amenity', add: (label: string, n: number) => void];
 }
 /** Numbers that mechanics change in turn: each modifier takes the value so far and gives the new one. */
 export interface ModPoints {

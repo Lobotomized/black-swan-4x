@@ -133,6 +133,31 @@ function addResourceWorks(c0: Content): Content {
 
 export function applyCivTree(c00: Content, workerActions = false): Content {
   const c0 = workerActions && c00.works ? addResourceWorks(c00) : c00;
+  return applyHistoryTree(c0, {
+    tree: CIV_TREE, era: CIV_TREE_ERA, prefix: 'cv', cost: t => Math.max(2, Math.round(civTechCost(t) * CIV_TREE_SCALE)),
+    wonderName: model => CIV_WONDERS.find(w => w.model === model)?.name,
+    extra: plan => CIV_RESOURCE_WORKS.forEach((spec, i) => { if (c0.works?.[`crw${i}`]) { const at = CIV_TREE.findIndex(t => t.civ === spec.tech); plan[at].push({ kind: 'work', id: `crw${i}` }); } }),
+  });
+}
+
+/** A history tree laid over the generated knowledge tree: the Civ 5 tree, or the Civ 6 tree. */
+export interface HistoryTreeSpec {
+  tree: CivTech[];
+  /** our era (tier) of each column */
+  era: number[];
+  /** the prefix of its discoveries' ids (the root is `${prefix}0`) */
+  prefix: string;
+  /** our research cost of a tech */
+  cost: (t: CivTech) => number;
+  /** a wonder's name in this match, from the wonder it stands for */
+  wonderName: (model: string) => string | undefined;
+  /** more unlocks placed before the rest (each listed in the plan by the tech's index) */
+  extra?: (plan: Item[][]) => void;
+}
+export type { Item as TreeItem };
+
+export function applyHistoryTree(c0: Content, spec: HistoryTreeSpec): Content {
+  const CIV_TREE = spec.tree, CIV_TREE_ERA = spec.era, P = spec.prefix;
   const c: Content = { ...c0, knowledge: { ...c0.knowledge }, techs: { ...c0.techs } };
   const main = Object.values(c0.knowledge).filter(k => !k.tree);
   // what the old tree unlocked (each thing once), and the era it came in
@@ -148,15 +173,17 @@ export function applyCivTree(c00: Content, workerActions = false): Content {
     const hit = Object.values(pool).find((x: { name: string }) => x.name === name) as { id: string } | undefined;
     return hit && items.some(i => i.kind === kind && i.id === hit.id) ? { kind, id: hit.id } : undefined;
   };
-  const wonderName = (model: string) => CIV_WONDERS.find(w => w.model === model)?.name;
+  const wonderName = spec.wonderName;
   // each tech's unlocks: its own from the rosters
   const plan: Item[][] = CIV_TREE.map(t => [
     ...(t.units ?? []).map(n => byName('unit', n)), ...(t.buildings ?? []).map(n => byName('building', n)),
     ...(t.wonders ?? []).map(m => { const n = wonderName(m); return n ? byName('building', n) : undefined; }),
     ...(t.works ?? []).map(n => byName('work', n)), ...(t.res ?? []).map(n => byName('resource', n)),
   ].filter((x): x is Item => !!x));
-  // Civ 5 worker actions: each improvement on resources comes with its Civ 5 tech
-  CIV_RESOURCE_WORKS.forEach((spec, i) => { if (c0.works?.[`crw${i}`]) { const at = CIV_TREE.findIndex(t => t.civ === spec.tech); plan[at].push({ kind: 'work', id: `crw${i}` }); items.push({ kind: 'work', id: `crw${i}`, tier: 1 }); } });
+  // more unlocks of its own (Civ 5 worker actions: each improvement on resources comes with its Civ 5 tech)
+  const before = plan.map(x => x.length);
+  spec.extra?.(plan);
+  plan.forEach((its, i) => { for (const it of its.slice(before[i])) items.push({ ...it, tier: 1 }); });
   const placed = new Set(plan.flat().map(i => `${i.kind}:${i.id}`));
   // anything else the old tree unlocked: resources other than the strategic ones are known from the start (as in Civ 5,
   // where they are on the map from the first turn); the rest goes to the tech of its era with the fewest unlocks
@@ -184,7 +211,7 @@ export function applyCivTree(c00: Content, workerActions = false): Content {
     plan[i].splice(plan[i].indexOf(it), 1); plan[to].push(it);
   }
   // what the old tree's discoveries become: the tech that now holds what they unlocked, else a tech of their era
-  const idOf0 = (i: number) => `cv${i}`;
+  const idOf0 = (i: number) => `${P}${i}`;
   const oldTo = new Map<string, string>();
   for (const k of main) {
     const u = k.unlocks, key = u.unit ? `unit:${u.unit}` : u.building ? `building:${u.building}` : u.work ? `work:${u.work}` : u.resource ? `resource:${u.resource}` : '';
@@ -201,18 +228,18 @@ export function applyCivTree(c00: Content, workerActions = false): Content {
     const fix = (t: string) => t.startsWith('knowledge:') && oldTo.has(t.slice(10)) ? `knowledge:${oldTo.get(t.slice(10))}` : t;
     c.knowledge[k.id] = { ...k, sources: [...new Set(k.sources.map(fix))], related: [...new Set(k.related.map(r => oldTo.get(r) ?? r))] };
   }
-  const idOf = new Map(CIV_TREE.map((t, i) => [t.civ, `cv${i}`]));
+  const idOf = new Map(CIV_TREE.map((t, i) => [t.civ, `${P}${i}`]));
   const textOf = (it: Item) => it.kind === 'unit' ? `Lets your cities train the ${c0.units[it.id].name}.`
     : it.kind === 'building' ? (c0.buildings[it.id].wonder ? `Lets one of your cities raise ${c0.buildings[it.id].name}, a wonder: only one city in the world can have it.` : `Lets your cities build the ${c0.buildings[it.id].name}.`)
     : it.kind === 'work' ? `Lets you raise ${c0.works![it.id].name}s.` : `Reveals ${c0.resources[it.id].name}.`;
   const unlockOf = (it: Item): KnowledgeDef['unlocks'] => ({ [it.kind]: it.id });
   CIV_TREE.forEach((t, i) => {
-    const id = `cv${i}`, tier = CIV_TREE_ERA[t.col];
+    const id = `${P}${i}`, tier = CIV_TREE_ERA[t.col];
     const sources = t.pre.length ? t.pre.map(p => `knowledge:${idOf.get(p)}`) : ['everything'];
     const after = CIV_TREE.filter(x => x.pre.includes(t.civ)).map(x => idOf.get(x.civ)!);
     const related = [...t.pre.map(p => idOf.get(p)!), ...after];
     const its = plan[i];
-    const base = { tier, related, sources, model: t.civ, col: t.col, row: t.row, cost: Math.max(2, Math.round(civTechCost(t) * CIV_TREE_SCALE)) };
+    const base = { tier, related, sources, model: t.civ, col: t.col, row: t.row, cost: spec.cost(t) };
     if (!its.length) {
       c.knowledge[id] = { id, name: t.name, kind: 'bonus', unlocks: { effects: [] }, text: 'A step on the way: it opens later techs.', ...base };
       return;

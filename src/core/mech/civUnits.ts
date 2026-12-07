@@ -6,9 +6,13 @@ import { CIV_SCALE, type City, type GameState } from '../types';
 
 /** Civ 5 roster (with Strength battles): the army is the fixed roster; cities and barbarians stand on its scale. */
 export const civUnitsOn = (state: GameState) => mechanicOn(state, 'civUnits');
+/** Civ 6 roster (with Strength battles): the army is Civ 6's roster, on the same scale */
+export const civ6UnitsOn = (state: GameState) => mechanicOn(state, 'civ6Units');
+/** Either fixed roster: cities and barbarians stand on its scale, and class bonuses count */
+export const rosterOn = (state: GameState) => civUnitsOn(state) || civ6UnitsOn(state);
 /** Civ 5 roster: a unit's class bonus against a foe (a unit type, or a city): 1 + its share. */
 export function civVs(state: GameState, me: string, them: string | 'city'): number {
-  if (!civUnitsOn(state)) return 1;
+  if (!rosterOn(state)) return 1;
   const spec = state.content.units[me]?.civ;
   if (!spec) return 1;
   if (them === 'city') return Math.max(0.1, 1 + (spec.vsCity ?? 0));

@@ -24,7 +24,11 @@ export interface CivBuildingFacts {
 export interface CivBuildingSpec extends CivBuildingFacts {
   name: string; teach: string; era: number; cost: number;
   food?: number; gold?: number; culture?: number; coastal?: boolean;
+  /** Civ 6 buildings: the district it stands in (its model's name), housing and amenities it adds */
+  district?: string; housing?: number; amenity?: number;
 }
+/** How a fixed set of buildings is laid over the generated ones. */
+export interface BuildingSetSpec { list: CivBuildingSpec[]; settler: number; prefix: string }
 
 /** a Civ 5 Settler's cost: the buildings' costs keep their share of it */
 const CIV_SETTLER = 106;
@@ -83,8 +87,11 @@ function swapIds(c: Content, swap: Map<string, string>): Content {
   return walk(c) as Content;
 }
 
-export function applyCivBuildings(c0: Content): Content {
-  const scale = (c0.units[c0.settler]?.cost ?? 14) / CIV_SETTLER;
+export const applyCivBuildings = (c0: Content): Content => applyBuildingSet(c0, { list: CIV_BUILDINGS, settler: CIV_SETTLER, prefix: 'cb' });
+
+export function applyBuildingSet(c0: Content, set: BuildingSetSpec): Content {
+  const CIV_BUILDINGS = set.list;
+  const scale = (c0.units[c0.settler]?.cost ?? 14) / set.settler;
   const nodeIn = (c: Content, bid: string) => Object.values(c.knowledge).find(k => !k.tree && k.unlocks.building === bid);
   const slots = Object.values(c0.buildings).filter(b => !b.wonder && !b.natural && nodeIn(c0, b.id))
     .sort((a, b) => a.tier - b.tier || a.id.localeCompare(b.id, undefined, { numeric: true }));
@@ -127,13 +134,15 @@ export function applyCivBuildings(c0: Content): Content {
     if (spec.food) effects.push(fx(`cbf${spec.food}`, { kind: 'grow', amount: spec.food }, `+${spec.food} Food for this city's growth each turn.`));
     if (spec.culture) effects.push(fx(`cbc${spec.culture}`, { kind: 'culture', amount: spec.culture }, `+${spec.culture} culture each turn.`));
     if (spec.gold) effects.push(fx(`cbg${spec.gold}`, { kind: 'coin', amount: spec.gold }, `+${spec.gold} gold each turn in it.`));
-    if (spec.defense && !c.mechanics?.civUnits) effects.push(fx(`cbd${spec.defense}`, { kind: 'cityDefense', value: 3 + Math.ceil(spec.defense / 3) }, `Adds a ${3 + Math.ceil(spec.defense / 3)} face to this city's walls.`));
+    if (spec.defense && !c.mechanics?.civUnits && !c.mechanics?.civ6Units) effects.push(fx(`cbd${spec.defense}`, { kind: 'cityDefense', value: 3 + Math.ceil(spec.defense / 3) }, `Adds a ${3 + Math.ceil(spec.defense / 3)} face to this city's walls.`));
     if (spec.prodPct) effects.push(fx(`cbp${spec.prodPct}`, { kind: 'amplify', amount: spec.prodPct }, `This city's production is amplified by ${spec.prodPct}%.`));
+    if (spec.housing) effects.push(fx(`cbh${spec.housing}`, { kind: 'shelter', amount: spec.housing }, `This city houses ${spec.housing} more citizen${spec.housing > 1 ? 's' : ''}.`));
+    if (spec.amenity) effects.push(fx(`cba${spec.amenity}`, { kind: 'delight', amount: spec.amenity }, `+${spec.amenity} ${spec.amenity > 1 ? 'amenities' : 'amenity'} in this city.`));
     const civ: CivBuildingFacts = {};
     for (const key of ['prod', 'sci', 'sciPerPop', 'sciPct', 'goldPct', 'faith', 'happy', 'defense', 'keep'] as const) if (spec[key]) civ[key] = spec[key];
     return {
       id, name: spec.name, cost: Math.max(3, Math.round(spec.cost * scale)), resources: {}, produces: {}, ponderPower: 0, effects, tier, glyph,
-      ...(spec.coastal ? { coastal: true } : {}), civ,
+      ...(spec.coastal ? { coastal: true } : {}), ...(spec.district ? { district: spec.district } : {}), civ,
     };
   };
   for (const [bid, spec] of assigned) c.buildings[bid] = build(bid, spec, nodeIn(c, bid)!.tier, c.buildings[bid].glyph);
@@ -145,7 +154,7 @@ export function applyCivBuildings(c0: Content): Content {
     const pool = leads(t).length ? leads(t) : Object.values(c.knowledge).filter(k => !k.tree && !k.partOf).sort((a, b) => Math.abs(a.tier - t) - Math.abs(b.tier - t));
     const lead: KnowledgeDef | undefined = [...pool].sort((a, b) => (a.bundle?.length ?? 0) - (b.bundle?.length ?? 0) || a.id.localeCompare(b.id, undefined, { numeric: true }))[0];
     if (!lead) continue;
-    const id = `cb${n}`, kid = `kcb${n++}`;
+    const id = `${set.prefix}${n}`, kid = `k${set.prefix}${n++}`;
     c.buildings[id] = build(id, spec, lead.tier, spec.cost * 31 + spec.era);
     const name = used.has(spec.teach) ? `${spec.name} Craft` : spec.teach;
     used.add(name);

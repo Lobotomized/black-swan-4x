@@ -56,6 +56,8 @@ export function buyPrice(state: GameState, c: City, build = c.build): number | n
   if (!build) return null;
   const [kind, id] = build.split(':');
   if (kind === 'building' && state.content.buildings[id]?.wonder) return null;
+  // Districts: never bought (as in Civ 6)
+  if (kind === 'district') return null;
   const left = Math.max(0, buildCost(state, c, build) - (build === c.build ? c.progress : 0));
   return left ? Math.max(1, Math.ceil(left * GOLD_PER_PRODUCTION)) : null;
 }

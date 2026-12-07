@@ -11,7 +11,10 @@ import { type City, GOLD_CAPITAL, GOLD_PER_CITY, type GameState } from '../types
 /** Civ 5 buildings: the cities' buildings are a fixed set by era with Civ 5's numbers. */
 export const civBuildingsOn = (state: GameState) => mechanicOn(state, 'civBuildings');
 export type CivBKey = 'prod' | 'prodPct' | 'sci' | 'sciPerPop' | 'sciPct' | 'goldPct' | 'faith' | 'happy' | 'defense' | 'keep';
-export const civFactsOn = (state: GameState) => civBuildingsOn(state) || civWondersOn(state);
+/** Civ 6 buildings and wonders carry the same numbers */
+export const civ6BuildingsOn = (state: GameState) => mechanicOn(state, 'civ6Buildings');
+export const civ6WondersOn = (state: GameState) => mechanicOn(state, 'civ6Wonders');
+export const civFactsOn = (state: GameState) => civBuildingsOn(state) || civWondersOn(state) || civ6BuildingsOn(state) || civ6WondersOn(state);
 export function civB(state: GameState, c: City, key: CivBKey): number {
   if (!civFactsOn(state)) return 0;
   let n = 0;
