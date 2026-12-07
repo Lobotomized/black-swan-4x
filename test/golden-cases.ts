@@ -33,6 +33,9 @@ function mixes(n: number, p: number, seed: number): M[] {
   return Array.from({ length: n }, () => Object.fromEntries(LEGACY_IDS.map(id => [id, rnd() < p])) as M);
 }
 
+/** the presets in the order they were added: a preset's golden seed is 200 + its place here */
+const PRESET_SEEDS = ['classic', 'civilization', 'arcane', 'dynasty', 'wilds', 'skirmish', 'draft', 'chaos', 'civilization6'];
+
 export interface Case { name: string; opts: Omit<NewGameOptions, 'players'>; players: number; turns: number; human?: boolean }
 export const cases: Case[] = [
   { name: 'defaults', opts: { seed: 101 }, players: 2, turns: 80 },
@@ -44,9 +47,10 @@ export const cases: Case[] = [
   { name: 'everything on, real time', opts: { seed: 107, mechanics: { ...all(true), sequential: false, draft: false } }, players: 3, turns: 30 },
   { name: 'everything random', opts: { seed: 108, mechanics: Object.fromEntries(MECHANIC_IDS.map(id => [id, 'random'])) as M, seasons: 'random' }, players: 3, turns: 30 },
   { name: 'numbers at the extremes', opts: { seed: 109, tree: { depth: 'random', breadth: [0.5, 0.6] }, food: 0.5, mapSize: 0.6, mechanics: { monstersLand: true, cityCap: true, settlerCost: true, startUnits: true, basicUnits: true }, monsters: { density: 6, strength: 5 }, expansion: { cityCap: 2, settlerGrowth: 100, startUnits: 5, basicUnits: 4 } }, players: 2, turns: 30 },
-  ...PRESETS.map((p, i): Case => ({
+  ...PRESETS.map((p): Case => ({
     name: `preset ${p.id}`, players: 3, turns: 60,
-    opts: { seed: 200 + i, mechanics: presetMechanics(p), prebuilt: presetTree(p), shape: p.shape as GridShape | undefined, seasons: 'random' },
+    // each preset keeps its own seed (a new preset takes the next one, so the older presets' fingerprints stay)
+    opts: { seed: 200 + PRESET_SEEDS.indexOf(p.id), mechanics: presetMechanics(p), prebuilt: presetTree(p), shape: p.shape as GridShape | undefined, seasons: 'random' },
   })),
   ...mixes(12, 0.5, 20261206).map((m, i): Case => ({ name: `mix ${i + 1}`, opts: { seed: 300 + i, mechanics: m }, players: 3, turns: 25 })),
   ...mixes(6, 0.85, 777).map((m, i): Case => ({ name: `dense mix ${i + 1}`, opts: { seed: 400 + i, mechanics: { ...m, draft: false } }, players: 3, turns: 25 })),

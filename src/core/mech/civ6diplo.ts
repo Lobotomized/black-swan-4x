@@ -1,5 +1,5 @@
 // Mechanics: grievances, alliances and emergencies (optional), as in Civilization VI.
-import { event, inOrder, mechanicOn, unitAt } from '../base/helpers';
+import { event, mechanicOn, unitAt } from '../base/helpers';
 import { atWar } from '../base/movement';
 import { cityAt } from '../base/world';
 import { goldOn } from '../mech/gold';
@@ -118,4 +118,3 @@ export function civ6DiploView(state: GameState, p: PlayerState) {
     ...(emergenciesOn(state) ? { emergencies: (state.emergencies ?? []).map(e => ({ target: e.target, city: state.cities[e.city]?.name ?? '', until: e.until, member: e.members.includes(p.id) })) } : {}),
   };
 }
-void inOrder;

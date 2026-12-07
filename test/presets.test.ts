@@ -7,11 +7,11 @@ import { createGame, resolveSetup } from '../src/gen/game';
 import { validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
 
-const KEYS = ['draftCards', 'mapSize', 'depth', 'breadth', 'food', 'tick', 'seasons', 'monsterDensity', 'monsterStrength', 'cityCap', 'settlerGrowth', 'startUnits', 'basicUnits', 'wideCost', 'strategic', 'cityStates', 'freeUnits', 'sciencePct', 'cultureBranches', 'diploTurns', ...Object.keys(DEFAULT_VICTORY)];
+const KEYS = ['draftCards', 'mapSize', 'depth', 'breadth', 'food', 'tick', 'seasons', 'monsterDensity', 'monsterStrength', 'cityCap', 'settlerGrowth', 'startUnits', 'basicUnits', 'wideCost', 'strategic', 'cityStates', 'freeUnits', 'disasters', 'sciencePct', 'cultureBranches', 'diploTurns', ...Object.keys(DEFAULT_VICTORY)];
 const optionsOf = (id: string, seed: number) => {
   const p = PRESETS.find(x => x.id === id)!;
   const st = (k: string) => (p.allRandom ? 'random' : p.settings?.[k]);
-  return { seed, players: [{ isAI: true }, { isAI: true }, { isAI: true }], mechanics: presetMechanics(p), tree: { depth: st('depth'), breadth: st('breadth') }, food: st('food'), mapSize: st('mapSize'), draftCards: st('draftCards'), seasons: st('seasons'), monsters: { density: st('monsterDensity'), strength: st('monsterStrength') }, expansion: { cityCap: st('cityCap'), settlerGrowth: st('settlerGrowth'), startUnits: st('startUnits'), basicUnits: st('basicUnits'), wideCost: st('wideCost'), strategic: st('strategic'), cityStates: st('cityStates'), freeUnits: st('freeUnits') }, prebuilt: presetTree(p) } as never;
+  return { seed, players: [{ isAI: true }, { isAI: true }, { isAI: true }], mechanics: presetMechanics(p), tree: { depth: st('depth'), breadth: st('breadth') }, food: st('food'), mapSize: st('mapSize'), draftCards: st('draftCards'), seasons: st('seasons'), monsters: { density: st('monsterDensity'), strength: st('monsterStrength') }, expansion: { cityCap: st('cityCap'), settlerGrowth: st('settlerGrowth'), startUnits: st('startUnits'), basicUnits: st('basicUnits'), wideCost: st('wideCost'), strategic: st('strategic'), cityStates: st('cityStates'), freeUnits: st('freeUnits'), disasters: st('disasters') }, prebuilt: presetTree(p) } as never;
 };
 
 describe('preset modes', () => {
@@ -25,6 +25,13 @@ describe('preset modes', () => {
     for (const id of ['openTree', 'science', 'policies', 'wonders', 'population', 'ruins', 'works', 'production', 'peace', 'trade', 'lore', 'monstersLand', 'gold', 'amenities', 'naturalWonders', 'ranged', 'siegeEngines', 'basicUnits', 'startUnits', 'sequential', 'health'] as const) expect(m[id], id).toBe(true);
     // Civilization VI and Humankind features stay off
     for (const id of ['neighbourhood', 'housing', 'governments', 'civics'] as const) expect(m[id], id).toBe(false);
+  });
+  it('Civilization 6 has every Civ 6 option, and none of the Civ 5 pieces it replaces', () => {
+    const m = presetMechanics(PRESETS.find(p => p.id === 'civilization6')!);
+    for (const id of ['civ6Tree', 'civ6Units', 'civ6Combat', 'civ6Buildings', 'civ6Wonders', 'districts', 'builderCharges', 'boosts', 'civ6Civics', 'civ6Governments', 'loyalty', 'governors', 'ages', 'envoys', 'grievances', 'alliances', 'emergencies', 'corps', 'traderRoads', 'tileWonders', 'theology', 'winReligion', 'disasters', 'climate', 'housing', 'amenities', 'support'] as const) expect(m[id], id).toBe(true);
+    for (const id of ['civTree', 'civUnits', 'civBuildings', 'civWonders', 'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'civPacts', 'civUpkeep', 'civDeficit', 'civPace', 'policies', 'happiness', 'wideCost'] as const) expect(m[id], id).toBe(false);
+    const r = resolveSetup({ seed: 61, mechanics: m });
+    for (const id of ['civ6Tree', 'civ6Civics', 'civ6Governments', 'tileWonders', 'climate', 'envoys', 'theology'] as const) expect(r.mechanics[id], `${id} in play`).toBe(true);
   });
   it('every preset names real options; Chaos leaves everything to chance', () => {
     for (const p of PRESETS) {
