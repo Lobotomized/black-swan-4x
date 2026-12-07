@@ -5,11 +5,12 @@ import type {
 } from '../core/types';
 import { AXES, clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, TERRAINS, type Mechanics, type TreeShape } from '../core/types';
 import { knowledgeNeedsIn, simplifyDie } from '../core/engine';
+import { TREE_DEFS, type TreeDef } from '../core/treeDefs';
 import { actionText, describeEffect, makeAction, makeEffect, mechanicAllows, validateEffect, type GenCtx, type Namer } from './effects';
 import { applyTheme, type TreeTheme } from './themes';
 import { CIV6_CIVICS, CIV6_CIVIC_ERA } from './civ6civics';
 import { CIV6_CARD_NAMES, CIV6_GOVERNMENTS } from './civ6governments';
-import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, BRANCH_NOUNS, POLICY_NOUNS, WONDER_NOUNS, CULTURE_NOUNS, CULTURE_BUILDING_NOUNS, GOVERNMENT_NOUNS, CARD_NOUNS, NATURAL_NOUNS, resourceName, root, uniqueName } from './names';
+import { ADJ, BUILDING_NOUNS, CONCEPTS, MONSTER_NOUNS, ROLE_NOUNS, SPELL_NOUNS, WORK_NOUNS, BRANCH_NOUNS, POLICY_NOUNS, WONDER_NOUNS, GOVERNMENT_NOUNS, CARD_NOUNS, NATURAL_NOUNS, resourceName, root, uniqueName } from './names';
 
 export const UNIT_BUDGET = (tier: number) => 7.5 + tier * 2.6;
 
@@ -708,31 +709,31 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
     }
   }
 
-  // ---------------- Three trees: the Culture tree and the Magic tree, knowledge of their own. From their own seeds, after everything else.
+  // ---------------- More trees (Culture, Magic, ... see TREE_DEFS): knowledge of their own. From their own seeds, after everything else.
   // Each is a tree like the Knowledge tree (same depth and breadth), pondered or researched with its own power.
-  const laneTree = (lane: 'culture' | 'magic') => {
-    const lr = Rng.derive(seed, lane === 'culture' ? 'cultureTree' : 'magicTree');
+  const laneTree = (def: TreeDef) => {
+    const lane = def.id, P = def.prefix;
+    const lr = Rng.derive(seed, def.seed);
     const lctx = baseCtx();
     let n = 0;
     const tiers = Math.max(2, Math.min(depth, 6));
     const per = Math.max(2, Math.round(3 * breadth));
-    const nouns = lane === 'culture' ? CULTURE_NOUNS : ['Rite', 'Sigil', 'Rune', 'Cantrip', 'Litany', 'Invocation', 'Hex', 'Mystery', 'Grimoire', 'Cipher', 'Glyph', 'Arcana'];
-    const bnouns = lane === 'culture' ? CULTURE_BUILDING_NOUNS : ['Sanctum', 'Mage Tower', 'Ley Shrine', 'Star Well', 'Arcanum', 'Rune Hall', 'Moon Pool', 'Oracle'];
-    const power = lane === 'culture' ? 'culture' : 'mana';
-    const THEME: Action['kind'][] = lane === 'culture' ? ['culture', 'zeal', 'acclaim', 'ponderPower', 'cityDefense', 'prolong', 'sight']
-      : ['mana', 'attune', 'channel', 'scry', 'sight', 'ward', 'eureka', 'veil', 'reveal'];
+    const nouns = def.nouns;
+    const bnouns = def.buildingNouns;
+    const power = def.power;
+    const THEME = def.theme;
     const ids: string[][] = [];
     const branchIds = Object.keys(policies?.branches ?? {});
     // without social policies (culture) or the spellbook (magic), a building of the Knowledge tree learns to make the power
     const firsts = Object.values(buildings).filter(b => b.tier <= 2 && !b.coastal && !b.wonder && !b.effects.some(e => effects[e]?.action.kind === power));
-    if (firsts.length) { const b = lr.pick(firsts); const e = makeEffect(lr, 'building', b.tier, lctx, `${lane[0]}l${n++}`, 99, power as never); if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); } }
+    if (firsts.length) { const b = lr.pick(firsts); const e = makeEffect(lr, 'building', b.tier, lctx, `${P}l${n++}`, 99, power as never); if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); } }
     const themed = (host: Parameters<typeof makeEffect>[1], tier: number, budget: number) => {
-      for (const v of lr.shuffle(THEME.filter(k => mechanicAllows(mechanics, k)))) { const e = makeEffect(lr, host, tier, lctx, `${lane[0]}l${n}`, budget, v as never); if (e) { n++; return e; } }
-      return makeEffect(lr, host, tier, lctx, `${lane[0]}l${n++}`, budget);
+      for (const v of lr.shuffle(THEME.filter(k => mechanicAllows(mechanics, k)))) { const e = makeEffect(lr, host, tier, lctx, `${P}l${n}`, budget, v as never); if (e) { n++; return e; } }
+      return makeEffect(lr, host, tier, lctx, `${P}l${n++}`, budget);
     };
     for (let tier = 1; tier <= tiers; tier++) {
       const row: string[] = [];
-      const kinds = ['bonus', ...lr.shuffle(['building', 'bonus', lane === 'culture' && branchIds.length ? 'policy' : 'bonus', 'building', 'bonus'])].slice(0, per);
+      const kinds = ['bonus', ...lr.shuffle(['building', 'bonus', def.policies && branchIds.length ? 'policy' : 'bonus', 'building', 'bonus'])].slice(0, per);
       for (const kind of kinds) {
         const name = uniqueName(lr, usedNames, () => `${lr.pick(ADJ)} ${lr.pick(nouns)}`);
         const prev = ids[tier - 2] ?? [];
@@ -740,17 +741,17 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
         const sources = [...(tier === 1 || lr.chance(0.4) ? lr.shuffle([...terrainTopics]).slice(0, tier === 1 ? 2 : 1) : []), ...rel.map(r => `knowledge:${r}`)];
         let k: KnowledgeDef | undefined;
         if (kind === 'building') {
-          const bid = `${lane[0]}b${n++}`;
+          const bid = `${P}b${n++}`;
           const b: BuildingDef = { id: bid, name: uniqueName(lr, usedNames, () => `${lr.pick(ADJ)} ${lr.pick(bnouns)}`), cost: 14 + tier * 8, resources: {}, produces: {}, ponderPower: 0, effects: [], tier, glyph: lr.int(1e9) };
-          const c = makeEffect(lr, 'building', tier, lctx, `${lane[0]}l${n++}`, 99, power as never);
+          const c = makeEffect(lr, 'building', tier, lctx, `${P}l${n++}`, 99, power as never);
           if (c) { c.text = describeEffect(c, namer); effects[c.id] = c; b.effects.push(c.id); }
-          const e = makeEffect(lr, 'building', tier, lctx, `${lane[0]}l${n++}`, 1 + tier * 0.8);
+          const e = makeEffect(lr, 'building', tier, lctx, `${P}l${n++}`, 1 + tier * 0.8);
           if (e) { e.text = describeEffect(e, namer); effects[e.id] = e; b.effects.push(e.id); }
           if (b.effects.length) { buildings[bid] = b; k = addK({ name: b.name, tier, kind: 'building', unlocks: { building: bid }, related: [...rel], sources, text: `Lets your cities build ${b.name}.`, tree: lane }); }
         } else if (kind === 'policy') {
-          const e = makeEffect(lr, 'global', Math.min(3, tier), lctx, `${lane[0]}l${n++}`, 2 + tier * 0.8);
+          const e = makeEffect(lr, 'global', Math.min(3, tier), lctx, `${P}l${n++}`, 2 + tier * 0.8);
           if (e) {
-            const pid = `pc${lane[0]}${n++}`;
+            const pid = `pc${P}${n++}`;
             const pname = uniqueName(lr, usedNames, () => `${lr.pick(ADJ)} ${lr.pick(POLICY_NOUNS)}`);
             const branch = lr.pick(branchIds);
             e.name = pname; e.text = describeEffect(e, namer); effects[e.id] = e;
@@ -773,11 +774,11 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
       ids.push(row);
     }
   };
-  if (mechanics.cultureTree) laneTree('culture');
-  if (mechanics.magicTree) {
-    // spells belong to the Magic tree
-    for (const k of Object.values(knowledge)) if (k.kind === 'spell') k.tree = 'magic';
-    laneTree('magic');
+  for (const def of TREE_DEFS) {
+    if (!mechanics[def.mechanic]) continue;
+    // discoveries of the kinds it claims (spells, for the Magic tree) belong to it
+    if (def.claims) for (const k of Object.values(knowledge)) if (def.claims.includes(k.kind)) k.tree = def.id;
+    laneTree(def);
   }
 
   // ---------------- Action points: a building or two that add orders each turn. From their own seed, after everything else

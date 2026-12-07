@@ -166,7 +166,7 @@ const hash = (s: string, seed: number) => { let h = (seed ^ 0x9e3779b9) >>> 0; f
 export function applyBoosts(c: Content, m: Partial<Mechanics>, seed: number): Content {
   const knowledge = { ...c.knowledge };
   for (const k of Object.values(knowledge)) {
-    if (k.partOf || k.tree === 'magic') continue;
+    if (k.partOf || (k.tree && k.tree !== 'culture')) continue; // only the Knowledge and Culture trees have feats
     const fixed = k.id.startsWith('c6t') ? CIV6_EUREKAS : k.id.startsWith('c6c') ? CIV6_INSPIRATIONS : undefined;
     const civ6 = fixed && k.model ? fixed[k.model] : undefined;
     if (fixed && !civ6) continue; // Civ 6 techs and civics without a boost have none here either

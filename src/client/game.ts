@@ -3,7 +3,7 @@ import { Grid } from '../core/grid';
 import type { PlayerView } from '../core/view';
 import { citiesLost, forgetHeldCities } from './cityLoss';
 import { collectFound, unseenFound } from './found';
-import { acting, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, diploAnswers, foeOn, found, goals, instant, laneChoices, moveNowAll, paths, pendingCivics, promoOrder, joinOrder, faithOrder, setLane, shots, workOrder } from './orders';
+import { acting, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, diploAnswers, foeOn, found, goals, instant, clearLaneChoices, moveNowAll, paths, pendingCivics, promoOrder, joinOrder, faithOrder, setLane, shots, workOrder } from './orders';
 import { showDefeat, showGameOver, showHandoff, showLobby } from './overlays';
 import { planPath } from './pathing';
 import { closeScreen, renderScreen } from './screens';
@@ -23,7 +23,7 @@ export function resize() { renderer.resize(); }
 export function startSession(s: Session) {
   ui.session?.close?.();
   ui.session = s;
-  goals.clear(); paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); joinOrder.clear(); faithOrder.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
+  goals.clear(); paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); joinOrder.clear(); faithOrder.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; clearLaneChoices(); ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
   ui.view = null; unseenFound.clear(); forgetHeldCities();
   closeScreen();
   s.subscribe(onSessionEvent);
@@ -51,7 +51,7 @@ export function applyView(v: PlayerView) {
   renderer.setView(v, animate);
   if (newTurn) {
     ui.submitted = false;
-    paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); joinOrder.clear(); faithOrder.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; for (const l of ['knowledge', 'culture', 'magic'] as const) laneChoices[l] = { ponder: null, research: null }; ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
+    paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); joinOrder.clear(); faithOrder.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; clearLaneChoices(); ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
     diploAnswers.clear(); ui.draftOffers = [];
     // a pondering found something: say so (not when a saved match is opened)
     if (hadView) collectFound(v);

@@ -10,6 +10,7 @@ import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyO
   anyDiplomacy, dealProblem, dealText, civPactsOn, PACT_KINDS, PACT_NAME, pactBetween, pactProblem, researchAgreementCost, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer, movesLeftNow,
 } from './engine';
 import type { GridSpec } from './grid';
+import { treeDef } from './treeDefs';
 import { STATS, LAND_YIELD, LAND_NAMES, type LandKind, GREAT_KINDS, type GreatKind, type Gift, type MinorKind } from './types';
 import type { BuildingDef, Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, PactKind, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane } from './types';
 import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOWN, AXES, POLE_STEPS, type SlotKind, type CardKind, type CityFocus, type Mechanics } from './types';
@@ -220,9 +221,9 @@ export interface ViewDiplomacy {
   /** peace (or truce) between any two realms you know of, you included: until which turn */
   relations: { a: number; b: number; until: number }[];
 }
-/** Three trees: what the player sees of the Culture or Magic tree. */
+/** Trees: what the player sees of a tree besides Knowledge (Culture, Magic, ...). */
 export interface LaneView {
-  id: 'culture' | 'magic'; name: string; unit: string; mark: string; known: number; total: number;
+  id: string; name: string; unit: string; mark: string; color: string; known: number; total: number;
   ponder: PlayerView['ponder']; barren: PlayerView['barren']; atlas: PlayerView['atlas']; research: PlayerView['research'];
 }
 export interface PlayerView {
@@ -748,7 +749,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     ...(disastersOn(state) ? { fertile: Object.fromEntries(Object.entries(state.fertile ?? {}).filter(([t]) => everything || p.explored[+t])) } : {}),
     ...(grievancesOn(state) || alliancesOn(state) || emergenciesOn(state) ? { civ6Diplo: civ6DiploView(state, p) } : {}),
     dynasty: charactersOn(state) && rulerOf(state, p) ? dynastyView(state, p) : null,
-    lanes: lanesOf(state).slice(1).map(l => laneView(state, p, l as 'culture' | 'magic')),
+    lanes: lanesOf(state).slice(1).map(l => laneView(state, p, l)),
     ...(actionPointsOn(state) ? { ap: actionPoints(state, p) } : {}),
     season: seasonsOn(state) ? { name: currentSeason(state), turnsLeft: seasonTurnsLeft(state), length: seasonLength(state) } : null,
     wonders: wondersOn(state) ? Object.values(c.buildings).filter(b => b.wonder && !b.natural).flatMap(b => {
@@ -767,13 +768,14 @@ export function viewFor(state: GameState, pid: number): PlayerView {
   };
 }
 
-/** Three trees: one of the Culture or Magic trees, as the Knowledge tree is shown (pondering or research, the atlas). */
-function laneView(state: GameState, p: PlayerState, lane: 'culture' | 'magic'): LaneView {
+/** Trees: a tree besides Knowledge, as the Knowledge tree is shown (pondering or research, the atlas). */
+function laneView(state: GameState, p: PlayerState, lane: string): LaneView {
+  const def = treeDef(lane)!;
   return withLane(state, p, lane, () => {
     const pw = lanePower(state, p, lane);
     const nodes = Object.values(state.content.knowledge).filter(k => k.tree === lane);
     return {
-      id: lane, name: lane === 'culture' ? 'Culture' : 'Magic', unit: lane === 'culture' ? 'culture' : 'magic', mark: lane === 'culture' ? '✿' : '✦',
+      id: lane, name: def.name, unit: def.unit, mark: def.mark, color: def.color,
       known: nodes.filter(k => p.known.includes(k.id)).length, total: nodes.length,
       ponder: {
         topic: p.ponderTopic, label: topicLabel(state, p.ponderTopic), power: pw.total, parts: pw.parts,

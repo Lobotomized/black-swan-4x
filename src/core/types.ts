@@ -382,9 +382,10 @@ export const GOLD_PER_PRODUCTION = 2.5;
 /** Governments: turns between changes of government. */
 export const GOVERNMENT_COOLDOWN = 5;
 export interface PolicyDef { id: string; name: string; branch: string; effect: string; requires?: string; /** Culture tree: the discovery that opens this policy (it is not needed for the branch's crown) */ culture?: string }
-/** Three trees: what a player does in the Culture or Magic tree (the Knowledge tree keeps its own fields). */
+/** Trees: what a player does in a tree besides Knowledge (the Knowledge tree keeps its own fields). */
 export interface LaneState { ponderTopic: Topic; ponder: Record<Topic, PonderState>; barren: Topic[]; research?: { target: string; progress: number } }
-export type Lane = 'knowledge' | 'culture' | 'magic';
+/** A tree: 'knowledge', or the id of an entry in TREE_DEFS (core/treeDefs.ts) */
+export type Lane = string;
 /** Social policies: culture per turn from every city, before buildings and effects. */
 export const CULTURE_PER_CITY = 1;
 
@@ -419,8 +420,8 @@ export interface KnowledgeDef {
   tier: number;
   kind: KnowledgeKind;
   unlocks: { unit?: string; building?: string; resource?: string; effects?: string[]; spell?: string; work?: string; /** Culture tree: a policy it opens */ policy?: string; /** Districts: a district it opens (besides anything else) */ district?: string };
-  /** Three trees: the tree it belongs to (none: the Knowledge tree) */
-  tree?: 'culture' | 'magic';
+  /** Trees: the tree it belongs to, a TREE_DEFS id (none: the Knowledge tree) */
+  tree?: string;
   related: string[]; // other knowledge ids
   sources: string[]; // topic keys that can lead here
   text: string;
@@ -928,8 +929,8 @@ export interface PlayerState {
   house?: string;
   /** Civics: the option picked in each decision so far, and where the realm stands on each axis */
   civics?: { chosen: Record<string, 0 | 1>; axes: number[] };
-  /** Three trees: pondering or research in the Culture and Magic trees (the Knowledge tree uses the fields above) */
-  lanes?: Partial<Record<'culture' | 'magic', LaneState>>;
+  /** Trees: pondering or research in each tree besides Knowledge, by tree id (the Knowledge tree uses the fields above) */
+  lanes?: Record<string, LaneState>;
   /** Global Effects: refinements per spell, and the turn each spell is ready again */
   spellMods?: Record<string, SpellMods>;
   spellReady?: Record<string, number>;
@@ -1190,4 +1191,4 @@ export interface GameSettings {
 // ---------------- orders ----------------
 export interface UnitOrder { unit: number; /** Promotions: the promotion to take (applied before anything else) */ promote?: string; path?: number[]; found?: boolean; /** Workers: the work to raise where it stands ('' stops) */ work?: string; /** Ranged attacks: the tile to shoot at this turn (instead of moving) */ shoot?: number; /** Corps and armies: the unit this one joins (next to it, same type) */ join?: number; /** Religious units: the city to spread the religion to, or the foe's religious unit to challenge */ spread?: number; debate?: number }
 export interface CityOrder { city: number; /** Gold: buy what the city is building now (it is done this turn), and/or buy a tile for its land */ buy?: boolean; buyTile?: number; /** Ranged attacks: the tile a city with walls shoots at this turn */ shoot?: number; build?: string | null; /** Population: what the citizens favour */ focus?: CityFocus }
-export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; /** City-states: gold given to them this turn */ gifts?: { to: number; gold: number }[]; /** City-states: the ones this realm goes to war with */ war?: number[]; /** Religion: the pantheon to take, or the religion to found, with its gift */ religion?: { pantheon?: Gift; found?: Gift; /** Religious units: bought with faith in a follower city */ buy?: { unit: 'missionary' | 'apostle'; city: number }[] }; /** Great people: the ones used this turn (an architect works in a city) */ greats?: { kind: GreatKind; city?: number }[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Governments: a government to take, and/or the cards to sit in its slots */ government?: { id?: string; cards?: string[] }; /** Envoys: the city-states this realm sends an envoy to this turn (one each entry) */ envoys?: number[]; /** Governors: titles spent (appoint, promote) and governors sent to cities this turn */ governors?: { appoint?: string; promote?: string; assign?: { id: string; city: number } }[]; /** Civics: the options picked this turn */ civics?: { id: string; choice: 0 | 1 }[]; /** Three trees: the topic to ponder or the research goal in the Culture and Magic trees */ lanes?: Partial<Record<'culture' | 'magic', { ponder?: Topic; research?: string }>> }
+export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; /** City-states: gold given to them this turn */ gifts?: { to: number; gold: number }[]; /** City-states: the ones this realm goes to war with */ war?: number[]; /** Religion: the pantheon to take, or the religion to found, with its gift */ religion?: { pantheon?: Gift; found?: Gift; /** Religious units: bought with faith in a follower city */ buy?: { unit: 'missionary' | 'apostle'; city: number }[] }; /** Great people: the ones used this turn (an architect works in a city) */ greats?: { kind: GreatKind; city?: number }[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Governments: a government to take, and/or the cards to sit in its slots */ government?: { id?: string; cards?: string[] }; /** Envoys: the city-states this realm sends an envoy to this turn (one each entry) */ envoys?: number[]; /** Governors: titles spent (appoint, promote) and governors sent to cities this turn */ governors?: { appoint?: string; promote?: string; assign?: { id: string; city: number } }[]; /** Civics: the options picked this turn */ civics?: { id: string; choice: 0 | 1 }[]; /** Trees: the topic to ponder or the research goal in each tree besides Knowledge, by tree id */ lanes?: Record<string, { ponder?: Topic; research?: string }> }

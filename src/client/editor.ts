@@ -8,6 +8,7 @@ import { createGame, resolveSetup, type NewGameOptions } from '../gen/game';
 import { validateEffect } from '../gen/effects';
 import { decideOrders } from '../ai/ai';
 import { esc } from './cards';
+import { TREE_DEFS } from '../core/treeDefs';
 
 const STORE = 'blackswan.custom.sets';
 
@@ -284,7 +285,7 @@ function formFor(t: ListTab, id: string): string {
     const topics: [string, string][] = [['everything', 'Everything'], ...TERRAINS.map(x => [`terrain:${x}`, `land: ${x}`] as [string, string]), ...Object.values(c.units).filter(u => !u.monster).map(u => [`unit:${u.id}`, `unit: ${u.name}`] as [string, string]), ...Object.values(c.buildings).map(b => [`building:${b.id}`, `building: ${b.name}`] as [string, string]), ...Object.values(c.knowledge).filter(x => x.id !== id).map(x => [`knowledge:${x.id}`, `discovery: ${x.name}`] as [string, string]), ...Object.values(c.spells ?? {}).map(x => [`spell:${x.id}`, `spell: ${x.name}`] as [string, string])];
     const topicName = (tp: string) => topics.find(x => x[0] === tp)?.[1] ?? tp;
     return `<h3>${esc(k.name)} <small>${esc(id)}</small></h3>
-      <div class="ed-grid">${txt('Name', ['knowledge', id, 'name'])}${num('Tier', ['knowledge', id, 'tier'])}${pick('Kind', ['knowledge', id, 'kind'], ['unit', 'building', 'resource', 'bonus', 'spell', 'work'])}${pick('Tree', ['knowledge', id, 'tree'], [['', 'Knowledge'], 'culture', 'magic'], false, 'opt')}</div>
+      <div class="ed-grid">${txt('Name', ['knowledge', id, 'name'])}${num('Tier', ['knowledge', id, 'tier'])}${pick('Kind', ['knowledge', id, 'kind'], ['unit', 'building', 'resource', 'bonus', 'spell', 'work'])}${pick('Tree', ['knowledge', id, 'tree'], [['', 'Knowledge'], ...TREE_DEFS.map(t => t.id)], false, 'opt')}</div>
       ${area('Text', ['knowledge', id, 'text'])}
       <div class="ed-grid">${pick('Unlocks unit', ['knowledge', id, 'unlocks', 'unit'], listOf(c.units, true).filter(([u]) => u !== c.settler), false, 'opt')}${pick('Unlocks building', ['knowledge', id, 'unlocks', 'building'], listOf(c.buildings, true), false, 'opt')}${pick('Reveals resource', ['knowledge', id, 'unlocks', 'resource'], [['', '(none)'], ...resList()], false, 'opt')}
       ${c.spells ? pick('Teaches spell', ['knowledge', id, 'unlocks', 'spell'], listOf(c.spells, true), false, 'opt') : ''}${c.works ? pick('Unlocks work', ['knowledge', id, 'unlocks', 'work'], listOf(c.works, true), false, 'opt') : ''}</div>

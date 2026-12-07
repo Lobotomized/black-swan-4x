@@ -4,6 +4,7 @@
 //   once every living human has submitted. Clients only ever receive their own PlayerView.
 // Usage: npm run build && npm run server   (PORT env var, default 8787)
 import { TREE_CHOICES } from '../core/trees';
+import { TREE_DEFS } from '../core/treeDefs';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
@@ -143,7 +144,7 @@ function cleanOrders(seat: number, o: Orders): Orders {
     envoys: Array.isArray(o.envoys) ? o.envoys.slice(0, 16).filter(n => Number.isInteger(n)) : undefined,
     civics: Array.isArray(o.civics) ? o.civics.slice(0, 16).filter(c => c && typeof c.id === 'string' && (c.choice === 0 || c.choice === 1)).map(c => ({ id: c.id, choice: c.choice })) : undefined,
     government: o.government && typeof o.government === 'object' ? { id: typeof o.government.id === 'string' ? o.government.id : undefined, cards: Array.isArray(o.government.cards) ? o.government.cards.filter((c: unknown) => typeof c === 'string').slice(0, 16) : undefined } : undefined,
-    lanes: o.lanes && typeof o.lanes === 'object' ? Object.fromEntries((['culture', 'magic'] as const).filter(l => o.lanes![l] && typeof o.lanes![l] === 'object').map(l => [l, {
+    lanes: o.lanes && typeof o.lanes === 'object' ? Object.fromEntries(TREE_DEFS.map(t => t.id).filter(l => o.lanes![l] && typeof o.lanes![l] === 'object').map(l => [l, {
       ...(typeof o.lanes![l]!.ponder === 'string' ? { ponder: o.lanes![l]!.ponder } : {}),
       ...(typeof o.lanes![l]!.research === 'string' ? { research: o.lanes![l]!.research } : {}),
     }])) : undefined,

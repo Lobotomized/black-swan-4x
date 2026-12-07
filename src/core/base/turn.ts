@@ -186,9 +186,9 @@ export function act(state: GameState, byPlayer: Map<number, Orders>) {
     if (promotionsOn(state)) for (const uo of o.units ?? []) if (uo.promote) promoteUnit(state, pid, uo.unit, uo.promote);
     if (o.ponder && canPonder(state, p, o.ponder)) p.ponderTopic = o.ponder;
     if (scienceOn(state) && o.research !== undefined && (o.research === '' || researchPath(state, p, o.research))) (p.research ??= { target: '', progress: 0 }).target = o.research;
-    // Three trees: the same, in the Culture and Magic trees
+    // Trees: the same, in every other tree in play
     for (const lane of lanesOf(state).slice(1)) {
-      const lo = o.lanes?.[lane as 'culture' | 'magic'];
+      const lo = o.lanes?.[lane];
       if (lo) withLane(state, p, lane, () => {
         if (lo.ponder && canPonder(state, p, lo.ponder) && topicUseful(state, p, lo.ponder)) p.ponderTopic = lo.ponder;
         if (scienceOn(state) && lo.research !== undefined && (lo.research === '' || researchPath(state, p, lo.research))) (p.research ??= { target: '', progress: 0 }).target = lo.research;

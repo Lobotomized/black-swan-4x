@@ -56,24 +56,26 @@ export function canOrder(uid: number, moving = true): boolean {
   toast(`No action points left: all ${ap.total} are spent this turn. Hold another unit to free one.`, 3500);
   return false;
 }
-/** Three trees: the tree the ponder panel and the tree screen show; ponderChoice and researchChoice hold its choices, laneChoices the others' */
-export type UILane = 'knowledge' | 'culture' | 'magic';
-export const laneChoices: Record<UILane, { ponder: Topic | null; research: string | null }> = { knowledge: { ponder: null, research: null }, culture: { ponder: null, research: null }, magic: { ponder: null, research: null } };
+/** Trees: the tree the ponder panel and the tree screen show ('knowledge' or a TREE_DEFS id); ponderChoice and researchChoice hold its choices, laneChoices the others' */
+export type UILane = string;
+export const laneChoices: Record<UILane, { ponder: Topic | null; research: string | null }> = {};
+/** Forget every tree's choices (a new turn). */
+export function clearLaneChoices() { for (const l of Object.keys(laneChoices)) delete laneChoices[l]; }
 /** Switch the tree being shown, keeping each tree's choices. */
 export function setLane(l: UILane) {
   if (l === ui.uiLane) return;
   laneChoices[ui.uiLane] = { ponder: ui.ponderChoice, research: ui.researchChoice };
   ui.uiLane = l;
-  ({ ponder: ui.ponderChoice, research: ui.researchChoice } = laneChoices[l]);
+  ({ ponder: ui.ponderChoice, research: ui.researchChoice } = laneChoices[l] ?? { ponder: null, research: null });
 }
 /** A tree's choices, whichever is shown. */
-export const choicesOf = (l: UILane) => l === ui.uiLane ? { ponder: ui.ponderChoice, research: ui.researchChoice } : laneChoices[l];
-/** The view of a tree: the Knowledge tree's parts of the view, or a Culture or Magic tree's. */
-export function laneV(l: UILane = ui.uiLane): Pick<PlayerView, 'ponder' | 'research' | 'atlas' | 'barren'> & { name: string; mark: string; unit: string } {
+export const choicesOf = (l: UILane) => l === ui.uiLane ? { ponder: ui.ponderChoice, research: ui.researchChoice } : laneChoices[l] ?? { ponder: null, research: null };
+/** The view of a tree: the Knowledge tree's parts of the view, or another tree's. */
+export function laneV(l: UILane = ui.uiLane): Pick<PlayerView, 'ponder' | 'research' | 'atlas' | 'barren'> & { name: string; mark: string; unit: string; color?: string } {
   const v = ui.view!;
   if (l === 'knowledge') return { ponder: v.ponder, research: v.research, atlas: v.atlas, barren: v.barren, name: 'Knowledge', mark: v.research ? '⚗' : '∴', unit: v.research ? 'research' : 'ponder power' };
   const lv = v.lanes.find(x => x.id === l)!;
-  return { ponder: lv.ponder, research: lv.research, atlas: lv.atlas, barren: lv.barren, name: lv.name, mark: lv.mark, unit: lv.unit };
+  return { ponder: lv.ponder, research: lv.research, atlas: lv.atlas, barren: lv.barren, name: lv.name, mark: lv.mark, unit: lv.unit, color: lv.color };
 }
 /** The trees in this match. */
 export const lanesHere = (): UILane[] => ['knowledge', ...(ui.view?.lanes ?? []).map(l => l.id)];
