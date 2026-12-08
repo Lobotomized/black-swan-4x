@@ -6,7 +6,7 @@ export interface Preset {
   id: string; name: string; blurb: string;
   /** switches the preset turns on or off (or leaves to chance); the rest take their defaults */
   mechanics: Partial<Record<keyof Mechanics, ToggleChoice>>;
-  /** numeric settings, by start-menu key (depth, breadth, food, mapSize, monsterDensity, ...); the rest take their defaults */
+  /** numeric settings, by start-menu key (depth, breadth, food, foodPerCity, foodPerDeposit, mapSize, monsterDensity, ...); the rest take their defaults */
   settings?: Record<string, SettingChoice>;
   /** the knowledge tree: a pre-built tree's or a prebuilt skill's id (absent = a generated tree) */
   tree?: string;

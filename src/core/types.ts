@@ -865,6 +865,16 @@ export const FREE_UNITS_RANGE: [number, number] = [0, 6]; // Civ 5 upkeep: units
 export const DISASTER_RANGE: [number, number] = [1, 4];
 export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number; disasters: number }
 export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2, disasters: 2 };
+/**
+ * Core rule numbers that each mode (preset) and the start menu may set for a match. A key here is a number in
+ * GameSettings; left unset it keeps its standard value (DEFAULT_RULES). To make another core number settable
+ * (such as cityBaseProduction), add it to RULE_KEYS, DEFAULT_RULES and RULE_RANGES, and give it a row in SETTINGS.
+ */
+export const RULE_KEYS = ['foodPerCity', 'foodPerDeposit'] as const;
+export type RuleKey = typeof RULE_KEYS[number];
+export type RuleSettings = Pick<GameSettings, RuleKey>;
+export const DEFAULT_RULES: RuleSettings = { foodPerCity: 2, foodPerDeposit: 2 };
+export const RULE_RANGES: Record<RuleKey, [number, number]> = { foodPerCity: [0, 8], foodPerDeposit: [0, 6] };
 export interface VictorySettings { dominionPct: number; holdTurns: number; scoreTurns: number; foodSurplus: number; stockpile: number; /** Science victory only */ sciencePct?: number; /** Culture victory only */ cultureBranches?: number; /** Diplomacy victory only */ diploTurns?: number }
 export const DEFAULT_VICTORY: Required<VictorySettings> = { dominionPct: 50, holdTurns: 10, scoreTurns: 150, foodSurplus: 20, stockpile: 500, sciencePct: 90, cultureBranches: 5, diploTurns: 40 };
 /** Real time: seconds between turns. */
