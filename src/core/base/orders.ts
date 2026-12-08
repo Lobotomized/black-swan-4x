@@ -1,7 +1,7 @@
 // The core game: orders. Split from engine.ts; engine.ts re-exports everything.
 import { buildingSlotsOf, slotsUsed } from '../base/cities';
 import { cityCap } from '../base/costs';
-import { gridOf, isPassable, isWater, terrainOk, unitAt } from '../base/helpers';
+import { gridOf, isWater, naturalAt, terrainOk, unitAt } from '../base/helpers';
 import { canBuildBuilding, canBuildUnit } from '../base/pondering';
 import { canStrikeWater, carryCapacity, citiesOf, cityAt, isCoastal, moveAllowance, territory } from '../base/world';
 import { civEmbarkOn, embarked } from '../mech/civEmbark';
@@ -62,10 +62,18 @@ export function validPath(state: GameState, u: Unit, path: number[]): number[] {
   return out;
 }
 export function canFoundAt(state: GameState, tile: number): boolean {
-  if (!isPassable(state, tile)) return false;
+  return foundSiteProblem(state, tile) === null;
+}
+/** Why a city can't be founded on this tile (null = it can). Names the nearest city only if the player has seen its tile. */
+export function foundSiteProblem(state: GameState, tile: number, pid?: number): string | null {
+  if (state.terrain[tile] === 'water') return 'Cities can only be founded on land.';
+  if (naturalAt(state, tile)) return 'A natural wonder stands on this tile.';
   const grid = gridOf(state);
-  for (const c of Object.values(state.cities)) if (grid.distance(c.tile, tile) < 3) return false;
-  return true;
+  let near: City | undefined, nd = Infinity;
+  for (const c of Object.values(state.cities)) { const d = grid.distance(c.tile, tile); if (d < 3 && d < nd) { near = c; nd = d; } }
+  if (!near) return null;
+  const seen = pid === undefined || !!state.players[pid]?.explored[near.tile];
+  return `Too close to ${seen ? near.name : 'another city'} (${nd} ${nd === 1 ? 'tile' : 'tiles'} away): a new city must be at least 3 tiles from any other.`;
 }
 /** Why a build can't be queued here (null = it can). */
 export function buildBlocker(state: GameState, p: PlayerState, c: City, build: string): string | null {

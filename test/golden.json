@@ -159,7 +159,7 @@
   "step 350 turn 59 88299707",
   "step 360 turn 61 2237199a",
   "end turn 61 winner null 2237199a",
-  "views 5e657745 63c9a63f 08633463 20f390c3 5feb38a4 8833ab9f 20049590"
+  "views 5e657745 63c9a63f 17fe8aa6 20f390c3 5feb38a4 8833ab9f 20049590"
  ],
  "preset civilization6": [
   "content bfff6d7a",
@@ -201,7 +201,7 @@
   "step 350 turn 59 7b4b98c3",
   "step 360 turn 61 0d746e93",
   "end turn 61 winner null 0d746e93",
-  "views 3f591fce 525b0287 19628317 f1e5694e dbacecd1 747446de 89e35221"
+  "views 3f591fce bd89b977 19628317 f1e5694e dbacecd1 747446de 89e35221"
  ],
  "preset arcane": [
   "content 08222070",
@@ -275,7 +275,7 @@
   "start b730f6c8",
   "step 10 turn 11 47a2d1b7",
   "end turn 14 winner 1 8f613ac5",
-  "views d62da338 eb1b3e8e c6045556 553ef13f a20911ab 7826ea50 536432ec d18f49e6"
+  "views c72f8caa 337f4b4d c6045556 553ef13f a20911ab 7826ea50 536432ec d18f49e6"
  ],
  "mix 2": [
   "content 427cee47",
@@ -421,7 +421,7 @@
   "step 140 turn 21 2733c6f0",
   "step 150 turn 22 38a3329f",
   "end turn 22 winner null 38a3329f",
-  "views 597dd2ef 6104516d 28c52ef1 c03725ef 589b7718 35eaef4e 9673ec0c f519a442"
+  "views 597dd2ef 718d5a74 28c52ef1 c03725ef 589b7718 35eaef4e 9673ec0c f519a442"
  ],
  "dense mix 2": [
   "content 5c712333",
@@ -490,6 +490,6 @@
   "step 130 turn 19 b99f06f7",
   "step 140 turn 21 6eeb3dfd",
   "end turn 22 winner 1 10c798b6",
-  "views 3a5dede1 52096c01 55abe503 c3d9b1d2 55f6f7e6 faaf4198 3fd502a5 031cf300"
+  "views 3a5dede1 52096c01 82f035d3 c3d9b1d2 55f6f7e6 faaf4198 3fd502a5 031cf300"
  ]
 }
