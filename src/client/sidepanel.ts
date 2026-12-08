@@ -147,7 +147,10 @@ export function unitPanel(u: ViewUnit): string {
   if (u.escort !== undefined) { const e = v.units.find(x => x.id === u.escort); h += `<p class="muted">Escorted by ${esc(v.unitTypes[e?.type ?? '']?.name ?? 'a support unit')}: its abilities work through this unit.</p>`; }
   if (u.cargo.length) h += `<p class="muted">Carrying ${u.cargo.map(id => esc(v.unitTypes[v.units.find(x => x.id === id)?.type ?? '']?.name ?? 'a unit')).join(', ')}.</p>`;
   if (!u.mine) return h;
-  h += `<h3>Orders</h3>`;
+  // The orders go in their own block right under the unit's name, so they are seen first
+  const head = h.indexOf('<!--unit-head-->') + '<!--unit-head-->'.length;
+  const card = h.slice(head);
+  h = h.slice(0, head) + `<section class="unit-orders"><h3>Orders</h3>`;
   const p = paths.get(u.id);
   const last = p?.length ? p[p.length - 1] : undefined;
   const special = last !== undefined ? specialStep(u, last) : null;
@@ -162,7 +165,7 @@ export function unitPanel(u: ViewUnit): string {
   h += `<div class="row">`;
   const gl = goals.get(u.id);
   if (u.mine && gl !== undefined && gl !== u.tile) { const r = routeTo(u, gl); if (r.length) h += `<p class="muted small">Arrives in ${turnWord(turnsFor(u, r))}. The numbered rings on the map show where each turn ends.</p>`; }
-  if (p?.length || shots.has(u.id)) h += `<button class="ink-btn small" id="u-hold">Hold</button>`;
+  if (p?.length || shots.has(u.id)) h += `<button class="act" id="u-hold"><span class="ic">✋</span>Hold</button>`;
   if (u.workHere) {
     if (u.charges !== undefined) h += `<p class="muted small">${u.charges} ${u.charges === 1 ? 'charge' : 'charges'} left.</p>`;
     const told = workOrder.get(u.id), now = told === undefined ? u.working?.work : told || undefined;
@@ -187,9 +190,9 @@ export function unitPanel(u: ViewUnit): string {
     const j = joinOrder.get(u.id);
     h += `</div><p class="muted">${j !== undefined ? 'Will join the unit when the turn ends, and be gone into it (tap it again to undo).' : 'Can join a unit of its type next to it into a stronger formation.'}</p><div class="opts">` + u.joinable.map(id => { const x = v.units.find(y => y.id === id); return `<div class="opt ${j === id ? 'sel' : ''}"><button class="pick" data-join="${id}"><span class="nm">⚔ Join the ${esc(x?.formation ?? v.unitTypes[x?.type ?? '']?.name ?? 'unit')}</span><span class="why">${x?.formation ? 'into an Army' : 'into a Corps'}</span></button></div>`; }).join('') + `</div><div class="row">`;
   }
-  if (t.canFound) { const why = u.canFoundHere ? '' : esc(u.foundBlocked ?? 'A city cannot be founded here.'); h += `<span${why ? ` class="why-tip" data-tip="${why}"` : ''}><button class="ink-btn small" id="u-found" ${why ? 'disabled' : ''}>Found city here</button></span>`; }
-  h += `</div>`;
-  return h;
+  if (t.canFound) { const why = u.canFoundHere ? '' : esc(u.foundBlocked ?? 'A city cannot be founded here.'); h += `<span${why ? ` class="why-tip" data-tip="${why}"` : ''}><button class="act ${found.has(u.id) ? 'on' : ''}" id="u-found" ${why ? 'disabled' : ''}><span class="ic">⌂</span>${found.has(u.id) ? 'Founding here' : 'Found city here'}</button></span>`; }
+  h += `</div></section>`;
+  return h + card;
 }
 export function hpBar(hp: number, max: number): string {
   return `<div class="hp"><span class="hp-label">Health <b>${hp}/${max}</b></span><span class="hp-bar"><i style="width:${Math.round((hp / max) * 100)}%;background:${hp / max > 0.5 ? '#5a7a3a' : hp / max > 0.25 ? '#b08a2e' : '#8b2a1f'}"></i></span></div>`;
