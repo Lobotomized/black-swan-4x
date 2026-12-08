@@ -252,6 +252,9 @@ export function wireFaceTips() {
   const show = (el: HTMLElement) => {
     shown = el;
     tip.textContent = el.dataset.tip ?? '';
+    // why an action can't be taken: the dark ink tip, with a pointer
+    const why = el.matches('.why-tip');
+    tip.className = why ? 'map-tip face-tip why' : 'map-tip face-tip';
     tip.hidden = false;
     const r = el.getBoundingClientRect(), w = Math.min(260, window.innerWidth - 16);
     tip.style.maxWidth = `${w}px`;
@@ -259,9 +262,11 @@ export function wireFaceTips() {
     const left = Math.max(8, Math.min(window.innerWidth - tw - 8, r.left + r.width / 2 - tw / 2));
     const top = r.top - th - 8 >= 8 ? r.top - th - 8 : r.bottom + 8;
     tip.style.left = `${left}px`; tip.style.top = `${top}px`;
+    tip.dataset.side = top < r.top ? 'above' : 'below';
+    tip.style.setProperty('--arrow', `${Math.max(10, Math.min(tw - 10, r.left + r.width / 2 - left))}px`);
   };
   const hide = () => { shown = null; tip.hidden = true; };
-  const faceOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>('.face[data-tip]') : null);
+  const faceOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>('.face[data-tip], .why-tip[data-tip]') : null);
   // a mouse also gets the tip of a tree node (a tap on a node opens its card instead)
   const tipOf = (t: EventTarget | null) => faceOf(t) ?? (t instanceof Element ? t.closest<HTMLElement>('.tnode[data-tip]') : null);
   document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const f = tipOf(e.target); if (f) { if (f !== shown) show(f); } else if (shown) hide(); });

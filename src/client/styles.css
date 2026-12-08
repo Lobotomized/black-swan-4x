@@ -474,3 +474,21 @@ select.ink.tiny-sel { padding: 3px 5px; font-size: 13px; width: auto; max-width:
 .tree-names { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 14px; }
 .tree-names label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #4a3523; flex: 1; min-width: 160px; }
 input.ink.combo { width: 100%; max-width: 360px; }
+
+/* Why an action can't be taken: a dark ink tip with a pointer, quick to appear */
+.why-tip { cursor: help; }
+span.why-tip { display: inline-block; }
+.why-tip > button[disabled] { pointer-events: none; }
+.map-tip.why {
+  background: linear-gradient(#2f2116, #22170e); color: #f6ead0; border: 1px solid #0f0a06; border-left: 3px solid #b5402c;
+  border-radius: 5px; padding: 7px 11px 7px 10px; font-style: italic; font-size: 13px; letter-spacing: .1px;
+  box-shadow: 0 6px 18px rgba(20, 12, 5, .45), 0 1px 0 rgba(255, 240, 210, .08) inset;
+  animation: why-in .12s ease-out;
+}
+.map-tip.why::after {
+  content: ''; position: absolute; left: var(--arrow, 50%); width: 9px; height: 9px; margin-left: -5px;
+  background: #22170e; transform: rotate(45deg);
+}
+.map-tip.why[data-side='above']::after { bottom: -5px; border-right: 1px solid #0f0a06; border-bottom: 1px solid #0f0a06; }
+.map-tip.why[data-side='below']::after { top: -5px; background: #2f2116; border-left: 1px solid #0f0a06; border-top: 1px solid #0f0a06; }
+@keyframes why-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }

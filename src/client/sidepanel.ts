@@ -168,7 +168,7 @@ export function unitPanel(u: ViewUnit): string {
     const told = workOrder.get(u.id), now = told === undefined ? u.working?.work : told || undefined;
     if (now) { const w = u.workHere.find(x => x.id === now); h += `<p class="muted">${u.working?.work === now ? `Raising the ${esc(u.working.name)}: ${u.working.progress}/${u.working.cost} (${u.charges !== undefined && u.working.work !== 'road' && u.working.work !== 'rail' ? 'done at the end of the round' : '4 a turn'}).` : `Will raise the ${esc(w?.name ?? 'work')} here.`}</p>`; }
     else if (!u.workHere.length) h += `<p class="muted small">No work you know can stand on this tile.</p>`;
-    h += `</div><div class="opts">` + u.workHere.map(w => `<div class="opt ${now === w.id ? 'sel' : ''} ${w.blocked ? 'blocked' : ''}"><button class="pick" data-work="${esc(w.id)}" ${w.blocked && now !== w.id ? `disabled title="${esc(w.blocked)}"` : ''}><span class="nm">${WORK_MARK[v.works?.types[w.id]?.kind ?? ''] ?? '⚒'} ${now === w.id ? 'Stop raising' : 'Raise'} ${esc(w.name)}</span><span class="cost">${w.cost}⚒ ${resChips(v, w.resources)}</span>${w.blocked ? `<span class="why">${esc(w.blocked)}</span>` : ''}</button><button class="info" data-card="work:${esc(w.id)}" aria-label="What is this?" title="What is this?">ⓘ</button></div>`).join('') + `</div><div class="row">`;
+    h += `</div><div class="opts">` + u.workHere.map(w => `<div class="opt ${now === w.id ? 'sel' : ''} ${w.blocked ? 'blocked' : ''} ${w.blocked && now !== w.id ? 'why-tip' : ''}"${w.blocked && now !== w.id ? ` data-tip="${esc(w.blocked)}"` : ''}><button class="pick" data-work="${esc(w.id)}" ${w.blocked && now !== w.id ? 'disabled' : ''}><span class="nm">${WORK_MARK[v.works?.types[w.id]?.kind ?? ''] ?? '⚒'} ${now === w.id ? 'Stop raising' : 'Raise'} ${esc(w.name)}</span><span class="cost">${w.cost}⚒ ${resChips(v, w.resources)}</span>${w.blocked ? `<span class="why">${esc(w.blocked)}</span>` : ''}</button><button class="info" data-card="work:${esc(w.id)}" aria-label="What is this?" title="What is this?">ⓘ</button></div>`).join('') + `</div><div class="row">`;
   }
   // Promotions: pick one when it is ready
   if (u.promoChoices?.length) {
@@ -187,7 +187,7 @@ export function unitPanel(u: ViewUnit): string {
     const j = joinOrder.get(u.id);
     h += `</div><p class="muted">${j !== undefined ? 'Will join the unit when the turn ends, and be gone into it (tap it again to undo).' : 'Can join a unit of its type next to it into a stronger formation.'}</p><div class="opts">` + u.joinable.map(id => { const x = v.units.find(y => y.id === id); return `<div class="opt ${j === id ? 'sel' : ''}"><button class="pick" data-join="${id}"><span class="nm">⚔ Join the ${esc(x?.formation ?? v.unitTypes[x?.type ?? '']?.name ?? 'unit')}</span><span class="why">${x?.formation ? 'into an Army' : 'into a Corps'}</span></button></div>`; }).join('') + `</div><div class="row">`;
   }
-  if (t.canFound) { const why = u.canFoundHere ? '' : esc(u.foundBlocked ?? 'A city cannot be founded here.'); h += `<span${why ? ` title="${why}"` : ''}><button class="ink-btn small" id="u-found" ${why ? `disabled title="${why}"` : ''}>Found city here</button></span>`; }
+  if (t.canFound) { const why = u.canFoundHere ? '' : esc(u.foundBlocked ?? 'A city cannot be founded here.'); h += `<span${why ? ` class="why-tip" data-tip="${why}"` : ''}><button class="ink-btn small" id="u-found" ${why ? 'disabled' : ''}>Found city here</button></span>`; }
   h += `</div>`;
   return h;
 }
