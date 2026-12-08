@@ -118,6 +118,7 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
   const faceEffects = [...attack, ...defense].filter(f => f?.effect).map(f => f!.effect!);
   const abil = [...t.effects, ...new Set(faceEffects)].filter(e => v.effects[e]);
   if (abil.length) h += `<h3>Abilities</h3><ul class="abilities">${abil.map(e => `<li>${esc(effectText(v, e))}${v.effects[e].gatedBy.length ? ` <span class="gate">revealed by ${esc(v.effects[e].gatedBy.map(k => v.knowledge.find(x => x.id === k)?.name ?? '').filter(Boolean).join(', '))}</span>` : ''}</li>`).join('')}</ul>`;
+  if (t.bonuses?.length) h += `<h3>Bonuses</h3><ul class="abilities">${t.bonuses.map(b => `<li>${esc(b)}</li>`).join('')}</ul>`;
   if (!mine) {
     const hidden = [...attack, ...(v.mechanics.onePower ? [] : defense)].filter(f => !f).length;
     if (hidden) h += `<p class="muted">${hidden} faces unknown. Watch it fight to learn more.</p>`;

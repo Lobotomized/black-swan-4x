@@ -61,7 +61,7 @@
   "step 150 turn 22 eb08182f",
   "step 160 turn 23 b2b5d1c2",
   "end turn 24 winner 0 fa8ffe51",
-  "views 217aef66 c478ede4 d16d4fa3 409f7285 c3e9d262 ead16a88 aaf05975 2cb85e1d"
+  "views ce023261 1332f931 d72f90e5 a92c69dd 939a9450 68d2ba27 abc532e4 b60fd24c"
  ],
  "everything on, real time": [
   "content 59b69cb3",
@@ -159,7 +159,7 @@
   "step 350 turn 59 88299707",
   "step 360 turn 61 2237199a",
   "end turn 61 winner null 2237199a",
-  "views 5a316b94 91a12ab4 dd0820c8 15b11429 748c1627 a1f9d8de 0aa6910b"
+  "views 5e657745 63c9a63f 08633463 20f390c3 5feb38a4 8833ab9f 20049590"
  ],
  "preset civilization6": [
   "content bfff6d7a",
@@ -201,7 +201,7 @@
   "step 350 turn 59 7b4b98c3",
   "step 360 turn 61 0d746e93",
   "end turn 61 winner null 0d746e93",
-  "views d8982bff e939c622 6aa4ec97 c6ded613 819d1b28 7c58519b 89bfef04"
+  "views 3f591fce 525b0287 19628317 f1e5694e dbacecd1 747446de 89e35221"
  ],
  "preset arcane": [
   "content 08222070",
@@ -420,7 +420,7 @@
   "step 140 turn 21 2733c6f0",
   "step 150 turn 22 38a3329f",
   "end turn 22 winner null 38a3329f",
-  "views 597dd2ef 6104516d 39968434 c03725ef 589b7718 35eaef4e 9673ec0c f519a442"
+  "views 597dd2ef 6104516d 28c52ef1 c03725ef 589b7718 35eaef4e 9673ec0c f519a442"
  ],
  "dense mix 2": [
   "content 5c712333",
@@ -448,7 +448,7 @@
   "step 140 turn 21 795bbe1b",
   "step 150 turn 22 d1af5ee5",
   "end turn 22 winner null d1af5ee5",
-  "views 103cfe05 230a668f d8f5b9bf d67df7c6 462e5c30 b1cc92c1 3273e3e7 47461023"
+  "views 207ed3a5 4883b74f 36003537 185dba52 0249d320 946c1e15 aec6015f db04d4b7"
  ],
  "dense mix 4": [
   "content 6bc83654",
@@ -457,7 +457,7 @@
   "step 20 turn 7 96925619",
   "step 30 turn 11 5e8b1590",
   "end turn 14 winner 0 2362e553",
-  "views f881cc23 600b7565 c79bc400 f75ea5dc"
+  "views c5bc6ed2 d0244e44 b1a2b4b1 ab8ed982"
  ],
  "dense mix 5": [
   "content 76e49db8",
@@ -469,7 +469,7 @@
   "step 50 turn 17 f89bf735",
   "step 60 turn 21 60c9171e",
   "end turn 21 winner 1 60c9171e",
-  "views 76326a5f 824bde04 238f3ecd 11449c2d"
+  "views 7efbe809 92171c49 c1962d32 5a991642"
  ],
  "dense mix 6": [
   "content c224a6dc",

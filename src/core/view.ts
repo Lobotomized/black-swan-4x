@@ -17,6 +17,7 @@ import { actionText } from '../gen/effects';
 import { cityDistrictsView, cityLoyaltyView, districtsView } from './view6';
 import { districtsOn } from './mech/districts';
 import { civiliansOn, guardedBy, isGuarded, standsFree } from './mech/civilians';
+import { rosterOn } from './mech/civUnits';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
@@ -27,6 +28,8 @@ export interface ViewUnitType {
   cls: UnitClass;
   /** true when this player can build it (full stats known) */
   known: boolean;
+  /** Civ 5/6 roster: its class bonuses against other units and cities, in words */
+  bonuses?: string[];
   cost?: number; resources?: Record<string, number>;
   /** Food it eats while alive */
   food: number;
@@ -452,6 +455,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       effects: abilities, tags: d.tags, sigil: d.sigil, tier: d.tier, cls: unitClassOf(c, d), known: own,
       cost: own ? d.cost : undefined, resources: own ? d.resources : undefined, food: foodOn(state) ? d.food : 0,
     };
+    const bonuses = civUnitText(state, d);
+    if (bonuses.length) vt.bonuses = bonuses;
     if (own) {
       vt.base = { attack: d.attack.map(f => ({ value: f.value, effect: f.effect && canSee(f.effect) ? f.effect : undefined })), defense: d.defense.map(f => ({ value: f.value, effect: f.effect && canSee(f.effect) ? f.effect : undefined })), movement: d.movement, domain: d.domain };
       vt.upgrades = p.upgrades.filter(x => x.subject.unit === id);
@@ -934,6 +939,7 @@ function unlockDoes(state: GameState, k: GameState['content']['knowledge'][strin
   if (u) {
     if (u.ponderPower) out.push(`${u.ponderPower > 0 ? '+' : '−'}${Math.abs(u.ponderPower)} ponder power while it lives.`);
     if (state.settings.mechanics?.food !== false && u.food) out.push(`Eats ${u.food} Food from your Food limit.`);
+    out.push(...civUnitText(state, u));
     for (const e of u.effects) { const t = eff(e); if (t) out.push(t); }
     for (const [die, faces] of [['Attack', u.attack], ['Defense', u.defense]] as const) for (const f of faces) if (f.effect && c.effects[f.effect]) out.push(`${die} face ${f.value}: ${c.effects[f.effect].text}`);
     if (!out.length) out.push('No special abilities: it fights with its dice alone.');
@@ -1036,6 +1042,22 @@ function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
     realms: state.players.filter(x => x.id !== pid && !x.wild && !x.minor).map(x => ({ id: x.id, name: x.name, color: x.color, alive: x.alive, met: met.has(x.id) })),
     relations: known.flatMap((a, i) => known.slice(i + 1).filter(b => state.players[a].truces[b] > state.turn).map(b => ({ a, b, until: state.players[a].truces[b] }))),
   };
+}
+
+/** Civ 5/6 roster: a unit's class bonuses (as civVs applies them in battle), in words. None while they do not count. */
+export function civUnitText(state: GameState, d: GameState['content']['units'][string]): string[] {
+  const f = d.civ;
+  if (!f || !rosterOn(state)) return [];
+  const pct = (share: number) => Math.round(share * 100);
+  const line = (share: number, what: string) => {
+    const n = pct(share);
+    return n > 0 ? `+${n}% strength ${what}.` : n < 0 ? `−${-n}% strength ${what}.` : '';
+  };
+  return [
+    f.vsMounted ? line(f.vsMounted, 'against mounted units') : '',
+    f.vsArmor ? line(f.vsArmor, 'against armoured units') : '',
+    f.vsCity ? line(Math.max(0.1, 1 + f.vsCity) - 1, 'when attacking cities') : '',
+  ].filter(Boolean);
 }
 
 /** Civ 5 buildings: a building's numbers, in words. */

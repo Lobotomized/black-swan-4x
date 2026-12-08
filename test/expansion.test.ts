@@ -4,7 +4,7 @@ import { createGame, resolveSetup } from '../src/gen/game';
 import { generateContent, validateContent } from '../src/gen/content';
 import { decideOrders } from '../src/ai/ai';
 import { buildBlocker, dealProblem, pactProblem, pactBetween, PACT_TURNS, researchAgreementCost, callAllies, territory, canBuildUnit, citiesOf, foundCity, gridOf, researchCost, researchable, researchPath, resolveTurn, spawnUnit, strategicSlots, unitCost, unitShortfall, unitsOf, wideFactor, happinessOf, happinessProduction, inGoldenAge, goldenNeed, UNHAPPY_CITY, VERY_UNHAPPY, GOLDEN_PRODUCTION, TRADE_COST, TRADE_MIN, TRADE_MAX, routeProduction, routeYield, routeSlots, workerProblem, WORKER_RATE, unitAt, greatRates, greatNeed, faithIncome, faithProblem, faithGift, PANTHEON_COST, FOUND_COST, cityOutput, cityTiles, atWar, victoryConditions, influenceOf, standing, minorGiftKind, minorBonus, congressOpen, congressTier, growthNeed, tileYield, civDamage, maxHp, cityMaxHp, civVs, civPrereqs, civTierCost, civB, ponderBreakdown, refinements, tileGold, civSupply, cityCitizens, grantKnowledge, validPath, embarked, roadProblem, stepCost, connectedCities, clearProblem, borderCulture } from '../src/core/engine';
-import { viewFor } from '../src/core/view';
+import { civUnitText, viewFor } from '../src/core/view';
 import { PRESETS } from '../src/core/presets';
 import { GREAT_KINDS } from '../src/core/types';
 import { CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE } from '../src/core/types';
@@ -589,6 +589,21 @@ describe('strength battles', () => {
 
 describe('Civ 5 roster', () => {
   const civ = { sequential: true, health: true, civCombat: true, civUnits: true, ranged: true, strategic: true };
+  it('a unit\'s class bonuses are written on its card and its discovery, and only while they count', () => {
+    const s = createGame({ seed: 7, players: two, mechanics: { ...civ, science: true, openTree: true }, prebuilt: 'civ' });
+    const byName = (n: string) => Object.values(s.content.units).find(u => u.name === n)!;
+    expect(civUnitText(s, byName('Spear Levy'))).toEqual(['+100% strength against mounted units.']);
+    expect(civUnitText(s, byName('Riders'))).toEqual(['−33% strength when attacking cities.']);
+    expect(civUnitText(s, byName('Stone Throwers'))).toEqual(['+200% strength when attacking cities.']);
+    expect(civUnitText(s, byName('Tank Hunters'))).toEqual(['+100% strength against armoured units.']);
+    s.players[0].seenUnitTypes.push(byName('Spear Levy').id);
+    const v = viewFor(s, 0);
+    expect(v.unitTypes[byName('Spear Levy').id]?.bonuses).toEqual(['+100% strength against mounted units.']);
+    expect(v.atlas?.some(k => k.does.includes('+100% strength against mounted units.'))).toBe(true);
+    // the bonuses count only with the roster on: the same units with it off show none
+    const off = { ...s, settings: { ...s.settings, mechanics: { ...s.settings.mechanics, civUnits: false } } } as GameState;
+    expect(civUnitText(off, byName('Spear Levy'))).toEqual([]);
+  });
   it('the army becomes the roster: strengths, moves, class bonuses and two units with no discovery', () => {
     const s = createGame({ seed: 7, players: two, mechanics: { ...civ, basicUnits: true }, expansion: { basicUnits: 2 } as any, prebuilt: 'civ' });
     expect(validateContent(s.content)).toEqual([]);
