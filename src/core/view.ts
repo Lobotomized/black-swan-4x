@@ -198,6 +198,8 @@ export interface ViewBuilding {
   /** Civ 5 buildings: what its numbers do, in words */
   civ?: string[];
   cost?: number; resources?: Record<string, number>; coastal?: boolean; waterProduction?: number; navalDiscount?: number; known: boolean;
+  /** flat production it adds to its city each turn (the Starter tree's Market) */
+  prod?: number;
   /** Neighbourhood: what it gains from the tiles around its city, in words */
   adjacency?: string;
   /** Wonders: one city in the world may raise it; where it stands, if raised */
@@ -576,6 +578,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       id, name: b.name, ponderPower: b.ponderPower, produces: Object.fromEntries(Object.entries(b.produces).filter(([r]) => r === 'food' || everything || knownResources(state, p).includes(r))),
       effects, glyph: b.glyph, cost: known ? b.cost : undefined, resources: known ? b.resources : undefined,
       coastal: b.coastal, waterProduction: b.waterProduction, navalDiscount: b.navalDiscount, known,
+      ...(b.prod ? { prod: b.prod } : {}),
       ...(neighbourhoodOn(state) && b.adjacency ? { adjacency: adjacencyText(state, p, b.adjacency, 'its city') } : {}),
       ...(b.natural ? { wonder: true, natural: true } : b.wonder ? { wonder: true, heldBy: wonderCity(state, id)?.name } : {}),
     };
@@ -940,6 +943,7 @@ function unlockDoes(state: GameState, k: GameState['content']['knowledge'][strin
     if (b.wonder) out.push('A wonder: only one city in the world can raise it, and it takes no building slot.');
     if (b.coastal) out.push('Coastal cities only.');
     if (b.ponderPower) out.push(`${b.ponderPower > 0 ? '+' : '−'}${Math.abs(b.ponderPower)} ponder power while it stands.`);
+    if (b.prod) out.push(prodText(b.prod));
     if (b.civ) out.push(...civBuildingText(b.civ));
     for (const [r, n] of Object.entries(b.produces)) out.push(r === 'food' ? `+${n} Food limit while it stands.` : `+${n} ${c.resources[r]?.name ?? r} each turn.`);
     if (b.waterProduction) out.push(`+1 production for every ${b.waterProduction} water tiles the city holds.`);
@@ -970,7 +974,7 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
   const detailOf = (k: KnowledgeDef) => {
     const u = k.unlocks.unit ? c.units[k.unlocks.unit] : undefined, b = k.unlocks.building ? c.buildings[k.unlocks.building] : undefined;
     return u ? `${u.name}: Movement ${u.movement}${u.domain !== 'land' ? `, ${u.domain === 'water' ? 'a ship' : 'goes on land and water'}` : ''}. Costs ${u.cost} production${Object.keys(u.resources).length ? ` and ${need(u.resources)}` : ''}.`
-      : b ? `${b.name}: costs ${b.cost} production${Object.keys(b.resources).length ? ` and ${need(b.resources)}` : ''}${b.ponderPower ? `; ponder power ${b.ponderPower > 0 ? '+' : ''}${b.ponderPower}` : ''}.`
+      : b ? `${b.name}: costs ${b.cost} production${Object.keys(b.resources).length ? ` and ${need(b.resources)}` : ''}${b.ponderPower ? `; ponder power ${b.ponderPower > 0 ? '+' : ''}${b.ponderPower}` : ''}${b.prod ? `; production ${b.prod > 0 ? '+' : ''}${b.prod}` : ''}.`
       : k.unlocks.work && c.works?.[k.unlocks.work] ? `${c.works[k.unlocks.work].name}: costs ${c.works[k.unlocks.work].cost} production${Object.keys(c.works[k.unlocks.work].resources).length ? ` and ${need(c.works[k.unlocks.work].resources)}` : ''}.`
       : k.unlocks.resource ? `Found in ${c.resources[k.unlocks.resource].terrains.join(' and ')} land.` : '';
   };
@@ -1035,9 +1039,12 @@ function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
 }
 
 /** Civ 5 buildings: a building's numbers, in words. */
+/** A building's flat production, in words. */
+export const prodText = (n: number) => `${n > 0 ? '+' : '−'}${Math.abs(n)} production in this city each turn while it stands.`;
 export function civBuildingText(f: NonNullable<BuildingDef['civ']>): string[] {
   const out: string[] = [];
-  if (f.prod) out.push(`+${f.prod} production.`);
+  if (f.prod) out.push(`+${f.prod} production in this city each turn.`);
+  if (f.prodPct) out.push(`+${f.prodPct}% of the city's production.`);
   if (f.sci) out.push(`+${f.sci} science.`);
   if (f.sciPerPop) out.push(`+1 science for every ${Math.round(1 / f.sciPerPop)} citizens.`);
   if (f.sciPct) out.push(`+${f.sciPct}% of the city's science.`);
