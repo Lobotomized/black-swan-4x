@@ -2,7 +2,7 @@ import { CIV_ERAS } from '../gen/themes';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyOn, RELIGIOUS, religiousBuyProblem, isReligious, religiousChoices, religiousKind, chargesOf, zealOf, needsSite, wonderSites, tileWondersOn, traderRoadsOn, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
   unitRange, cityRange, shotTargets, rangedOn, cityOnly,
-  spellsOn, mechanicOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, winOn, type VictoryCondition,
+  spellsOn, mechanicOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, foundSiteProblem, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, civFoodOn, civSupply, civRoadsOn, roadProblem, ROAD_WORKS, ROAD_COST, RAIL_COST, civWorkerActionsOn, clearingAt, builderChargesOn, chargesLeft, boostsOn, boostView, governorsOn, governorsView, agesOn, ageView, alliancesOn, civ6DiploView, grievancesOn, emergenciesOn, envoysOn, freeEnvoys, envoysAt, envoyProblem, ENVOY_EVERY, clearProblem, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
@@ -203,8 +203,6 @@ export interface ViewBuilding {
   cost?: number; resources?: Record<string, number>; coastal?: boolean; waterProduction?: number; navalDiscount?: number; known: boolean;
   /** flat production it adds to its city each turn (the Starter tree's Market) */
   prod?: number;
-  /** a building that wins the match when finished (its victory flag, with the Wonder victory in play), in words */
-  victory?: string;
   /** Neighbourhood: what it gains from the tiles around its city, in words */
   adjacency?: string;
   /** Wonders: one city in the world may raise it; where it stands, if raised */
@@ -590,7 +588,6 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       effects, glyph: b.glyph, cost: known ? b.cost : undefined, resources: known ? b.resources : undefined,
       coastal: b.coastal, waterProduction: b.waterProduction, navalDiscount: b.navalDiscount, known,
       ...(b.prod ? { prod: b.prod } : {}),
-      ...(b.victory && winOn(state, 'winWonder') ? { victory: victoryText(state, b) } : {}),
       ...(neighbourhoodOn(state) && b.adjacency ? { adjacency: adjacencyText(state, p, b.adjacency, 'its city') } : {}),
       ...(b.natural ? { wonder: true, natural: true } : b.wonder ? { wonder: true, heldBy: wonderCity(state, id)?.name } : {}),
     };
@@ -654,7 +651,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
         const sites = needsSite(state, b.id) ? wonderSites(state, city, b.id, terr) : undefined;
         const blocked = buildBlocker(state, p, city, sites?.length ? `${id}:${sites[0]}` : id) ?? undefined;
         // the short line under it: where it stands, and whether finishing it wins the match
-        const why = [sites ? `stands on ${b.site!.text}` : '', victoryText(state, b) ? 'finishing it wins the match' : ''].filter(Boolean).join('; ');
+        const win = b.effects.map(e => c.effects[e]).find(e => e?.action.kind === 'winMatch');
+        const why = [sites ? `stands on ${b.site!.text}` : '', win ? win.text.replace(/\.$/, '').toLowerCase() : ''].filter(Boolean).join('; ');
         opts.push({ id, label: b.name, cost: b.cost, resources: b.resources, kind: 'building', food: 0, affordable: resOk(b.resources), blocked, ...(sites ? { sites } : {}), ...(why ? { yields: why } : {}) });
       }
       if (worksOn(state) && !workersOn(state)) for (const w of Object.values(c.works!)) if (canBuildWork(state, p, w.id)) {
@@ -955,9 +953,7 @@ function unlockDoes(state: GameState, k: GameState['content']['knowledge'][strin
   }
   const b = k.unlocks.building ? c.buildings[k.unlocks.building] : undefined;
   if (b) {
-    const win = victoryText(state, b);
     if (b.wonder) out.push('A wonder: only one city in the world can raise it, and it takes no building slot.');
-    if (win) out.push(win);
     if (b.coastal) out.push('Coastal cities only.');
     if (b.ponderPower) out.push(`${b.ponderPower > 0 ? '+' : '−'}${Math.abs(b.ponderPower)} ponder power while it stands.`);
     if (b.prod) out.push(prodText(b.prod));
@@ -966,7 +962,7 @@ function unlockDoes(state: GameState, k: GameState['content']['knowledge'][strin
     if (b.waterProduction) out.push(`+1 production for every ${b.waterProduction} water tiles the city holds.`);
     if (b.navalDiscount) out.push(`Ships cost ${Math.round(b.navalDiscount * 100)}% less to build there.`);
     for (const e of b.effects) { const t = eff(e); if (t) out.push(t); }
-    if (!win && (!out.length || (out.length === 1 && b.wonder))) out.push('Nothing more: it fills a building slot for what it costs.');
+    if (!out.length || (out.length === 1 && b.wonder)) out.push('Nothing more: it fills a building slot for what it costs.');
   }
   const w = k.unlocks.work ? c.works?.[k.unlocks.work] : undefined;
   if (w && w.text && w.text !== k.text) out.push(w.text);
@@ -1074,9 +1070,6 @@ export function civUnitText(state: GameState, d: GameState['content']['units'][s
 }
 
 /** Civ 5 buildings: a building's numbers, in words. */
-/** A building's victory flag, in words: finishing it wins the match (only while the Wonder victory is in play, the
- * only way the flag counts). */
-export const victoryText = (state: GameState, b: BuildingDef): string | undefined => b.victory && winOn(state, 'winWonder') ? 'Finishing it wins the match.' : undefined;
 /** A building's flat production, in words. */
 export const prodText = (n: number) => `${n > 0 ? '+' : '−'}${Math.abs(n)} production in this city each turn while it stands.`;
 export function civBuildingText(f: NonNullable<BuildingDef['civ']>): string[] {

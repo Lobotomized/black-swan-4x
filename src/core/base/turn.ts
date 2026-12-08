@@ -341,7 +341,7 @@ export function endRound(state: GameState) {
         o.build = null; o.progress = 0; o.stalled = undefined;
         event(state, 'wonder-lost', `${def.name} was raised in ${c.name} first: ${o.name} stops building it.`, [o.owner], o.tile);
       }
-      fire(state, 'buildingBuilt', { player: c.owner, city: c, depth: 0 });
+      fire(state, 'buildingBuilt', { player: c.owner, city: c, building: id, depth: 0 });
     }
   }
 

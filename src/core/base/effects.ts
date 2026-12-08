@@ -32,6 +32,8 @@ export interface Ctx {
   enemyCity?: City;
   tile?: number;
   combat?: CombatFlags;
+  /** buildingBuilt: the building just finished */
+  building?: string;
   depth: number;
   /** the trigger being fired (some verbs act differently per trigger) */
   trigger?: Trigger;

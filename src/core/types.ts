@@ -182,6 +182,7 @@ export type Action =
   | { kind: 'zeal'; amount: number } // the owner gains this much culture at once
   // ---- Victory
   | { kind: 'acclaim'; amount: number } // score victory: your score rises by this much for good
+  | { kind: 'winMatch' } // Wonder victory: you win the match (counted at the end of the round)
   // ---- units and cities
   | { kind: 'split' } // on death leaves a weaker copy behind (once)
   | { kind: 'summon'; turns: number } // a temporary unit appears next to it
@@ -280,8 +281,6 @@ export interface BuildingDef {
   adjacency?: Adjacency;
   /** Wonders: only one city in the world may raise it; it takes no building slot */
   wonder?: boolean;
-  /** Wonder victory: finishing it wins the match */
-  victory?: boolean;
   /** Starter tree: production it adds to its city each turn */
   prod?: number;
   /** Districts: the district (its kind's id) a city must have for this building */
@@ -1013,6 +1012,8 @@ export interface PlayerState {
   /** victory progress: consecutive rounds holding dominion / the centre / a Food surplus; acclaim adds to score */
   winTurns?: { dominion: number; centre: number; food: number; diplo?: number };
   acclaim?: number;
+  /** Wonder victory: an ability with the winMatch verb fired for this realm; why it wins, in words */
+  triumph?: string;
   /** Science: the discovery (or refinement) the realm works toward, and the research gathered for the current step */
   research?: { target: string; progress: number };
   /** Social policies: culture stored, and what was adopted ('branch:<id>' opens a branch; policy ids; 'crown:<id>' for finished branches) */

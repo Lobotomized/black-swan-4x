@@ -6,8 +6,10 @@ import { defineMechanic } from '../rules';
 import type { BuildingDef, City, GameState } from '../types';
 
 export const winWonderOn = (state: GameState) => !!state.settings.mechanics?.winWonder;
+/** Does finishing this building win the match? (one of its abilities has the winMatch verb) */
+export const winsMatch = (state: GameState, b: BuildingDef): boolean => b.effects.some(id => state.content.effects[id]?.action.kind === 'winMatch');
 /** The wonder that wins the match, if it is in the content. */
-export const victoryWonder = (state: GameState): BuildingDef | undefined => Object.values(state.content.buildings).find(b => b.victory);
+export const victoryWonder = (state: GameState): BuildingDef | undefined => Object.values(state.content.buildings).find(b => winsMatch(state, b));
 /** The city of this realm that holds the winning wonder. */
 export const victoryWonderCity = (state: GameState, pid: number): City | undefined => {
   const w = victoryWonder(state);
