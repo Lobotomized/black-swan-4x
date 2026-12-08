@@ -106,7 +106,7 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
   const ups = mine ? t.upgrades ?? [] : [];
   const lastUp = ups.length ? ups[ups.length - 1].name : undefined;
   const ownerText = unit ? (unit.mine ? 'yours' : esc(owner.name)) : 'can be trained';
-  let h = `<div class="headrow">${sigilSVG(spec, owner.color)}<div><h2>${esc(t.name)}</h2><div class="meta">${ownerText} · ${CLASS_NAME[spec.cls]} · tier ${t.tier}${unit?.shield ? ' · warded' : ''}${ups.length ? ` · <span class="upt">${ups.length} upgrade${ups.length > 1 ? 's' : ''}</span>` : ''}</div></div></div><!--unit-head-->`;
+  let h = `<div class="headrow">${sigilSVG(spec, owner.color)}<div><h2>${esc(t.name)}</h2><div class="meta">${ownerText} · ${t.className ? `Class: ${esc(t.className)}` : CLASS_NAME[spec.cls]} · tier ${t.tier}${unit?.shield ? ' · warded' : ''}${ups.length ? ` · <span class="upt">${ups.length} upgrade${ups.length > 1 ? 's' : ''}</span>` : ''}</div></div></div><!--unit-head-->`;
   h += `<p class="stats">${statLine(t, movement, mine && t.base ? t.base.movement : undefined)}</p>`;
   if (unit?.xp !== undefined) h += `<p class="stats">Experience ${unit.xp}/${unit.nextXp}${unit.promos?.length ? ` · ${esc(unit.promos.join(', '))}` : ''}${unit.promoChoices?.length ? ' · <b>a promotion is ready</b>' : ''}</p>`;
   if (unit?.general) h += `<p class="stats"><b>✠ A Great General rides with it:</b> your units within 2 tiles fight 15% stronger.</p>`;

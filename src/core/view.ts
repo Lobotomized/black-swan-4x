@@ -30,6 +30,8 @@ export interface ViewUnitType {
   known: boolean;
   /** Civ 5/6 roster: its class bonuses against other units and cities, in words */
   bonuses?: string[];
+  /** its roster class (Starter, Civ 5/6 armies), in words: Recon, Melee, Mounted, ... */
+  className?: string;
   cost?: number; resources?: Record<string, number>;
   /** Food it eats while alive */
   food: number;
@@ -457,6 +459,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     };
     const bonuses = civUnitText(state, d);
     if (bonuses.length) vt.bonuses = bonuses;
+    const cn = civClassName(d);
+    if (cn) vt.className = cn;
     if (own) {
       vt.base = { attack: d.attack.map(f => ({ value: f.value, effect: f.effect && canSee(f.effect) ? f.effect : undefined })), defense: d.defense.map(f => ({ value: f.value, effect: f.effect && canSee(f.effect) ? f.effect : undefined })), movement: d.movement, domain: d.domain };
       vt.upgrades = p.upgrades.filter(x => x.subject.unit === id);
@@ -950,6 +954,8 @@ function unlockDoes(state: GameState, k: GameState['content']['knowledge'][strin
     for (const e of u.effects) { const t = eff(e); if (t) out.push(t); }
     for (const [die, faces] of [['Attack', u.attack], ['Defense', u.defense]] as const) for (const f of faces) if (f.effect && c.effects[f.effect]) out.push(`${die} face ${f.value}: ${c.effects[f.effect].text}`);
     if (!out.length) out.push('No special abilities: it fights with its dice alone.');
+    const cn = civClassName(u);
+    if (cn) out.unshift(`Class: ${cn}.`);
   }
   const b = k.unlocks.building ? c.buildings[k.unlocks.building] : undefined;
   if (b) {
@@ -1049,6 +1055,13 @@ function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
     realms: state.players.filter(x => x.id !== pid && !x.wild && !x.minor).map(x => ({ id: x.id, name: x.name, color: x.color, alive: x.alive, met: met.has(x.id) })),
     relations: known.flatMap((a, i) => known.slice(i + 1).filter(b => state.players[a].truces[b] > state.turn).map(b => ({ a, b, until: state.players[a].truces[b] }))),
   };
+}
+
+/** A roster unit's class (Starter, Civ 5/6 armies), in words; undefined for units without one. */
+const CIV_CLASS_NAME: Record<string, string> = { recon: 'Recon', melee: 'Melee', ranged: 'Ranged', mounted: 'Mounted', siege: 'Siege', gun: 'Gunpowder', armor: 'Armour', naval: 'Naval', navalRanged: 'Naval ranged' };
+export function civClassName(d: GameState['content']['units'][string]): string | undefined {
+  const cls = d.civ?.cls;
+  return cls ? CIV_CLASS_NAME[cls] ?? cls[0].toUpperCase() + cls.slice(1) : undefined;
 }
 
 /** A unit's class bonuses (Civ 5/6 roster: its strength; Class bonuses with dice: its rolls), in words. None while they do not count. */
