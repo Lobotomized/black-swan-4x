@@ -14,15 +14,15 @@ import { applyHistoryTree, type CivTech } from './civtree';
 import { applyRoster, type CivUnitSpec } from './civunits';
 
 /** a Settler's cost on the generated scale: the costs below are on it */
-const SETTLER = 14;
+const SETTLER = 20;
 
 export const STARTER_ROSTER: CivUnitSpec[] = [
-  { era: 1, name: 'Spearmen', teach: 'Bronze Working', cls: 'melee', str: 4, mv: 2, cost: 13, vsMounted: 1 },
-  { era: 1, name: 'Scouts', teach: 'Scouting', cls: 'recon', str: 2, mv: 3, cost: 10 },
-  { era: 2, name: 'Archers', teach: 'Archery', cls: 'ranged', str: 3, rs: 5, range: 2, mv: 2, cost: 16 },
-  { era: 2, name: 'Horsemen', teach: 'Horseback Riding', cls: 'mounted', str: 5, mv: 4, cost: 18, vsCity: -0.33 },
-  { era: 3, name: 'Swordsmen', teach: 'Iron Working', cls: 'melee', str: 7, mv: 2, cost: 23 },
-  { era: 4, name: 'Catapults', teach: 'Mathematics', cls: 'siege', str: 3, rs: 9, range: 2, mv: 2, cost: 28, vsCity: 2 },
+  { era: 1, name: 'Spearmen', teach: 'Bronze Working', cls: 'melee', str: 3, food:2, mv: 3, cost: 13, vsMounted: 1 },
+  { era: 1, name: 'Scouts', teach: 'Scouting', cls: 'recon', str: 2, mv: 3, cost: 6, basic:true },
+  { era: 2, name: 'Archers', teach: 'Archery', cls: 'ranged', str: 3, rs: 5,food:2, range: 2, mv: 2, cost: 16, },
+  { era: 2, name: 'Horsemen', teach: 'Horseback Riding', cls: 'mounted',food:2, str: 5, mv: 4, cost: 18, vsCity: -0.33 },
+  { era: 3, name: 'Swordsmen', teach: 'Iron Working', cls: 'melee',food:2, str: 7, mv: 2, cost: 23 },
+  { era: 4, name: 'Catapults', teach: 'Mathematics', cls: 'siege', str: 3,food:2, rs: 9, range: 2, mv: 2, cost: 28, vsCity: 2 },
 ];
 
 /** The buildings (the Market's gold only when Gold is in play, so nothing of Gold shows without it). */
@@ -31,13 +31,13 @@ export const starterBuildings = (gold: boolean): CivBuildingSpec[] => [
   { era: 2, name: 'Storehouse', teach: 'Pottery', cost: 18, foodCap: 1 },
   { era: 2, name: 'Library', teach: 'Writing', cost: 20, ponder: 2 },
   { era: 3, name: 'Walls', teach: 'Masonry', cost: 22, defense: 6 },
-  { era: 3, name: 'Market', teach: 'Currency', cost: 26, flatProd: 2, ...(gold ? { gold: 2 } : {}) },
+  { era: 3, name: 'Market', teach: 'Currency', cost: 26, foodCap:1, ponder:2, flatProd:1 },
 ];
 
 export const STARTER_TREE: CivTech[] = [
   { civ: 'Farming', name: 'Farming', col: 0, row: 0, turns: 0, pre: [], buildings: ['Granary'] },
   { civ: 'Bronze Working', name: 'Bronze Working', col: 0, row: 2, turns: 0, pre: [], units: ['Spearmen'] },
-  { civ: 'Scouting', name: 'Scouting', col: 0, row: 3, turns: 0, pre: [], units: ['Scouts'] },
+  { civ: 'Scouting', name: 'Scouting', col: 0, row: 3, turns: 0, pre: [], bonuses:[{ target: 'unit', name: 'Scouts', movement: 1 }, { target: 'unit', name: 'Scouts', die: "both",improve:3 }] },
   { civ: 'Pottery', name: 'Pottery', col: 1, row: 0, turns: 0, pre: ['Farming'], buildings: ['Storehouse'] },
   { civ: 'Writing', name: 'Writing', col: 1, row: 1, turns: 0, pre: ['Farming'], buildings: ['Library'] },
   { civ: 'Archery', name: 'Archery', col: 1, row: 2, turns: 0, pre: ['Bronze Working'], units: ['Archers'] },

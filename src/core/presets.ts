@@ -22,8 +22,8 @@ export const PRESETS: Preset[] = [
   {
     id: 'starter', name: 'Starter',
     blurb: 'For new players: a small map, the 12-discovery Starter tree on the visible tree (each discovery unlocks one thing, learned in order with Science), turn by turn with moves at once, Food and fog of war, simple dice battles, and two ways to win: take every rival capital, or finish the Great Library (unlocked by Philosophy; everyone is told when a city starts it). Everything else is off, to be turned on one system at a time.',
-    mechanics: { sequential: true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, winWonder: true },
-    settings: { mapSize: 0.6 },
+    mechanics: { basicUnits:true, ranged:true, sequential: true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, winWonder: true },
+    settings: { mapSize: 1, foodPerCity:0, foodPerDeposit:2 },
     tree: 'starter',
   },
   {

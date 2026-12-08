@@ -15,7 +15,7 @@ export function cityProduction(state: GameState, c: City, tiles: number[]): numb
   }
   const land = tiles.filter(t => !isWater(state, t)).length;
   const water = tiles.length - land;
-  let prod = state.settings.cityBaseProduction + Math.floor(land / 3) + Math.floor(water / 4);
+  let prod = state.settings.cityBaseProduction //+ Math.floor(land / 3) + Math.floor(water / 4);
   for (const b of c.buildings) { const w = state.content.buildings[b].waterProduction; if (w) prod += Math.floor(water / w); }
   if (worksOn(state) || neighbourhoodOn(state)) prod += extraOf(cityExtras(state, c, tiles), 'production');
   return prod + marvelOf(state, c) + rulerProduction(state, c) + civB(state, c, 'prod');
