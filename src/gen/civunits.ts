@@ -17,6 +17,8 @@ export interface CivUnitSpec {
   rs?: number; range?: number;
   /** hand-picked dice faces, in the same units as `str` (e.g. [2, 3, 4, 4, 5, 6]); left out, the die is built from `rs`/`str` as before */
   attackDie?: number[]; defenseDie?: number[];
+  /** food the unit eats each turn; left out, it eats 1 as before */
+  food?: number;
   mv: number; cost: number; res?: CivRes;
   vsMounted?: number; vsCity?: number; vsArmor?: number;
   /** trainable from the start, with no discovery */
@@ -205,7 +207,7 @@ export function applyRoster(c0: Content, rs: RosterSpec): Content {
     if (spec.attackDie?.length || spec.defenseDie?.length ? mean(attack) > mean(defense) : spec.rs && spec.rs > spec.str) tags.push('fierce');
     return {
       id, name: spec.name, attack, defense, movement: spec.mv, ponderPower: 0, canFound: false, ...(spec.aid ? { support: true } : {}),
-      domain: water ? 'water' : 'land', cost: Math.max(3, Math.round(spec.cost * scale)), resources: res, food: 1, tags, effects, tier, sigil,
+      domain: water ? 'water' : 'land', cost: Math.max(3, Math.round(spec.cost * scale)), resources: res, food: spec.food ?? 1, tags, effects, tier, sigil,
       civ: { cls: spec.cls, vsMounted: spec.vsMounted, vsCity: spec.vsCity, vsArmor: spec.vsArmor, basic: spec.basic },
     };
   };
