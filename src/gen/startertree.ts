@@ -18,10 +18,10 @@ import { applyRoster, type CivUnitSpec } from './civunits';
 const SETTLER = 20;
 
 export const STARTER_ROSTER: CivUnitSpec[] = [
-  { era: 1, name: 'Spearmen', teach: 'Bronze Working', cls: 'melee', str: 3, food:1, mv: 3, cost: 13, vsMounted: 1 },
+  { era: 1, name: 'Spearmen', teach: 'Bronze Working', cls: 'melee', str: 3, food:1, mv: 2, cost: 13, vsMounted: 1 },
   { era: 1, name: 'Scouts', teach: 'Scouting', cls: 'recon', str: 2, mv: 3, cost: 6, basic:true },
-  { era: 2, name: 'Archers', teach: 'Archery', cls: 'ranged', str: 3, rs: 5,food:2, range: 2, mv: 2, cost: 16, },
-  { era: 2, name: 'Horsemen', teach: 'Horseback Riding', cls: 'mounted',food:2, str: 5, mv: 4, cost: 18, vsCity: -0.33 },
+  { era: 2, name: 'Archers', teach: 'Archery', cls: 'ranged', str: 3, rs: 5,food:1, range: 2, mv: 2, cost: 16, },
+  { era: 2, name: 'Horsemen', teach: 'Horseback Riding', cls: 'mounted',food:2, str: 5, mv: 5, cost: 18, vsCity: -0.33 },
   { era: 3, name: 'Swordsmen', teach: 'Iron Working', cls: 'melee',food:2, str: 7, mv: 2, cost: 23 },
   { era: 4, name: 'Catapults', teach: 'Mathematics', cls: 'siege', str: 3,food:2, rs: 9, range: 2, mv: 2, cost: 28, vsCity: 2 },
 ];
