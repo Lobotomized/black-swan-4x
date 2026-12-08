@@ -323,7 +323,7 @@ function formFor(t: ListTab, id: string): string {
   const b = c.buildings[id];
   return `<h3>${esc(b.name)} <small>${esc(id)}</small></h3>
     <div class="ed-grid">${txt('Name', ['buildings', id, 'name'])}${num('Tier', ['buildings', id, 'tier'])}${num('Cost (production)', ['buildings', id, 'cost'])}${num('Ponder power', ['buildings', id, 'ponderPower'])}</div>
-    <div class="chips tight">${chk('Coastal only', ['buildings', id, 'coastal'])}${chk('Wonder', ['buildings', id, 'wonder'])}</div>
+    <div class="chips tight">${chk('Coastal only', ['buildings', id, 'coastal'])}${chk('Wonder', ['buildings', id, 'wonder'])}${chk('Wins the match (with the Wonder victory)', ['buildings', id, 'victory'])}</div>
     ${amounts('Resources to build', ['buildings', id, 'resources'])}
     ${amounts('Produces each turn', ['buildings', id, 'produces'], true)}
     ${idList('Abilities', ['buildings', id, 'effects'], effList(), x => `${nameOf('effects', x)}: ${c.effects[x]?.text ?? 'missing'}`, 'effects')}
