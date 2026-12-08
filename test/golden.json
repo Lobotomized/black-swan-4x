@@ -260,14 +260,15 @@
  ],
  "preset chaos": [
   "content 70497ccd",
-  "start 60d99da0",
-  "step 10 turn 11 5545fa33",
-  "step 20 turn 21 60ceb6d8",
-  "step 30 turn 31 f800061c",
-  "step 40 turn 41 d449bf6b",
-  "step 50 turn 51 f7358d22",
-  "end turn 57 winner 2 9772e582",
-  "views c37018a8 beb031ba 139053c8 7719bf7f 4d3cf043 2386282f f5fe2810 bfb9af8f"
+  "start 3e198fba",
+  "step 10 turn 11 f901180b",
+  "step 20 turn 21 ad4b1299",
+  "step 30 turn 31 13aad147",
+  "step 40 turn 41 95a73018",
+  "step 50 turn 51 758ba87e",
+  "step 60 turn 61 5d206456",
+  "end turn 61 winner null 5d206456",
+  "views 81fe59ae ea85b437 a62214ef 820efdf3 9cffdea2 aa780958 82aef57d 51d37594"
  ],
  "mix 1": [
   "content be75188b",

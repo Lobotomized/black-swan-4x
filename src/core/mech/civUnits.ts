@@ -13,6 +13,21 @@ export const rosterOn = (state: GameState) => civUnitsOn(state) || civ6UnitsOn(s
 /** Civ 5 roster: a unit's class bonus against a foe (a unit type, or a city): 1 + its share. */
 export function civVs(state: GameState, me: string, them: string | 'city'): number {
   if (!rosterOn(state)) return 1;
+  return vsShare(state, me, them);
+}
+/** Class bonuses with dice (the Starter army in dice battles): its class bonuses scale its rolls. */
+export const diceClassBonusOn = (state: GameState) => mechanicOn(state, 'diceClassBonus');
+/** Class bonuses with dice: scales a roll by its unit's class bonus against the foe (+100% doubles it), and says so for the battle report. */
+export function diceVs(state: GameState, r: { value: number }, me: string, them: string | 'city'): string {
+  if (!diceClassBonusOn(state)) return '';
+  const m = vsShare(state, me, them);
+  if (m === 1) return '';
+  r.value = Math.round(r.value * m * 10) / 10;
+  const pct = Math.round((m - 1) * 100), foe = them === 'city' ? 'a city' : state.content.units[them]?.name ?? them;
+  return ` ${state.content.units[me]?.name ?? me}: ${pct > 0 ? '+' : '−'}${Math.abs(pct)}% against ${foe}.`;
+}
+/** A unit's class bonus against a foe (a unit type, or a city): 1 + its share. */
+function vsShare(state: GameState, me: string, them: string | 'city'): number {
   const spec = state.content.units[me]?.civ;
   if (!spec) return 1;
   if (them === 'city') return Math.max(0.1, 1 + (spec.vsCity ?? 0));

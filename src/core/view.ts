@@ -17,7 +17,7 @@ import { actionText } from '../gen/effects';
 import { cityDistrictsView, cityLoyaltyView, districtsView } from './view6';
 import { districtsOn } from './mech/districts';
 import { civiliansOn, guardedBy, isGuarded, standsFree } from './mech/civilians';
-import { rosterOn } from './mech/civUnits';
+import { diceClassBonusOn, rosterOn } from './mech/civUnits';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
@@ -1044,14 +1044,16 @@ function diplomacyView(state: GameState, pid: number): ViewDiplomacy | null {
   };
 }
 
-/** Civ 5/6 roster: a unit's class bonuses (as civVs applies them in battle), in words. None while they do not count. */
+/** A unit's class bonuses (Civ 5/6 roster: its strength; Class bonuses with dice: its rolls), in words. None while they do not count. */
 export function civUnitText(state: GameState, d: GameState['content']['units'][string]): string[] {
   const f = d.civ;
-  if (!f || !rosterOn(state)) return [];
+  const dice = !rosterOn(state) && diceClassBonusOn(state);
+  if (!f || !(rosterOn(state) || dice)) return [];
+  const on = dice ? 'on its rolls' : 'strength';
   const pct = (share: number) => Math.round(share * 100);
   const line = (share: number, what: string) => {
     const n = pct(share);
-    return n > 0 ? `+${n}% strength ${what}.` : n < 0 ? `−${-n}% strength ${what}.` : '';
+    return n > 0 ? `+${n}% ${on} ${what}.` : n < 0 ? `−${-n}% ${on} ${what}.` : '';
   };
   return [
     f.vsMounted ? line(f.vsMounted, 'against mounted units') : '',

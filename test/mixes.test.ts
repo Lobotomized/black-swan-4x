@@ -43,7 +43,7 @@ const QUIET = new Set<MechanicId>([
   'winConquest', 'winStock', 'winScience', 'winCulture', 'winReligion', 'cityCap', 'razeCities',
   'realtime', 'instantMoves', 'openTree',
   'civCombat', 'civ6Combat', 'terrainDefense', 'flanking', 'promotions',
-  'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'civDeficit', 'builderCharges', 'grievances', 'emergencies', 'corps',
+  'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'civDeficit', 'builderCharges', 'grievances', 'emergencies', 'corps', 'diceClassBonus',
 ]);
 
 describe('every option on its own', () => {

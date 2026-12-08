@@ -27,6 +27,7 @@ export const MECHANIC_RULES: Partial<Record<MechanicId, MechanicRule>> = {
   civTech: { requires: ['science'] },
   civTree: { requires: ['civTech'] },
   starterTree: { requires: ['science'], excludedBy: ['civTech'] },
+  diceClassBonus: { requires: ['starterTree'], excludedBy: ['civCombat'] },
   civTechYields: { requires: ['civTree'] },
   civEmbark: { requires: ['civTree'] },
   civRoads: { requires: ['civTree', 'workers'] },
