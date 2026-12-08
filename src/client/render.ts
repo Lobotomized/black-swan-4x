@@ -7,6 +7,9 @@ import {
 import { DISTRICT_MARK, WORK_MARK } from './cards';
 import { turnStops } from './turnplan';
 
+/** Software (CPU) canvases for the map and its cached layers; see the constructor. */
+const CANVAS_OPTS: CanvasRenderingContext2DSettings = { willReadFrequently: true };
+
 export interface Camera { x: number; y: number; scale: number } // screen = (world - cam) * scale
 
 interface Anim { from: Point; to: Point; start: number; dur: number }
@@ -44,7 +47,9 @@ export class MapRenderer {
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d')!;
+    // drawn on the CPU, not the graphics card: on some Linux graphics drivers Chrome's GPU canvas
+    // loses the map (no cities and units, or nothing at all) depending on the window size
+    this.ctx = canvas.getContext('2d', CANVAS_OPTS)!;
   }
 
   resize() {
@@ -152,7 +157,7 @@ export class MapRenderer {
     const S = this.LAYER_SCALE;
     const c = this.terrainLayer ?? document.createElement('canvas');
     c.width = Math.ceil((b.w + 0.5) * S); c.height = Math.ceil((b.h + 0.5) * S);
-    const ctx = c.getContext('2d')!;
+    const ctx = c.getContext('2d', CANVAS_OPTS)!;
     ctx.clearRect(0, 0, c.width, c.height);
     const ts = g.tileScale() * S;
     for (let i = 0; i < g.size; i++) {
@@ -267,7 +272,7 @@ export class MapRenderer {
     const S = this.LAYER_SCALE;
     const c = this.territoryLayer ?? document.createElement('canvas');
     c.width = Math.ceil((b.w + 0.5) * S); c.height = Math.ceil((b.h + 0.5) * S);
-    const ctx = c.getContext('2d')!;
+    const ctx = c.getContext('2d', CANVAS_OPTS)!;
     ctx.clearRect(0, 0, c.width, c.height);
     const sc = (p: Point) => ({ x: p.x * S, y: p.y * S });
     // wash
