@@ -45,7 +45,7 @@ export const COMBOS: Record<Host, Combo[]> = {
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['shield', 'movement'] },
     { trigger: 'buildingBuilt', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'coastalDefense', 'flood', 'drain', 'fog'] },
     { trigger: 'buildingBuilt', target: 'allCities', actions: ['cityDefense'] },
-    { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry', 'prolong', 'barter', 'acclaim', 'eureka', 'channel', 'zeal', 'hasten', 'rouse', 'sway', 'tutor'] },
+    { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry', 'prolong', 'barter', 'acclaim', 'eureka', 'channel', 'zeal', 'hasten', 'rouse', 'sway', 'tutor', 'winMatch'] },
   ],
   global: [
     { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight', 'tariff', 'scholars', 'bane', 'mentor', 'attune', 'culture', 'amplify', 'mana', 'treePower', 'delve', 'command', 'bounty', 'coin', 'shelter', 'delight'] },
@@ -65,6 +65,8 @@ export const COMBOS: Record<Host, Combo[]> = {
 
 const UNIT_TRIGGERS: Trigger[] = ['passive', 'turnStart', 'enterTile', 'combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
 const ONE_SHOT: Trigger[] = ['buildingBuilt', 'cityFounded', 'cityCaptured'];
+/** Verbs the generator never rolls at random: only hand-made content (the Great Library, custom sets) carries them. */
+export const NEVER_ROLLED: ActionKind[] = ['winMatch'];
 /** Verbs that make the unit they touch stronger, and ones that make it weaker: the first never aim at a foe, the second only at one. */
 export const HELPS: ActionKind[] = ['removeLowestFace', 'shrinkDie', 'improveFace', 'addFace', 'growDie', 'shield', 'heal', 'movement', 'explode'];
 export const HURTS: ActionKind[] = ['removeHighestFace', 'crushDie', 'curseFace', 'blind'];
@@ -143,6 +145,7 @@ export function actionValue(a: Action): number {
     case 'pierce': return 1.5 * a.amount;
     case 'regenerate': return 1.2 * a.amount;
     case 'acclaim': return 0.5 * a.amount;
+    case 'winMatch': return 50;
     case 'bane': return 0.8 * a.amount;
     case 'eureka': return 1.5 * a.tier;
     case 'smite': return 0.5 * a.power;
@@ -303,7 +306,7 @@ export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number
     case 'predict': return { kind, turns: rng.range(3, 6) };
     case 'decoy': return { kind, turns: rng.range(2, 3) };
     case 'swapDice': case 'explode': case 'teleport': case 'swap': case 'phase': case 'flood': case 'drain':
-    case 'split': case 'sacrifice': case 'plague': case 'ambush': case 'forage': case 'veil': return { kind };
+    case 'split': case 'sacrifice': case 'plague': case 'ambush': case 'forage': case 'veil': case 'winMatch': return { kind };
   }
 }
 
@@ -453,7 +456,7 @@ export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   monstersLand: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], monstersWater: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], monstersAmphibious: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'],
   openTree: [], science: ['eureka', 'mentor'], spells: ['smite', 'blight', 'attune', 'channel', 'empower'],
   works: ['fortify', 'industry'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['culture', 'zeal'], seasons: ['hasten', 'perennial'], wonders: [], production: ['amplify'], cultureTree: ['culture', 'zeal'], magicTree: ['mana'], population: ['grow'], ruins: ['delve'], actionPoints: ['command'], twoWorlds: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], draft: [], ranged: ['ranged'], governments: ['charter'], gold: ['coin', 'plunder'], housing: ['shelter'], amenities: ['delight'], naturalWonders: ['marvel'], support: ['aid'], civics: ['sway'], characters: ['tutor'], siegeEngines: ['breach'],
-  cityCap: [], settlerCost: [], startUnits: [], basicUnits: [], wideCost: [], settlerStart: [], winScience: [], winCulture: [], winDiplo: [], evenEras: [], strategic: [], bundles: [], happiness: [], tradeRoutes: [], workers: [], greatPeople: [], religion: [], cityStates: [], worldCongress: [], civGrowth: [], borderGrowth: [], civTerrain: [], civCombat: [], civUnits: [], civTech: [], civBuildings: [], civWorks: [], civDomination: [], civWonders: [], civPace: [], civFood: [], civTree: [], civTechYields: [], civEmbark: [], civRoads: [], civWorkerActions: [], civPacts: [], civUpkeep: [], civDeficit: [], starterTree: [], winWonder: [],
+  cityCap: [], settlerCost: [], startUnits: [], basicUnits: [], wideCost: [], settlerStart: [], winScience: [], winCulture: [], winDiplo: [], evenEras: [], strategic: [], bundles: [], happiness: [], tradeRoutes: [], workers: [], greatPeople: [], religion: [], cityStates: [], worldCongress: [], civGrowth: [], borderGrowth: [], civTerrain: [], civCombat: [], civUnits: [], civTech: [], civBuildings: [], civWorks: [], civDomination: [], civWonders: [], civPace: [], civFood: [], civTree: [], civTechYields: [], civEmbark: [], civRoads: [], civWorkerActions: [], civPacts: [], civUpkeep: [], civDeficit: [], starterTree: [], winWonder: ['winMatch'],
   civ6Tree: [],
   civ6Units: [],
   civ6Combat: [],
@@ -535,7 +538,7 @@ export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean
 export function makeEffect(rng: Rng, host: Host, tier: number, ctx: GenCtx, id: string, budget = 99, forceAction?: ActionKind, domain?: Domain): Effect | null {
   for (let attempt = 0; attempt < 40; attempt++) {
     // passive water abilities are handed out deliberately by the generator, not rolled at random
-    const allowed = (k: ActionKind) => mechanicAllows(ctx.mechanics, k) && (k !== 'treePower' || !!ctx.trees?.length);
+    const allowed = (k: ActionKind) => mechanicAllows(ctx.mechanics, k) && (k !== 'treePower' || !!ctx.trees?.length) && (forceAction === k || !NEVER_ROLLED.includes(k));
     if (forceAction && !allowed(forceAction)) return null;
     const combos = forceAction
       ? COMBOS[host].filter(c => c.actions.includes(forceAction))
@@ -695,6 +698,7 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'pierce': return `every blow it lands does ${a.amount} more damage`;
     case 'regenerate': return `it mends ${a.amount} health every round, wherever it stands`;
     case 'acclaim': return `${tgt === 'you' ? 'your' : tgt + "'s"} score rises by ${a.amount} for good`;
+    case 'winMatch': return `${tgt === 'you' ? 'you win' : tgt + ' wins'} the match`;
     case 'bane': return `${tgt === 'you' ? 'your units roll' : tgt + ' rolls'} ${a.amount} higher against monsters`;
     case 'tame': return 'a monster it beats is tamed and joins you';
     case 'eureka': return `a eureka: your current research step is learned at once if it is tier ${a.tier} or lower (otherwise it gains a tier-${a.tier} step's worth)`;

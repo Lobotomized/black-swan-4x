@@ -7,6 +7,8 @@ import { citiesOf, refinements, researchable, resolveTurn, victoryConditions, vi
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import { SKILL_CHOICES } from '../src/core/trees';
 import { viewFor } from '../src/core/view';
+import { MECHANIC_VERBS } from '../src/gen/effects';
+import { ACTION_TEMPLATES } from '../src/gen/custom';
 import { DEFAULT_MECHANICS, type GameState, type Mechanics, type Orders } from '../src/core/types';
 
 const three = [{ isAI: false }, { isAI: true }, { isAI: true }];
@@ -80,7 +82,8 @@ describe('Wonder victory', () => {
   it('on the Starter tree, Philosophy unlocks the Great Library, about nine times a common building', () => {
     const s = starterGame(5);
     const gl = victoryWonder(s)!;
-    expect(gl).toMatchObject({ name: 'Great Library', wonder: true, victory: true });
+    expect(gl).toMatchObject({ name: 'Great Library', wonder: true });
+    expect(gl.effects.map(e => s.content.effects[e].action.kind)).toEqual(['winMatch']);
     expect(s.content.knowledge[STARTER_PHILOSOPHY].unlocks.building).toBe(gl.id);
     const common = Object.values(s.content.buildings).filter(b => !b.wonder);
     const avg = common.reduce((n, b) => n + b.cost, 0) / common.length;
@@ -126,34 +129,49 @@ describe('Wonder victory', () => {
   });
 });
 
-describe('A building that wins the match, in words', () => {
-  it('its victory flag makes the line everywhere: the discovery card, the building card and the build list', () => {
+describe('Winning the match is a grammar verb (winMatch)', () => {
+  const WIN = 'When built: you win the match.';
+  it('the Great Library wins by its one ability, and its words show on the discovery card, the building card and the build list', () => {
     const s = starterGame(21, { sequential: false, instantMoves: false });
     const gl = victoryWonder(s)!;
+    expect(gl.effects.map(e => s.content.effects[e].action.kind)).toEqual(['winMatch']);
+    expect(s.content.effects[gl.effects[0]].text).toBe(WIN);
     for (let i = 0; i < 2 && !citiesOf(s, 0).length; i++) resolveTurn(s, idle(s));
     s.players[0].known.push(STARTER_PHILOSOPHY);
     const v = viewFor(s, 0);
     const card = v.atlas!.find(k => k.id === STARTER_PHILOSOPHY)!;
-    expect(card.does).toContain('Finishing it wins the match.');
+    expect(card.does).toContain(WIN);
     expect(card.does.join(' ')).not.toContain('Nothing more');
-    expect(v.buildings[gl.id].victory).toBe('Finishing it wins the match.');
+    expect(v.buildings[gl.id].effects.map(e => v.effects[e]?.text)).toContain(WIN);
     const opt = v.cities.find(c => c.mine)!.buildOptions!.find(o => o.id === `building:${gl.id}`)!;
-    expect(opt.yields).toBe('finishing it wins the match');
+    expect(opt.yields).toBe('when built: you win the match');
   });
-  it('any building with the flag gets it, and none does without the Wonder victory (where the flag counts for nothing)', () => {
+  it('any building with the verb wins the match when built', () => {
     const s = starterGame(21, { sequential: false, instantMoves: false });
-    const other = Object.values(s.content.buildings).find(b => !b.wonder && !b.victory)!;
-    s.content.buildings[other.id] = { ...other, victory: true };
+    const gl = victoryWonder(s)!;
+    const b = Object.values(s.content.buildings).find(x => !x.wonder)!;
+    s.content.buildings[b.id] = { ...b, effects: [...b.effects, gl.effects[0]] };
     for (let i = 0; i < 2 && !citiesOf(s, 0).length; i++) resolveTurn(s, idle(s));
-    const host = Object.values(s.content.knowledge).find(k => k.unlocks.building === other.id)!;
-    expect(viewFor(s, 0).atlas!.find(k => k.id === host.id)!.does).toContain('Finishing it wins the match.');
-    const off = starterGame(21, { winWonder: false, sequential: false, instantMoves: false });
-    const b = Object.values(off.content.buildings)[0];
-    off.content.buildings[b.id] = { ...b, victory: true };
-    for (let i = 0; i < 2 && !citiesOf(off, 0).length; i++) resolveTurn(off, idle(off));
-    const v = viewFor(off, 0);
-    expect(v.buildings[b.id]?.victory).toBeUndefined();
-    expect(v.atlas!.flatMap(k => k.does)).not.toContain('Finishing it wins the match.');
+    const c = citiesOf(s, 0)[0];
+    s.players[0].known.push(...Object.values(s.content.knowledge).filter(k => k.unlocks.building === b.id).map(k => k.id));
+    resolveTurn(s, idle(s, { cities: [{ city: c.id, build: `building:${b.id}` }] }));
+    c.progress = 999;
+    resolveTurn(s, idle(s));
+    expect(c.buildings).toContain(b.id);
+    expect(s.winner).toBe(0);
+    expect(s.winReason).toBe('wonder');
+    expect(s.events.find(e => e.kind === 'victory')?.text).toContain(`has raised ${b.name}`);
+  });
+  it('is never rolled at random, belongs to the Wonder victory, and the set editor offers it', () => {
+    expect(MECHANIC_VERBS.winWonder).toContain('winMatch');
+    expect(ACTION_TEMPLATES.map(a => a.kind)).toContain('winMatch');
+    for (const seed of [1, 8, 33]) {
+      const s = createGame({ seed, players: three, mechanics: { winWonder: true } });
+      expect(Object.values(s.content.effects).filter(e => e.action.kind === 'winMatch').map(e => e.id)).toEqual(['greatLibraryWin']);
+      expect(validateContent(s.content)).toEqual([]);
+      const off = createGame({ seed, players: three });
+      expect(Object.values(off.content.effects).some(e => e.action.kind === 'winMatch')).toBe(false);
+    }
   });
 });
 

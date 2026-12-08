@@ -272,6 +272,7 @@ export function applyToOwner(state: GameState, a: Action, ctx: Ctx) {
     case 'sway': if (civicsOn(state)) shiftAxis(state, p, a.axis, a.pole === 0 ? -a.amount : a.amount); break;
     case 'plunder': if (goldOn(state)) p.gold = (p.gold ?? 0) + a.amount; break;
     case 'acclaim': if (winOn(state, 'winScore')) p.acclaim = (p.acclaim ?? 0) + a.amount; break;
+    case 'winMatch': if (winOn(state, 'winWonder')) p.triumph ??= ctx.building ? `has raised ${state.content.buildings[ctx.building]?.name ?? 'a winning work'}` : 'has done what wins the match'; break;
     case 'eureka': eureka(state, p, a.tier); break;
     case 'scry': addWatch(state, ctx.player, ctxTile(state, ctx), foeOf(ctx), a.turns); break;
     case 'spoil': {

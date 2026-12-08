@@ -10,6 +10,7 @@
 //   { civ: 'Pottery', ..., bonuses: [{ target: 'perCity', resource: 'food', amount: 1 }, { target: 'allUnits', movement: 1 }] }
 import type { BuildingDef, Content, Effect } from '../core/types';
 import { applyBuildingSet, type CivBuildingSpec } from './civbuildings';
+import { describeEffect } from './effects';
 import { applyHistoryTree, type CivTech } from './civtree';
 import { applyRoster, type CivUnitSpec } from './civunits';
 
@@ -97,8 +98,11 @@ export function addVictoryWonder(c0: Content, hostId?: string): Content {
   const host = (hostId && c0.knowledge[hostId]) || [...main].filter(k => k.tier === topTier)
     .sort((a, b) => (a.bundle?.length ?? 0) - (b.bundle?.length ?? 0) || a.id.localeCompare(b.id, undefined, { numeric: true }))[0];
   const id = 'greatLibrary';
-  const def: BuildingDef = { id, name: 'Great Library', cost: Math.round(avg * GREAT_LIBRARY_FACTOR), resources: {}, produces: {}, ponderPower: 0, effects: [], tier: host.tier, glyph: 7777, wonder: true, victory: true };
-  const c: Content = { ...c0, buildings: { ...c0.buildings, [id]: def }, knowledge: { ...c0.knowledge } };
+  // its one ability, in the grammar: when built, you win the match (the winMatch verb, never rolled at random)
+  const win: Effect = { id: `${id}Win`, name: '', trigger: 'buildingBuilt', target: 'owner', conditions: [], action: { kind: 'winMatch' }, chance: 1, cost: 0, text: '' };
+  win.text = describeEffect(win, { resource: r => r, unit: u => u, knowledge: k => k });
+  const def: BuildingDef = { id, name: 'Great Library', cost: Math.round(avg * GREAT_LIBRARY_FACTOR), resources: {}, produces: {}, ponderPower: 0, effects: [win.id], tier: host.tier, glyph: 7777, wonder: true };
+  const c: Content = { ...c0, buildings: { ...c0.buildings, [id]: def }, effects: { ...c0.effects, [win.id]: win }, knowledge: { ...c0.knowledge } };
   const text = 'Lets one of your cities raise the Great Library, a wonder only one city in the world can have: finishing it wins the match.';
   if (host.kind === 'bonus' && !host.unlocks.effects?.length) c.knowledge[host.id] = { ...host, kind: 'building', unlocks: { building: id }, text };
   else {
