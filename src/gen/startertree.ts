@@ -23,7 +23,7 @@ export const STARTER_ROSTER: CivUnitSpec[] = [
   { era: 2, name: 'Archers', teach: 'Archery', cls: 'ranged', str: 3, rs: 5,food:1, range: 2, mv: 2, cost: 16, },
   { era: 2, name: 'Horsemen', teach: 'Horseback Riding', cls: 'mounted',food:2, str: 5, mv: 5, cost: 18, vsCity: -0.33 },
   { era: 3, name: 'Swordsmen', teach: 'Iron Working', cls: 'melee',food:2, str: 7, mv: 2, cost: 23 },
-  { era: 4, name: 'Catapults', teach: 'Mathematics', cls: 'siege', str: 3,food:2, rs: 9, range: 2, mv: 2, cost: 28, vsCity: 2 },
+  { era: 4, name: 'Catapults', teach: 'Mathematics', cls: 'siege', str: 3,food:2, rs: 9, range: 4, mv: 2, cost: 28, vsCity: 2 },
 ];
 
 /** The buildings (the Market's gold only when Gold is in play, so nothing of Gold shows without it). */
