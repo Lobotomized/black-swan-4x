@@ -15,9 +15,15 @@ import { faithNewlyReady, faithReady, faithReadyText } from './faithready';
 import { drawTop, idleCities, laneNeedingPick, needsPonder } from './topbar';
 
 // ---------------------------------------------------------------- loop
+let lastDrawError = '';
 export function frame(now: number) {
-  renderer.draw(now);
+  // ask for the next frame first: if drawing ever throws, the map keeps redrawing instead of freezing half drawn
+  // (terrain and borders shown, the cities and units after them never drawn)
   requestAnimationFrame(frame);
+  try { renderer.draw(now); } catch (e) {
+    const msg = String((e as Error)?.stack ?? e);
+    if (msg !== lastDrawError) { lastDrawError = msg; console.error('Black Swan: drawing the map failed', e); }
+  }
 }
 export function resize() { renderer.resize(); }
 // ---------------------------------------------------------------- session wiring
