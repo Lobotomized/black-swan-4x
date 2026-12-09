@@ -58,7 +58,7 @@ export const PREBUILT_SKILLS: PrebuiltSkill[] = [
   { id: 'starter', name: 'Starter tree', tree: 'even', mechanics: { civTech: false, civTree: false, civ6Tree: false, starterTree: true },
     blurb: 'For new players: 12 discoveries in four tiers, each unlocking one thing you can see (Farming, Bronze Working, Scouting; Pottery, Writing, Archery, Horseback Riding; Masonry, Currency, Iron Working; Mathematics and Philosophy, which unlocks the Great Library when the Wonder victory is on). Sets the visible tree and Science.' },
   { id: 'schools', name: 'Holy, Death and Nature', mechanics: { civTech: false, civTree: false, civ6Tree: false, starterTree: false, schoolTrees: true },
-    blurb: 'The knowledge tree goes, and three hand-made trees take its place: Holy, Death and Nature, each researched with its own power. Cities make none of it: the Schools of Holy, Death and Nature (which any city can build from the start, each +2 of all three), the Temple, Church, Moonwell, Priests and Necromancy do. Sets the visible tree and Science.' },
+    blurb: 'The knowledge tree goes, and three hand-made trees take its place: Holy, Death and Nature, each researched with its own power. Cities make none of it: the Schools of Holy, Death and Nature (which any city can build from the start, each +2 of its own), the Temple, Church, Moonwell, Priests and Necromancy do. Sets the visible tree and Science.' },
 ];
 export const skillOf = (id?: string): PrebuiltSkill | undefined => PREBUILT_SKILLS.find(s => s.id === id);
 /** What "Random" in the Prebuilt skills list picks from: a generated tree, every pre-built tree, every prebuilt skill. */

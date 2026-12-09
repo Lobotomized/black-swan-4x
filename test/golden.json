@@ -2,44 +2,45 @@
  "defaults": [
   "content 4a96d3ab",
   "start 07f9e7ae",
-  "step 10 turn 11 b49a26b7",
-  "step 20 turn 21 8d722413",
-  "step 30 turn 31 ec2b8f44",
-  "step 40 turn 41 d781ef82",
-  "end turn 41 winner 1 d781ef82",
-  "views dfe996aa 41ba4beb"
+  "step 10 turn 11 5452b969",
+  "step 20 turn 21 b913fe1b",
+  "step 30 turn 31 e652642e",
+  "step 40 turn 41 57a4054c",
+  "end turn 44 winner 1 bf4628c6",
+  "views e9473b16 b94c97e2"
  ],
  "defaults, square, 3 players": [
   "content 37b73dd4",
   "start 10f835d6",
-  "step 10 turn 11 71d459af",
-  "step 20 turn 21 faaea605",
-  "step 30 turn 31 05e3fcef",
-  "end turn 31 winner 0 05e3fcef",
-  "views 7e756d36 7be805a8 c0cefd5f"
+  "step 10 turn 11 1fb9d721",
+  "step 20 turn 21 3eea25a5",
+  "step 30 turn 31 d27cb78b",
+  "end turn 31 winner null d27cb78b",
+  "views a4e77c5c 89f16b39 10547531"
  ],
  "defaults, human seat": [
   "content 147955d2",
   "start bdaead3e",
-  "step 10 turn 11 34ba3931",
-  "step 20 turn 21 20340afe",
-  "end turn 26 winner null 9f242ecc",
-  "views 0814565c c09b13e0"
+  "step 10 turn 11 6f472bcc",
+  "step 20 turn 21 391c1a4d",
+  "end turn 26 winner null 0bb5684d",
+  "views afaa7009 4a7f3cad"
  ],
  "everything off": [
   "content 00111add",
   "start a43f44e9",
-  "step 10 turn 11 5de37ccc",
-  "step 20 turn 21 90a00bcf",
-  "end turn 27 winner 2 17d6ba70",
-  "views 93f55975 51796e26 be3b8a0d"
+  "step 10 turn 11 b25ec2f8",
+  "step 20 turn 21 3880977d",
+  "step 30 turn 31 cc67ce33",
+  "end turn 31 winner null cc67ce33",
+  "views 10f1e72d 61888e7a caec043c"
  ],
  "everything on, simultaneous": [
   "content 227ed2f1",
   "start 5a046372",
   "step 10 turn 11 72d59559",
   "end turn 15 winner 0 7adf6f14",
-  "views 960516b5 7411e674 e0fc41b4 9cab98ae 28621b8a 3dd80560 1d045adb 19ff3d04"
+  "views 92dfe5f2 472f20ab 375b5421 9cab98ae 31229317 d69a92f5 be967eea d1403de1"
  ],
  "everything on, turn by turn": [
   "content 7a8e28a2",
@@ -61,7 +62,7 @@
   "step 150 turn 22 ad622d76",
   "step 160 turn 23 888ab209",
   "end turn 24 winner 0 29ca49a4",
-  "views baffa962 84accfc2 5f28eb66 085ea910 dce5c97b 5cd24058 29ae3183 665ab90d"
+  "views 5d9e8d6e 85495459 a93f60fe b2292ace cf905dc3 ef16c071 1b44165e 42aee42a"
  ],
  "everything on, real time": [
   "content b5bf14f0",
@@ -69,79 +70,73 @@
   "step 10 turn 11 193c6a9c",
   "step 20 turn 21 2b9e6ad9",
   "end turn 25 winner 2 7ceea89f",
-  "views 0b66df2a 700c72df b25e6a87 2536b1e3 cce4a28c 530f9a68 885997f4 9dc062d0"
+  "views ed3a4bf8 8e314e8e fac6f5f5 2536b1e3 cbe71198 2251cb98 3ac23cec e0d5ca08"
  ],
  "everything random": [
-  "content 39a04469",
-  "start 7adda0eb",
-  "step 10 turn 11 ee843912",
-  "step 20 turn 21 d99dabd8",
-  "step 30 turn 31 503895e9",
-  "end turn 31 winner 2 503895e9",
-  "views 96ff7304 d20e85aa 8ddd417e d130668f 25d876a5 20cca2d2 afe2d60a e5a01530"
+  "content 914c35de",
+  "start 4fc2d7bc",
+  "step 10 turn 11 2ffcb79a",
+  "step 20 turn 21 1839a07f",
+  "step 30 turn 31 039ae03a",
+  "end turn 31 winner null 039ae03a",
+  "views bcbedc5d 99c16150 8f041095 f632e576 73413468 31c8b439 a0153211 ae03cedf"
  ],
  "numbers at the extremes": [
   "content 31b8c431",
   "start 4e165d66",
-  "step 10 turn 11 8f47a859",
-  "step 20 turn 21 257c2428",
-  "step 30 turn 31 2e68f4f2",
-  "end turn 31 winner null 2e68f4f2",
-  "views f1160511 2c8745b4 66fcf13d"
+  "step 10 turn 11 e3a9f66a",
+  "step 20 turn 21 c0b7b248",
+  "step 30 turn 31 cc7f643e",
+  "end turn 31 winner null cc7f643e",
+  "views 7b8f766d e7abe5d8 d6d044cb"
  ],
  "preset starter": [
-  "content 64da21b2",
-  "start 9d94d2bd",
-  "step 10 turn 4 1d8f9df0",
-  "step 20 turn 7 69c13a91",
-  "step 30 turn 11 ef1a9d1e",
-  "step 40 turn 14 12450a9e",
-  "step 50 turn 17 0c3bbe1f",
-  "step 60 turn 21 83ea1ac0",
-  "step 70 turn 24 5bff2e73",
-  "step 80 turn 27 8163cc87",
-  "step 90 turn 31 c886a6c5",
-  "step 100 turn 36 90a99b82",
-  "step 110 turn 41 649ec01e",
-  "step 120 turn 46 76010f58",
-  "step 130 turn 51 02a2bf04",
-  "step 140 turn 56 8fcc003e",
-  "end turn 56 winner 2 8fcc003e",
-  "views c01c440d 85ef4e82 4dd0b85d"
+  "content 067621d6",
+  "start 72eca973",
+  "step 10 turn 4 bd4b8aa3",
+  "step 20 turn 7 4c389e35",
+  "step 30 turn 11 ab4bbc7d",
+  "step 40 turn 14 62d107c6",
+  "step 50 turn 18 d8d3bd34",
+  "step 60 turn 23 c1ff25cc",
+  "step 70 turn 28 76a78431",
+  "step 80 turn 33 031564f8",
+  "step 90 turn 38 964de97b",
+  "step 100 turn 43 febf775f",
+  "end turn 46 winner 0 71d4c447",
+  "views c08a0e57 debf9d37 b6a3a04c"
  ],
  "preset schools": [
-  "content ce650e1c",
-  "start 52563c56",
-  "step 10 turn 4 d7d72703",
-  "step 20 turn 7 ba0d963b",
-  "step 30 turn 11 01adcf5c",
-  "step 40 turn 14 e38fc720",
-  "step 50 turn 17 83ecc813",
-  "step 60 turn 21 3480df62",
-  "step 70 turn 24 68dd08fd",
-  "step 80 turn 27 aeda9382",
-  "step 90 turn 31 5b1d9013",
-  "step 100 turn 34 224218c8",
-  "step 110 turn 37 c50a88a2",
-  "step 120 turn 41 d10018a6",
-  "step 130 turn 44 76360b46",
-  "step 140 turn 47 5f93bc23",
-  "step 150 turn 51 227b3847",
-  "step 160 turn 54 6500cf3f",
-  "step 170 turn 57 f045746d",
-  "step 180 turn 61 b9c524c1",
-  "end turn 61 winner null b9c524c1",
-  "views e0fbb111 6c586650 c82c6185"
+  "content e9745e78",
+  "start 36e6ead2",
+  "step 10 turn 4 162fddbf",
+  "step 20 turn 7 12db0087",
+  "step 30 turn 11 0cdb76a8",
+  "step 40 turn 14 71b27544",
+  "step 50 turn 17 bf92d5f4",
+  "step 60 turn 21 0b11cfb6",
+  "step 70 turn 24 9ba90c6f",
+  "step 80 turn 27 8233020a",
+  "step 90 turn 31 d18818eb",
+  "step 100 turn 34 c2b1ce13",
+  "step 110 turn 37 a66f735c",
+  "step 120 turn 41 9165883f",
+  "step 130 turn 44 95dbcdd2",
+  "step 140 turn 47 b3bbdd30",
+  "step 150 turn 52 2a9b1aa5",
+  "step 160 turn 57 9370fad4",
+  "end turn 61 winner null 9129a4be",
+  "views cc9535c2 38451251 a77d13f0"
  ],
  "preset classic": [
   "content 035a3317",
   "start c814750d",
-  "step 10 turn 11 51650372",
-  "step 20 turn 21 4bef5f80",
-  "step 30 turn 31 be62afea",
-  "step 40 turn 41 1a9ec91c",
-  "end turn 45 winner 0 3292ca3b",
-  "views 13fecb92 9d67bfdd 0b39c887"
+  "step 10 turn 11 422e3edf",
+  "step 20 turn 21 d78d28d2",
+  "step 30 turn 31 38b1e5c9",
+  "step 40 turn 41 d4c5c76e",
+  "end turn 48 winner 0 17766a2c",
+  "views 91e2b394 ace80943 2b977ebe"
  ],
  "preset civilization": [
   "content 2489d389",
@@ -183,7 +178,7 @@
   "step 350 turn 59 88299707",
   "step 360 turn 61 2237199a",
   "end turn 61 winner null 2237199a",
-  "views 5e657745 63c9a63f 17fe8aa6 20f390c3 5feb38a4 8833ab9f 20049590"
+  "views adaae63c 59b09262 8339ebd5 75c083c6 efa7523b e55abb52 4cc8f704"
  ],
  "preset civilization6": [
   "content bfff6d7a",
@@ -225,7 +220,7 @@
   "step 350 turn 59 7b4b98c3",
   "step 360 turn 61 0d746e93",
   "end turn 61 winner null 0d746e93",
-  "views 3f591fce bd89b977 19628317 f1e5694e dbacecd1 747446de 89e35221"
+  "views 79cab792 123f561e ba4e74c3 52e56b82 96c33efe 3083692d 77b5cc3a"
  ],
  "preset arcane": [
   "content 08222070",
@@ -254,45 +249,45 @@
  "preset wilds": [
   "content 1a184ccf",
   "start ac6b15da",
-  "step 10 turn 11 2d8a1177",
-  "step 20 turn 21 04486035",
-  "step 30 turn 31 4ccc741f",
-  "step 40 turn 41 fe294faa",
-  "step 50 turn 51 c2fe4c5a",
-  "end turn 53 winner 0 955091fd",
-  "views aafc9457 b8a6694e 3a612d84 817c405e"
+  "step 10 turn 11 d14d8c9d",
+  "step 20 turn 21 9b175598",
+  "step 30 turn 31 1f47c6b0",
+  "step 40 turn 41 79b3d00c",
+  "step 50 turn 51 0aac0f59",
+  "end turn 59 winner 1 37971b5e",
+  "views 806a89f8 2dcb1ae9 b311c91b 588a2ffb"
  ],
  "preset skirmish": [
   "content 5cace133",
   "start 92872cfb",
-  "step 10 turn 11 cf2bed79",
-  "step 20 turn 21 54ea0775",
-  "step 30 turn 31 72923cb1",
-  "step 40 turn 41 2f169f31",
-  "step 50 turn 51 f2022996",
-  "step 60 turn 61 31badeb0",
-  "end turn 61 winner null 31badeb0",
-  "views 10b7e61c b8de999a 189d8e19"
+  "step 10 turn 11 6cc7f25d",
+  "step 20 turn 21 4f8498d7",
+  "step 30 turn 31 86ba050c",
+  "step 40 turn 41 c68eb949",
+  "end turn 48 winner 1 cf1a5930",
+  "views be15376e fd1cd3d7 f3966dce"
  ],
  "preset draft": [
   "content 26a1e42a",
   "start 92babf1a",
-  "step 10 turn 11 e1220910",
-  "step 20 turn 21 8fb25981",
-  "end turn 26 winner 1 361a052b",
-  "views e46e6b96 bc380c09 43c8a7de e6e4f33b"
+  "step 10 turn 11 a4a62ed8",
+  "step 20 turn 21 9e2b74a7",
+  "step 30 turn 31 659e7fc2",
+  "step 40 turn 41 11d7d440",
+  "step 50 turn 51 be90fc62",
+  "end turn 52 winner 0 b495ae46",
+  "views d8aec206 b0ca3c31 0b689ab4 0ae0c41b"
  ],
  "preset chaos": [
   "content a6196bf6",
-  "start 6e16f84d",
-  "step 10 turn 11 eb7e0c30",
-  "step 20 turn 21 1fd7776e",
-  "step 30 turn 31 1f6e9658",
-  "step 40 turn 41 ac90e90b",
-  "step 50 turn 51 f0326449",
-  "step 60 turn 61 58333d75",
-  "end turn 61 winner null 58333d75",
-  "views d20a2297 644faee0 e4ba732a b65e2ed4 060c2579 dcf02f83 774dbbea 845946b3"
+  "start 75487cab",
+  "step 10 turn 11 3e609f74",
+  "step 20 turn 21 bc43000f",
+  "step 30 turn 31 62064967",
+  "step 40 turn 41 65d45ea0",
+  "step 50 turn 51 2e93bcdd",
+  "end turn 57 winner 2 bd1d01c6",
+  "views c9568678 e0d8f6df f877345d fbe31e2a b28e6c69 30b55e85 6e1f28b0 8058ff1a"
  ],
  "mix 1": [
   "content be75188b",
@@ -304,31 +299,31 @@
  "mix 2": [
   "content 427cee47",
   "start 0211a52e",
-  "step 10 turn 11 934fa0d4",
-  "step 20 turn 21 4cfdb499",
-  "end turn 26 winner null c884e015",
-  "views bb833b26 a9e50eb8 92f63e6e a6db4de7 8c23b7b8 9f34d844 d45abb66"
+  "step 10 turn 11 aefc1c4a",
+  "step 20 turn 21 601f6192",
+  "end turn 26 winner null 1d05a546",
+  "views 61eed736 e88a9128 be59e182 66ba1af4 161d1589 0ba45e91 51fb322d"
  ],
  "mix 3": [
   "content c9f5ca2b",
   "start 23f54f75",
-  "step 10 turn 2 9d4791f9",
-  "step 20 turn 4 ac0263c5",
-  "step 30 turn 6 b348f541",
-  "step 40 turn 7 b2420809",
-  "step 50 turn 9 f56e2837",
-  "step 60 turn 11 398e11c3",
-  "step 70 turn 12 992d808b",
-  "step 80 turn 14 d2611edd",
-  "step 90 turn 16 c6bce434",
-  "step 100 turn 17 023c9c49",
-  "step 110 turn 19 31c5c916",
-  "step 120 turn 21 2a0a4e51",
-  "step 130 turn 22 7a749711",
-  "step 140 turn 24 24abd034",
-  "step 150 turn 26 5fe1f0cf",
-  "end turn 26 winner null 5fe1f0cf",
-  "views cf46793f d392048e 05fadffd 4336a9e8 bd0593a3 a818a643 8cf1d516"
+  "step 10 turn 2 5774b669",
+  "step 20 turn 4 7d6f9b59",
+  "step 30 turn 6 fe957340",
+  "step 40 turn 7 812b494f",
+  "step 50 turn 9 fe47cc75",
+  "step 60 turn 11 779d03c8",
+  "step 70 turn 12 975c0925",
+  "step 80 turn 14 84d4c8dc",
+  "step 90 turn 16 fadfa513",
+  "step 100 turn 17 510610e3",
+  "step 110 turn 19 ef259cb7",
+  "step 120 turn 21 1ff0de19",
+  "step 130 turn 22 8c07938f",
+  "step 140 turn 24 2b5b54ff",
+  "step 150 turn 26 572ab6ce",
+  "end turn 26 winner null 572ab6ce",
+  "views 38840d71 98a2fe2d f50e7d55 cb747662 32eddd75 be3f4e6c b39079a4"
  ],
  "mix 4": [
   "content 051b3422",
@@ -346,42 +341,43 @@
   "step 110 turn 23 bfeade12",
   "step 120 turn 25 56134462",
   "end turn 26 winner null 6c839ce9",
-  "views cb7fd60b 4e7c4278 69170c06 870ebc66 b6d079e7"
+  "views 20d4b59f d6657a87 fbeb5916 3dec3fec a622d14d"
  ],
  "mix 5": [
   "content be420d4e",
   "start 7d94099d",
-  "step 10 turn 11 11da3414",
-  "step 20 turn 21 69dd5f17",
-  "end turn 26 winner null b9b57768",
-  "views 026bfe47 9a1ff6a9 ab6a97ff 74f75f9a 0ec719f2 f9c645e7 3377b322"
+  "step 10 turn 11 aee70b41",
+  "step 20 turn 21 fc72ff01",
+  "end turn 26 winner null 781b1c20",
+  "views b745bcf9 e91bd27f 5c70ee65 6d831e78 8b20c57a 504764b9 6ee46ed0"
  ],
  "mix 6": [
   "content 46ef6489",
   "start c8140d93",
-  "step 10 turn 4 616337c7",
-  "step 20 turn 7 af30dfda",
-  "step 30 turn 11 19255d86",
-  "step 40 turn 14 f9a67d95",
-  "step 50 turn 17 e1c38d68",
-  "step 60 turn 21 4508ef96",
-  "step 70 turn 24 b8f9b0de",
-  "end turn 26 winner null 20b1b28a",
-  "views ceb1008b 91811d04 c758d712 c0df75cd"
+  "step 10 turn 4 61c2c56f",
+  "step 20 turn 7 833b3518",
+  "step 30 turn 11 f67affad",
+  "step 40 turn 14 ba7b17a2",
+  "step 50 turn 17 da5f56ff",
+  "step 60 turn 21 825786a6",
+  "step 70 turn 24 6bb9ff5a",
+  "end turn 26 winner null 66f54a4d",
+  "views 5da4ffff bd82180b 6faff41f 414f4e69"
  ],
  "mix 7": [
   "content 1d554978",
   "start 4a165547",
-  "step 10 turn 11 ee9c6178",
-  "end turn 20 winner 0 03a3076d",
-  "views d9c54e55 ed3c82d6 303c59a3 14a478e6 b06f22a2 a3c4a65b c3eac55a 70b6ccb2"
+  "step 10 turn 11 68c97e3f",
+  "step 20 turn 21 ea437d02",
+  "end turn 26 winner 2 a28b4288",
+  "views ac4b1411 7b97cffc e99f4348 cdd6757a 51aac627 05a6c93a d49ca826 f3d7f73f"
  ],
  "mix 8": [
   "content ffd05bbb",
   "start c76852ef",
-  "step 10 turn 11 80012e56",
-  "end turn 14 winner 1 77aa9864",
-  "views d7a6f7a0 0cd805ab e8ee9929 1249145f d7125822 69cfe9c0"
+  "step 10 turn 11 381f0c60",
+  "end turn 14 winner 1 87a67224",
+  "views b04aba43 e9400a7a 4445c95f 686d73b0 159b215a d1976e84"
  ],
  "mix 9": [
   "content 35a92922",
@@ -394,37 +390,38 @@
  "mix 10": [
   "content 8c1bf9a2",
   "start 26ed0401",
-  "step 10 turn 4 6d102f79",
-  "step 20 turn 7 71c52c3a",
-  "step 30 turn 11 3c3d0f58",
-  "step 40 turn 14 150b6f69",
-  "step 50 turn 17 fd34707d",
-  "step 60 turn 21 48e9442c",
-  "end turn 22 winner 2 209caf92",
-  "views 0fa4535f 09fa5598 26107c92 c9d0128f"
+  "step 10 turn 4 bed70aab",
+  "step 20 turn 7 e794dd74",
+  "step 30 turn 11 07278ca9",
+  "step 40 turn 14 d7e93341",
+  "step 50 turn 17 c0c97761",
+  "step 60 turn 21 d0f96814",
+  "end turn 23 winner 2 06667857",
+  "views 3944e91e 1bfb4679 ed80c988 383b24f3"
  ],
  "mix 11": [
   "content 8837d8c9",
   "start add6009e",
-  "step 10 turn 4 7e3d0e2a",
-  "step 20 turn 7 c9ec5f27",
-  "step 30 turn 11 275a5f48",
-  "step 40 turn 14 3c4decb5",
-  "step 50 turn 17 741aabd5",
-  "step 60 turn 21 28fb7c99",
-  "step 70 turn 24 a40af7da",
-  "end turn 26 winner null 95eb39eb",
-  "views 7a6aa695 d8d4ac41 5b12ee33 17625fc3"
+  "step 10 turn 4 525212a3",
+  "step 20 turn 7 7c85a441",
+  "step 30 turn 11 d1f4b8b1",
+  "step 40 turn 14 0bddbb3d",
+  "step 50 turn 17 2f3e8c0c",
+  "step 60 turn 21 4be323c7",
+  "step 70 turn 24 c154d57f",
+  "end turn 26 winner null aca63bb2",
+  "views b3c753a1 07d625b3 dbbd3207 17625fc3"
  ],
  "mix 12": [
   "content 4420fb3e",
   "start f7a8d742",
-  "step 10 turn 4 3f924360",
-  "step 20 turn 7 6c7aa229",
-  "step 30 turn 11 11778502",
-  "step 40 turn 14 2cd4efed",
-  "end turn 16 winner 1 cbcc28ba",
-  "views 25f6028b 0986663c 08ce96dc 239069c9"
+  "step 10 turn 4 6037b95e",
+  "step 20 turn 7 fc939049",
+  "step 30 turn 11 72e7ee00",
+  "step 40 turn 14 967144a7",
+  "step 50 turn 17 9fdaa755",
+  "end turn 18 winner 1 6a8f18d4",
+  "views 7c120dde 481ce485 0dec325e 33ef2989"
  ],
  "dense mix 1": [
   "content ddbf0b3b",
@@ -445,14 +442,14 @@
   "step 140 turn 21 2733c6f0",
   "step 150 turn 22 38a3329f",
   "end turn 22 winner null 38a3329f",
-  "views 597dd2ef 718d5a74 28c52ef1 c03725ef 589b7718 35eaef4e 9673ec0c f519a442"
+  "views f11da81a 630feb9f d22e87d7 472d5b86 923c62ff 6a695ec5 492acf73 003675a7"
  ],
  "dense mix 2": [
   "content 5c712333",
   "start eab5c5fa",
   "step 10 turn 11 51b7dc42",
   "end turn 17 winner 1 8d128c31",
-  "views a721e1da 5ac192fa 053a3783 262bf102 92bf6c48 d2b1fae4 1ecf44ac 99d4c97c"
+  "views 10cfb805 a5472ea5 0cd541cd 262bf102 157f2479 b3e2f375 7257b57d a13d7e4d"
  ],
  "dense mix 3": [
   "content 1c398d7e",
@@ -473,7 +470,7 @@
   "step 140 turn 21 795bbe1b",
   "step 150 turn 22 d1af5ee5",
   "end turn 22 winner null d1af5ee5",
-  "views 207ed3a5 4883b74f 36003537 185dba52 0249d320 946c1e15 aec6015f db04d4b7"
+  "views a00f93a6 a6df744c c621278c a11d32b3 2215b42b b26a280c 8626f0aa f153b6dc"
  ],
  "dense mix 4": [
   "content 6bc83654",
@@ -482,7 +479,7 @@
   "step 20 turn 7 96925619",
   "step 30 turn 11 5e8b1590",
   "end turn 14 winner 0 2362e553",
-  "views c5bc6ed2 d0244e44 b1a2b4b1 ab8ed982"
+  "views ea2da84a af0d23d4 8dba4947 ee765fb4"
  ],
  "dense mix 5": [
   "content 76e49db8",
@@ -494,7 +491,7 @@
   "step 50 turn 17 f89bf735",
   "step 60 turn 21 60c9171e",
   "end turn 21 winner 1 60c9171e",
-  "views 7efbe809 92171c49 c1962d32 5a991642"
+  "views 61ad35e2 948dd11d 6fe24150 1d188743"
  ],
  "dense mix 6": [
   "content c224a6dc",
@@ -514,6 +511,6 @@
   "step 130 turn 19 b99f06f7",
   "step 140 turn 21 6eeb3dfd",
   "end turn 22 winner 1 10c798b6",
-  "views 3a5dede1 52096c01 82f035d3 c3d9b1d2 55f6f7e6 faaf4198 3fd502a5 031cf300"
+  "views 0a2da488 a46c4446 4ea05dfc c3d9b1d2 1ca86967 14edeb04 931eb99f 8cf5609d"
  ]
 }

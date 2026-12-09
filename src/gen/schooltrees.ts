@@ -1,6 +1,6 @@
 // Holy, Death and Nature (a Prebuilt skill, option schoolTrees): the knowledge tree goes, and three hand-made trees
 // take its place, each researched with its own power (Holy, Death, Nature). Cities make none of the three: the Schools
-// (which any city can build from the start, each +2 of all three), the Temple, Church, Moonwell, Priests and Necromancy
+// (which any city can build from the start, each +2 of its own), the Temple, Church, Moonwell, Priests and Necromancy
 // do. Every number below is as Ivan wrote it: production costs, Food, speed, dice faces and research costs (exact).
 //
 // To change the trees, edit the lists below. A unit: name, its dice, speed, production and Food; `range` and `shot`
@@ -56,9 +56,9 @@ export interface SchoolBuilding {
   food?: number;
 }
 export const SCHOOL_BUILDINGS: SchoolBuilding[] = [
-  { id: 'hdnSchoolNature', name: 'School of Nature', cost: 8, basic: true, power: { holy: 2, death: 2, nature: 2 } },
-  { id: 'hdnSchoolDeath', name: 'School of Death', cost: 8, basic: true, power: { holy: 2, death: 2, nature: 2 } },
-  { id: 'hdnSchoolHoly', name: 'School of Holy', cost: 8, basic: true, power: { holy: 2, death: 2, nature: 2 } },
+  { id: 'hdnSchoolNature', name: 'School of Nature', cost: 8, basic: true, power: { nature: 2 } },
+  { id: 'hdnSchoolDeath', name: 'School of Death', cost: 8, basic: true, power: { death: 2 } },
+  { id: 'hdnSchoolHoly', name: 'School of Holy', cost: 8, basic: true, power: { holy: 2 } },
   { id: 'hdnLivingWall', name: 'Living Wall', cost: 8 },
   { id: 'hdnMoonwell', name: 'Moonwell', cost: 6, power: { nature: 3 } },
   { id: 'hdnBoneFactory', name: 'Bone Factory', cost: 10 },

@@ -57,7 +57,7 @@ describe('Holy, Death and Nature', () => {
     expect(buildable).toEqual(['School of Death', 'School of Holy', 'School of Nature']);
     expect(Object.keys(s.content.units).filter(u => canBuildUnit(s, p, u))).toEqual([s.content.settler]);
     build(s, 0, 'School of Death');
-    for (const t of ['holy', 'death', 'nature']) expect(power(s, 0, t)).toBe(2);
+    for (const t of ['holy', 'death', 'nature']) expect(power(s, 0, t)).toBe(t === 'death' ? 2 : 0);
     const v = viewFor(s, 0);
     expect(v.noKnowledge).toBe(true);
     expect(v.lanes.map(l => l.name)).toEqual(['Holy', 'Death', 'Nature']);
