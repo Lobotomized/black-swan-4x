@@ -43,7 +43,7 @@ export const SCHOOL_UNITS: SchoolUnit[] = [
   // Holy
   { id: 'hdnCrusader', name: 'Crusader', attack: [2, 3, 4, 5], defense: [2, 3, 4, 5], mv: 2, cost: 8, food: 1 },
   { id: 'hdnPriest', name: 'Priest', attack: [1, 2, 3], defense: [1, 2, 3], mv: 4, cost: 6, food: 1, power: { tree: 'holy', amount: 1 } },
-  { id: 'hdnAngel', name: 'Angel', attack: [8, 10, 12], defense: [4, 5, 6], mv: 5, cost: 20, food: 3 },
+  { id: 'hdnAngel', name: 'Angel', attack: [8, 10, 12], defense: [4, 5, 6], mv: 5, cost: 25, food: 3 },
 ];
 
 export interface SchoolBuilding {
