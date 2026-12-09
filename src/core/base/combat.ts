@@ -50,9 +50,10 @@ export function roll(state: GameState, die: Die, penalty = 0): Roll {
   return { face: die[index], index, value: Math.max(0, die[index].value - penalty) };
 }
 /** One combatant's roll with this fight's modifiers: swapped dice, rerolls, exploding top faces. */
-export function combatRoll(state: GameState, u: Unit, kind: DieKind, flags: CombatFlags): Roll & { die: DieKind } {
+export function combatRoll(state: GameState, u: Unit, kind: DieKind, flags: CombatFlags, own?: Die): Roll & { die: DieKind } {
   const d: DieKind = dieKind(state, flags.swapDice.has(u.id) ? (kind === 'attack' ? 'defense' : 'attack') : kind);
-  const die = dieOfKind(u, d), pen = elementPenalty(state, u);
+  // (own: a die of its own for this roll, such as a shooter's Ranged die)
+  const die = own ?? dieOfKind(u, d), pen = elementPenalty(state, u);
   let r = roll(state, die, pen);
   const keep = flags.reroll.get(u.id);
   if (keep) { const r2 = roll(state, die, pen); if (keep === 'best' ? r2.value > r.value : r2.value < r.value) r = r2; }
@@ -331,6 +332,8 @@ export function strike(state: GameState, a: Unit, b: Unit) {
  * strikes back: a miss costs the shooter nothing. A hit wounds (health battles) or destroys a unit, and wears
  * down a city (health) or cracks a wall face; a shot never takes a city.
  */
+/** Holy, Death and Nature: a shooter with a Ranged die of its own rolls it to shoot (the others roll their Attack die). */
+export const shotDie = (state: GameState, u: Unit): Die | undefined => state.content.units[u.type]?.shot;
 export function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit, fromCity?: City) {
   const pa = state.players[pid];
   const who = shooter ? `${state.content.units[shooter.type].name} (${pa.name})` : `${fromCity!.name} (${pa.name})`;
@@ -344,8 +347,9 @@ export function rangedShot(state: GameState, pid: number, tile: number, shooter?
     if (shooter) {
       fire(state, 'combatStart', { player: pid, unit: shooter, enemy: target, combat: flags, depth: 0 });
       if (!state.units[shooter.id] || !state.units[target.id]) return;
-      ra = combatRoll(state, shooter, 'attack', flags);
-      seeFace(state, pb, shooter, 'attack', ra.index); seeFace(state, pa, shooter, 'attack', ra.index);
+      const shot = shotDie(state, shooter);
+      ra = combatRoll(state, shooter, 'attack', flags, shot);
+      if (!shot) { seeFace(state, pb, shooter, 'attack', ra.index); seeFace(state, pa, shooter, 'attack', ra.index); }
     } else ra = roll(state, fromCity!.defense);
     const rb = combatRoll(state, target, 'defense', flags);
     seeFace(state, pa, target, rb.die, rb.index); seeFace(state, pb, target, rb.die, rb.index);
@@ -391,11 +395,11 @@ export function rangedShot(state: GameState, pid: number, tile: number, shooter?
   if (shooter) acted(state, shooter);
   gainXp(state, shooter, 2);
   const pd = state.players[city.owner];
-  const ra = shooter ? roll(state, shooter.attack, elementPenalty(state, shooter)) : roll(state, fromCity!.defense);
+  const ra = shooter ? roll(state, shotDie(state, shooter) ?? shooter.attack, elementPenalty(state, shooter)) : roll(state, fromCity!.defense);
   if (shooter) ra.value += breachOf(state, shooter);
   const vs = shooter && !civCombatOn(state) ? diceVs(state, ra, shooter.type, 'city') : '';
   const rd = roll(state, city.defense);
-  if (shooter) { seeFace(state, pd, shooter, 'attack', ra.index); if (!pd.seenUnitTypes.includes(shooter.type)) pd.seenUnitTypes.push(shooter.type); }
+  if (shooter) { if (!shotDie(state, shooter)) seeFace(state, pd, shooter, 'attack', ra.index); if (!pd.seenUnitTypes.includes(shooter.type)) pd.seenUnitTypes.push(shooter.type); }
   if (civCombatOn(state)) {
     const sA = shooter ? civStrength(state, shooter, shooter.attack, ra) * civVs(state, shooter.type, 'city') : cityStrength(state, fromCity!), dmg = civDamage(state, sA, cityStrength(state, city)).toDef;
     city.hp = Math.max(1, cityHp(state, city) - dmg);

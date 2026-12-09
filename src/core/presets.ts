@@ -27,6 +27,13 @@ export const PRESETS: Preset[] = [
     tree: 'starter',
   },
   {
+    id: 'schools', name: 'Holy, Death and Nature',
+    blurb: 'The Starter game with the knowledge tree taken away: three hand-made trees instead, Holy, Death and Nature, each researched with its own power on the visible tree. Cities make none of it and defend with a 3-4-5-6 die; any city can build the Schools of Holy, Death and Nature from the start (each +2 Holy, +2 Death and +2 Nature) and the Settler. Turn by turn with moves at once, Food and fog of war, simple dice battles with ranged attacks, and Conquest the way to win.',
+    mechanics: { ranged: true, sequential: true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true },
+    settings: { mapSize: 1, foodPerCity: 0, foodPerDeposit: 2 },
+    tree: 'schools',
+  },
+  {
     id: 'classic', name: 'Classic',
     blurb: 'The game as it began: a hidden knowledge tree found by pondering, everyone moving at once, dice battles without health.',
     mechanics: { openTree: false, science: false, sequential: false, realtime: false, health: false },

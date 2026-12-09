@@ -78,7 +78,7 @@ export function laneV(l: UILane = ui.uiLane): Pick<PlayerView, 'ponder' | 'resea
   return { ponder: lv.ponder, research: lv.research, atlas: lv.atlas, barren: lv.barren, name: lv.name, mark: lv.mark, unit: lv.unit, color: lv.color, gather: lv.gather };
 }
 /** The trees in this match. */
-export const lanesHere = (): UILane[] => ['knowledge', ...(ui.view?.lanes ?? []).map(l => l.id)];
+export const lanesHere = (): UILane[] => [...(ui.view?.noKnowledge ? [] : ['knowledge']), ...(ui.view?.lanes ?? []).map(l => l.id)];
 /** A tree's topic, or (Science) its goal. */
 export function topicOf(l: UILane): Topic { const lv = laneV(l), ch = choicesOf(l); return lv.research ? ch.research ?? lv.research.target : ch.ponder ?? lv.ponder.topic; }
 /** Civics: the options picked this turn (decision id → option) */

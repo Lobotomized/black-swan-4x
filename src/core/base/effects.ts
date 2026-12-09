@@ -196,6 +196,7 @@ export function applyToUnitDice(state: GameState, u: Unit, a: Action, ctx: Ctx) 
       break;
     }
     case 'curseFace': addFace(dieOfKind(u, dieKind(state, a.die)), { value: 1, until: a.turns > 0 ? state.turn + a.turns : undefined }); break;
+    case 'shiftFaces': for (const d of [u.attack, u.defense]) for (const f of d) f.value = Math.max(0, Math.min(MAX_FACE, f.value + a.amount)); break;
     case 'growDie': {
       const d = dieOfKind(u, dieKind(state, a.die));
       const mid = [...d].sort((x, y) => x.value - y.value)[Math.floor(d.length / 2)].value;

@@ -6,7 +6,7 @@ import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyO
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, foundSiteProblem, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, civFoodOn, civSupply, civRoadsOn, roadProblem, ROAD_WORKS, ROAD_COST, RAIL_COST, civWorkerActionsOn, clearingAt, builderChargesOn, chargesLeft, boostsOn, boostView, governorsOn, governorsView, agesOn, ageView, alliancesOn, civ6DiploView, grievancesOn, emergenciesOn, envoysOn, freeEnvoys, envoysAt, envoyProblem, ENVOY_EVERY, clearProblem, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
-  civWorkAt, seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, borderGrowthOn, borderNeed, borderCulture, minorWarProblem, atWar, cityStatesOn, GOLD_PER_INFLUENCE, FRIEND_AT, ALLY_AT, minorGiftKind, influenceOf, standing, religionOn, CONVERT_AT, faithIncome, PANTHEON_COST, FOUND_COST, MISSION_COST, giftsOpen, GIFT_WORDS, faithProblem, religionsFounded, maxReligions, followersOf, greatPeopleOn, greatRates, greatNeed, GREAT_NAMES, greatText, workersOn, workerProblem, routeYield, TRADE_COST, tradeCost, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, civDeficitOn, DEBT_TURNS, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, treeOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
+  civWorkAt, seasonsOn, currentSeason, seasonTurnsLeft, seasonLength, wondersOn, wonderCity, policiesOn, policyProblem, civicsOn, openCivics, poleEffects, ponderOdds, strategicOn, strategicSlots, unitShortfall, charactersOn, rulerOf, heirOf, lineOf, characterAge, supportOn, isSupport, escortsOf, housingOn, amenitiesOn, happinessOn, happinessOf, tradeRoutesOn, routeTargets, borderGrowthOn, borderNeed, borderCulture, minorWarProblem, atWar, cityStatesOn, GOLD_PER_INFLUENCE, FRIEND_AT, ALLY_AT, minorGiftKind, influenceOf, standing, religionOn, CONVERT_AT, faithIncome, PANTHEON_COST, FOUND_COST, MISSION_COST, giftsOpen, GIFT_WORDS, faithProblem, religionsFounded, maxReligions, followersOf, greatPeopleOn, greatRates, greatNeed, GREAT_NAMES, greatText, workersOn, workerProblem, routeYield, TRADE_COST, tradeCost, TRADE_TURNS, happinessProduction, goldenNeed, inGoldenAge, cityHousing, cityAmenities, growthShare, MOOD_PRODUCTION, goldOn, goldBreakdown, civDeficitOn, DEBT_TURNS, buyPrice, buyProblem, buyableTiles, governmentsOn, governmentProblem, slotsOf, charterSlots, lanesOf, currentLane, schoolTreesOn, treeOf, withLane, techLane, laneOf, lanePower, topicUseful, inLane, policyCost, cultureBreakdown, adoptedCount, strictOrderOn, knowledgeNeeds, worksOn, neighbourhoodOn, workAt, canBuildWork, workSiteProblem, cityExtras, landCity,
   anyDiplomacy, dealProblem, dealText, civPactsOn, PACT_KINDS, PACT_NAME, pactBetween, pactProblem, researchAgreementCost, diploOn, healthOn, unitHp, maxHp, cityHp, cityMaxHp, sequentialOn, activePlayer, movesLeftNow,
 } from './engine';
 import type { GridSpec } from './grid';
@@ -24,6 +24,8 @@ export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: 
 export interface ViewUnitType {
   id: string; name: string; movement: number; canFound: boolean; canWork?: boolean; ponderPower: number; domain: Domain; home?: 'land' | 'water';
   attack: (ViewFace | null)[]; defense: (ViewFace | null)[]; effects: string[]; tags: string[]; sigil: number; tier: number;
+  /** Holy, Death and Nature: the die it rolls when it shoots (absent: its Attack die) */
+  shot?: (ViewFace | null)[];
   /** its class, which gives its token its outline on the map (visual only) */
   cls: UnitClass;
   /** true when this player can build it (full stats known) */
@@ -329,6 +331,8 @@ export interface PlayerView {
   wonders: null | { id: string; name: string; city?: string; owner?: number }[];
   /** Three trees: the Culture and Magic trees in play (empty when off), each with the Knowledge tree's parts */
   lanes: LaneView[];
+  /** Holy, Death and Nature: there is no Knowledge tree (its chip, button and tab are hidden) */
+  noKnowledge?: boolean;
 
   /** Social policies (null when off): your culture, what the next adoption costs, and every branch */
   policies: null | {
@@ -457,6 +461,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       effects: abilities, tags: d.tags, sigil: d.sigil, tier: d.tier, cls: unitClassOf(c, d), known: own,
       cost: own ? d.cost : undefined, resources: own ? d.resources : undefined, food: foodOn(state) ? d.food : 0,
     };
+    if (d.shot) vt.shot = viewDie(d.shot, undefined, true, canSee);
     const bonuses = civUnitText(state, d);
     if (bonuses.length) vt.bonuses = bonuses;
     const cn = civClassName(d);
@@ -795,6 +800,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     ...(grievancesOn(state) || alliancesOn(state) || emergenciesOn(state) ? { civ6Diplo: civ6DiploView(state, p) } : {}),
     dynasty: charactersOn(state) && rulerOf(state, p) ? dynastyView(state, p) : null,
     lanes: lanesOf(state).slice(1).map(l => laneView(state, p, l)),
+    ...(schoolTreesOn(state) ? { noKnowledge: true } : {}),
     ...(actionPointsOn(state) ? { ap: actionPoints(state, p) } : {}),
     season: seasonsOn(state) ? { name: currentSeason(state), turnsLeft: seasonTurnsLeft(state), length: seasonLength(state) } : null,
     wonders: wondersOn(state) ? Object.values(c.buildings).filter(b => b.wonder && !b.natural).flatMap(b => {
@@ -1024,7 +1030,8 @@ function researchView(state: GameState, p: PlayerState): NonNullable<PlayerView[
   const step = researchStep(state, p);
   return {
     target: r.target, targetLabel: label(r.target), step, stepLabel: label(step), progress: r.progress, cost: step ? researchCost(state, p, step) : 0,
-    power: ponderPowerOf(state, p),
+    // (a tree besides Knowledge: its own power)
+    power: currentLane() === 'knowledge' ? ponderPowerOf(state, p) : lanePower(state, p, currentLane()).total,
     path: researchRoute(state, p, r.target),
     refinements: refinements(state, p).map(id => { const t = techFor(state.content, id.split(':').slice(1, -1).join(':'), Number(id.split(':').pop()))!; return { id, name: t.name, text: t.text, cost: researchCost(state, p, id) }; }),
   };

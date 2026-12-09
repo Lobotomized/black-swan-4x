@@ -205,6 +205,8 @@ export function canBuildUnit(state: GameState, p: PlayerState, unitId: string) {
   return unitId === c.settler || isBasicUnit(state, unitId) || (!!c.units[unitId]?.canWork && workersOn(state)) || p.known.some(k => c.knowledge[k].unlocks.unit === unitId);
 }
 export function canBuildBuilding(state: GameState, p: PlayerState, bId: string) {
+  // Holy, Death and Nature: the Schools need no discovery
+  if (state.content.buildings[bId]?.basic) return true;
   return p.known.some(k => state.content.knowledge[k].unlocks.building === bId);
 }
 export function knownResources(state: GameState, p: PlayerState): string[] {

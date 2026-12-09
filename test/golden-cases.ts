@@ -34,7 +34,7 @@ function mixes(n: number, p: number, seed: number): M[] {
 }
 
 /** the presets in the order they were added: a preset's golden seed is 200 + its place here */
-const PRESET_SEEDS = ['classic', 'civilization', 'arcane', 'dynasty', 'wilds', 'skirmish', 'draft', 'chaos', 'civilization6'];
+const PRESET_SEEDS = ['classic', 'civilization', 'arcane', 'dynasty', 'wilds', 'skirmish', 'draft', 'chaos', 'civilization6', 'schools'];
 
 export interface Case { name: string; opts: Omit<NewGameOptions, 'players'>; players: number; turns: number; human?: boolean }
 export const cases: Case[] = [

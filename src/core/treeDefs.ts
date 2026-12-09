@@ -78,7 +78,7 @@ export const newTreeId = (n: number) => `s${n}`;
 /** A skill tree added on the start menu, as a tree of the match. */
 export function newTreeDef(t: SkillTree, n: number): TreeDef {
   return {
-    id: t.id, name: t.name, mark: NEW_MARKS[n % NEW_MARKS.length], unit: t.name.toLowerCase(), color: NEW_COLORS[n % NEW_COLORS.length], ...(t.gather ? { gather: t.gather } : {}),
+    id: t.id, name: t.name, mark: t.mark ?? NEW_MARKS[n % NEW_MARKS.length], unit: t.name.toLowerCase(), color: t.color ?? NEW_COLORS[n % NEW_COLORS.length], ...(t.gather ? { gather: t.gather } : {}),
     power: 'treePower', prefix: `${t.id}_`, seed: `tree:${t.id}`, nouns: NEW_NOUNS, buildingNouns: NEW_BUILDING_NOUNS,
     theme: ['treePower', 'ponderPower', 'cityDefense', 'sight', 'prolong', 'acclaim', 'eureka'], skill: t,
   };

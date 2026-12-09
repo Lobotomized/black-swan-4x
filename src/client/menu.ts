@@ -79,7 +79,7 @@ export function applyPreset(p: ModePreset) {
   localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); saveSetup();
 }
 /** Switches the menu sets through the skill trees and their lists, not as rows of their own. */
-const TREE_SWITCHES: (keyof Mechanics)[] = ['cultureTree', 'magicTree', 'civTech', 'civTree', 'civ6Tree', 'starterTree'];
+const TREE_SWITCHES: (keyof Mechanics)[] = ['cultureTree', 'magicTree', 'civTech', 'civTree', 'civ6Tree', 'starterTree', 'schoolTrees'];
 export function setPrebuilt(v: string) { ui.prebuilt = v; localStorage.setItem(PREBUILT_KEY, v); }
 export function prebuiltRow(): string {
   const opts: [string, string, string][] = [['generated', 'Generated', 'A new tree every match, made from the seed (the standard).'], ...TREE_BLUEPRINTS.map(b => [b.id, b.name, b.blurb] as [string, string, string]), ['random', 'Random', 'Any of these, chosen when the match starts.']];

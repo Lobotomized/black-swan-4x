@@ -114,7 +114,7 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
   if (unit?.penalty) h += `<p class="warn">Out of its element here: −${unit.penalty} on every face.</p>`;
   // One Power die: one die, rolled to attack and to defend
   if (v.mechanics.onePower) h += `<h3>Power die <span class="dsz">${attack.length} faces</span></h3>${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp)}`;
-  else h += `<h3>Attack die <span class="dsz">${attack.length} faces</span></h3>${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp)}<h3>Defense die <span class="dsz">${defense.length} faces</span></h3>${diceRow(v, defense, mine ? t.base?.defense : undefined, lastUp)}`;
+  else h += `<h3>Attack die <span class="dsz">${attack.length} faces</span></h3>${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp)}<h3>Defense die <span class="dsz">${defense.length} faces</span></h3>${diceRow(v, defense, mine ? t.base?.defense : undefined, lastUp)}${t.shot ? `<h3>Ranged die <span class="dsz">${t.shot.length} faces</span></h3>${diceRow(v, t.shot, undefined, lastUp)}` : ''}`;
   const faceEffects = [...attack, ...defense].filter(f => f?.effect).map(f => f!.effect!);
   const abil = [...t.effects, ...new Set(faceEffects)].filter(e => v.effects[e]);
   if (abil.length) h += `<h3>Abilities</h3><ul class="abilities">${abil.map(e => `<li>${esc(effectText(v, e))}${v.effects[e].gatedBy.length ? ` <span class="gate">revealed by ${esc(v.effects[e].gatedBy.map(k => v.knowledge.find(x => x.id === k)?.name ?? '').filter(Boolean).join(', '))}</span>` : ''}</li>`).join('')}</ul>`;

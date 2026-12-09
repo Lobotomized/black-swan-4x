@@ -9,6 +9,7 @@ import { defineMechanic } from '../rules';
 import { KNOWLEDGE_TREE, type TreeDef, matchTrees } from '../treeDefs';
 import { CITY_YIELD_SHARE, type Action, type GameState, type KnowledgeDef, type Lane, type PlayerState, type Topic } from '../types';
 import { paceMul } from '../mech/tradeRoutes';
+import { bonusTreePower } from '../mech/treeBonuses';
 
 // ---------------------------------------------------------------- Trees
 // Every tree besides Knowledge (Culture, Magic, ... one entry each in TREE_DEFS) is knowledge of its own
@@ -64,13 +65,15 @@ export function topicUseful(state: GameState, p: PlayerState, topic: Topic): boo
 }
 /** Skill trees: what every city gives a tree each turn (1, or the start menu's share of a first-tier discovery's cost). */
 export function perCity(state: GameState, t: TreeDef | undefined): number {
+  if (t?.skill?.cityPower !== undefined) return t.skill.cityPower;
   return t?.skill?.cityYield ? Math.max(1, Math.round(TIER_COST[1] * paceMul(state) * CITY_YIELD_SHARE[t.skill.cityYield])) : 1;
 }
 /** A tree's power per turn: every city makes 1 (or what the start menu set), and buildings, units and abilities with its power effect (such as 'mana') add more. */
 export function powerBreakdown(state: GameState, p: PlayerState, kind: Action['kind'], tree?: TreeDef): { total: number; parts: CulturePart[] } {
   const parts: CulturePart[] = [];
   const cities = citiesOf(state, p.id), each = perCity(state, tree);
-  if (cities.length) parts.push({ label: `${cities.length} ${cities.length === 1 ? 'city' : 'cities'}${each > 1 ? ` × ${each}` : ''}`, amount: cities.length * each });
+  // (Holy, Death and Nature: cities make none, and say nothing)
+  if (cities.length && each > 0) parts.push({ label: `${cities.length} ${cities.length === 1 ? 'city' : 'cities'}${each > 1 ? ` × ${each}` : ''}`, amount: cities.length * each });
   const group = new Map<string, number>();
   const addG = (label: string, n: number) => { if (n) group.set(label, (group.get(label) ?? 0) + n); };
   const amount = (a: Action) => a.kind !== kind || (a.kind === 'treePower' && a.tree !== tree?.id) ? 0 : 'amount' in a && typeof a.amount === 'number' ? a.amount : 0;
@@ -78,6 +81,8 @@ export function powerBreakdown(state: GameState, p: PlayerState, kind: Action['k
   for (const e of FOOD_PASSIVE(state, p.globalEffects, kind)) addG(e.name, amount(e.action));
   // a skill tree's power also comes from units that make it
   if (kind === 'treePower') for (const u of Object.values(state.units)) if (u.owner === p.id) { const d = state.content.units[u.type]; if (d) for (const e of FOOD_PASSIVE(state, d.effects, kind)) addG(d.name, amount(e.action)); }
+  // a skill tree's power from tech bonuses (Holy, Death and Nature: Necromancy)
+  if (kind === 'treePower' && tree) bonusTreePower(state, p, tree.id, addG);
   for (const [label, amount] of group) parts.push({ label, amount });
   return { total: Math.max(0, parts.reduce((s, x) => s + x.amount, 0)), parts };
 }

@@ -178,7 +178,7 @@ export const ACTION_TEMPLATES: Action[] = [
   { kind: 'scholars', amount: 2 }, { kind: 'stealLore' }, { kind: 'heal', amount: 3 }, { kind: 'toughness', amount: 5 }, { kind: 'pierce', amount: 2 }, { kind: 'regenerate', amount: 1 },
   { kind: 'smite', power: 12 }, { kind: 'blight', amount: 10 }, { kind: 'attune', amount: 2 }, { kind: 'channel' }, { kind: 'empower', what: 'quicker' }, { kind: 'eureka', tier: 2 },
   { kind: 'mentor', amount: 4 }, { kind: 'bane', amount: 2 }, { kind: 'tame' }, { kind: 'ward', radius: 2 }, { kind: 'beckon' }, { kind: 'rouse', turns: 3 }, { kind: 'bounty', amount: 5 },
-  { kind: 'fortify', amount: 1 }, { kind: 'industry', amount: 2 }, { kind: 'breach', amount: 3 }, { kind: 'tutor', stat: 3, amount: 2 }, { kind: 'winMatch' }, { kind: 'sway', axis: 2, pole: 0, amount: 1 },
+  { kind: 'fortify', amount: 1 }, { kind: 'industry', amount: 2 }, { kind: 'breach', amount: 3 }, { kind: 'tutor', stat: 3, amount: 2 }, { kind: 'winMatch' }, { kind: 'shiftFaces', amount: 1 }, { kind: 'sway', axis: 2, pole: 0, amount: 1 },
   { kind: 'aid', amount: 1 }, { kind: 'marvel', amount: 3 }, { kind: 'shelter', amount: 2 }, { kind: 'delight', amount: 3 }, { kind: 'coin', amount: 7 }, { kind: 'plunder', amount: 20 },
   { kind: 'charter', amount: 1 }, { kind: 'command', amount: 1 }, { kind: 'delve' }, { kind: 'grow', amount: 2 }, { kind: 'mana', amount: 2 }, { kind: 'amplify', amount: 15 },
   { kind: 'hasten', amount: 2 }, { kind: 'perennial' }, { kind: 'culture', amount: 1 }, { kind: 'zeal', amount: 5 }, { kind: 'acclaim', amount: 2 }, { kind: 'split' }, { kind: 'summon', turns: 2 },

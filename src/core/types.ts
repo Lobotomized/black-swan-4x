@@ -195,6 +195,7 @@ export type Action =
   | { kind: 'forage' } // passive: eats no Food while outside your own territory
   | { kind: 'siege'; amount: number } // passive: enemy cities next to it give this much less Food
   | { kind: 'plague' } // adjacent foes get a 1 face on both dice this turn
+  | { kind: 'shiftFaces'; amount: number } // every face of the target's Attack and Defense dice moves by this much (down when negative, never below 0), for good (Holy, Death and Nature: War Training, the Plague Doctor's last curse)
   // ---- simultaneous turns
   | { kind: 'ambush' } // passive: a foe moving onto it while it holds still is struck first
   | { kind: 'predict'; turns: number } // you see what foes build and ponder
@@ -254,6 +255,8 @@ export interface UnitTypeDef {
   canWork?: boolean;
   /** Religious units: a Missionary or an Apostle (bought with faith, never fights soldiers) */
   religious?: 'missionary' | 'apostle';
+  /** Holy, Death and Nature: the die it rolls when it shoots (absent: its Attack die) */
+  shot?: Die;
   /** Civ 5 roster: its class and class bonuses (vsMounted, vsCity, vsArmor: +share of strength) */
   civ?: { cls: string; vsMounted?: number; vsCity?: number; vsArmor?: number; basic?: boolean };
 }
@@ -281,6 +284,8 @@ export interface BuildingDef {
   adjacency?: Adjacency;
   /** Wonders: only one city in the world may raise it; it takes no building slot */
   wonder?: boolean;
+  /** Holy, Death and Nature: any city can build it from the start, without a discovery */
+  basic?: boolean;
   /** Starter tree: production it adds to its city each turn */
   prod?: number;
   /** Districts: the district (its kind's id) a city must have for this building */
@@ -426,6 +431,8 @@ export interface SkillTree {
   depth?: number; breadth?: number;
   /** its power from every city each turn (absent = 1) */
   cityYield?: CityYield;
+  /** Holy, Death and Nature: exactly this much of its power from every city (0: none); its mark and colour */
+  cityPower?: number; mark?: string; color?: string;
   /** rules of its own (absent = the Knowledge tree's) */
   rules?: Partial<Record<TreeRule | 'civTech', boolean>>;
   spells?: boolean; spellbook?: string;
@@ -503,6 +510,10 @@ export interface KnowledgeBonus {
   face?: number;
   /** units: drop the lowest face */
   removeLowest?: boolean;
+  /** units: every face of the die rises this much; cities (perCity, building): every face of the city's defence die */
+  raise?: number;
+  /** with amount: this much of a skill tree's power (its id) each turn */
+  tree?: string;
   /** units: more movement */
   movement?: number;
   /** this much of a resource each turn: a generated resource's id, or 'food' (the Food limit) or 'gold' */
@@ -824,6 +835,8 @@ export interface Mechanics {
   starterTree: boolean;
   /** Victory: Wonder. The Great Library, a costly one-of-a-kind wonder, wins the match for the realm that finishes it; rivals hear when anyone starts it */
   winWonder: boolean;
+  /** Holy, Death and Nature (a Prebuilt skill): the knowledge tree goes; three hand-made trees (Holy, Death, Nature), each researched with its own power, which only buildings, units and discoveries make (cities none) */
+  schoolTrees: boolean;
   /** Class bonuses with dice (Starter army, dice battles): a unit's bonuses against classes and cities (+100% vs mounted) scale its roll */
   diceClassBonus: boolean;
 }
@@ -835,7 +848,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   monstersLand: false, monstersWater: false, monstersAmphibious: false,
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
-  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civ6Civics: false, civ6Governments: false, loyalty: false, governors: false, ages: false, envoys: false, grievances: false, alliances: false, emergencies: false, corps: false, traderRoads: false, tileWonders: false, winReligion: false, theology: false, disasters: false, climate: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false, civilians: false, starterTree: false, winWonder: false, diceClassBonus: false,
+  cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civ6Civics: false, civ6Governments: false, loyalty: false, governors: false, ages: false, envoys: false, grievances: false, alliances: false, emergencies: false, corps: false, traderRoads: false, tileWonders: false, winReligion: false, theology: false, disasters: false, climate: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false, civilians: false, starterTree: false, winWonder: false, diceClassBonus: false, schoolTrees: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */

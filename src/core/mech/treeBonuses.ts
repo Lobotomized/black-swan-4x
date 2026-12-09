@@ -35,6 +35,7 @@ export function unitActions(state: GameState, b: KnowledgeBonus): Action[] {
     if (b.face) out.push({ kind: 'addFace', die, value: b.face });
     if (b.removeLowest) out.push({ kind: 'removeLowestFace', die });
   }
+  if (b.raise) out.push({ kind: 'shiftFaces', amount: b.raise });
   if (b.movement) out.push({ kind: 'movement', amount: b.movement, temporary: false });
   return out;
 }
@@ -56,6 +57,7 @@ function improveType(state: GameState, p: PlayerState, type: string, acts: Actio
 function fortify(state: GameState, c: City, b: KnowledgeBonus) {
   if (b.defense) applyToCity(state, c, { kind: 'cityDefense', value: b.defense });
   if (b.radius) applyToCity(state, c, { kind: 'cityRadius', amount: b.radius });
+  if (b.raise) for (const f of c.defense) f.value = Math.max(0, f.value + b.raise);
 }
 const cityWide = (b: KnowledgeBonus) => b.scope === 'perCity' || b.scope === 'realm';
 
@@ -64,12 +66,12 @@ export function grantBonuses(state: GameState, p: PlayerState, kid: string) {
   const k = state.content.knowledge[kid];
   for (const b of k?.bonuses ?? []) {
     if (b.scope === 'units') for (const t of b.units ?? []) improveType(state, p, t, unitActions(state, b), k.name, b.text, kid);
-    else if (b.defense || b.radius) for (const c of citiesOf(state, p.id)) if (cityWide(b) || (b.building && c.buildings.includes(b.building))) fortify(state, c, b);
+    else if (b.defense || b.radius || b.raise) for (const c of citiesOf(state, p.id)) if (cityWide(b) || (b.building && c.buildings.includes(b.building))) fortify(state, c, b);
   }
 }
 
 /** How many times a bonus counts this turn: once for the realm, once per city, or once per city with its building. */
-function times(b: KnowledgeBonus, cities: City[]): number {
+export function times(b: KnowledgeBonus, cities: City[]): number {
   return b.scope === 'realm' ? 1 : b.scope === 'perCity' ? cities.length : b.scope === 'building' ? cities.filter(c => c.buildings.includes(b.building!)).length : 0;
 }
 /** A number the bonuses add (ponder power, gold, Food), by the discovery each came from. */
@@ -78,6 +80,10 @@ function each(state: GameState, p: PlayerState, cities: City[], pick: (b: Knowle
 }
 const resourceOf = (b: KnowledgeBonus, r: string) => b.resource === r ? b.amount : undefined;
 
+/** Tech bonuses: a skill tree's power (Holy, Death and Nature: Necromancy), by discovery. */
+export function bonusTreePower(state: GameState, p: PlayerState, tree: string, add: (label: string, n: number) => void) {
+  if (treeBonusesOn(state)) each(state, p, citiesOf(state, p.id), b => (b.tree === tree ? b.amount : undefined), add);
+}
 /** Tech bonuses: Food limit (with Food), by discovery. */
 export function bonusFood(state: GameState, p: PlayerState, add: (label: string, n: number) => void) {
   if (treeBonusesOn(state)) each(state, p, citiesOf(state, p.id), b => resourceOf(b, 'food'), add);

@@ -31,7 +31,7 @@ export const SEASON_MARK: Record<string, string> = { spring: '❀', summer: '☀
 /** The rules in play, as a strip of marks at the bottom of the map; each explains itself on hover or tap. */
 export const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
-  winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁', winScience: '⚛', winCulture: '❦', winDiplo: '☮', winReligion: '☼', winWonder: '✵', starterTree: '❀', diceClassBonus: '⚂', evenEras: '☰', strategic: '⛓', bundles: '⧉',
+  winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁', winScience: '⚛', winCulture: '❦', winDiplo: '☮', winReligion: '☼', winWonder: '✵', starterTree: '❀', schoolTrees: '☠', diceClassBonus: '⚂', evenEras: '☰', strategic: '⛓', bundles: '⧉',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
   works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', support: '✚', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪', religion: '☼', cityStates: '♖', worldCongress: '⚖', civGrowth: '⤴', civTerrain: '▦', civCombat: '⚔', civUnits: '♙', civTech: '⚗', civBuildings: '⌂', civWorks: '⚘', civDomination: '♛', civWonders: '⛩', civPace: '⏳', civFood: '❦', civTree: '⚛', civTechYields: '⊕', civEmbark: '⛵', civRoads: '═', civWorkerActions: '⚒', civPacts: '✍', civUpkeep: '⚖', civDeficit: '⚠', instantMoves: '➔', onePower: '⚀', terrainDefense: '⛰', flanking: '⇶', fortifying: '⛉', promotions: '★', generals: '✠', borderGrowth: '⛶', civ6Tree: '⚛', civ6Units: '♙', civ6Combat: '⚔', civ6Buildings: '⌂', civ6Wonders: '⛩', districts: '▣', builderCharges: '⚒', boosts: '✧', civ6Civics: '✿', civ6Governments: '♔', loyalty: '⚑', governors: '⚜', ages: '⌛', envoys: '✉', grievances: '⚡', alliances: '⚭', emergencies: '⚠', corps: '⚔', traderRoads: '═', tileWonders: '♜', theology: '✝', disasters: '☄', climate: '♨',
 };
@@ -56,6 +56,8 @@ export function drawTop() {
   $('turn').innerHTML = `${esc(me.name)} · turn ${ui.view.turn}`;
   $('turn').style.color = me.color;
   const res = Object.values(ui.view.resources).map(r => `<button class="chip res" data-res="${esc(r.id)}" title="${esc(r.name)}: ${r.amount} stored, +${r.income}/turn">${resourceSVG(r.glyph, 14)} ${esc(r.name)} <b>${r.amount}</b>${r.income ? `<small>+${r.income}</small>` : ''}</button>`).join('');
+  // Holy, Death and Nature: there is no Knowledge tree, so a tree of its own is shown first
+  if (ui.view.noKnowledge && ui.uiLane === 'knowledge' && lanesHere().length) setLane(lanesHere()[0]);
   const shown = ui.uiLane;
   const chips = lanesHere().map(l => {
     setLane(l);
@@ -145,6 +147,7 @@ export function drawTop() {
   // Trees: a button for each, so every tree is one tap away
   const here = lanesHere();
   $('btn-book').textContent = here.length > 1 ? '∴ Knowledge' : 'Knowledge';
+  $('btn-book').hidden = !!ui.view.noKnowledge;
   $('btn-book').classList.toggle('on-tree', ui.openScreen === 'tree' && ui.uiLane === 'knowledge' && here.length > 1);
   const tb = $('tree-btns');
   tb.innerHTML = (ui.view.lanes ?? []).map(lv => `<button class="ink-btn tree-btn lane-${esc(lv.id)} ${ui.openScreen === 'tree' && ui.uiLane === lv.id ? 'on-tree' : ''}" style="--lane:${esc(lv.color)}" data-tree-btn="${esc(lv.id)}" title="The ${esc(lv.name)} tree">${lv.mark} ${esc(lv.name)}</button>`).join('');
@@ -237,7 +240,7 @@ export function buildOrders(): Orders {
   const kc = choicesOf('knowledge');
   if (kc.ponder) orders.ponder = kc.ponder;
   if (kc.research !== null) orders.research = kc.research;
-  for (const l of lanesHere().slice(1)) {
+  for (const l of lanesHere().filter(x => x !== 'knowledge')) {
     const c = choicesOf(l);
     if (c.ponder || c.research !== null) (orders.lanes ??= {})[l] = { ...(c.ponder ? { ponder: c.ponder } : {}), ...(c.research !== null ? { research: c.research } : {}) };
   }
