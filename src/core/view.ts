@@ -18,10 +18,15 @@ import { cityDistrictsView, cityLoyaltyView, districtsView } from './view6';
 import { districtsOn } from './mech/districts';
 import { civiliansOn, guardedBy, isGuarded, standsFree } from './mech/civilians';
 import { diceClassBonusOn, rosterOn } from './mech/civUnits';
+import { perCity, treesOf, treePowerAmount } from './mech/lanes';
+import { civTechOn } from './mech/science';
+import { civFactsOn } from './mech/civBuildings';
+import { describeTreeIncome } from './treeDefs';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
 export interface ViewUnitType {
+  treeIncome?: Record<string, number>;
   id: string; name: string; movement: number; canFound: boolean; canWork?: boolean; ponderPower: number; domain: Domain; home?: 'land' | 'water';
   attack: (ViewFace | null)[]; defense: (ViewFace | null)[]; effects: string[]; tags: string[]; sigil: number; tier: number;
   /** Holy, Death and Nature: the die it rolls when it shoots (absent: its Attack die) */
@@ -201,6 +206,8 @@ export interface AtlasNode {
   boost?: { name: 'Eureka' | 'Inspiration'; text: string; have: number; need: number; done: boolean };
 }
 export interface ViewBuilding {
+  abilityText?: string[];
+  treeIncome?: Record<string, number>;
   id: string; name: string; ponderPower: number; produces: Record<string, number>; effects: string[]; glyph: number;
   /** Civ 5 buildings: what its numbers do, in words */
   civ?: string[];
@@ -285,6 +292,7 @@ export interface PlayerView {
   upgrades: (UpgradeLog & { lane: Lane })[];
   effects: Record<string, ViewEffect>;
   ponder: {
+    basePerCity?: number;
     topic: Topic; label: string; power: number; parts: { label: string; amount: number }[];
     topics: { topic: Topic; label: string; progress: number }[];
   };
@@ -444,6 +452,22 @@ export function viewFor(state: GameState, pid: number): PlayerView {
   const effectIds = new Set<string>();
   const canSee = (id: string) => { const e = c.effects[id]; return !!e && (everything || effectVisible(state, p, e)); };
   const keepEffects = (ids: string[]) => ids.filter(canSee);
+  const trees = treesOf(state);
+  const knowledgeActive = !schoolTreesOn(state);
+  // Direct, recurring yields only. Use visible effects, never undiscovered abilities.
+  const treeIncome = (ids: string[], knowledge: number, unit: boolean) => {
+    const income: Record<string, number> = {};
+    if (knowledgeActive && knowledge > 0) income.knowledge = knowledge;
+    for (const tree of trees) {
+      if (unit && tree.power !== 'treePower') continue;
+      const amount = ids.reduce((n, id) => {
+        const e = c.effects[id];
+        return n + (e.trigger === 'passive' ? treePowerAmount(e.action, tree.power, tree) : 0);
+      }, 0);
+      if (amount > 0) income[tree.id] = amount;
+    }
+    return Object.keys(income).length ? { treeIncome: income } : {};
+  };
 
   const unitTypes: PlayerView['unitTypes'] = {};
   const myUnits = unitsOf(state, pid);
@@ -456,6 +480,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     const full = own || everything;
     const abilities = full || studied.includes(id) ? keepEffects(d.effects) : [];
     const vt: ViewUnitType = {
+      ...treeIncome(abilities, d.ponderPower, true),
       id, name: d.name, movement: st.movement, canFound: d.canFound, ...(d.canWork ? { canWork: true } : {}), ponderPower: d.ponderPower, domain: st.domain, home: d.home,
       attack: viewDie(st.attack, seen?.attack, full, canSee), defense: viewDie(st.defense, seen?.defense, full, canSee),
       effects: abilities, tags: d.tags, sigil: d.sigil, tier: d.tier, cls: unitClassOf(c, d), known: own,
@@ -592,6 +617,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     const known = canBuildBuilding(state, p, id);
     const effects = keepEffects(b.effects);
     buildings[id] = {
+      ...treeIncome(effects, b.ponderPower + (civFactsOn(state) ? b.civ?.sci ?? 0 : 0), false),
+      abilityText: buildingAbilityText(state, b, effects),
       ...(b.civ && Object.keys(b.civ).length ? { civ: civBuildingText(b.civ) } : {}),
       id, name: b.name, ponderPower: b.ponderPower, produces: Object.fromEntries(Object.entries(b.produces).filter(([r]) => r === 'food' || everything || knownResources(state, p).includes(r))),
       effects, glyph: b.glyph, cost: known ? b.cost : undefined, resources: known ? b.resources : undefined,
@@ -699,6 +726,9 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     cities.push(vc);
   }
   for (const k of p.known) { const b = c.knowledge[k].unlocks.building; if (b) addB(b); }
+  if (!cities.some(city => city.mine)) {
+    for (const b of Object.values(c.buildings)) if (canBuildBuilding(state, p, b.id)) addB(b.id);
+  }
 
   const known = new Set(everything ? Object.keys(c.resources) : knownResources(state, p));
   const income = resourceIncome(state, pid, terr);
@@ -750,6 +780,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     foresight: (p.foresightUntil ?? 0) >= state.turn ? p.foresightUntil! : 0,
     units, cities, unitTypes, buildings, resources, knowledge, upgrades: p.upgrades.map(u => ({ ...u, lane: techLane(state, u.topic) })), effects,
     ponder: {
+      basePerCity: civTechOn(state) ? undefined : state.settings.cityPonderPower,
       topic: p.ponderTopic, label: topicLabel(state, p.ponderTopic), power: pb.total, parts: pb.parts,
       topics: topicsFor(state, pid).map(t => ({ ...t, progress: p.ponder[t.topic]?.progress ?? 0 })),
     },
@@ -829,6 +860,7 @@ function laneView(state: GameState, p: PlayerState, lane: string): LaneView {
       id: lane, name: def.name, unit: def.unit, mark: def.mark, color: def.color, ...(def.gather ? { gather: def.gather } : {}),
       known: nodes.filter(k => p.known.includes(k.id)).length, total: nodes.length,
       ponder: {
+        basePerCity: perCity(state, def),
         topic: p.ponderTopic, label: topicLabel(state, p.ponderTopic), power: pw.total, parts: pw.parts,
         topics: topicsFor(state, p.id).map(t => ({ ...t, progress: p.ponder[t.topic]?.progress ?? 0 })),
       },
@@ -948,6 +980,30 @@ function describeSpell(state: GameState, target: SpellTarget, a: Action, base: s
   const body = a.kind === 'summon' ? `a unit answers your call there for ${a.turns} turns` : a.kind === 'fog' ? `fog covers the land there for ${a.turns} turns` : a.kind === 'reveal' ? 'the land around it is revealed' : a.kind === 'razeTerrain' ? `the land there becomes ${a.to}` : actionText(a, tgt, n);
   return `${aim}: ${body}.`;
 }
+/** Shared by the city card and the atlas. Callers supply only the effects their view can reveal. */
+function buildingAbilityText(state: GameState, b: BuildingDef, ids: string[]): string[] {
+  const lines: string[] = [];
+  const flatScience = civFactsOn(state) ? b.civ?.sci ?? 0 : 0;
+  const knowledge = b.ponderPower + flatScience;
+  const explainKnowledge = knowledge > 0 && !schoolTreesOn(state);
+  if (explainKnowledge) {
+    const unit = state.settings.mechanics?.science ? 'research' : 'ponder power';
+    lines.push(describeTreeIncome(knowledge, unit, 'Knowledge').description);
+  } else if (b.ponderPower) lines.push(`${b.ponderPower > 0 ? '+' : '−'}${Math.abs(b.ponderPower)} ponder power while it stands.`);
+  if (b.civ) lines.push(...civBuildingText(explainKnowledge && flatScience ? { ...b.civ, sci: 0 } : b.civ));
+  const trees = treesOf(state);
+  const amounts = new Map<typeof trees[number], number>();
+  for (const id of ids) {
+    const e = state.content.effects[id];
+    if (!e) continue;
+    const tree = e.trigger === 'passive' && !e.conditions.length
+      ? trees.find(t => treePowerAmount(e.action, t.power, t) > 0) : undefined;
+    if (tree) amounts.set(tree, (amounts.get(tree) ?? 0) + treePowerAmount(e.action, tree.power, tree));
+    else lines.push(e.text);
+  }
+  for (const [tree, amount] of amounts) lines.push(describeTreeIncome(amount, tree.unit, tree.name).description);
+  return lines;
+}
 /** What a discovery's unit, building, wonder, work or resource does, line by line (the open tree's cards). */
 function unlockDoes(state: GameState, k: GameState['content']['knowledge'][string]): string[] {
   const c = state.content, out: string[] = [];
@@ -967,13 +1023,11 @@ function unlockDoes(state: GameState, k: GameState['content']['knowledge'][strin
   if (b) {
     if (b.wonder) out.push('A wonder: only one city in the world can raise it, and it takes no building slot.');
     if (b.coastal) out.push('Coastal cities only.');
-    if (b.ponderPower) out.push(`${b.ponderPower > 0 ? '+' : '−'}${Math.abs(b.ponderPower)} ponder power while it stands.`);
+    out.push(...buildingAbilityText(state, b, b.effects));
     if (b.prod) out.push(prodText(b.prod));
-    if (b.civ) out.push(...civBuildingText(b.civ));
     for (const [r, n] of Object.entries(b.produces)) out.push(r === 'food' ? `+${n} Food limit while it stands.` : `+${n} ${c.resources[r]?.name ?? r} each turn.`);
     if (b.waterProduction) out.push(`+1 production for every ${b.waterProduction} water tiles the city holds.`);
     if (b.navalDiscount) out.push(`Ships cost ${Math.round(b.navalDiscount * 100)}% less to build there.`);
-    for (const e of b.effects) { const t = eff(e); if (t) out.push(t); }
     if (!out.length || (out.length === 1 && b.wonder)) out.push('Nothing more: it fills a building slot for what it costs.');
   }
   const w = k.unlocks.work ? c.works?.[k.unlocks.work] : undefined;

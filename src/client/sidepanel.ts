@@ -25,6 +25,7 @@ import { goalPath, laneTabs, renderScreen, showScreenCard, wireLaneTabs } from '
 import { $, panel, renderer, ui } from './state';
 import { hideToast, toast } from './toast';
 import { currentTopic, drawTop, goalLabel, laneNeedingPick, needsPonder, targetName } from './topbar';
+import { incomeHint, incomeLines, optionIncome } from './treeIncome';
 
 // ---------------------------------------------------------------- panels
 export function openCard(key: string) {
@@ -235,11 +236,12 @@ export function cityPanel(c: ViewCity): string {
   if (v.gold) h += goldSection(c, build ?? null);
   h += `<div class="opts">`;
   for (const o of c.buildOptions ?? []) {
+    const yields = [o.yields, ...incomeLines(v, optionIncome(v, o)).map(l => o.kind === 'building' ? l.description : l.yield)].filter(Boolean).join(' ');
     const here = (o.kind === 'work' || !!o.sites) && !!build && build.startsWith(o.id + ':');
     const cls = `opt ${o.id === build || here ? 'sel' : ''} ${o.blocked ? 'blocked' : ''}`;
     const mark = o.kind === 'route' ? '⇄ ' : o.kind === 'building' ? (v.buildings[o.id.slice(9)]?.wonder ? '★ ' : '⌂ ') : o.kind === 'work' ? `${WORK_MARK[v.works?.types[o.id.slice(5)]?.kind ?? ''] ?? '⚒'} ` : o.kind === 'district' ? `${DISTRICT_MARK[o.id.slice(9)] ?? '▣'} ` : '';
     h += `<div class="${cls}"><button class="pick" data-build="${esc(o.id)}" ${o.blocked ? 'disabled' : ''}><span class="nm">${mark}${esc(o.label)}${o.kind === 'work' || o.sites ? ` <span class="muted">(${o.kind === 'work' ? 'outside' : 'on a tile'}${here ? ', placed' : ', pick a tile'})</span>` : ''}</span>` +
-      `<span class="cost">${o.cost}⚒ ${resChips(v, o.resources)}${o.kind === 'unit' && v.food ? foodChip(v, o.food) : ''}</span>${o.yields ? `<span class="why">${esc(o.yields)}</span>` : ''}${o.blocked ? `<span class="why">${esc(o.blocked)}</span>` : ''}</button>` +
+      `<span class="cost">${o.cost}⚒ ${resChips(v, o.resources)}${o.kind === 'unit' && v.food ? foodChip(v, o.food) : ''}</span>${yields ? `<span class="why">${esc(yields)}</span>` : ''}${o.blocked ? `<span class="why">${esc(o.blocked)}</span>` : ''}</button>` +
       (allable(o) ? `<button class="all" data-build-all="${esc(o.id)}" title="Build this in every city that can" aria-label="Build this in every city that can">All</button>` : '') +
       (o.kind === 'route' ? '' : `<button class="info" data-card="${esc(o.id)}" aria-label="What is this?" title="What is this?">ⓘ</button>`) + `</div>`;
   }
@@ -314,6 +316,23 @@ export function tilePanel(tile: number): string {
   } else h += `<p class="muted">${t === 'water' ? 'Open water. Ships sail here; land units need a ship to cross.' : 'You know of nothing here. Pondering this land may reveal what it holds.'}</p>`;
   return h;
 }
+export function incomeNotice(): string {
+  const hint = incomeHint(ui.view!, ui.uiLane, cityBuild);
+  if (!hint) return '';
+  return `<p class="warn">${esc(hint.text)}${hint.city !== undefined && hint.build ? ` <button class="ink-btn small" data-income-city="${hint.city}" data-income-build="${esc(hint.build)}">Show in city</button>` : ''}</p>`;
+}
+export function wireIncomeNotice(root: HTMLElement, beforeOpen?: () => void) {
+  const show = root.querySelector<HTMLButtonElement>('[data-income-city]');
+  if (!show) return;
+  show.onclick = () => {
+    beforeOpen?.();
+    ui.selection = { kind: 'city', id: Number(show.dataset.incomeCity) };
+    renderPanel();
+    const pick = panel.querySelector<HTMLButtonElement>(`[data-build="${CSS.escape(show.dataset.incomeBuild!)}"]`);
+    pick?.focus({ preventScroll: true });
+    pick?.scrollIntoView({ block: 'nearest' });
+  };
+}
 /** Science: the goal, the step at hand, the way there, and refinements. */
 export function sciencePanel(): string {
   const v = ui.view!, L = laneV(), r = L.research!;
@@ -330,8 +349,9 @@ export function sciencePanel(): string {
       if (r.path.length > 1) h += `<p class="muted small">The way there: ${r.path.map(id => esc(goalLabel(id))).join(' → ')}</p>`;
       const left = r.path.reduce((s, id) => s + (L.atlas?.find(n => n.id === id)?.cost ?? r.cost), 0) - r.progress;
       if (r.power > 0) h += `<p class="muted small">About ${Math.max(1, Math.ceil(left / r.power))} turns at this pace.</p>`;
-    } else if (!changed && r.power === 0) h += `<p class="warn">Your research is 0 per turn.</p>`;
+    }
   }
+  h += incomeNotice();
   h += `<div class="chips tight"><button class="ink-btn small primary" id="r-tree">Open the ${ui.uiLane === 'knowledge' ? (lanesHere().length > 1 ? 'Knowledge tree' : 'tree') : `${L.name} tree`}</button>${goal ? '<button class="ink-btn small" id="r-clear">Clear the goal</button>' : ''}</div>`;
   const open = (L.atlas ?? []).filter(n => n.open).sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
   if (open.length) h += `<h3>Open now</h3><div class="opts">${open.map(n => `<div class="opt ${n.id === goal ? 'sel' : ''}"><button class="pick" data-goal="${esc(n.id)}"><span class="nm">${esc(n.name)}</span><span class="cost">${n.cost} research · tier ${n.tier}</span></button></div>`).join('')}</div>`;
@@ -348,7 +368,7 @@ export function ponderPanel(): string {
   let h = laneTabs() + `<h2>${ui.uiLane === 'knowledge' ? '∴ Pondering' : `${L.mark} ${L.name} tree: ${(L.gather ?? 'pondering').toLowerCase()}`}</h2><div class="meta">one topic at a time · ${L.ponder.power} ${L.unit} per turn</div>`;
   if (!cur) h += `<p class="warn">Choose what your realm ponders${ui.uiLane === 'knowledge' ? '' : ` in the ${L.name} tree`}. Each turn your ${L.unit} adds thought to it, and when enough gathers you discover something linked to it${ui.uiLane === 'knowledge' ? '' : ` in this tree`}.</p>`;
   let power = `<h3>${ui.uiLane === 'knowledge' ? 'Ponder power' : `${L.name} per turn`}</h3><ul class="breakdown">${L.ponder.parts.map(p => `<li><span>${esc(p.label)}</span><b class="${p.amount < 0 ? 'neg' : ''}">${p.amount >= 0 ? '+' : '−'}${Math.abs(p.amount)}</b></li>`).join('')}<li class="tot"><span>Total</span><b>${L.ponder.power}</b></li></ul>`;
-  if (L.ponder.power === 0) power += `<p class="warn">Your ponder power is 0: no thought advances until it rises.</p>`;
+  power += incomeNotice();
   let topics = `<h3>Topic</h3><div class="opts">`;
   for (const t of L.ponder.topics) {
     const barren = L.barren.some(b => b.topic === t.topic);
@@ -538,6 +558,7 @@ export function wirePanel() {
   if (ui.selection?.kind === 'diplo') wireDiplo();
   if (ui.selection?.kind === 'ponder') {
     wireLaneTabs(panel);
+    wireIncomeNotice(panel);
     panel.querySelectorAll<HTMLButtonElement>('[data-topic]').forEach(b => { b.onclick = () => { ui.ponderChoice = b.dataset.topic!; drawTop(); renderPanel(); }; });
     panel.querySelectorAll<HTMLButtonElement>('[data-goal]').forEach(b => { b.onclick = () => { ui.researchChoice = b.dataset.goal!; drawTop(); renderPanel(); }; });
     const rt = document.getElementById('r-tree'); if (rt) rt.onclick = () => { ui.openScreen = 'tree'; renderScreen(); };

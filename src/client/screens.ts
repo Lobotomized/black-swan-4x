@@ -2,7 +2,7 @@
 import type { Topic } from '../core/types';
 import { diceRow, esc } from './cards';
 import { type UILane, diploAnswers, laneV, lanesHere, setLane, topicOf } from './orders';
-import { cardHTML, renderPanel, wireCards } from './sidepanel';
+import { cardHTML, incomeNotice, renderPanel, wireCards, wireIncomeNotice } from './sidepanel';
 import { $, screen, ui } from './state';
 import { currentTopic, drawTop } from './topbar';
 import { atlasSVG, buildTree, enablePanZoom, focusAtlas, treeSVG } from './tree';
@@ -25,7 +25,12 @@ export function renderScreen() {
   if (ui.openScreen === 'tree' && L.color) screen.style.setProperty('--lane', L.color); else screen.style.removeProperty('--lane');
   screen.innerHTML = `<div class="screen-head"><h1>${ui.openScreen === 'tree' && ui.uiLane !== 'knowledge' ? `${L.mark} ` : ''}${title}${ui.openScreen === 'tree' && ui.uiLane === 'knowledge' && lanesHere().length > 1 ? ' tree' : ''}</h1><span class="muted">${sub}</span><button class="ink-btn small" id="s-close">Close</button>${switcher}</div><div class="screen-body"><div class="screen-main" id="s-main"></div><aside class="screen-card" id="s-card" hidden></aside></div>`;
   $('s-close').onclick = closeScreen;
-  wireLaneTabs(screen.querySelector('.screen-head') as HTMLElement);
+  const head = screen.querySelector<HTMLElement>('.screen-head')!;
+  if (ui.openScreen === 'tree') {
+    head.insertAdjacentHTML('beforeend', incomeNotice());
+    wireIncomeNotice(head, closeScreen);
+  }
+  wireLaneTabs(head);
   const main = $('s-main');
   if (ui.openScreen === 'tree' && L.atlas && ui.treeTab === 'atlas') {
     const goal = L.research ? currentTopic() : '';

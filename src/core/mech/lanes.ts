@@ -68,6 +68,9 @@ export function perCity(state: GameState, t: TreeDef | undefined): number {
   if (t?.skill?.cityPower !== undefined) return t.skill.cityPower;
   return t?.skill?.cityYield ? Math.max(1, Math.round(TIER_COST[1] * paceMul(state) * CITY_YIELD_SHARE[t.skill.cityYield])) : 1;
 }
+export function treePowerAmount(a: Action, kind: Action['kind'], tree?: TreeDef): number {
+  return a.kind !== kind || (a.kind === 'treePower' && a.tree !== tree?.id) ? 0 : 'amount' in a && typeof a.amount === 'number' ? a.amount : 0;
+}
 /** A tree's power per turn: every city makes 1 (or what the start menu set), and buildings, units and abilities with its power effect (such as 'mana') add more. */
 export function powerBreakdown(state: GameState, p: PlayerState, kind: Action['kind'], tree?: TreeDef): { total: number; parts: CulturePart[] } {
   const parts: CulturePart[] = [];
@@ -76,7 +79,7 @@ export function powerBreakdown(state: GameState, p: PlayerState, kind: Action['k
   if (cities.length && each > 0) parts.push({ label: `${cities.length} ${cities.length === 1 ? 'city' : 'cities'}${each > 1 ? ` × ${each}` : ''}`, amount: cities.length * each });
   const group = new Map<string, number>();
   const addG = (label: string, n: number) => { if (n) group.set(label, (group.get(label) ?? 0) + n); };
-  const amount = (a: Action) => a.kind !== kind || (a.kind === 'treePower' && a.tree !== tree?.id) ? 0 : 'amount' in a && typeof a.amount === 'number' ? a.amount : 0;
+  const amount = (a: Action) => treePowerAmount(a, kind, tree);
   for (const c of cities) for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b].effects, kind)) addG(state.content.buildings[b].name, amount(e.action));
   for (const e of FOOD_PASSIVE(state, p.globalEffects, kind)) addG(e.name, amount(e.action));
   // a skill tree's power also comes from units that make it

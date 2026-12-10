@@ -48,6 +48,15 @@ export interface TreeDef {
 
 export const KNOWLEDGE_TREE = 'knowledge';
 
+export function describeTreeIncome(amount: number, unit: string, name: string) {
+  const resource = unit === name.toLowerCase() ? name : unit;
+  const subject = resource.charAt(0).toUpperCase() + resource.slice(1);
+  const tree = /knowledge$/i.test(name) ? `${name} tree` : `${name} knowledge tree`;
+  const yieldText = `+${amount} ${resource} per turn`;
+  const purpose = `${subject} is the resource with which you learn skills in the ${tree}.`;
+  return { yield: yieldText, purpose, description: `${yieldText}. ${purpose}` };
+}
+
 export const TREE_DEFS: TreeDef[] = [
   {
     id: 'culture', name: 'Culture', mark: '✿', unit: 'culture', color: '#3f6b3a', mechanic: 'cultureTree', power: 'culture', prefix: 'c', seed: 'cultureTree',
