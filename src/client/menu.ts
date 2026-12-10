@@ -162,7 +162,10 @@ export function defaultServer(): string {
   // in development the client runs on Vite and the server on 8787; in production the server serves the client
   return import.meta.env.DEV || !location.host ? `${proto}://${location.hostname || 'localhost'}:8787` : `${proto}://${location.host}`;
 }
+/** Each time the game loads, the menu opens on the Starter mode; the player can change any choice from there. */
+let firstOpen = true;
 export function showMenu() {
+  if (firstOpen) { firstOpen = false; const starter = PRESETS.find(p => p.id === 'starter'); if (starter) applyPreset(starter); }
   topbar.hidden = true; panel.hidden = true; $("rules").hidden = true; ui.rulesKey = "";
   const saved = LocalSession.saved();
   const seatHtml = ui.seats.map((s, i) => `<div class="seat"><span class="swatch" style="background:${PLAYER_COLORS[i]}"></span>
