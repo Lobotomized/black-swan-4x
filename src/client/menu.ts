@@ -120,6 +120,17 @@ export function presetRow(): string {
     <div class="setting-now">${on ? `${esc(on.name)}: ${esc(on.blurb)}` : 'Custom: your own mix.'}</div>
   </div>`;
 }
+/** The modes the main menu shows; every other mode and option is under Advanced. */
+export const MAIN_MODES = ['starter', 'schools'];
+export function mainModeRow(): string {
+  const on = activePreset();
+  const modes = PRESETS.filter(p => MAIN_MODES.includes(p.id));
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">Mode</span><span class="setting-help">Pick a game. Every other mode and option is under Advanced below.</span></div>
+    <div class="chips">${modes.map(p => `<button class="chip-opt ${on?.id === p.id ? 'on' : ''}" data-preset-mode="${p.id}" title="${esc(p.blurb)}">${esc(p.name)}</button>`).join('')}</div>
+    <div class="setting-now">${on ? `${esc(on.name)}: ${esc(on.blurb)}` : 'Custom: your own mix, set under Advanced.'}</div>
+  </div>`;
+}
 export const isExact = (k: SettingKey) => typeof setup[k] === 'number' && !SETTINGS[k].presets.some(p => sameChoice(p.value, setup[k]));
 export function describeChoice(k: SettingKey): string {
   const d = SETTINGS[k], c = setup[k];
@@ -160,6 +171,11 @@ export function showMenu() {
   showOverlay(`<div class="menu">
     <header class="menu-head"><h1>BLACK SWAN</h1><div class="tag">a chart of what cannot be known</div></header>
     ${saved && saved.winner === null ? `<div class="center"><button class="ink-btn primary" id="m-continue">Continue saved match (turn ${saved.turn})</button></div>` : ''}
+    <section class="menu-sec"><h2>Mode</h2>${mainModeRow()}</section>
+    <div class="menu-start"><button class="ink-btn primary big" id="m-start">Start on this device</button>
+      <div class="setting-help center">Two or more humans here play hotseat, passing the device each turn.</div></div>
+    <details class="menu-sec advanced"><summary><h2>Advanced</h2></summary>
+    <div class="setting-help">Every other mode, the players, the map and each rule on its own. A change here keeps the mode above only while it still matches it.</div>
     <section class="menu-sec"><h2>Modes</h2>${presetRow()}</section>
     <section class="menu-sec"><h2>Custom content</h2>${customRow()}</section>
     <section class="menu-sec"><h2>Players</h2>${seatHtml}
@@ -204,8 +220,7 @@ export function showMenu() {
       ${toggleRow('winWonder')}
       ${toggles.winDominion !== false || toggles.winCentre !== false || toggles.winFood !== false ? settingRow('holdTurns') : ''}
     </section>
-    <div class="menu-start"><button class="ink-btn primary big" id="m-start">Start on this device</button>
-      <div class="setting-help center">Two or more humans here play hotseat, passing the device each turn.</div></div>
+    </details>
     <details class="menu-sec online"><summary><h2>Online</h2></summary>
       <div class="setting-help">Online play needs the Black Swan server running (npm run server). Hosting uses the settings above.</div>
       <div class="row"><input class="ink" id="m-server" value="${esc(defaultServer())}" style="flex:1;min-width:200px" aria-label="Server address" /></div>

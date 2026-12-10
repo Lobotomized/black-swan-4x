@@ -4,6 +4,8 @@
 
 ## Start screen settings
 
+The start screen shows two modes, **Starter** and **Holy, Death and Nature**, and the Start button. Everything else (the other modes, players, custom content, the map and every rule below) is in the collapsed **Advanced** section under them.
+
 Each of these can be a **preset** (a "soft" choice that covers a range; the match rolls a value inside it), **Random** (anything in the full range), or an **Exact** number (a "strong" choice). The rolled values are seeded, so a seed plus the same choices always gives the same world, and online players all get the same one. The first Chronicle entry of a match says what was rolled. Choices are remembered between visits.
 
 At least one way to win is always in play: if every victory condition is off or rolls off, Conquest is used. All of them, and everyone's progress, show in the Victory panel from turn one. If two realms win in the same round, the higher score wins.

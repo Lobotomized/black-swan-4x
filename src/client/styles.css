@@ -201,6 +201,13 @@ details.how p{margin:6px 0;font-size:.92em;line-height:1.35}
 .menu-start { text-align: center; margin: 6px 0 18px; }
 .menu-start .setting-help { margin-top: 8px; }
 .ink-btn.big { font-size: 18px; padding: 12px 30px; letter-spacing: 1px; }
+details.advanced > summary { cursor: pointer; list-style: none; }
+details.advanced > summary::-webkit-details-marker { display: none; }
+details.advanced > summary h2 { display: inline; margin: 0; }
+details.advanced > summary::after { content: ' ▸'; color: var(--sepia); }
+details.advanced[open] > summary::after { content: ' ▾'; }
+details.advanced[open] > summary { margin-bottom: 10px; }
+details.advanced > .menu-sec { background: rgba(255,250,236,.35); }
 details.online summary { cursor: pointer; list-style: none; }
 details.online summary::-webkit-details-marker { display: none; }
 details.online summary h2 { display: inline; margin: 0; }
