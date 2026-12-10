@@ -67,17 +67,20 @@ export const presetSetting = (p: ModePreset, k: SettingKey): SettingChoice => (p
 export function activePreset(): ModePreset | undefined {
   return PRESETS.find(p => {
     const m = presetMechanics(p);
-    return presetTree(p) === ui.prebuilt && sameChoice(presetTrees(p) as never, treeSetups() as never) && MECHANIC_IDS.every(id => m[id] === toggles[id] || TREE_SWITCHES.includes(id)) && (Object.keys(SETTINGS) as SettingKey[]).every(k => sameChoice(presetSetting(p, k), setup[k]));
+    return presetTree(p) === ui.prebuilt && sameChoice(presetTrees(p) as never, treeSetups() as never) && MECHANIC_IDS.every(id => m[id] === toggles[id] || TREE_SWITCHES.includes(id) || PLAYER_SWITCHES.includes(id)) && (Object.keys(SETTINGS) as SettingKey[]).every(k => sameChoice(presetSetting(p, k), setup[k]));
   });
 }
 export function applyPreset(p: ModePreset) {
-  Object.assign(toggles, presetMechanics(p));
+  const kept = Object.fromEntries(PLAYER_SWITCHES.map(id => [id, toggles[id]]));
+  Object.assign(toggles, presetMechanics(p), kept);
   for (const k of Object.keys(SETTINGS) as SettingKey[]) setup[k] = presetSetting(p, k);
   setPrebuilt(presetTree(p));
   setTrees(presetTrees(p));
   if (p.shape) ui.shape = p.shape;
   localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); saveSetup();
 }
+/** Switches about the players, not the mode: a mode leaves them as they are. */
+const PLAYER_SWITCHES: (keyof Mechanics)[] = ['botPersonalities'];
 /** Switches the menu sets through the skill trees and their lists, not as rows of their own. */
 const TREE_SWITCHES: (keyof Mechanics)[] = ['cultureTree', 'magicTree', 'civTech', 'civTree', 'civ6Tree', 'starterTree', 'schoolTrees'];
 export function setPrebuilt(v: string) { ui.prebuilt = v; localStorage.setItem(PREBUILT_KEY, v); }
@@ -173,7 +176,7 @@ export function showMenu() {
     ${saved && saved.winner === null ? `<div class="center"><button class="ink-btn primary" id="m-continue">Continue saved match (turn ${saved.turn})</button></div>` : ''}
     <section class="menu-sec"><h2>Mode</h2>${mainModeRow()}</section>
     <section class="menu-sec"><h2>Players</h2>${seatHtml}
-      ${ui.seats.length < 6 ? '<button class="ink-btn small" id="m-add">+ Add player</button>' : ''}</section>
+      ${ui.seats.length < 6 ? '<button class="ink-btn small" id="m-add">+ Add player</button>' : ''}<div style="margin-top:14px">${toggleRow('botPersonalities')}</div></section>
     <section class="menu-sec"><h2>Map</h2>${settingRow('mapSize')}</section>
     <div class="menu-start"><button class="ink-btn primary big" id="m-start">Start on this device</button>
       <div class="setting-help center">Two or more humans here play hotseat, passing the device each turn.</div></div>

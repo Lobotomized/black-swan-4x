@@ -2,6 +2,8 @@
 // (dice, movement, effect costs) and only uses information its player could know.
 import { isGuarded, standsFree } from '../core/mech/civilians';
 import { winsMatch, wonderBuilders } from '../core/mech/winWonder';
+import { lanePowerOf, personaOf, type Persona } from '../core/mech/botPersonalities';
+import { laneOf } from '../core/mech/lanes';
 import { districtsOn, districtProblem, districtSites, districtAdjacency, maxHp, minorWarProblem, cityStatesOn, minorsOf, influenceOf, FRIEND_AT, ALLY_AT, GOLD_PER_INFLUENCE, religionOn, faithProblem, greatPeopleOn, buildCost, workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
   buildBlocker, wonderCity, buildResources, canBuildBuilding, canBuildUnit, canFoundAt, canPonder, carryCapacity, carrySpace, cargoOf, cityAt, citiesOf,
   dieMean, foodOn, foodSpare, gridOf, isCoastal, isWater, moveAllowance, ponderPowerOf, resourceIncome, typeFood, territory, terrainOk, civPactsOn, closedLand, pactProblem, pactBetween, researchAgreementCost, PACT_KINDS, unitAt, unitsOf,
@@ -116,6 +118,8 @@ function planOrders(state: GameState, pid: number): Orders {
   if (!p.alive) return orders;
   const grid = gridOf(state);
   const rng = Rng.derive(state.seed ^ (pid * 7919), `ai${state.turn}`);
+  // Bot personalities: this realm's leaning, favourite tree and tastes (undefined when off: every bot alike)
+  const persona = personaOf(state, p);
   const vis = visibleTiles(state, pid);
   const myCities = citiesOf(state, pid);
   const myUnits = unitsOf(state, pid);
@@ -134,7 +138,7 @@ function planOrders(state: GameState, pid: number): Orders {
   const dominion = winOn(state, 'winDominion');
   // Civ 5 tech costs: a long game, so realms settle wider and for longer (counting only the major realms)
   const civWide = civTechOn(state), majors = state.players.filter(x => x.alive && !x.minor && !x.wild).length;
-  const targetCities = civWide ? Math.max(3, Math.min(8, Math.round(landTiles / (majors * 18)))) + (dominion ? 2 : 0) : Math.max(2, Math.min(5, Math.round(landTiles / (nPlayers * 22)))) + (dominion ? 2 : 0);
+  const targetCities = (persona?.style === 'expander' ? 2 : 0) + (civWide ? Math.max(3, Math.min(8, Math.round(landTiles / (majors * 18)))) + (dominion ? 2 : 0) : Math.max(2, Math.min(5, Math.round(landTiles / (nPlayers * 22)))) + (dominion ? 2 : 0));
   const settleUntil = civWide ? 110 : 0;
   const claimed = new Set<number>();
   const terr = territory(state);
@@ -170,7 +174,7 @@ function planOrders(state: GameState, pid: number): Orders {
   }
 
   // ---------------- pondering: one topic for the whole realm
-  if (scienceOn(state)) { const goal = chooseResearch(state, p, rng); if (goal !== undefined) orders.research = goal; }
+  if (scienceOn(state)) { const goal = chooseResearch(state, p, rng, persona); if (goal !== undefined) orders.research = goal; }
   else orders.ponder = choosePonder(state, p, rng);
 
   // ---------------- spells (Global Effects): one cast a turn, where it helps
@@ -213,7 +217,7 @@ function planOrders(state: GameState, pid: number): Orders {
   if (civicsOn(state)) { const cv = openCivics(state, p).map(c => ({ id: c.id, choice: chooseCivic(state, p, c) })); if (cv.length) orders.civics = cv; }
   // Trees: a topic (or a goal) in every other tree in play too
   for (const lane of lanesOf(state).slice(1)) {
-    const lo = withLane(state, p, lane, () => scienceOn(state) ? { research: chooseResearch(state, p, rng) } : { ponder: choosePonder(state, p, rng) });
+    const lo = withLane(state, p, lane, () => scienceOn(state) ? { research: chooseResearch(state, p, rng, persona) } : { ponder: choosePonder(state, p, rng) });
     if (lo.research === undefined) delete lo.research;
     if (lo.ponder === undefined || lo.ponder === '') delete lo.ponder;
     (orders.lanes ??= {})[lane] = lo;
@@ -247,7 +251,7 @@ function planOrders(state: GameState, pid: number): Orders {
     // a city between two units looks again when a wonder is waiting to be raised
     const wonderCall = wonderOpen && !threatened && !!c.build?.startsWith('unit:') && c.build !== `unit:${settlerId}` && c.progress === 0 && !myCities.some(x => x.build?.startsWith('building:') && state.content.buildings[x.build.slice(9)]?.wonder);
     if (!c.build || stuck || again || wonderCall || (threatened && c.build === `unit:${settlerId}`)) o.build = chooseBuild(state, p, c, {
-      wantSettler: !threatened && myCities.length + settlers.length + settlersQueued < targetCities && state.turn < Math.max(settleUntil, dominion ? 60 : 40) && (c.capital || myCities.length > 2 || civWide),
+      wantSettler: !threatened && myCities.length + settlers.length + settlersQueued < targetCities && state.turn < Math.max(settleUntil, dominion ? 60 : 40) + (persona?.style === 'expander' ? 25 : 0) && (c.capital || myCities.length > 2 || civWide),
       militaryCount: military.length, threatened, targetCities, losing,
       wantShip: navalReason && ships.length < Math.min(3, 1 + Math.floor(military.length / 5)) && isCoastal(state, c, terr),
       income, spare,
@@ -578,6 +582,8 @@ interface BuildWants { income: Record<string, number>; spare: number; wantSettle
 
 function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): string | null {
   const content = state.content;
+  // Bot personalities: its leaning, favourite tree and tastes (undefined: every bot weighs things the same)
+  const persona = personaOf(state, p);
   // affordable now, or the resource is flowing in fast enough
   const res = (r: Record<string, number>) => Object.entries(r).every(([k, n]) => (p.resources[k] ?? 0) >= n || (o.income[k] ?? 0) * 5 + (p.resources[k] ?? 0) >= n);
   // Food decides what we can raise: a unit we can't feed would only stall the city
@@ -618,8 +624,9 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
   const bOpts = Object.values(content.buildings).filter(b => canBuildBuilding(state, p, b.id) && buildable(bBuild(b.id)) && res(b.resources));
   // value per Food matters once Food runs short
   const tight = o.spare <= 3;
-  const val = (u: UnitTypeDef) => (unitValue(u, effectsCost(state, u)) + u.ponderPower * 0.8) / (tight ? Math.sqrt(typeFood(state, u.id)) : 1);
-  const desiredMilitary = 2 + Math.floor(state.turn / 6);
+  const val = (u: UnitTypeDef) => (unitValue(u, effectsCost(state, u)) + u.ponderPower * 0.8) / (tight ? Math.sqrt(typeFood(state, u.id)) : 1) * (persona ? personaUnit(state, persona, u) : 1);
+  const baseMilitary = 2 + Math.floor(state.turn / 6);
+  const desiredMilitary = !persona ? baseMilitary : persona.style === 'warlord' ? Math.round(baseMilitary * 1.5) + 1 : persona.style === 'builder' ? Math.max(2, Math.round(baseMilitary * 0.7)) : baseMilitary;
   const bestUnit = [...landOpts].sort((a, b) => val(b) / b.cost - val(a) / a.cost || a.id.localeCompare(b.id))[0];
   const strongUnit = [...landOpts].sort((a, b) => val(b) - val(a) || a.id.localeCompare(b.id))[0];
   if (!o.threatened && (o.militaryCount >= 2 || state.turn > 30)) {
@@ -648,7 +655,7 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
     if (to && routeYield(state, c, to) >= 2) return `route:${to.id}`;
   }
   const mySages = unitsOf(state, p.id).filter(u => isSage(state, u)).length;
-  if (sageOpts.length && mySages < cities && state.turn > 8) return `unit:${[...sageOpts].sort((a, b) => b.ponderPower - a.ponderPower || a.id.localeCompare(b.id))[0].id}`;
+  if (sageOpts.length && mySages < cities * (persona?.style === 'scholar' ? 2 : 1) && state.turn > 8) return `unit:${[...sageOpts].sort((a, b) => b.ponderPower - a.ponderPower || a.id.localeCompare(b.id))[0].id}`;
   // a work outside the city (Buildings outside cities), if one is worth more than any building
   const work = worksOn(state) && !workersOn(state) ? bestWork(state, p, c, tight, res) : undefined;
   const aim = aimOf(state, p);
@@ -660,19 +667,20 @@ function chooseBuild(state: GameState, p: PlayerState, c: City, o: BuildWants): 
     const roomless = housingOn(state) && (c.size ?? 1) >= cityHousing(state, c).total - 1;
     const sad = amenitiesOn(state) && ['displeased', 'unrest'].includes(cityAmenities(state, c).mood);
     const needBonus = (effs: string[]) => effs.reduce((s, e) => { const k = content.effects[e]?.action.kind; return s + (roomless && k === 'shelter' ? 5 : 0) + (sad && k === 'delight' ? 6 : 0); }, 0);
-    const score = (b: typeof bOpts[number]) => b.ponderPower * 1.5 + Object.entries(b.produces).reduce((s, [r, n]) => s + (r === 'food' ? 0 : n), 0) + buildingFood(state, b.id) * (tight ? 3 : 1.5) + b.effects.reduce((s, e) => s + (content.effects[e]?.cost ?? 0), 0) * 1.5
+    const baseScore = (b: typeof bOpts[number]) => b.ponderPower * 1.5 + Object.entries(b.produces).reduce((s, [r, n]) => s + (r === 'food' ? 0 : n), 0) + buildingFood(state, b.id) * (tight ? 3 : 1.5) + b.effects.reduce((s, e) => s + (content.effects[e]?.cost ?? 0), 0) * 1.5
       + (b.waterProduction ? 1.5 : 0) + (b.navalDiscount ? 0.5 : 0) + adjacencyGain(state, b.adjacency, c.tile) * giveWeight(b.adjacency?.gives, tight)
       + (b.wonder ? 4 : 0) // a wonder takes no slot, scores well, and a rival may take it first
       + needBonus(b.effects)
       + civBuildScore(b.civ, c.size ?? 1, aim)
       + (aim === 'science' ? b.ponderPower * 2 : 0) + (aim === 'culture' ? b.effects.reduce((s, e) => s + (content.effects[e]?.action.kind === 'culture' ? 4 : 0), 0) + (b.wonder ? 2 : 0) : 0);
+    const score = (b: typeof bOpts[number]) => persona ? personaBuilding(state, persona, b, baseScore(b)) : baseScore(b);
     const best = bOpts.sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id))[0];
     if (work && work.score >= score(best)) return work.build;
     return bBuild(best.id);
   }
   if (work) return work.build;
   if (strongUnit) return `unit:${strongUnit.id}`;
-  if (citiesOf(state, p.id).length < o.targetCities && state.turn < (civTechOn(state) ? 110 : 50) && feeds(content.settler) && buildBlocker(state, p, c, `unit:${content.settler}`) === null) return `unit:${content.settler}`;
+  if (citiesOf(state, p.id).length < o.targetCities && state.turn < (civTechOn(state) ? 110 : 50) + (persona?.style === 'expander' ? 25 : 0) && feeds(content.settler) && buildBlocker(state, p, c, `unit:${content.settler}`) === null) return `unit:${content.settler}`;
   return null;
 }
 
@@ -920,7 +928,20 @@ function civBuildScore(f: BuildingDef['civ'], size: number, aim: string): number
   return (f.prod ?? 0) * 1.3 + (f.prodPct ?? 0) / 10 + sci * (aim === 'science' ? 1.6 : 1) + (f.goldPct ?? 0) / 20 + (f.faith ?? 0) * (aim === 'religion' ? 2 : 0.6)
     + Math.min(size, f.happy ?? 0) * 0.6 + (f.defense ?? 0) / 4 + (f.keep ?? 0) / 20;
 }
-function chooseResearch(state: GameState, p: PlayerState, rng: Rng): string | undefined {
+/** Bot personalities: how much this realm likes a unit (its taste, its favourite tree's units, a warlord's soldiers). */
+function personaUnit(state: GameState, persona: Persona, u: UnitTypeDef): number {
+  const fromLane = persona.lane !== undefined && Object.values(state.content.knowledge).some(k => k.unlocks.unit === u.id && laneOf(k) === persona.lane);
+  return persona.taste(u.id) * (fromLane ? 1.25 : 1) * (persona.style === 'warlord' ? 1.1 : 1);
+}
+/** Bot personalities: a building's score for this realm (its taste, its favourite tree's power, its leaning). */
+function personaBuilding(state: GameState, persona: Persona, b: BuildingDef, score: number): number {
+  const lanePow = persona.lane !== undefined ? lanePowerOf(state, persona.lane, b.effects, b.ponderPower) : 0;
+  const research = b.ponderPower + b.effects.reduce((s, e) => s + (state.content.effects[e]?.action.kind === 'treePower' ? 1 : 0), 0);
+  return score * persona.taste(b.id) + lanePow * 2.5
+    + (persona.style === 'builder' ? 1.5 + (b.wonder ? 3 : 0) : 0)
+    + (persona.style === 'scholar' ? research * 1.5 : 0);
+}
+function chooseResearch(state: GameState, p: PlayerState, rng: Rng, persona?: Persona): string | undefined {
   const cur = p.research?.target;
   if (cur && researchPath(state, p, cur)) return undefined;
   const c = state.content;
@@ -942,12 +963,22 @@ function chooseResearch(state: GameState, p: PlayerState, rng: Rng): string | un
     if (!path) continue;
     const cost = path.reduce((s, x) => s + researchCost(state, p, x), 0);
     // a realm aiming at Science wants discoveries, not refinements (they don't count)
-    const sc = (scienceAim && id.startsWith('tech:') ? 0.3 : worth(id)) / Math.sqrt(cost) * (0.85 + rng.next() * 0.3);
+    const sc = (scienceAim && id.startsWith('tech:') ? 0.3 : worth(id)) / Math.sqrt(cost) * (0.85 + rng.next() * 0.3) * (persona ? personaResearch(state, persona, id) : 1);
     if (sc > bs) { bs = sc; best = id; }
   }
   return best;
 }
 
+/** Bot personalities: how much this realm wants a discovery (its taste, its favourite tree, its leaning). */
+function personaResearch(state: GameState, persona: Persona, id: string): number {
+  const k = state.content.knowledge[id];
+  if (!k) return persona.taste(id);
+  const lean = persona.style === 'warlord' ? (k.unlocks.unit ? 1.4 : 1)
+    : persona.style === 'builder' ? (k.unlocks.building || k.unlocks.work ? 1.4 : 1)
+    : persona.style === 'expander' ? (k.unlocks.resource || k.unlocks.work ? 1.3 : 1)
+    : (k.unlocks.unit && state.content.units[k.unlocks.unit]?.ponderPower > 0) || (k.unlocks.building && state.content.buildings[k.unlocks.building]?.ponderPower > 0) ? 1.4 : 1;
+  return persona.taste(id) * lean * (persona.lane !== undefined && laneOf(k) === persona.lane ? 1.4 : 1);
+}
 function choosePonder(state: GameState, p: PlayerState, rng: Rng): Topic {
   const cur = p.ponderTopic;
   if (cur && p.ponder[cur] && !p.barren.includes(cur) && canPonder(state, p, cur)) return cur;
