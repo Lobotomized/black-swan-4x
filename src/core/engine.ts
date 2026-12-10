@@ -53,6 +53,7 @@ export * from './mech/happiness';
 export * from './mech/health';
 export * from './mech/housing';
 export * from './mech/instantMoves';
+export * from './mech/shootAfterMove';
 export * from './mech/lanes';
 export * from './mech/monsters';
 export * from './mech/naturalWonders';

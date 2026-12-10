@@ -20,6 +20,7 @@ export const MECHANIC_RULES: Partial<Record<MechanicId, MechanicRule>> = {
   instantMoves: { requires: ['sequential'] },
   health: { requires: ['sequential'] },
   ranged: { requires: ['sequential'] },
+  shootAfterMove: { requires: ['ranged', 'instantMoves'] },
   civCombat: { requires: ['health'] },
   civUnits: { requires: ['civCombat'] },
   // the knowledge tree

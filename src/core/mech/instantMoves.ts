@@ -11,6 +11,7 @@ import { acted } from '../mech/battleMods';
 import { standsFree } from '../mech/civilians';
 import { stepCost } from '../mech/civRoads';
 import { cityOnly } from '../mech/siege';
+import { mayShootNow } from '../mech/shootAfterMove';
 import { cityRange, rangedOn, shotTargets, unitRange } from '../mech/ranged';
 import { promoteUnit, promotionsOn } from '../mech/promotions';
 import { activePlayer } from '../mech/sequential';
@@ -118,7 +119,8 @@ export function moveNow(state: GameState, o: Orders): boolean {
 
 /**
  * Moves at once: the active player's shots (Ranged attacks), fired right away, units then cities, as at the end of
- * a turn. A unit that has acted this turn (moved, or shot) shoots no more, and a city shoots once a turn.
+ * a turn. A unit that has acted this turn (moved, or shot) shoots no more (with Move, then shoot: a unit that
+ * moved may still shoot while it has moves left), and a city shoots once a turn.
  * Returns whether any shot was fired.
  */
 function shootNow(state: GameState, pid: number, o: Orders): boolean {
@@ -135,7 +137,7 @@ function shootNow(state: GameState, pid: number, o: Orders): boolean {
   };
   for (const uo of [...(o.units ?? [])].sort((a, b) => a.unit - b.unit)) {
     const u = state.units[uo.unit];
-    if (uo.shoot === undefined || !u || u.owner !== pid || u.carriedBy !== undefined || state.spentNow?.[u.id] !== undefined) continue;
+    if (uo.shoot === undefined || !u || u.owner !== pid || u.carriedBy !== undefined || !mayShootNow(state, u)) continue;
     const range = unitRange(state, u);
     if (range <= 0 || !shotTargets(state, pid, u.tile, range, vis, cityOnly(state, u)).includes(uo.shoot)) continue;
     if (actionPointsOn(state) && !affordableOrders(state, pid, [{ unit: u.id, shoot: uo.shoot }]).has(u.id)) continue;
