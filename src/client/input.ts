@@ -16,7 +16,7 @@ import { drawTop, targetName } from './topbar';
 // ---------------------------------------------------------------- route preview
 /** The selected unit of yours that a tap on this tile would send moving, if any. */
 export function moverFor(tile: number): ViewUnit | null {
-  if (!ui.view || ui.submitted || ui.aiming || ui.placing || ui.buyingTile || ui.marching || ui.selection?.kind !== 'unit') return null;
+  if (!ui.view || ui.submitted || ui.aiming || ui.shooting !== null || ui.placing || ui.buyingTile || ui.marching || ui.selection?.kind !== 'unit') return null;
   const sid = ui.selection.id;
   const sel = ui.view.units.find(u => u.id === sid);
   if (!sel || !sel.mine || tile === sel.tile) return null;
@@ -77,7 +77,7 @@ export function nextIdleUnit(back = false) {
   if (!list.length) { toast('Every unit has its orders.', 1800); return; }
   const cur = ui.selection?.kind === 'unit' ? ui.selection.id : back ? Infinity : -1;
   const u = back ? [...list].reverse().find(x => x.id < cur) ?? list[list.length - 1] : list.find(x => x.id > cur) ?? list[0];
-  ui.aiming = null; ui.placing = null; ui.buyingTile = null; ui.marching = false; ui.pendingMove = null; hideToast();
+  ui.aiming = null; ui.shooting = null; ui.placing = null; ui.buyingTile = null; ui.marching = false; ui.pendingMove = null; hideToast();
   ui.selection = { kind: 'unit', id: u.id };
   renderPanel(); drawTop();
   focusTile(u.tile);
@@ -192,21 +192,24 @@ export function onTap(tile: number) {
   if (ui.marching) { marchAll(tile); return; }
   const unit = v.units.find(u => u.tile === tile && u.carriedBy === undefined);
   const city = v.cities.find(c => c.tile === tile);
-  // Ranged attacks: with a shooter selected, a marked foe in range is shot (again: the shot is called off)
-  if (!ui.submitted && ui.selection?.kind === 'unit') {
-    const sid = ui.selection.id, su = v.units.find(u => u.id === sid);
-    if (su?.mine && su.targets?.includes(tile)) {
-      if (instant() && v.turnOrder?.active === v.me) {
-        // Moves at once: the shot is fired now
-        if (!canOrder(su.id)) return;
-        shots.delete(su.id); paths.delete(su.id); goals.delete(su.id); found.delete(su.id);
-        ui.session!.move!({ player: v.me, units: [{ unit: su.id, shoot: tile }], cities: [] });
-        return;
-      }
-      if (shots.get(su.id) === tile) { shots.delete(su.id); toast('Shot called off.', 1500); }
-      else { if (!canOrder(su.id)) return; shots.set(su.id, tile); paths.delete(su.id); goals.delete(su.id); found.delete(su.id); toast(`${v.unitTypes[su.type]?.name ?? 'It'} will shoot at ${targetName(tile)} when the turn ends (instead of moving).`, 3000); }
-      renderPanel(); return;
+  // Ranged attacks: after the unit's Ranged attack button, the next tap picks the target.
+  // A marked foe in range is shot; any other tile calls the aiming off. Without the button, a tap moves as usual.
+  if (ui.shooting !== null) {
+    const sid = ui.shooting, su = v.units.find(u => u.id === sid);
+    ui.shooting = null; hideToast();
+    if (ui.submitted || ui.selection?.kind !== 'unit' || ui.selection.id !== sid || !su?.mine) { renderPanel(); return; }
+    if (!su.targets?.includes(tile)) { toast('No target there: ranged attack called off.', 1800); renderPanel(); return; }
+    if (instant() && v.turnOrder?.active === v.me) {
+      // Moves at once: the shot is fired now
+      if (!canOrder(su.id)) { renderPanel(); return; }
+      shots.delete(su.id); paths.delete(su.id); goals.delete(su.id); found.delete(su.id);
+      ui.session!.move!({ player: v.me, units: [{ unit: su.id, shoot: tile }], cities: [] });
+      return;
     }
+    if (!canOrder(su.id)) { renderPanel(); return; }
+    shots.set(su.id, tile); paths.delete(su.id); goals.delete(su.id); found.delete(su.id);
+    toast(`${v.unitTypes[su.type]?.name ?? 'It'} will shoot at ${targetName(tile)} when the turn ends (instead of moving).`, 3000);
+    renderPanel(); return;
   }
   if (!ui.submitted && ui.selection?.kind === 'city') {
     const cid = ui.selection.id, sc = v.cities.find(c => c.id === cid);

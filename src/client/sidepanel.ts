@@ -41,7 +41,9 @@ export function renderPanel() {
   // Ranged attacks: the selected shooter's targets, and every shot planned this turn
   const selU = ui.selection?.kind === 'unit' ? ui.view?.units.find(u => u.id === (ui.selection as { id: number }).id) : undefined;
   const selC = ui.selection?.kind === 'city' ? ui.view?.cities.find(c => c.id === (ui.selection as { id: number }).id) : undefined;
-  renderer.targets = new Set(!ui.submitted ? (selU?.mine ? selU.targets : selC?.mine ? selC.targets : undefined) ?? [] : []);
+  // a unit's targets are ringed only while its Ranged attack is picking one (leaving the unit calls it off)
+  if (ui.shooting !== null && (ui.submitted || selU?.id !== ui.shooting)) ui.shooting = null;
+  renderer.targets = new Set(!ui.submitted ? (selU?.mine ? (ui.shooting === selU.id ? selU.targets : undefined) : selC?.mine ? selC.targets : undefined) ?? [] : []);
   renderer.shots = [...[...shots].map(([id, to]) => ({ from: ui.view?.units.find(u => u.id === id)?.tile ?? -1, to })), ...[...cityShots].map(([id, to]) => ({ from: ui.view?.cities.find(c => c.id === id)?.tile ?? -1, to }))].filter(s => s.from >= 0);
   showRoute(); drawIdle();
   if (!ui.placing && !ui.buyingTile && ui.selection?.kind === 'city') {
@@ -158,10 +160,10 @@ export function unitPanel(u: ViewUnit): string {
   const what = there && v.mechanics.civilians && (v.unitTypes[u.type]?.canFound || v.unitTypes[u.type]?.canWork || v.unitTypes[there.type]?.canFound || v.unitTypes[there.type]?.canWork) ? `then share a tile with the ${esc(v.unitTypes[there.type]?.name ?? 'unit')}` : there && (u.support || there.support) ? `then ${u.support ? 'join' : 'take along'} the ${esc(v.unitTypes[there.type]?.name ?? 'unit')}` : special === 'board' ? 'then board the ship' : special === 'strike' ? 'then strike across the shore' : special === 'bombard' ? 'then bombard the city' : '';
   if (u.range) {
     const st = shots.get(u.id);
-    h += `<p class="muted">${st !== undefined ? `<b>Will shoot at ${esc(targetName(st))}</b> when the turn ends (tap it again to call the shot off).` : u.targets?.length ? `Shoots up to ${u.range} tiles. ${u.targets.length} ${u.targets.length === 1 ? 'foe is' : 'foes are'} in range (ringed in red): tap one to shoot instead of moving.` : `Shoots up to ${u.range} tiles; no foe in range and in sight now.`}</p>`;
+    h += `<p class="muted">${ui.shooting === u.id ? `<b>Pick a target:</b> tap a foe ringed in red. Tap anywhere else or press Esc to call it off.` : st !== undefined ? `<b>Will shoot at ${esc(targetName(st))}</b> when the turn ends (Hold calls the shot off).` : u.targets?.length ? `Shoots up to ${u.range} tiles. ${u.targets.length} ${u.targets.length === 1 ? 'foe is' : 'foes are'} in range: use Ranged attack to pick one.` : `Shoots up to ${u.range} tiles; no foe in range and in sight now.`}</p>`;
   }
   const busy = !!u.workHere && !p?.length && (workOrder.has(u.id) ? !!workOrder.get(u.id) : !!u.working);
-  if (!shots.has(u.id) && !busy) h += `<p class="muted">${found.has(u.id) ? 'Will found a city here.' : p?.length ? `Moving ${p.length} step${p.length > 1 ? 's' : ''}${what ? ', ' + what : goals.get(u.id) !== last ? ' toward its destination' : ''}.` : u.movesLeft !== undefined ? (u.movesLeft > 0 ? `${+u.movesLeft.toFixed(2)} ${u.movesLeft === 1 ? 'move' : 'moves'} left this turn. Tap a tile to move on.` : 'Done for this turn.') : `Holding. Tap a tile to move${t.carry ? '' : u.domain === 'water' ? ', or an enemy on the shore to strike it' : ''}.`}</p>`;
+  if (!shots.has(u.id) && !busy && ui.shooting !== u.id) h += `<p class="muted">${found.has(u.id) ? 'Will found a city here.' : p?.length ? `Moving ${p.length} step${p.length > 1 ? 's' : ''}${what ? ', ' + what : goals.get(u.id) !== last ? ' toward its destination' : ''}.` : u.movesLeft !== undefined ? (u.movesLeft > 0 ? `${+u.movesLeft.toFixed(2)} ${u.movesLeft === 1 ? 'move' : 'moves'} left this turn. Tap a tile to move on.` : 'Done for this turn.') : `Holding. Tap a tile to move${t.carry ? '' : u.domain === 'water' ? ', or an enemy on the shore to strike it' : ''}.`}</p>`;
   h += `<div class="row">`;
   const gl = goals.get(u.id);
   if (u.mine && gl !== undefined && gl !== u.tile) { const r = routeTo(u, gl); if (r.length) h += `<p class="muted small">Arrives in ${turnWord(turnsFor(u, r))}. The numbered rings on the map show where each turn ends.</p>`; }
@@ -190,6 +192,7 @@ export function unitPanel(u: ViewUnit): string {
     const j = joinOrder.get(u.id);
     h += `</div><p class="muted">${j !== undefined ? 'Will join the unit when the turn ends, and be gone into it (tap it again to undo).' : 'Can join a unit of its type next to it into a stronger formation.'}</p><div class="opts">` + u.joinable.map(id => { const x = v.units.find(y => y.id === id); return `<div class="opt ${j === id ? 'sel' : ''}"><button class="pick" data-join="${id}"><span class="nm">⚔ Join the ${esc(x?.formation ?? v.unitTypes[x?.type ?? '']?.name ?? 'unit')}</span><span class="why">${x?.formation ? 'into an Army' : 'into a Corps'}</span></button></div>`; }).join('') + `</div><div class="row">`;
   }
+  if (u.range && u.mine) { const why = ui.submitted ? 'Your orders are already sent.' : u.targets?.length ? '' : u.movesLeft !== undefined && u.movesLeft <= 0 ? 'Done for this turn.' : 'No foe in range and in sight.'; const st = shots.get(u.id); h += `<span${why ? ` class="why-tip" data-tip="${esc(why)}"` : ''}><button class="act ${ui.shooting === u.id || st !== undefined ? 'on' : ''}" id="u-shoot" ${why ? 'disabled' : ''}><span class="ic">➶</span>${ui.shooting === u.id ? 'Picking a target' : st !== undefined ? 'Shooting' : 'Ranged attack'}</button></span>`; }
   if (t.canFound) { const why = u.canFoundHere ? '' : esc(u.foundBlocked ?? 'A city cannot be founded here.'); h += `<span${why ? ` class="why-tip" data-tip="${why}"` : ''}><button class="act ${found.has(u.id) ? 'on' : ''}" id="u-found" ${why ? 'disabled' : ''}><span class="ic">⌂</span>${found.has(u.id) ? 'Founding here' : 'Found city here'}</button></span>`; }
   h += `</div></section>`;
   return h + card;
@@ -482,6 +485,13 @@ export function wirePanel() {
     if (joinOrder.get(id) === to) joinOrder.delete(id); else joinOrder.set(id, to);
     renderPanel();
   }; }); }
+  const sb = document.getElementById('u-shoot');
+  if (sb && ui.selection?.kind === 'unit') { const id = ui.selection.id; sb.onclick = () => {
+    // Ranged attack: the next tap on the map picks the target (pressing it again calls the aiming off)
+    if (ui.shooting === id) { ui.shooting = null; hideToast(); renderPanel(); return; }
+    if (!canOrder(id, false)) return;
+    ui.aiming = null; ui.placing = null; ui.buyingTile = null; ui.marching = false; ui.pendingMove = null;
+    ui.shooting = id; toast('Pick a target ringed in red. Esc to cancel.', 0); renderPanel(); }; }
   const fb = document.getElementById('u-found');
   if (fb && ui.selection?.kind === 'unit') { const id = ui.selection.id; fb.onclick = () => {
     if (!canOrder(id, false)) return;

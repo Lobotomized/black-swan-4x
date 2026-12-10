@@ -41,6 +41,8 @@ export const ui = {
   /** City-states: the ones to go to war with this turn */
   pendingWar: [] as number[],
   aiming: null as string | null,
+  /** Ranged attacks: the unit whose Ranged attack button was pressed, waiting for a target tap */
+  shooting: null as number | null,
   /** Buildings outside cities: a work waiting for its tile */
   placing: null as { city: number; work: string; build?: string; sites: number[] } | null,
   /** Quick order: the next tap on the map sends every unit there */
