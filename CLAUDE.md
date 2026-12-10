@@ -35,7 +35,7 @@ Ivan's standing rule: anything that changes how a match plays must be choosable 
   - Roll new settings **after** the existing ones, so adding a setting never changes what older settings roll for a seed.
 - **Defaults reproduce the standard game.** Leaving a new option at its default must not change existing matches.
 - **The first Chronicle entry says what was rolled** (the `world` event in `createGame`). Extend it for new settings.
-- **Menu choices are remembered** in `localStorage`, and the README's "Start screen settings" table lists every option.
+- **The menu opens on the Starter mode** each time the game loads (Ivan's choice); the player changes anything from there. Choices are still saved in `localStorage` while the page is open (and Bot personalities is kept across loads), and the README's "Start screen settings" table lists every option.
 
 ## Checks before pushing
 

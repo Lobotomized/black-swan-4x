@@ -4,7 +4,7 @@
 
 ## Start screen settings
 
-The start screen shows two modes, **Starter** and **Holy, Death and Nature**, the players, the map size and the Start button. Everything else (the other modes, custom content, the rest of the map and every rule below) is in the collapsed **Advanced** section under them.
+The start screen opens on **Starter** every time the game loads. It shows two modes, **Starter** and **Holy, Death and Nature**, the players, the map size and the Start button. Everything else (the other modes, custom content, the rest of the map and every rule below) is in the collapsed **Advanced** section under them.
 
 Each of these can be a **preset** (a "soft" choice that covers a range; the match rolls a value inside it), **Random** (anything in the full range), or an **Exact** number (a "strong" choice). The rolled values are seeded, so a seed plus the same choices always gives the same world, and online players all get the same one. The first Chronicle entry of a match says what was rolled. Choices are remembered between visits.
 
