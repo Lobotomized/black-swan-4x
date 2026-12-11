@@ -31,7 +31,11 @@ export interface ViewFace { value: number; effect?: string; /** temporary (curse
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
 import { raiseTargets } from './mech/schoolTrees';
 
+import { FLYING_DESCRIPTION } from './types';
+import { DEPOSIT_YIELD } from './base/yields';
+
 export interface ViewUnitType {
+  flying?: boolean;
   icon?: import('./unitIcons').UnitIcon;
   treeIncome?: Record<string, number>;
   id: string; name: string; movement: number; canFound: boolean; canWork?: boolean; ponderPower: number; domain: Domain; home?: 'land' | 'water';
@@ -314,6 +318,8 @@ export interface PlayerView {
   /** the Food limit: what you have, what eats it, and where it comes from */
   /** Food limit each worked Food deposit gives */
   foodPerDeposit: number;
+  resourcePerDeposit: number;
+  strategicSlotsPerDeposit?: number;
   /** without Food: units / the old supply limit */
   supply?: { used: number; cap: number; /** Civ 5 food: production lost to units past supply, in percent */ penalty?: number };
   /** turn by turn: whose turn it is, and a counter of single turns (null when everyone moves at once) */
@@ -494,6 +500,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     const vt: ViewUnitType = {
       ...treeIncome(abilities, d.ponderPower, true),
       id, name: d.name, movement: st.movement, canFound: d.canFound, ...(d.canWork ? { canWork: true } : {}), ponderPower: d.ponderPower, domain: st.domain, home: d.home,
+      ...(d.flying ? { flying: true } : {}),
       attack: viewDie(st.attack, seen?.attack, full, canSee), defense: viewDie(st.defense, seen?.defense, full, canSee),
       effects: abilities, tags: d.tags, sigil: d.sigil, icon: d.icon, tier: d.tier, cls: unitClassOf(c, d), known: own,
       cost: own ? d.cost : undefined, resources: own ? d.resources : undefined, food: foodOn(state) ? d.food : 0,
@@ -805,6 +812,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     events: state.events.filter(e => !e.players.length || e.players.includes(pid)),
     winner: state.winner,
     foodPerDeposit: state.settings.foodPerDeposit,
+    resourcePerDeposit: DEPOSIT_YIELD,
+    ...(slots ? { strategicSlotsPerDeposit: state.settings.strategicPer ?? 2 } : {}),
     mechanics: { ...DEFAULT_MECHANICS, ...(state.settings.mechanics ?? {}) },
     ...(state.settings.dealt ? { dealt: [...state.settings.dealt] } : {}),
     food: fed ? { used, cap: fb.cap, parts: fb.parts, eaters } : null,
@@ -1071,10 +1080,12 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
   const need = (r: Record<string, number>) => Object.entries(r).map(([id, n]) => `${n} ${c.resources[id]?.name ?? id}`).join(', ');
   const detailOf = (k: KnowledgeDef) => {
     const u = k.unlocks.unit ? c.units[k.unlocks.unit] : undefined, b = k.unlocks.building ? c.buildings[k.unlocks.building] : undefined;
-    return u ? `${u.name}: Movement ${u.movement}${u.domain !== 'land' ? `, ${u.domain === 'water' ? 'a ship' : 'goes on land and water'}` : ''}. Costs ${u.cost} production${Object.keys(u.resources).length ? ` and ${need(u.resources)}` : ''}.`
+    const flyers = [...new Set([k.unlocks.unit, k.repeatableUnit])].flatMap(id => id && c.units[id]?.flying ? [`${c.units[id].name} (Flying): ${FLYING_DESCRIPTION}`] : []);
+    const detail = u ? `${u.name}: Movement ${u.movement}${!u.flying && u.domain !== 'land' ? `, ${u.domain === 'water' ? 'a ship' : 'goes on land and water'}` : ''}. Costs ${u.cost} production${Object.keys(u.resources).length ? ` and ${need(u.resources)}` : ''}.`
       : b ? `${b.name}: costs ${b.cost} production${Object.keys(b.resources).length ? ` and ${need(b.resources)}` : ''}${b.ponderPower ? `; ponder power ${b.ponderPower > 0 ? '+' : ''}${b.ponderPower}` : ''}${b.prod ? `; production ${b.prod > 0 ? '+' : ''}${b.prod}` : ''}.`
       : k.unlocks.work && c.works?.[k.unlocks.work] ? `${c.works[k.unlocks.work].name}: costs ${c.works[k.unlocks.work].cost} production${Object.keys(c.works[k.unlocks.work].resources).length ? ` and ${need(c.works[k.unlocks.work].resources)}` : ''}.`
       : k.unlocks.resource ? `Found in ${c.resources[k.unlocks.resource].terrains.join(' and ')} land.` : '';
+    return [detail, ...flyers].filter(Boolean).join(' ');
   };
   return Object.values(c.knowledge).filter(k => inLane(k) && !k.partOf).map(k => {
     const group = [k, ...(k.bundle ?? []).map(m => c.knowledge[m]).filter(Boolean)];

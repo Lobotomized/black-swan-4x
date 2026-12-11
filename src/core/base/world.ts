@@ -30,7 +30,7 @@ export function moveAllowance(state: GameState, u: Unit): number {
 }
 /** Amphibious units fight at -1 per face away from their home element. */
 export function elementPenalty(state: GameState, u: Unit): number {
-  if (u.domain !== 'amphibious') return 0;
+  if (u.domain !== 'amphibious' || state.content.units[u.type].flying) return 0;
   const home = state.content.units[u.type].home ?? 'land';
   return (isWater(state, u.tile) ? 'water' : 'land') === home ? 0 : 1;
 }

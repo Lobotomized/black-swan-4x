@@ -13,6 +13,7 @@ import type { Session, SessionEvent } from './session';
 import { renderPanel } from './sidepanel';
 import { overlay, renderer, topbar, ui } from './state';
 import { hideToast, toast } from './toast';
+import { incomeGuide } from './treeIncome';
 import { faithNewlyReady, faithReady, faithReadyText } from './faithready';
 import { drawTop, idleCities, laneNeedingPick, needsPonder } from './topbar';
 
@@ -32,6 +33,7 @@ export function resize() { renderer.resize(); }
 export function startSession(s: Session) {
   ui.session?.close?.();
   ui.session = s;
+  incomeGuide.reset();
   ui.raising = null; ui.raises.clear();
   clearFieldNotes(); clearTargetTip();
   goals.clear(); paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); joinOrder.clear(); faithOrder.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; clearLaneChoices(); ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.shooting = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
@@ -58,6 +60,7 @@ export function applyView(v: PlayerView) {
   // a city of yours was taken (captured, razed, turned by loyalty, any option and turn order): always say so
   const lost = citiesLost(v, hadView);
   ui.view = v;
+  incomeGuide.update(v);
   ui.grid = new Grid(v.grid);
   clearTargetTip();
   const woke = updateFieldNotes(v, ui.grid);

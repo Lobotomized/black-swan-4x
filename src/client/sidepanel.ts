@@ -27,7 +27,7 @@ import { goalPath, laneTabs, renderScreen, showScreenCard, wireLaneTabs } from '
 import { $, panel, renderer, ui } from './state';
 import { hideToast, toast } from './toast';
 import { currentTopic, drawTop, goalLabel, laneNeedingPick, needsPonder, targetName } from './topbar';
-import { incomeHint, incomeLines, optionIncome } from './treeIncome';
+import { incomeGuide, incomeLines, optionIncome } from './treeIncome';
 
 // ---------------------------------------------------------------- panels
 export function openCard(key: string) {
@@ -56,7 +56,13 @@ export function renderPanel() {
     const sc = ui.view?.cities.find(x => x.id === (ui.selection as { id: number }).id);
     if (sc?.pop) renderer.sites = new Set(sc.pop.plans[cityFocus.get(sc.id) ?? sc.pop.focus].worked);
   }
-  if (!ui.view || !ui.selection) { panel.hidden = true; return; }
+  if (!ui.view || !ui.selection) {
+    const idle = ui.view && !ui.submitted && !ui.openScreen && !ui.placing && !ui.buyingTile && !ui.aiming && !ui.marching && ui.view.winner === null;
+    const hint = idle && lanesHere().includes(ui.uiLane) && currentTopic() ? incomeNotice() : '';
+    panel.hidden = !hint;
+    if (hint) { panel.innerHTML = hint; wireIncomeNotice(panel); }
+    return;
+  }
   panel.hidden = false;
   let html = '<button class="close" id="pclose" aria-label="Close">×</button>';
   if (ui.selection.kind === 'unit') {
@@ -336,11 +342,17 @@ export function tilePanel(tile: number): string {
   return h;
 }
 export function incomeNotice(): string {
-  const hint = incomeHint(ui.view!, ui.uiLane, cityBuild);
+  const hint = incomeGuide.notice(ui.view!, ui.uiLane, cityBuild);
   if (!hint) return '';
-  return `<p class="warn">${esc(hint.text)}${hint.city !== undefined && hint.build ? ` <button class="ink-btn small" data-income-city="${hint.city}" data-income-build="${esc(hint.build)}">Show in city</button>` : ''}</p>`;
+  return `<section aria-label="Research guidance"><b>${esc(hint.title)}</b><p>${esc(hint.text)}</p><div class="chips tight">${hint.city !== undefined && hint.build ? `<button class="ink-btn small" data-income-city="${hint.city}" data-income-build="${esc(hint.build)}">Show in city</button>` : ''}<button class="ink-btn small" data-income-dismiss>Dismiss</button></div></section>`;
 }
 export function wireIncomeNotice(root: HTMLElement, beforeOpen?: () => void) {
+  const dismiss = root.querySelector<HTMLButtonElement>('[data-income-dismiss]');
+  if (dismiss) dismiss.onclick = () => {
+    incomeGuide.dismiss(ui.view!.me, ui.uiLane);
+    renderPanel();
+    if (ui.openScreen) renderScreen();
+  };
   const show = root.querySelector<HTMLButtonElement>('[data-income-city]');
   if (!show) return;
   show.onclick = () => {

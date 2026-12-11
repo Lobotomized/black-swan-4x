@@ -36,7 +36,7 @@ export function incomeHint(v: PlayerView, lane: string, pending: ReadonlyMap<num
   const cities = v.cities.filter(c => c.mine);
   const sources = cities.flatMap(c => (c.buildOptions ?? []).flatMap(o => {
     const amount = optionIncome(v, o)?.[lane];
-    if (!amount) return [];
+    if (amount === undefined || amount <= 0) return [];
     const build = pending.has(c.id) ? pending.get(c.id) : c.build;
     const queued = build === o.id || !!build?.startsWith(`${o.id}:`);
     if (!queued && (o.blocked || !o.affordable)) return [];
@@ -58,3 +58,32 @@ export function incomeHint(v: PlayerView, lane: string, pending: ReadonlyMap<num
     : `${o.kind === 'unit' ? 'Train' : 'Build'} ${o.label} in ${c.name} for ${yieldText}.`;
   return { text: `${start} ${next}`, city: c.id, build: o.id };
 }
+
+/** Tracks only hints the player saw; an already-funded tree needs no onboarding banner. */
+export class IncomeGuide {
+  private entries = new Map<string, 'waiting' | 'dismissed' | number>();
+  reset() { this.entries.clear(); }
+  dismiss(player: number, lane: string) { this.entries.set(`${player}:${lane}`, 'dismissed'); }
+  update(v: PlayerView) {
+    for (const [lane, power] of [['knowledge', v.ponder.power], ...v.lanes.map(l => [l.id, l.ponder.power])] as [string, number][]) {
+      const key = `${v.me}:${lane}`, last = this.entries.get(key);
+      if (last === 'waiting' && power > 0) this.entries.set(key, v.turn);
+      if (typeof last === 'number' && last < v.turn) this.entries.delete(key);
+    }
+  }
+  notice(v: PlayerView, lane: string, pending: ReadonlyMap<number, string | null>) {
+    const key = `${v.me}:${lane}`, last = this.entries.get(key);
+    if (last === 'dismissed') return;
+    const hint = incomeHint(v, lane, pending);
+    if (hint) {
+      this.entries.set(key, 'waiting');
+      return { ...hint, title: 'Suggested next step' };
+    }
+    if (last !== v.turn) return;
+    const power = lane === 'knowledge' ? v.ponder.power : v.lanes.find(l => l.id === lane)?.ponder.power;
+    const tree = treeWords(v, lane);
+    if (tree && power && power > 0) return { title: 'Income started', text: `You now earn ${power} ${tree.unit} per turn.`, city: undefined, build: undefined };
+  }
+}
+
+export const incomeGuide = new IncomeGuide();

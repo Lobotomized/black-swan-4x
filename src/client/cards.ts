@@ -1,6 +1,7 @@
 // Cards: one look for everything you can inspect (unit types, units, buildings, resources).
 // Built only from the PlayerView, so they can never show what the player doesn't know.
 import type { PlayerView, ViewFace, ViewUnit, ViewUnitType } from '../core/view';
+import { FLYING_DESCRIPTION } from '../core/types';
 import { CLASS_NAME, faceSVG, resourceSVG, sigilSVG, sigilSpec } from './ink';
 import { incomeLines } from './treeIncome';
 
@@ -85,8 +86,8 @@ const DOMAIN_TEXT = { land: 'land', water: 'ship (water only)', amphibious: 'amp
 function statLine(t: ViewUnitType, movement: number, baseMove?: number): string {
   const bits: string[] = [];
   bits.push(`<span class="${baseMove !== undefined && baseMove !== movement ? 'upt' : ''}">Movement ${movement}${baseMove !== undefined && baseMove !== movement ? ` (was ${baseMove})` : ''}</span>`);
-  bits.push(DOMAIN_TEXT[t.domain]);
-  if (t.domain === 'amphibious') bits.push(`−1 on every face ${t.home === 'water' ? 'on land' : 'on water'}`);
+  if (!t.flying) bits.push(DOMAIN_TEXT[t.domain]);
+  if (!t.flying && t.domain === 'amphibious') bits.push(`−1 on every face ${t.home === 'water' ? 'on land' : 'on water'}`);
   if (t.ponderPower) bits.push(`<span class="${t.ponderPower > 0 ? 'pp-plus' : 'pp-minus'}">${t.ponderPower > 0 ? '+' : '−'}${Math.abs(t.ponderPower)} ponder power</span>`);
   if (t.carry) bits.push(`carries ${t.carry}`);
   if (t.waterMove) bits.push(`+${t.waterMove} move on water`);
@@ -109,6 +110,7 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
   const ownerText = unit ? (unit.mine ? 'yours' : esc(owner.name)) : 'can be trained';
   let h = `<div class="headrow">${sigilSVG(spec, owner.color)}<div><h2>${esc(t.name)}</h2><div class="meta">${ownerText} · ${t.className ? `Class: ${esc(t.className)}` : CLASS_NAME[spec.cls]} · tier ${t.tier}${unit?.shield ? ' · warded' : ''}${ups.length ? ` · <span class="upt">${ups.length} upgrade${ups.length > 1 ? 's' : ''}</span>` : ''}</div></div></div><!--unit-head-->`;
   h += `<p class="stats">${statLine(t, movement, mine && t.base ? t.base.movement : undefined)}</p>`;
+  if (t.flying) h += `<p><b>Flying:</b> ${FLYING_DESCRIPTION}</p>`;
   if (unit?.xp !== undefined) h += `<p class="stats">Experience ${unit.xp}/${unit.nextXp}${unit.promos?.length ? ` · ${esc(unit.promos.join(', '))}` : ''}${unit.promoChoices?.length ? ' · <b>a promotion is ready</b>' : ''}</p>`;
   if (unit?.general) h += `<p class="stats"><b>✠ A Great General rides with it:</b> your units within 2 tiles fight 15% stronger.</p>`;
   if (unit?.fortified) h += `<p class="stats">Fortified: defends ${25 * unit.fortified}% stronger.</p>`;

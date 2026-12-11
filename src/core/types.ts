@@ -226,8 +226,11 @@ export type Die = Face[];
 export interface ResourceDef { id: string; name: string; terrains: Terrain[]; glyph: number }
 
 export type Domain = 'land' | 'water' | 'amphibious';
+export const FLYING_DESCRIPTION = 'Can move and end its turn on land or water without embarking or taking a terrain combat penalty.';
 
 export interface UnitTypeDef {
+  /** Overrides the movement domain: crosses land and water without embarking or an off-element penalty. */
+  flying?: boolean;
   id: string;
   name: string;
   attack: Die;

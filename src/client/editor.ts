@@ -277,7 +277,7 @@ function formFor(t: ListTab, id: string): string {
       ${u.icon ? '<div class="setting-help">Three example rolls. Each match seed draws its own version of this motif.</div>' : ''}
       <div class="ed-grid">${txt('Name', ['units', id, 'name'])}${num('Tier', ['units', id, 'tier'])}${pick('Domain', ['units', id, 'domain'], ['land', 'water', 'amphibious'], true)}${u.domain === 'amphibious' ? pick('At home on', ['units', id, 'home'], [['', '(either)'], 'land', 'water'], false, 'opt') : ''}
       ${num('Movement', ['units', id, 'movement'])}${num('Cost (production)', ['units', id, 'cost'])}${num('Food eaten', ['units', id, 'food'])}${num('Ponder power', ['units', id, 'ponderPower'])}</div>
-      <div class="chips tight">${chk('Can found cities', ['units', id, 'canFound'])}${chk('Support unit', ['units', id, 'support'])}${chk('Monster', ['units', id, 'monster'])}</div>
+      <div class="chips tight">${chk('Flying (land and water)', ['units', id, 'flying'])}${chk('Can found cities', ['units', id, 'canFound'])}${chk('Support unit', ['units', id, 'support'])}${chk('Monster', ['units', id, 'monster'])}</div>
       ${field('Tags (comma separated)', `<input class="ink" data-path="${P(['units', id, 'tags'])}" data-type="csv" value="${esc(u.tags.join(', '))}" />`, true)}
       ${dieEditor(id, 'attack')}${dieEditor(id, 'defense')}
       ${amounts('Resources to build', ['units', id, 'resources'])}

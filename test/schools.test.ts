@@ -7,12 +7,12 @@ import { canBuildBuilding, canBuildUnit, cityOutput, cityTiles, citiesOf, fire, 
 import { runHooks } from '../src/core/rules';
 import { restoreSchoolPrerequisites } from '../src/core/mech/schoolTrees';
 import { advanceResearch, deliverWaitingDiscoveryUnits, ponderCandidates } from '../src/core/engine';
-import { gridOf, moveNow, movesLeftNow, raiseTargets, resolveStep, unitAt } from '../src/core/engine';
+import { elementPenalty, gridOf, moveNow, movesLeftNow, raiseTargets, resolveStep, unitAt, validPath } from '../src/core/engine';
 import { decideOrders } from '../src/ai/ai';
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import { SKILL_CHOICES } from '../src/core/trees';
 import { viewFor } from '../src/core/view';
-import { buildingCard } from '../src/client/cards';
+import { buildingCard, unitCard } from '../src/client/cards';
 import { atlasSVG } from '../src/client/tree';
 import { lookupUnitIcon } from '../src/core/unitIcons';
 import { sigilSpec, sigilSVG } from '../src/client/ink';
@@ -30,6 +30,27 @@ const faces = (d: { value: number }[]) => d.map(f => f.value);
 const power = (s: GameState, pid: number, tree: string) => lanePower(s, s.players[pid], tree).total;
 
 describe('Holy, Death and Nature', () => {
+  it.each(['hdnAngel', 'hdnFaeries'])('%s can cross water and return to land on the same move', type => {
+    const s = game(18, { instantMoves: true }), grid = gridOf(s), start = citiesOf(s, 0)[0].tile;
+    const empty = (t: number) => !unitAt(s, t) && !Object.values(s.cities).some(c => c.tile === t);
+    const water = grid.neighbors(start).find(empty)!, land = grid.neighbors(water).find(empty)!;
+    s.terrain[water] = 'water';
+    s.terrain[land] = 'plains';
+    const u = spawnUnit(s, 0, type, start);
+    const view = viewFor(s, 0);
+    const detail = view.lanes.flatMap(l => l.atlas ?? []).find(n => n.id === `${type}K`)!.detail;
+    expect(detail).toContain('(Flying): Can move and end its turn on land or water');
+    expect(unitCard(view, type, view.units.find(x => x.id === u.id))).toContain('<b>Flying:</b> Can move and end its turn on land or water');
+    expect(validPath(s, u, [water, land])).toEqual([water, land]);
+    const step = (tile: number) => moveNow(s, { player: 0, units: [{ unit: u.id, path: [tile] }], cities: [] });
+    expect(step(water)).toBe(true);
+    expect(u.tile).toBe(water);
+    expect(elementPenalty(s, u)).toBe(0);
+    expect(u.carriedBy).toBeUndefined();
+    expect(step(land)).toBe(true);
+    expect(u.tile).toBe(land);
+    expect(validPath(s, spawnUnit(s, 0, 'hdnSkeleton', start), [water])).toEqual([]);
+  });
   const summoner = (instantMoves: boolean) => {
     const s = game(18, { instantMoves });
     const u = spawnUnit(s, 0, 'hdnNecromancer', citiesOf(s, 0)[0].tile);

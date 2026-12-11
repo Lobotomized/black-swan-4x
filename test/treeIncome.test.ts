@@ -1,12 +1,30 @@
 import { expect, it } from 'vitest';
 import { buildingCard } from '../src/client/cards';
-import { incomeHint, incomeLines, needsLearningChoice, optionIncome } from '../src/client/treeIncome';
+import { IncomeGuide, incomeHint, incomeLines, needsLearningChoice, optionIncome } from '../src/client/treeIncome';
 import { viewFor } from '../src/core/view';
 import { createGame } from '../src/gen/game';
 
 const setup = { seed: 31, players: [{ isAI: false }, { isAI: true }] };
 const schools = (settlerStart = false) => createGame({ ...setup, prebuilt: 'schools', mechanics: { settlerStart } });
 const pending = new Map<number, string | null>();
+
+it('replaces a shown suggestion with actual income for one turn and isolates dismissals', () => {
+  const guide = new IncomeGuide(), s = schools(), v = viewFor(s, 0);
+  const c = v.cities.find(x => x.mine)!, school = c.buildOptions!.find(o => o.label === 'School of Nature')!;
+  expect(guide.notice(v, 'nature', pending)?.build).toBe(school.id);
+  guide.dismiss(0, 'holy');
+  expect(guide.notice(v, 'holy', pending)).toBeUndefined();
+  expect(guide.notice(viewFor(s, 1), 'holy', pending)).toBeDefined();
+  s.cities[c.id].buildings.push(school.id.slice(9));
+  const funded = viewFor(s, 0);
+  guide.update(funded);
+  expect(guide.notice(funded, 'nature', pending)?.text).toBe('You now earn 2 Nature per turn.');
+  funded.turn++;
+  guide.update(funded);
+  expect(guide.notice(funded, 'nature', pending)).toBeUndefined();
+  guide.reset();
+  expect(guide.notice(v, 'holy', pending)).toBeDefined();
+});
 
 it('asks only the tree that has started earning more than one per turn', () => {
   const s = schools(), v = viewFor(s, 0), city = v.cities.find(c => c.mine)!;

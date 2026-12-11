@@ -7,7 +7,7 @@ import { acting, canOrder, cityShots, foeOn, found, goals, instant, moveNowAll, 
 import { buyTileAt } from './panels/gold';
 import { aimAt } from './panels/spells';
 import { stepsThisTurn } from './turnplan';
-import { canStand, planPath, routeTo, specialStep, turnWord, turnsFor } from './pathing';
+import { canJoin, canStand, planPath, routeTiles, routeTo, specialStep, turnWord, turnsFor } from './pathing';
 import { closeScreen, renderScreen } from './screens';
 import { placeAt, renderPanel } from './sidepanel';
 import { $, canvas, panel, renderer, topbar, ui } from './state';
@@ -24,7 +24,7 @@ export function moverFor(tile: number): ViewUnit | null {
   if (!sel || !sel.mine || tile === sel.tile) return null;
   const unit = ui.view.units.find(u => u.tile === tile && u.carriedBy === undefined);
   const boarding = unit?.mine && specialStep(sel, tile) === 'board';
-  return !(unit && unit.mine) || boarding ? sel : null;
+  return !unit?.mine || boarding || canJoin(sel, unit) ? sel : null;
 }
 /** Show the route the selected unit already follows (to its destination), or nothing. */
 export function showRoute() {
@@ -88,14 +88,15 @@ export function reachableFrom(u: ViewUnit): Set<number> {
   const out = new Set<number>();
   if (!ui.grid || !ui.view) return out;
   let frontier = [u.tile];
+  const tiles = routeTiles(u);
   const seen = new Set([u.tile]);
   for (let d = 0; d < u.movement; d++) {
     const next: number[] = [];
     for (const t of frontier) for (const n of ui.grid.neighbors(t)) {
       if (seen.has(n)) continue;
       seen.add(n);
-      if (canStand(u, n)) { out.add(n); next.push(n); }
-      else if (specialStep(u, n)) out.add(n);
+      if (tiles.through(n)) { out.add(n); next.push(n); }
+      else if (tiles.end(n)) out.add(n);
     }
     frontier = next;
   }
@@ -152,25 +153,28 @@ function confirmTarget(tile: number, info: NonNullable<ReturnType<typeof targetI
 export function showDepositTip(tile: number | null, x: number, y: number) {
   const v = ui.view;
   const info = tile !== null && targetInfo(tile);
-  if (info && (info.reason || info.preview)) { tipAt(info.reason || info.preview, x, y); return; }
+  const targetText = info && (info.reason || info.preview);
   depositTip.style.whiteSpace = '';
   const d = v && tile !== null ? v.deposits[tile] : null;
   const r = v && d ? v.resources[d] : undefined;
   const food = v && tile !== null ? v.foodDeposits[tile] : 0;
+  if (targetText && !r && !food) { tipAt(targetText, x, y); return; }
   const nw = v && tile !== null ? v.naturalWonders?.find(x => x.tile === tile) : undefined;
   const work = v && tile !== null ? v.works?.tiles.find(x => x.tile === tile) : undefined;
   if (!v || tile === null || (!r && !food && !nw && !work)) { depositTip.hidden = true; return; }
   const city = v.cities.find(c => c.id === v.owner[tile]);
+  const who = city?.mine ? `Gathered by ${esc(city.name)}` : city ? `Held by ${esc(v.players[city.owner].name)}` : 'Unclaimed';
+  const prefix = city?.mine ? 'In your territory' : 'If in your territory';
   let html = '';
   if (r) {
-    const who = city?.mine ? `${esc(city.name)} gathers it: +2 each turn` : city ? `held by ${esc(v.players[city.owner].name)}` : 'no city works it';
+    const slots = v.strategicSlotsPerDeposit;
+    const capacity = slots === undefined ? '' : `; +${slots} ${esc(r.name)} unit slot${slots === 1 ? '' : 's'}`;
     const need = r.neededBy.length ? `<br><span class="muted">Needed by ${r.neededBy.map(n => esc(n.name)).join(', ')}</span>` : '';
-    html += `${resourceSVG(r.glyph, 16)} <b>${esc(r.name)}</b> deposit<br><span class="muted">${who}. You have ${r.amount}.</span>${need}`;
+    html += `${resourceSVG(r.glyph, 16)} <b>${esc(r.name)}</b> deposit<br>${prefix}: +${v.resourcePerDeposit} ${esc(r.name)} per turn${capacity}.<br><span class="muted">${who}. You have ${r.amount}.</span>${need}`;
   }
   if (food) {
-    const who = city?.mine ? `${esc(city.name)} works it: +${v.foodPerDeposit} Food limit` : city ? `held by ${esc(v.players[city.owner].name)}` : 'no city works it yet';
     const left = city ? `${food} turn${food === 1 ? '' : 's'} of harvest left${v.visible[tile] ? '' : ' when last seen'}` : `${food} turns of harvest; it runs down only while a city works it`;
-    html += `${r ? '<hr>' : ''}${foodSVG(16, food <= 5)} <b>Food</b> deposit<br><span class="muted">${who}. ${left}.</span>`;
+    html += `${r ? '<hr>' : ''}${foodSVG(16, food <= 5)} <b>Food</b> deposit<br>${prefix}: +${v.foodPerDeposit} Food limit until exhausted.<br><span class="muted">${who}. ${left}.</span>`;
   }
   if (work) {
     // a work (farm, mine, ...): what it gives here
@@ -178,7 +182,7 @@ export function showDepositTip(tile: number | null, x: number, y: number) {
     html = `${WORK_MARK[wt?.kind ?? ''] ?? '⚒'} <b>${esc(wt?.name ?? 'A work')}</b>${work.owner >= 0 ? ` of ${esc(v.players[work.owner].name)}` : ''}<br><span class="muted">${esc(work.bonus)}.</span>${html ? '<hr>' + html : ''}`;
   }
   if (nw) html = `✺ <b>${esc(nw.name)}</b>, a natural wonder<br><span class="muted">${nw.foundBy !== null ? `Found by ${esc(v.players[nw.foundBy]?.name ?? 'a realm')}` : `The first to come near gains: ${esc(nw.find)}`}. Cities beside it gain: ${nw.gift.map(esc).join(' ')}</span>${html ? '<hr>' + html : ''}`;
-  depositTip.innerHTML = html;
+  depositTip.innerHTML = targetText ? `${esc(targetText).replace(/\n/g, '<br>')}<hr>${html}` : html;
   depositTip.hidden = false;
   const w = depositTip.offsetWidth, ht = depositTip.offsetHeight;
   depositTip.style.left = `${Math.min(x + 14, window.innerWidth - w - 8)}px`;
@@ -303,13 +307,7 @@ export function onTap(tile: number) {
   if (ui.selection?.kind === 'unit') {
     const sel = v.units.find(u => u.id === (ui.selection as { id: number }).id);
     const boarding = sel && unit?.mine && specialStep(sel, tile) === 'board';
-    // Support units: a support unit joins a fighter, or a fighter takes a lone support unit along
-    const fighter = (x: ViewUnit) => !x.support && x.domain !== 'water' && !x.carrySpace && !v.unitTypes[x.type]?.canFound && x.escort === undefined;
-    // Civilians stack: a settler or worker shares a tile with a fighter (either may move onto the other)
-    const civilian = (x: ViewUnit) => !!(v.unitTypes[x.type]?.canFound || v.unitTypes[x.type]?.canWork);
-    const guard = (x: ViewUnit) => !civilian(x) && !x.support && x.domain !== 'water' && !x.carrySpace && !x.religious && x.guards === undefined;
-    const stacking = !!v.mechanics.civilians && !!sel && !!unit?.mine && unit.id !== sel.id && ((civilian(sel) && guard(unit)) || (civilian(unit) && guard(sel)));
-    const joining = stacking || (!!sel && !!unit?.mine && unit.id !== sel.id && ((!!sel.support && fighter(unit)) || (!!unit.support && fighter(sel))));
+    const joining = sel && unit && canJoin(sel, unit);
     if (sel && sel.mine && tile !== sel.tile && (!(unit && unit.mine) || boarding || joining) && !ui.submitted) {
       // no attack on a realm you are at peace with: say so, and open what diplomacy offers with it
       if (atPeaceTarget(tile)) return;

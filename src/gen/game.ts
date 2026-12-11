@@ -469,8 +469,9 @@ export function createGame(opts: NewGameOptions): GameState {
   if (setup.mechanics.theology && setup.mechanics.religion && !custom) content = { ...content, units: { ...content.units, ...religiousDefs() } };
   // One Power die: every unit's two dice become one, rolled to attack and to defend (after every other pass, the Worker too)
   if (setup.mechanics.onePower) content = applyOnePower(content);
-  // Store the art roll with the roster so replays, saves and all players see the same design.
+  // Resolve the roster once so placement, pathfinding and previews agree on where flyers can stand.
   for (const u of Object.values(content.units)) {
+    if (u.flying) u.domain = 'amphibious';
     if (u.icon) u.sigil = Rng.derive(seed, `emblem:${u.id}:${u.sigil}`).state;
   }
   let map = generateMap(seed, opts.players.length, opts.shape, setup.mapSize);

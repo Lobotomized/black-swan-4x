@@ -28,16 +28,35 @@ export function specialStep(u: ViewUnit, t: number): string | null {
   return null;
 }
 /** The whole known way to a tile, over as many turns as it takes. */
+export function canJoin(u: ViewUnit, other: ViewUnit): boolean {
+  const v = ui.view!;
+  if (!other.mine || other.id === u.id) return false;
+  const fighter = (x: ViewUnit) => !x.support && x.domain !== 'water' && !x.carrySpace && !v.unitTypes[x.type]?.canFound && x.escort === undefined;
+  const civilian = (x: ViewUnit) => !!(v.unitTypes[x.type]?.canFound || v.unitTypes[x.type]?.canWork);
+  const guard = (x: ViewUnit) => !civilian(x) && !x.support && x.domain !== 'water' && !x.carrySpace && !x.religious && x.guards === undefined;
+  return (!!v.mechanics.civilians && ((civilian(u) && guard(other)) || (civilian(other) && guard(u))))
+    || (!!u.support && fighter(other)) || (!!other.support && fighter(u));
+}
+
+/** Occupied tiles can be destinations for interactions, but never shortcuts on the way there. */
+export function routeTiles(u: ViewUnit) {
+  const v = ui.view!;
+  const occupants = new Map(v.units.filter(x => x.id !== u.id && x.carriedBy === undefined).map(x => [x.tile, x]));
+  const cities = new Set(v.cities.filter(c => !c.mine).map(c => c.tile));
+  return {
+    through: (t: number) => canStand(u, t) && !occupants.has(t) && !cities.has(t),
+    end: (t: number) => {
+      if (!canStand(u, t)) return specialStep(u, t) !== null;
+      const other = occupants.get(t);
+      return !other?.mine || canJoin(u, other);
+    },
+  };
+}
+
 export function routeTo(u: ViewUnit, goal: number): number[] {
   if (!ui.view || !ui.grid) return [];
-  const v = ui.view;
-  const pass = (t: number) => (t === goal && specialStep(u, t) !== null) || (canStand(u, t) && !v.cities.some(c => c.tile === t && !c.mine && t !== goal));
-  const p = ui.grid.path(u.tile, goal, pass);
-  if (!p) return [];
-  // a special step always ends the path
-  const out: number[] = [];
-  for (const t of p) { out.push(t); if (!canStand(u, t)) break; }
-  return out;
+  const tiles = routeTiles(u);
+  return tiles.end(goal) ? ui.grid.path(u.tile, goal, tiles.through) ?? [] : [];
 }
 /** This turn's part of the way. */
 export function planPath(u: ViewUnit, goal: number): number[] {

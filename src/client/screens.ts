@@ -9,7 +9,7 @@ import { atlasSVG, buildTree, enablePanZoom, focusAtlas, treeSVG } from './tree'
 
 // ---------------------------------------------------------------- full screens: knowledge tree, tech
 export function toggleScreen(which: 'tree' | 'tech' | 'diplo') { if (ui.openScreen === which) closeScreen(); else { ui.openScreen = which; renderScreen(); } }
-export function closeScreen() { ui.openScreen = null; screen.hidden = true; screen.innerHTML = ''; screen.className = ''; if (ui.view) drawTop(); }
+export function closeScreen() { ui.openScreen = null; screen.hidden = true; screen.innerHTML = ''; screen.className = ''; if (ui.view) renderPanel(); }
 export function renderScreen() {
   if (!ui.view || !ui.openScreen) return;
   const v = ui.view, L = laneV();
@@ -264,7 +264,7 @@ export function showScreenCard(key: string) {
 export function techHTML(): string {
   const v = ui.view!;
   const mine = Object.values(v.unitTypes).filter(t => t.known).sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
-  const groups: [string, typeof mine][] = [['Land', mine.filter(t => t.domain === 'land')], ['Amphibious', mine.filter(t => t.domain === 'amphibious')], ['Ships', mine.filter(t => t.domain === 'water')]];
+  const groups: [string, typeof mine][] = [['Land', mine.filter(t => t.domain === 'land')], ['Flying', mine.filter(t => t.flying)], ['Amphibious', mine.filter(t => t.domain === 'amphibious' && !t.flying)], ['Ships', mine.filter(t => t.domain === 'water')]];
   let h = '';
   for (const [label, list] of groups) {
     if (!list.length) continue;
