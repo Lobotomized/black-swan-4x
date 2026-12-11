@@ -22,15 +22,17 @@ function firstBuilds(s: ReturnType<typeof schools>): (string | undefined)[] {
 }
 
 describe('Bot personalities', () => {
-  it('is off by default, and Random rolls both ways', () => {
-    expect(DEFAULT_MECHANICS.botPersonalities).toBe(false);
+  it('is on by default, and Random rolls both ways', () => {
+    expect(DEFAULT_MECHANICS.botPersonalities).toBe(true);
+    const s = createGame({ seed: 5, players: bots(4) });
+    expect(s.players.filter(p => !p.minor && !p.wild).every(p => personaOf(s, p))).toBe(true);
     const seen = new Set<boolean>();
     for (let seed = 1; seed <= 30; seed++) seen.add(resolveSetup({ seed, mechanics: { botPersonalities: 'random' } }).mechanics.botPersonalities);
     expect([...seen].sort()).toEqual([false, true]);
   });
 
   it('off: no bot has a personality and the Chronicle says nothing of it', () => {
-    const s = createGame({ seed: 5, players: bots(4) });
+    const s = createGame({ seed: 5, players: bots(4), mechanics: { botPersonalities: false } });
     expect(s.players.every(p => personaOf(s, p) === undefined)).toBe(true);
     expect(s.events[0].text).not.toMatch(/personalit/);
   });

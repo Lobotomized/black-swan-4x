@@ -1,6 +1,6 @@
 // Effect grammar generator, cost model, validator and describer.
 import type { Rng } from '../core/rng';
-import type { Action, Condition, Domain, Effect, Mechanics, Target, Terrain, Trigger } from '../core/types';
+import type { Action, Condition, Content, Domain, Effect, Mechanics, Target, Terrain, Trigger } from '../core/types';
 import { AXES, LAND_TERRAINS, SEASONS, STATS } from '../core/types';
 import { ADJ, CONCEPTS } from './names';
 
@@ -30,6 +30,7 @@ export const COMBOS: Record<Host, Combo[]> = {
   unit: [
     { trigger: 'passive', target: 'self', actions: ['carry', 'canAttackWater', 'ranged', 'aid', 'breach', 'waterMovement', 'explode', 'convert', 'upkeep', 'ambush', 'forage', 'siege', 'sight', 'veil', 'toughness', 'pierce', 'regenerate', 'bane', 'tame', 'perennial', 'delve', 'bounty'] },
     { trigger: 'passive', target: 'owner', actions: ['harvest', 'treePower'] },
+    { trigger: 'passive', target: 'adjacentFriendly', actions: ['rollAura'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'ponderBoost', 'shield', 'fog', 'summon', 'decoy', 'plague', 'heal', 'beckon'] },
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['movement', 'shield'] },
     { trigger: 'turnStart', target: 'owner', actions: ['produce', 'reveal', 'inspire', 'barter'] },
@@ -67,7 +68,7 @@ export const COMBOS: Record<Host, Combo[]> = {
 const UNIT_TRIGGERS: Trigger[] = ['passive', 'turnStart', 'enterTile', 'combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
 const ONE_SHOT: Trigger[] = ['buildingBuilt', 'cityFounded', 'cityCaptured'];
 /** Verbs the generator never rolls at random: only hand-made content (the Great Library, custom sets) carries them. */
-export const NEVER_ROLLED: ActionKind[] = ['winMatch', 'shiftFaces'];
+export const NEVER_ROLLED: ActionKind[] = ['winMatch', 'shiftFaces', 'rollAura'];
 /** Verbs that make the unit they touch stronger, and ones that make it weaker: the first never aim at a foe, the second only at one. */
 export const HELPS: ActionKind[] = ['removeLowestFace', 'shrinkDie', 'improveFace', 'addFace', 'growDie', 'shield', 'heal', 'movement', 'explode'];
 export const HURTS: ActionKind[] = ['removeHighestFace', 'crushDie', 'curseFace', 'blind'];
@@ -171,6 +172,7 @@ export function actionValue(a: Action): number {
     case 'shelter': return 0.9 * a.amount;
     case 'marvel': return 1.1 * a.amount;
     case 'aid': return 1.2 * a.amount;
+    case 'rollAura': return 1.2 * a.amount;
     case 'sway': return 0.5 * a.amount;
     case 'tutor': return 0.8 * a.amount;
     case 'delight': return 1.3 * a.amount;
@@ -287,6 +289,7 @@ export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number
     case 'shelter': return { kind, amount: rng.range(1, 1 + tier) };
     case 'marvel': return { kind, amount: rng.range(1, 1 + tier) };
     case 'aid': return { kind, amount: tier >= 3 ? 2 : 1 };
+    case 'rollAura': return { kind, amount: 1 };
     case 'tutor': return { kind, stat: rng.int(STATS.length), amount: rng.range(1, 1 + Math.ceil(tier / 2)) };
     case 'sway': return { kind, axis: rng.int(AXES.length), pole: rng.chance(0.5) ? 1 : 0, amount: rng.range(1, 2) };
     case 'delight': return { kind, amount: rng.range(1, 1 + Math.ceil(tier / 2)) };
@@ -362,6 +365,7 @@ export function validateEffect(e: Effect, host: Host, domain?: Domain): string[]
   if (e.trigger === 'ponderComplete' && kinds.some(k => k === 'terrain' || k === 'adjacent' || k === 'moved' || k === 'stayed')) errs.push('ponderComplete has no location');
   // no-ops
   const a = e.action;
+  if (a.kind === 'rollAura' && (!Number.isSafeInteger(a.amount) || a.amount < 1)) errs.push('roll aura needs a positive whole-number bonus');
   if ((a.kind === 'movement' || a.kind === 'produce' || a.kind === 'harvest' || a.kind === 'ponderBoost' || a.kind === 'improveFace' || a.kind === 'cityRadius') && a.amount <= 0) errs.push('no-op amount');
   // unbounded stacking on repeating triggers
   if (STACKING.includes(a.kind) && !ONE_SHOT.includes(e.trigger) && (!['improveFace', 'stealFace', 'growDie', 'shrinkDie'].includes(a.kind) || e.chance > 0.35)) errs.push('permanent stacking on a repeating trigger');
@@ -591,6 +595,11 @@ export function makeEffect(rng: Rng, host: Host, tier: number, ctx: GenCtx, id: 
 // ---------------------------------------------------------------- descriptions
 
 export interface Namer { resource(id: string): string; unit(id: string): string; knowledge(id: string): string }
+export const namerOf = (c: Content): Namer => ({
+  resource: id => (id === 'food' ? 'Food' : c.resources[id]?.name ?? id),
+  unit: id => c.units[id]?.name ?? id,
+  knowledge: id => c.knowledge[id]?.name ?? id,
+});
 
 const TRIGGER_TEXT: Record<Trigger, string> = {
   turnStart: 'At the start of each turn',
@@ -722,6 +731,7 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'sway': return `your realm leans ${a.amount} toward ${AXES[a.axis][a.pole]}`;
     case 'tutor': return `your heir gains +${a.amount} ${STATS[a.stat]} (your ruler, if there is no heir)`;
     case 'aid': return `the unit it escorts rolls +${a.amount} in every fight`;
+    case 'rollAura': return `other friendly units on adjacent tiles get +${a.amount} to attack, defense, and ranged rolls. Only the strongest such bonus applies`;
     case 'marvel': return tgt === 'you' ? `+${a.amount} production in every city of yours` : `+${a.amount} production each turn`;
     case 'shelter': return tgt === 'you' ? `+${a.amount} housing in every city of yours` : `+${a.amount} housing in ${tgt}`;
     case 'delight': return tgt === 'you' ? `+${a.amount} ${a.amount === 1 ? 'amenity' : 'amenities'} in every city of yours` : `+${a.amount} ${a.amount === 1 ? 'amenity' : 'amenities'} in ${tgt}`;

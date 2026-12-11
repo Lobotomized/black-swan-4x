@@ -36,6 +36,28 @@ export function openCard(key: string) {
   ui.selection = { kind: 'card', key, back };
   renderPanel();
 }
+function mapMode(): { hint: string; exit: () => void; preview?: boolean } | undefined {
+  if (ui.sitePreview) return { hint: 'Highlighted tiles show the proposed city territory. Tap another tile to compare; no city is founded.', preview: true, exit: () => { ui.sitePreview = null; } };
+  if (ui.aiming) return { hint: `Choose a target for ${ui.view?.spells?.find(s => s.id === ui.aiming)?.name ?? 'the spell'}. It will be cast at turn end.`, exit: () => { ui.aiming = null; ui.selection = { kind: 'spells' }; } };
+  if (ui.placing) {
+    const { city, next } = ui.placing;
+    return { hint: `Tap a highlighted site for the ${next ? 'queued' : 'current'} project.`, exit: () => { ui.placing = null; ui.selection = { kind: 'city', id: city }; } };
+  }
+  if (ui.buyingTile) {
+    const { city } = ui.buyingTile;
+    return { hint: 'Highlighted tiles are available to buy. Tap one to order the purchase.', exit: () => { ui.buyingTile = null; ui.selection = { kind: 'city', id: city }; } };
+  }
+  if (ui.marching) return { hint: 'Tap a destination for the group march.', exit: () => { ui.marching = false; } };
+  if (ui.raising) return { hint: `${NECROMANCER_SKILLS.find(s => s.type === ui.raising?.type)?.label ?? 'Summon'}: choose a highlighted empty tile beside the caster.`, exit: () => { ui.raising = null; } };
+  if (ui.shooting !== null) return { hint: 'Red rings mark enemies in range. Tap one to attack.', exit: () => { ui.shooting = null; } };
+}
+
+export function exitMapMode(): boolean {
+  const mode = mapMode();
+  if (!mode) return false;
+  mode.exit(); hideToast(); renderPanel(); return true;
+}
+
 export function renderPanel() {
   clearTargetTip();
   if (ui.view) drawTop();
@@ -52,6 +74,13 @@ export function renderPanel() {
   if (ui.shooting !== null && (ui.submitted || selU?.id !== ui.shooting)) ui.shooting = null;
   if (ui.raising && (ui.submitted || selU?.id !== ui.raising.unit || !selU?.raiseTargets?.length)) ui.raising = null;
   if (ui.raising) renderer.sites = new Set(selU?.raiseTargets);
+  const mode = mapMode();
+  $('map-legend').hidden = !mode || !ui.view;
+  if (mode) {
+    $('map-hint').textContent = mode.hint;
+    $('map-exit').textContent = mode.preview ? 'Done' : 'Cancel';
+    $('map-exit').onclick = exitMapMode;
+  }
   renderer.targets = new Set(!ui.submitted ? (selU?.mine ? (ui.shooting === selU.id ? selU.targets : undefined) : selC?.mine ? selC.targets : undefined) ?? [] : []);
   renderer.shots = [...[...shots].map(([id, to]) => ({ from: ui.view?.units.find(u => u.id === id)?.tile ?? -1, to })), ...[...cityShots].map(([id, to]) => ({ from: ui.view?.cities.find(c => c.id === id)?.tile ?? -1, to }))].filter(s => s.from >= 0);
   showRoute(); drawIdle();
@@ -171,7 +200,10 @@ export function unitPanel(u: ViewUnit): string {
   // The orders go in their own block right under the unit's name, so they are seen first
   const head = h.indexOf('<!--unit-head-->') + '<!--unit-head-->'.length;
   const card = h.slice(head);
-  h = h.slice(0, head) + `<section class="unit-orders"><h3>Orders</h3>`;
+  const now = instant() && v.turnOrder?.active === v.me;
+  const timing = now ? 'now' : 'at turn end';
+  const founding = now && !(u.movesLeft !== undefined && u.movesLeft <= 0) ? 'now' : 'at turn end';
+  h = h.slice(0, head) + `<section class="unit-orders"><h3>Orders</h3><p class="small">Movement${u.range ? ' and ranged attacks' : ''} ${u.range ? 'resolve' : 'resolves'} ${timing}.${t.canFound ? ` Founding resolves ${founding}.` : ''}</p>`;
   const p = paths.get(u.id);
   const last = p?.length ? p[p.length - 1] : undefined;
   const special = last !== undefined ? specialStep(u, last) : null;
@@ -189,7 +221,7 @@ export function unitPanel(u: ViewUnit): string {
   if (p?.length || shots.has(u.id) || ui.raises.has(u.id)) h += `<button class="act" id="u-hold"><span class="ic">✋</span>Hold</button>`;
   if (u.raiseTargets) {
     const planned = ui.raises.get(u.id);
-    h += `<p class="muted">${ui.raising ? 'Choose a highlighted tile. Esc cancels.' : planned ? `${NECROMANCER_SKILLS.find(s => s.type === planned.type)?.label} on tile ${planned.tile} when the turn ends.` : 'Instead of moving, summon once on an empty adjacent land tile.'}</p>`;
+    h += `<p class="muted">${ui.raising ? 'Choose a highlighted tile.' : planned ? `${NECROMANCER_SKILLS.find(s => s.type === planned.type)?.label} on tile ${planned.tile} when the turn ends.` : `Summon ${timing} on an empty adjacent land tile. Uses all movement; the caster must not have moved.`}</p>`;
     for (const skill of NECROMANCER_SKILLS) h += `<button class="act" data-raise="${skill.type}" aria-pressed="${ui.raising?.type === skill.type}" ${ui.submitted || !u.raiseTargets.length ? 'disabled' : ''}>${skill.label}</button>`;
   }
   if (!ui.submitted && u.carriedBy === undefined && !busy && !found.has(u.id)) {
@@ -198,6 +230,7 @@ export function unitPanel(u: ViewUnit): string {
     if (waiting) h += '<span class="muted">Waiting: a new enemy in sight returns this unit to Next unit.</span>';
   }
   if (u.workHere) {
+    h += '<p class="small">Work orders take effect at turn end.</p>';
     if (u.charges !== undefined) h += `<p class="muted small">${u.charges} ${u.charges === 1 ? 'charge' : 'charges'} left.</p>`;
     const told = workOrder.get(u.id), now = told === undefined ? u.working?.work : told || undefined;
     if (now) { const w = u.workHere.find(x => x.id === now); h += `<p class="muted">${u.working?.work === now ? `Raising the ${esc(u.working.name)}: ${u.working.progress}/${u.working.cost} (${u.charges !== undefined && u.working.work !== 'road' && u.working.work !== 'rail' ? 'done at the end of the round' : '4 a turn'}).` : `Will raise the ${esc(w?.name ?? 'work')} here.`}</p>`; }
@@ -206,11 +239,13 @@ export function unitPanel(u: ViewUnit): string {
   }
   // Promotions: pick one when it is ready
   if (u.promoChoices?.length) {
+    h += `<p class="small">Promotions take effect ${instant() ? 'now' : 'at turn end'}.</p>`;
     const picked = promoOrder.get(u.id);
     h += `</div><p class="muted">${picked ? `Will take ${esc(u.promoChoices.find(x => x.id === picked)?.name ?? picked)} when the turn ends (tap it again to undo).` : 'A promotion is ready: pick one.'}</p><div class="opts">` + u.promoChoices.map(c => `<div class="opt ${picked === c.id ? 'sel' : ''}"><button class="pick" data-promo="${esc(c.id)}"><span class="nm">★ ${esc(c.name)}</span><span class="why">${esc(c.text)}</span></button></div>`).join('') + `</div><div class="row">`;
   }
   // Religious units: spread the religion to a city next to it, or challenge a foe's religious unit
   if (u.religious?.spread?.length || u.religious?.debate?.length) {
+    h += '<p class="small">Religious orders resolve at turn end.</p>';
     const fo = faithOrder.get(u.id);
     h += `</div><p class="muted">${fo ? 'Acts when the turn ends (tap it again to undo).' : 'Can act on what stands next to it.'}</p><div class="opts">`
       + (u.religious.spread ?? []).map(id => `<div class="opt ${fo?.spread === id ? 'sel' : ''}"><button class="pick" data-spread="${id}"><span class="nm">☼ Spread to ${esc(v.cities.find(c => c.id === id)?.name ?? 'the city')}</span><span class="why">uses a charge</span></button></div>`).join('')
@@ -218,6 +253,7 @@ export function unitPanel(u: ViewUnit): string {
   }
   // Corps and armies: join a unit of the same type next to it
   if (u.joinable?.length) {
+    h += '<p class="small">Formations join at turn end.</p>';
     const j = joinOrder.get(u.id);
     h += `</div><p class="muted">${j !== undefined ? 'Will join the unit when the turn ends, and be gone into it (tap it again to undo).' : 'Can join a unit of its type next to it into a stronger formation.'}</p><div class="opts">` + u.joinable.map(id => { const x = v.units.find(y => y.id === id); return `<div class="opt ${j === id ? 'sel' : ''}"><button class="pick" data-join="${id}"><span class="nm">⚔ Join the ${esc(x?.formation ?? v.unitTypes[x?.type ?? '']?.name ?? 'unit')}</span><span class="why">${x?.formation ? 'into an Army' : 'into a Corps'}</span></button></div>`; }).join('') + `</div><div class="row">`;
   }
@@ -266,7 +302,7 @@ export function cityPanel(c: ViewCity): string {
   h += `<h3>Production · ${c.production}/turn</h3>`;
   if (c.amp) h += `<p class="muted">${c.amp.base} production × ${c.amp.total}% amplifier${c.amp.parts.length ? ` (100%${c.amp.parts.map(x => ` ${x.amount < 0 ? '−' : '+'}${Math.abs(x.amount)}% ${esc(x.label)}`).join(',')})` : ''}</p>`;
   const queue = ui.buildQueues.get(c.id) ?? c.buildQueue ?? [];
-  if (!build && !queue.length) h += `<p class="muted">Pick a project to start now, or add items to the queue.</p>`;
+  h += '<p class="muted">Start now chooses what receives production this turn. Add to Queue keeps the current project and its progress.</p>';
   if (c.build && c.buildCost) {
     h += `<div class="bar"><div style="width:${Math.min(100, (100 * (c.progress ?? 0)) / c.buildCost)}%"></div></div><p class="muted">${c.progress}/${c.buildCost}</p>`;
     if (c.stalled) h += `<p class="warn">Stalled: waiting for ${foodShort(v, c.build) ? `Food (it eats ${foodChip(v, buildFood(c.build))}, you have ${v.food ? Math.max(0, v.food.cap - v.food.used) : 0} to spare)` : `resources ${resChips(v, buildReq(c.build))}`}</p>`;
@@ -279,13 +315,18 @@ export function cityPanel(c: ViewCity): string {
     const cls = `opt ${o.id === build || here ? 'sel' : ''} ${o.blocked ? 'blocked' : ''}`;
     const mark = o.kind === 'route' ? '⇄ ' : o.kind === 'building' ? (v.buildings[o.id.slice(9)]?.wonder ? '★ ' : '⌂ ') : o.kind === 'work' ? `${WORK_MARK[v.works?.types[o.id.slice(5)]?.kind ?? ''] ?? '⚒'} ` : o.kind === 'district' ? `${DISTRICT_MARK[o.id.slice(9)] ?? '▣'} ` : '';
     const duplicate = o.kind === 'building' && [build, ...queue].some(b => b === o.id || b?.startsWith(o.id + ':'));
+    const sameSiteProject = c.build?.startsWith(o.id + ':') && o.sites;
+    const loss = !o.blocked && c.progress && o.id !== c.build
+      ? `<span class="why warn">${sameSiteProject ? 'Changing tiles loses' : 'Switching loses'} ${c.progress} production.</span>` : '';
+    const all = allable(o);
+    const totalLoss = all ? eligibleBuildCities(o.id).reduce((n, city) => n + (city.build === o.id ? 0 : city.progress ?? 0), 0) : 0;
     h += `<div class="${cls} production-row"><button class="pick" data-build="${esc(o.id)}" ${o.blocked ? 'disabled' : ''}><span class="nm">${mark}${esc(o.label)}${o.kind === 'work' || o.sites ? ` <span class="muted">(${o.kind === 'work' ? 'outside' : 'on a tile'}${here ? ', placed' : ', pick a tile'})</span>` : ''}</span>` +
-      `<span class="cost">${o.cost}⚒ ${resChips(v, o.resources)}${o.kind === 'unit' && v.food ? foodChip(v, o.food) : ''}</span>${yields ? `<span class="why">${esc(yields)}</span>` : ''}${o.blocked ? `<span class="why">${esc(o.blocked)}</span>` : ''}</button>` +
+      `<span class="cost">${o.cost}⚒ ${resChips(v, o.resources)}${o.kind === 'unit' && v.food ? foodChip(v, o.food) : ''}</span><span class="why">${here ? 'Choose site' : build === o.id ? 'Current project' : 'Start now'}</span>${loss}${yields ? `<span class="why">${esc(yields)}</span>` : ''}${o.blocked ? `<span class="why">${esc(o.blocked)}</span>` : ''}</button>` +
       `<button class="queue-add" data-queue-add="${esc(o.id)}" aria-label="Add ${esc(o.label)} to queue" ${ui.submitted || o.blocked || duplicate ? 'disabled' : ''}>Add to Queue</button>` +
-      (allable(o) ? `<button class="all" data-build-all="${esc(o.id)}" title="Build this in every city that can" aria-label="Build this in every city that can">All</button>` : '') +
+      (all ? `<button class="all" data-build-all="${esc(o.id)}" title="Start this in every eligible city">All${totalLoss ? ` (lose ${totalLoss} production)` : ''}</button>` : '') +
       (o.kind === 'route' ? '' : `<button class="info" data-card="${esc(o.id)}" aria-label="What is this?" title="What is this?">ⓘ</button>`) + `</div>`;
   }
-  h += `<div class="opt ${!build && cityBuild.has(c.id) ? 'sel' : ''}"><button class="pick" data-build=""><span class="muted">Nothing</span></button></div></div>`;
+  h += `<div class="opt ${!build && cityBuild.has(c.id) ? 'sel' : ''}"><button class="pick" data-build=""><span class="muted">Stop production</span><span class="why">Clears the queue${c.progress ? ` and loses ${c.progress} production` : ''}.</span></button></div></div>`;
   h += `<section class="production-queue"><h3>Production queue</h3>${queue.length ? `<ol>${queue.map((entry, i) => {
     const [kind, key, site] = entry.split(':');
     const label = c.buildOptions?.find(o => o.id === `${kind}:${key}`)?.label ?? key;
@@ -299,11 +340,15 @@ export function allable(o: { id: string; kind: string; blocked?: string; sites?:
   if (o.kind === 'building' && ui.view?.buildings[o.id.slice(9)]?.wonder) return false;
   return (ui.view?.cities.filter(c => c.mine).length ?? 0) > 1;
 }
+function eligibleBuildCities(id: string) {
+  return ui.view!.cities.filter(c => c.mine && c.buildOptions?.some(o => o.id === id && !o.blocked));
+}
+
 /** Quick order: every city of yours that is able to builds this. */
 export function buildEverywhere(id: string) {
   const v = ui.view!;
   const mine = v.cities.filter(c => c.mine);
-  const able = mine.filter(c => c.buildOptions?.some(o => o.id === id && !o.blocked));
+  const able = eligibleBuildCities(id);
   for (const c of able) cityBuild.set(c.id, id);
   const name = mine.flatMap(c => c.buildOptions ?? []).find(o => o.id === id)?.label ?? id;
   toast(`${able.length} ${able.length === 1 ? 'city builds' : 'cities build'} ${name}${able.length < mine.length ? `; ${mine.length - able.length} can't` : ''}.`, 3500);

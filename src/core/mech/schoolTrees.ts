@@ -7,6 +7,7 @@ import { spawnUnit } from '../base/naming';
 import { cityAt, moveAllowance } from '../base/world';
 import { acted } from './battleMods';
 import type { GameState, Unit, UnitOrder } from '../types';
+import { syncSchoolRollAuras } from '../../gen/schooltrees';
 
 export const NECROMANCER_SKILLS = [
   { type: 'hdnSkeleton', label: 'Summon a skeleton' },
@@ -33,6 +34,7 @@ export const schoolTreesOn = (state: GameState) => mechanicOn(state, 'schoolTree
 /** Earlier Schools saves embedded the Cerberos edge in their match content. */
 export function restoreSchoolPrerequisites(state: GameState): void {
   if (state.settings.custom !== undefined || !schoolTreesOn(state)) return;
+  syncSchoolRollAuras(state.content);
   const k = state.content.knowledge;
   const nec = k.hdnNecromancerK, old = k.hdnCerberosK, plague = k.hdnPlagueK;
   if (!old || !plague || nec?.sources.length !== 1 || nec.sources[0] !== `knowledge:${old.id}`) return;

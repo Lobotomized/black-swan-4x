@@ -9,6 +9,7 @@
 import type { BuildingDef, Content, Die, Effect, KnowledgeBonus, KnowledgeDef, SkillTree, UnitTypeDef } from '../core/types';
 import { SCIENCE_FACTOR } from '../core/mech/science';
 import type { UnitIcon } from '../core/unitIcons';
+import { describeEffect, namerOf } from './effects';
 
 export type SchoolTree = 'holy' | 'death' | 'nature';
 /** The three trees, as skill trees of the match: no power from cities, their own marks and colours. */
@@ -22,6 +23,7 @@ export const SCHOOL_TREE_IDS = SCHOOL_TREES.map(t => t.id);
 export const SCHOOL_CITY_DIE = [3, 4, 5, 6];
 
 export interface SchoolUnit {
+  rollAura?: number;
   flying?: boolean;
   id: string; name: string; attack: number[]; defense: number[]; mv: number; cost: number; food: number;
   /** shoots this far, rolling the `shot` die (with Ranged attacks) */
@@ -53,8 +55,8 @@ export const SCHOOL_UNITS: SchoolUnit[] = [
   
   // Holy
   { id: 'hdnCrusader', name: 'Crusader', attack: [2, 3, 4, 5], defense: [2, 3, 4, 5], mv: 2, cost: 8, food: 1 },
-  { id: 'hdnPriest', name: 'Priest', attack: [1, 2, 3], defense: [1, 2, 3], mv: 4, cost: 6, food: 1, power: { tree: 'holy', amount: 1 } },
-  { id: 'hdnAngel', name: 'Angel', flying: true, attack: [8, 10, 12], defense: [4, 5, 6], mv: 5, cost: 25, food: 3 },
+  { id: 'hdnPriest', name: 'Priest', attack: [1, 2, 3], defense: [1, 2, 3], mv: 4, cost: 16, food: 1, power: { tree: 'holy', amount: 1 }, rollAura: 1 },
+  { id: 'hdnAngel', name: 'Angel', flying: true, attack: [6,8, 10, 12], defense: [4, 5, 6], mv: 5, cost: 25, food: 3 },
 ];
 
 export interface SchoolBuilding {
@@ -129,14 +131,33 @@ export const SCHOOL_SKILLS: SchoolSkill[] = [
   { id: 'hdnTempleK', name: 'Temple', tree: 'holy', level: 2, row: 2, cost: 12, from: ['hdnFarmK'], building: 'hdnTemple', text: 'Lets your cities build the Temple: +3 Holy a turn.' },
   { id: 'hdnHorseback', name: 'Horseback Riding', tree: 'holy', level: 3, row: 0, cost: 20, from: ['hdnKnighthood'], bonuses: [{ target: 'unit', name: 'Crusader', movement: 2, text: 'Crusaders: +2 speed.' }], text: '+2 speed for Crusaders.' },
   { id: 'hdnChurchK', name: 'Church', tree: 'holy', level: 3, row: 2, cost: 12, from: ['hdnTempleK'], building: 'hdnChurch', text: 'Lets your cities build the Church: +5 Holy a turn.' },
-  { id: 'hdnPriestK', name: 'Priest', tree: 'holy', level: 3, row: 3, cost: 20, from: ['hdnTempleK'], unit: 'hdnPriest', text: 'Lets your cities train the Priest: every Priest makes +1 Holy a turn.' },
+  { id: 'hdnPriestK', name: 'Priest', tree: 'holy', level: 3, row: 3, cost: 20, from: ['hdnTempleK'], unit: 'hdnPriest', text: 'Lets your cities train the Priest.' },
   { id: 'hdnWarTraining', name: 'War Training', tree: 'holy', level: 4, row: 0, cost: 20, from: ['hdnHorseback'], bonuses: [{ target: 'unit', name: 'Crusader', raise: 1, text: 'Crusaders: +1 on every face of their Attack and Defense dice.' }], text: '+1 on every face of the Crusaders\' dice.' },
-  { id: 'hdnAngelK', name: 'Angel', tree: 'holy', level: 4, row: 3, cost: 65, from: ['hdnPriestK'], repeatableUnit: 'hdnAngel', text: 'Each time you learn this skill, an Angel joins you at one of your cities.' },
+  { id: 'hdnAngelK', name: 'Angel', tree: 'holy', level: 4, row: 3, cost:90, from: ['hdnPriestK'], repeatableUnit: 'hdnAngel', text: 'Each time you learn this skill, an Angel joins you at one of your cities.' },
 ];
 
 const die = (faces: number[]): Die => faces.map(value => ({ value }));
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / Math.max(1, xs.length);
 const TREE_NAME: Record<SchoolTree, string> = { holy: 'Holy', death: 'Death', nature: 'Nature' };
+
+/** Shared by new matches and older Schools saves, which embed the unit and discovery separately. */
+export function syncSchoolRollAuras(c: Content): void {
+  for (const spec of SCHOOL_UNITS) {
+    const unit = c.units[spec.id];
+    if (!spec.rollAura || !unit) continue;
+    const id = `hdnRollAura${spec.rollAura}`;
+    const effect = c.effects[id] ??= {
+      id, name: 'Blessing', trigger: 'passive', target: 'adjacentFriendly', conditions: [], chance: 1, cost: 1,
+      action: { kind: 'rollAura', amount: spec.rollAura }, text: '',
+    };
+    effect.text = describeEffect(effect, namerOf(c));
+    if (!unit.effects.includes(id)) unit.effects.push(id);
+    const skill = SCHOOL_SKILLS.find(s => s.unit === unit.id);
+    if (skill && c.knowledge[skill.id]) {
+      c.knowledge[skill.id].text = [skill.text, ...unit.effects.map(e => c.effects[e]?.text)].filter(Boolean).join(' ');
+    }
+  }
+}
 
 /** The match's content with the knowledge tree replaced by the three trees, their units and buildings, and the 3-4-5-6 city die. */
 export function applySchoolTrees(c0: Content): Content {
@@ -154,8 +175,10 @@ export function applySchoolTrees(c0: Content): Content {
     const sources = k.sources.filter(t => !(t.startsWith('knowledge:') && gone.has(t.slice(10))));
     if (sources.length !== k.sources.length || k.related.some(r => gone.has(r))) c.knowledge[k.id] = { ...k, sources: sources.length ? sources : ['everything'], related: k.related.filter(r => !gone.has(r)) };
   }
-  const fx = (e: Omit<Effect, 'conditions' | 'chance' | 'cost'> & { cost?: number }): string => {
-    c.effects[e.id] = { conditions: [], chance: 1, cost: 1, ...e } as Effect;
+  const fx = (e: Omit<Effect, 'conditions' | 'chance' | 'cost' | 'text'> & { cost?: number; text?: string }): string => {
+    const effect: Effect = { conditions: [], chance: 1, cost: 1, text: '', ...e };
+    effect.text = e.text ?? describeEffect(effect, namerOf(c));
+    c.effects[e.id] = effect;
     return e.id;
   };
   const powerFx = (tree: SchoolTree, amount: number, target: Effect['target']) => fx({
@@ -209,5 +232,6 @@ export function applySchoolTrees(c0: Content): Content {
       ...((s.from?.length ?? 0) > 1 ? { needsAll: true } : {}), ...(bonuses.length ? { bonuses } : {}),
     };
   }
+  syncSchoolRollAuras(c);
   return c;
 }

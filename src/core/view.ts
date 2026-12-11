@@ -198,7 +198,7 @@ export interface ViewSpell {
 export interface AtlasNode {
   rewardUnitName?: string;
   id: string; name: string; kind: string; tier: number; text: string; detail: string;
-  productionCosts?: { name: string; cost: number }[];
+  productionCosts?: { kind: 'unit' | 'building'; name: string; cost: number }[];
   /** Civ 5 tech tree: its place on the tree (column, row) */
   col?: number; row?: number;
   /** Several unlocks a discovery: what else comes with it */
@@ -1088,8 +1088,9 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
   const detailOf = (k: KnowledgeDef) => {
     const u = k.unlocks.unit ? c.units[k.unlocks.unit] : undefined, b = k.unlocks.building ? c.buildings[k.unlocks.building] : undefined;
     const flyers = [...new Set([k.unlocks.unit, k.repeatableUnit])].flatMap(id => id && c.units[id]?.flying ? [`${c.units[id].name} (Flying): ${FLYING_DESCRIPTION}`] : []);
-    const detail = u ? `${u.name}: Movement ${u.movement}${!u.flying && u.domain !== 'land' ? `, ${u.domain === 'water' ? 'a ship' : 'goes on land and water'}` : ''}. Costs ${u.cost} production${Object.keys(u.resources).length ? ` and ${need(u.resources)}` : ''}.`
-      : b ? `${b.name}: costs ${b.cost} production${Object.keys(b.resources).length ? ` and ${need(b.resources)}` : ''}${b.ponderPower ? `; ponder power ${b.ponderPower > 0 ? '+' : ''}${b.ponderPower}` : ''}${b.prod ? `; production ${b.prod > 0 ? '+' : ''}${b.prod}` : ''}.`
+    const extraCost = (def: { resources: Record<string, number> }) => Object.keys(def.resources).length ? `Also requires ${need(def.resources)}.` : '';
+    const detail = u ? `${u.name}: Movement ${u.movement}${!u.flying && u.domain !== 'land' ? `, ${u.domain === 'water' ? 'a ship' : 'goes on land and water'}` : ''}. ${extraCost(u)}`.trim()
+      : b ? [extraCost(b), b.ponderPower && `Ponder power ${b.ponderPower > 0 ? '+' : ''}${b.ponderPower}.`, b.prod && `Production ${b.prod > 0 ? '+' : ''}${b.prod}.`].filter(Boolean).join(' ')
       : k.unlocks.work && c.works?.[k.unlocks.work] ? `${c.works[k.unlocks.work].name}: costs ${c.works[k.unlocks.work].cost} production${Object.keys(c.works[k.unlocks.work].resources).length ? ` and ${need(c.works[k.unlocks.work].resources)}` : ''}.`
       : k.unlocks.resource ? `Found in ${c.resources[k.unlocks.resource].terrains.join(' and ')} land.` : '';
     return [detail, ...flyers].filter(Boolean).join(' ');
@@ -1097,9 +1098,9 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
   return Object.values(c.knowledge).filter(k => inLane(k) && !k.partOf).map(k => {
     const group = [k, ...(k.bundle ?? []).map(m => c.knowledge[m]).filter(Boolean)];
     const productionCosts = group.flatMap(g => [
-      ...(g.unlocks.unit ? [c.units[g.unlocks.unit]] : []),
-      ...(g.unlocks.building ? [c.buildings[g.unlocks.building]] : []),
-    ]).filter(Boolean).map(({ name, cost }) => ({ name, cost }));
+      ...(g.unlocks.unit ? [{ kind: 'unit' as const, name: c.units[g.unlocks.unit].name, cost: c.units[g.unlocks.unit].cost }] : []),
+      ...(g.unlocks.building ? [{ kind: 'building' as const, name: c.buildings[g.unlocks.building].name, cost: c.buildings[g.unlocks.building].cost }] : []),
+    ]);
     const uk = group.find(g => g.unlocks.unit), u = uk ? c.units[uk.unlocks.unit!] : undefined;
     const detail = detailOf(k);
     const sources = k.sources.map(t => {

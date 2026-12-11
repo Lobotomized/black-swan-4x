@@ -6,7 +6,8 @@
 import type { Action, Condition, Content, Effect, GameState, Mechanics, TreeShape } from '../core/types';
 import { clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, MECHANIC_IDS, TERRAINS } from '../core/types';
 import { generateContent, validateContent } from './content';
-import { describeEffect, validateEffect, type Namer } from './effects';
+import { describeEffect, namerOf, validateEffect } from './effects';
+export { namerOf } from './effects';
 import { resolveTurn } from '../core/engine';
 
 export const CUSTOM_FORMAT = 'black-swan-custom';
@@ -55,12 +56,6 @@ export function parseCustomSet(raw: unknown): CustomSet | string {
   for (const t of TERRAINS) content.terrainResources[t] ??= [];
   return { format: CUSTOM_FORMAT, version: 1, name: String(r.name ?? 'Imported set').slice(0, 60), ...(r.notes ? { notes: String(r.notes) } : {}), content };
 }
-
-export const namerOf = (c: Content): Namer => ({
-  resource: id => (id === 'food' ? 'Food' : c.resources[id]?.name ?? id),
-  unit: id => c.units[id]?.name ?? id,
-  knowledge: id => c.knowledge[id]?.name ?? id,
-});
 
 /** The generated sentence for an effect, after it was edited. */
 export function effectText(c: Content, e: Effect): string {
@@ -168,6 +163,7 @@ export function freshId(taken: Record<string, unknown>, prefix: string): string 
 
 /** One sensible example of every verb, as the generator makes them, to start from when the verb is changed. */
 export const ACTION_TEMPLATES: Action[] = [
+  { kind: 'rollAura', amount: 1 },
   { kind: 'addFace', die: 'attack', value: 4 }, { kind: 'improveFace', die: 'attack', amount: 1 }, { kind: 'removeLowestFace', die: 'attack' }, { kind: 'removeHighestFace', die: 'defense' },
   { kind: 'movement', amount: 1, temporary: true }, { kind: 'produce', resource: 'r0', amount: 2 }, { kind: 'harvest', amount: 1, turns: 3 }, { kind: 'ponderBoost', amount: 1 },
   { kind: 'reveal', what: 'tiles' }, { kind: 'retreat' }, { kind: 'push' }, { kind: 'shield' }, { kind: 'captureInstead' }, { kind: 'cityRadius', amount: 1 }, { kind: 'cityDefense', value: 5 },

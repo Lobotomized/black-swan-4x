@@ -95,6 +95,31 @@ function statLine(t: ViewUnitType, movement: number, baseMove?: number): string 
   return bits.join(' · ');
 }
 
+export function unitRole(t: ViewUnitType, unit?: ViewUnit): string {
+  if (t.canFound) return 'Settle new territory by founding a city.';
+  if (t.canWork) return 'Improve tiles around your cities.';
+  if (unit?.religious) return 'Spread your religion to nearby cities.';
+  if (unit?.support || t.cls === 'civilian') return 'Accompany a fighter to support it in the field.';
+  if (unit?.raiseTargets) return 'Trade a full turn of movement for another unit.';
+  if (t.carry) return 'Carry land units across water.';
+  if (unit?.range || t.shot) return 'Attack from a distance, behind your front line.';
+  const move = unit?.movement ?? t.movement;
+  if (t.flying && move >= 3) return 'Scout ahead quickly across land and water.';
+  const avg = (faces: (ViewFace | null)[]) => faces.length && faces.every(f => f !== null)
+    ? faces.reduce((n, f) => n + f!.value, 0) / faces.length : undefined;
+  const atk = avg(unit?.attack ?? t.attack), def = avg(unit?.defense ?? t.defense);
+  if (def !== undefined && atk !== undefined && def > atk)
+    return move <= 1 ? 'Hold a key tile: stronger on defense and slow to redeploy.' : 'Hold contested tiles: stronger on defense than attack.';
+  if (t.flying) return 'Cross land and water to reach otherwise isolated tiles.';
+  if (move >= 3) return 'Explore ahead or reinforce a distant position quickly.';
+  if (t.domain === 'water') return 'Patrol the water and contest sea routes.';
+  return 'Cover nearby tiles and contest enemy advances.';
+}
+
+export function rewardOutcome(name: string): string {
+  return `Each completion grants ${name} at or near a random owned city. No production is needed. If there is no room, the unit waits for space.`;
+}
+
 /** Card for a unit type (from the build list), or for a unit on the map. */
 export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string {
   const t = v.unitTypes[typeId];
@@ -107,8 +132,9 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
   const spec = sigilSpec({ ...t, attack, defense, movement });
   const ups = mine ? t.upgrades ?? [] : [];
   const lastUp = ups.length ? ups[ups.length - 1].name : undefined;
-  const ownerText = unit ? (unit.mine ? 'yours' : esc(owner.name)) : 'can be trained';
-  let h = `<div class="headrow">${sigilSVG(spec, owner.color)}<div><h2>${esc(t.name)}</h2><div class="meta">${ownerText} · ${t.className ? `Class: ${esc(t.className)}` : CLASS_NAME[spec.cls]} · tier ${t.tier}${unit?.shield ? ' · warded' : ''}${ups.length ? ` · <span class="upt">${ups.length} upgrade${ups.length > 1 ? 's' : ''}</span>` : ''}</div></div></div><!--unit-head-->`;
+  const ownerText = unit ? (unit.mine ? 'yours' : esc(owner.name)) : 'unit type';
+  let h = `<div class="headrow">${sigilSVG(spec, owner.color)}<div><h2>${esc(t.name)}</h2><div class="meta">${ownerText} · ${t.className ? `Class: ${esc(t.className)}` : CLASS_NAME[spec.cls]} · tier ${t.tier}${unit?.shield ? ' · warded' : ''}${ups.length ? ` · <span class="upt">${ups.length} upgrade${ups.length > 1 ? 's' : ''}</span>` : ''}</div></div></div>`;
+  h += `<p><b>Role:</b> ${unitRole(t, unit)}</p><!--unit-head-->`;
   h += `<p class="stats">${statLine(t, movement, mine && t.base ? t.base.movement : undefined)}</p>`;
   if (t.flying) h += `<p><b>Flying:</b> ${FLYING_DESCRIPTION}</p>`;
   if (unit?.xp !== undefined) h += `<p class="stats">Experience ${unit.xp}/${unit.nextXp}${unit.promos?.length ? ` · ${esc(unit.promos.join(', '))}` : ''}${unit.promoChoices?.length ? ' · <b>a promotion is ready</b>' : ''}</p>`;
@@ -204,15 +230,11 @@ export const WORK_MARK: Record<string, string> = { produce: '⚒', harvest: '❦
 export const DOES_NOTHING_ALONE = 'Does nothing by itself. It only works together with something you have not discovered yet.';
 
 /** What a discovery does for you right now, one plain line per thing. Empty when it does nothing on its own. */
-export function unlockCostList(items: { name: string; cost: number }[]): string {
-  return items.map(x => `${x.name}: ${x.cost} production`).join('; ');
-}
-
 export function knowledgeDoes(v: PlayerView, kid: string): { text: string; card?: string }[] {
   const k = v.knowledge.find(x => x.id === kid);
   if (!k) return [];
   const out: { text: string; card?: string }[] = [];
-  if (k.rewardUnitName) out.push({ text: `Repeatable: grants ${k.rewardUnitName} at a random owned city each time it is learned.` });
+  if (k.rewardUnitName) out.push({ text: rewardOutcome(k.rewardUnitName) });
   const u = k.unlocks.unit ? v.unitTypes[k.unlocks.unit] : undefined;
   const b = k.unlocks.building ? v.buildings[k.unlocks.building] : undefined;
   const r = k.unlocks.resource ? v.resources[k.unlocks.resource] : undefined;

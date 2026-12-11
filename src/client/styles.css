@@ -38,6 +38,8 @@ button { font-family: inherit; }
   padding: 14px 16px 16px; font-size: 14px;
 }
 #panel h2 { margin: 0; font-weight: normal; font-size: 21px; }
+#map-legend { position: absolute; top: var(--top, 76px); left: 8px; z-index: 2; max-width: min(360px, calc(100% - 16px)); display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--paper-light); border: 1px solid var(--ink); font-size: 14px; }
+#map-exit { min-height: 36px; }
 #panel h3 { margin: 14px 0 6px; font-weight: normal; font-size: 12px; letter-spacing: 1.6px; color: var(--sepia); text-transform: uppercase; }
 #panel .meta { font-style: italic; color: var(--sepia); font-size: 12.5px; margin-top: 2px; }
 #panel .close { position: absolute; top: 8px; right: 10px; background: none; border: none; font-size: 20px; cursor: pointer; color: var(--sepia); }
@@ -305,6 +307,7 @@ details.online[open] summary { margin-bottom: 10px; }
 .opt .all:hover { background: #fff3d6; color: var(--ink); }
 .opt.production-row { flex-wrap: wrap; }
 .production-row .pick { flex-basis: 100%; }
+.production-row .all { width: auto; max-width: 50%; padding-inline: 8px; }
 .production-row .queue-add { flex: 1; padding: 5px 9px; text-align: left; font: inherit; font-size: 12px; color: var(--sepia); background: transparent; border: 0; cursor: pointer; }
 .production-row .queue-add:not(:disabled):hover { background: #fff3d6; color: var(--ink); }
 .production-row .queue-add:disabled { opacity: .5; cursor: default; }

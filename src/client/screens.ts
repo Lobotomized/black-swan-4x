@@ -1,6 +1,6 @@
 // The client: full screens: the knowledge tree and tech.
 import type { Topic } from '../core/types';
-import { diceRow, esc, unlockCostList } from './cards';
+import { diceRow, esc, rewardOutcome } from './cards';
 import { type UILane, diploAnswers, laneV, lanesHere, setLane, topicOf } from './orders';
 import { cardHTML, incomeNotice, renderPanel, wireCards, wireIncomeNotice } from './sidepanel';
 import { $, screen, ui } from './state';
@@ -162,16 +162,19 @@ export function showAtlasCard(id: string) {
   const kindWord: Record<string, string> = { resource: 'A resource', unit: 'A unit', building: 'A building', bonus: 'An insight', work: 'A work (a building outside the city)', spell: 'A spell' };
   const from = n.sources.map(s => s.via ? `<a href="#" data-atlas-go="${esc(s.via)}">${esc(s.label)}</a>` : esc(s.label)).join(', ');
   let h = `<button class="close" id="sc-close" aria-label="Close">×</button><h2>${esc(n.name)}</h2><div class="meta">${kindWord[n.kind] ?? 'A discovery'} · tier ${n.tier}${n.known ? ' · known' : n.open ? ' · open now' : ''}</div>`;
+  if (n.rewardUnitName) h += `<p><b>Repeatable reward:</b> ${esc(rewardOutcome(n.rewardUnitName))}</p>`;
+  for (const item of n.productionCosts ?? []) h += `<p><b>${item.kind === 'unit' ? 'Unlocks training' : 'Unlocks construction'}:</b> ${esc(item.name)} (${item.cost} base production).</p>`;
+  const leadText = !n.rewardUnitName && (!n.productionCosts?.length || n.kind === 'unit') && n.text;
+  if (leadText) h += `<p>${esc(leadText)}</p>`;
   if (!v.research) h += ponderButton(`atlas:${id}`);
-  if (n.rewardUnitName) h += `<p><b>Repeatable:</b> Grants ${esc(n.rewardUnitName)} at a random owned city on each completion. If no tile is free, the unit waits for space.</p>`;
-  if (n.productionCosts?.length) h += `<p><b>Base production cost:</b> ${esc(unlockCostList(n.productionCosts))}</p>`;
   if (n.detail) h += `<p>${esc(n.detail)}</p>`;
   // Several unlocks a discovery: everything that comes with it
   if (n.bundle?.length) h += `<h3>Comes with</h3><ul class="abilities">${n.bundle.map(m => `<li><b>${esc(m.name)}</b>${m.detail ? ` ${esc(m.detail)}` : m.text ? ` ${esc(m.text)}` : ''}</li>`).join('')}</ul>`;
   // a unit's dice, drawn as dice (hover or tap a face with an ability to read it)
   if (n.dice) { const dv = { ...ui.view!, effects: { ...n.dice.faceEffects, ...ui.view!.effects } }; h += ui.view!.mechanics.onePower ? `<h3>Power die <span class="dsz">${n.dice.attack.length} faces</span></h3>${diceRow(dv, n.dice.attack)}` : `<h3>Attack die <span class="dsz">${n.dice.attack.length} faces</span></h3>${diceRow(dv, n.dice.attack)}<h3>Defense die <span class="dsz">${n.dice.defense.length} faces</span></h3>${diceRow(dv, n.dice.defense)}`; }
-  if (n.text && n.text !== n.detail) h += `<p>${esc(n.text)}</p>`;
-  if (n.does?.length) h += `<h3>What it does</h3><ul class="abilities">${n.does.map(d => `<li>${esc(d)}</li>`).join('')}</ul>`;
+  if (!leadText && n.text && n.text !== n.detail) h += `<p>${esc(n.text)}</p>`;
+  const abilities = n.does?.filter(line => !leadText || !leadText.includes(line.replace(/^[^:]+: /, '')));
+  if (abilities?.length) h += `<h3>What it does</h3><ul class="abilities">${abilities.map(d => `<li>${esc(d)}</li>`).join('')}</ul>`;
   h += `<p class="muted">Comes from: ${from || 'anywhere'}.</p>`;
   const leads = v.atlas!.filter(x => x.id !== n.id && x.sources.some(s => s.via === n.id));
   if (leads.length) h += `<p class="muted">Leads to: ${leads.map(x => `<a href="#" data-atlas-go="${esc(x.id)}">${esc(x.name)}</a>${x.known ? ' ✓' : ''}`).join(', ')}.</p>`;

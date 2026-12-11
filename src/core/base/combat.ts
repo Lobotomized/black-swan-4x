@@ -52,22 +52,36 @@ export function roll(state: GameState, die: Die, penalty = 0): Roll {
   const index = withRng(state, r => r.int(die.length));
   return { face: die[index], index, value: Math.max(0, die[index].value - penalty) };
 }
+function rollAuraBonus(state: GameState, u: Unit): number {
+  const adjacent = gridOf(state).neighbors(u.tile);
+  let best = 0;
+  for (const ally of Object.values(state.units)) {
+    if (ally.owner !== u.owner || ally.id === u.id || ally.carriedBy !== undefined || !adjacent.includes(ally.tile)) continue;
+    for (const a of passives(state, ally.type, 'rollAura')) if (a.kind === 'rollAura') best = Math.max(best, a.amount);
+  }
+  return best;
+}
+function unitRoll(state: GameState, u: Unit, die: Die, bonus = rollAuraBonus(state, u)): Roll {
+  const r = roll(state, die, elementPenalty(state, u));
+  r.value += bonus;
+  return r;
+}
 /** One combatant's roll with this fight's modifiers: swapped dice, rerolls, exploding top faces. */
 export function combatRoll(state: GameState, u: Unit, kind: DieKind, flags: CombatFlags, own?: Die): Roll & { die: DieKind } {
   const d: DieKind = dieKind(state, flags.swapDice.has(u.id) ? (kind === 'attack' ? 'defense' : 'attack') : kind);
   // (own: a die of its own for this roll, such as a shooter's Ranged die)
-  const die = own ?? dieOfKind(u, d), pen = elementPenalty(state, u);
-  let r = roll(state, die, pen);
+  const die = own ?? dieOfKind(u, d), bonus = rollAuraBonus(state, u);
+  let r = unitRoll(state, u, die, bonus);
   const keep = flags.reroll.get(u.id);
-  if (keep) { const r2 = roll(state, die, pen); if (keep === 'best' ? r2.value > r.value : r2.value < r.value) r = r2; }
+  if (keep) { const r2 = unitRoll(state, u, die, bonus); if (keep === 'best' ? r2.value > r.value : r2.value < r.value) r = r2; }
   // passive explode: the top face rolls again and adds
-  if (passives(state, u.type, 'explode').length && r.face.value >= Math.max(...die.map(f => f.value))) r = { ...r, value: r.value + roll(state, die, pen).value };
+  if (passives(state, u.type, 'explode').length && r.face.value >= Math.max(...die.map(f => f.value))) r = { ...r, value: r.value + unitRoll(state, u, die, bonus).value };
   return { ...r, die: d };
 }
 /** After face effects: extra rolls and mirrors. */
 export function finishRolls(state: GameState, a: Unit, b: Unit, ra: Roll & { die: DieKind }, rb: Roll & { die: DieKind }, flags: CombatFlags) {
-  if (flags.extraRoll.has(a.id)) ra.value += roll(state, dieOfKind(a, ra.die), elementPenalty(state, a)).value;
-  if (flags.extraRoll.has(b.id)) rb.value += roll(state, dieOfKind(b, rb.die), elementPenalty(state, b)).value;
+  if (flags.extraRoll.has(a.id)) ra.value += unitRoll(state, a, dieOfKind(a, ra.die)).value;
+  if (flags.extraRoll.has(b.id)) rb.value += unitRoll(state, b, dieOfKind(b, rb.die)).value;
   const ma = flags.mirror.get(a.id), mb = flags.mirror.get(b.id);
   if (ma !== undefined && mb === undefined) ra.value = Math.max(0, rb.value + ma);
   else if (mb !== undefined && ma === undefined) rb.value = Math.max(0, ra.value + mb);
@@ -101,7 +115,7 @@ export function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | '
   for (const p of [pa, pb]) for (const u of [a, b]) if (!p.seenUnitTypes.includes(u.type)) p.seenUnitTypes.push(u.type);
   // ambush: a unit holding still strikes first at whoever walks in
   if (mode === 'assault' && !b.moved && passives(state, b.type, 'ambush').length) {
-    const sa = roll(state, b.attack, elementPenalty(state, b)), sd = roll(state, a.defense, elementPenalty(state, a));
+    const sa = unitRoll(state, b, b.attack), sd = unitRoll(state, a, a.defense);
     diceVs(state, sa, b.type, a.type); diceVs(state, sd, a.type, b.type);
     if (sa.value > sd.value) {
       const who = state.content.units[a.type].name;
@@ -399,7 +413,7 @@ export function rangedShot(state: GameState, pid: number, tile: number, shooter?
   if (shooter) acted(state, shooter);
   gainXp(state, shooter, 2);
   const pd = state.players[city.owner];
-  const ra = shooter ? roll(state, shotDie(state, shooter) ?? shooter.attack, elementPenalty(state, shooter)) : roll(state, fromCity!.defense);
+  const ra = shooter ? unitRoll(state, shooter, shotDie(state, shooter) ?? shooter.attack) : roll(state, fromCity!.defense);
   if (shooter) ra.value += breachOf(state, shooter);
   const vs = shooter && !civCombatOn(state) ? diceVs(state, ra, shooter.type, 'city') : '';
   const rd = roll(state, city.defense);
@@ -431,7 +445,7 @@ export function rangedShot(state: GameState, pid: number, tile: number, shooter?
 export function bombardCity(state: GameState, u: Unit, city: City) {
   callAllies(state, u.owner, city.owner);
   const pa = state.players[u.owner], pd = state.players[city.owner];
-  const ra = roll(state, u.attack, elementPenalty(state, u));
+  const bonus = rollAuraBonus(state, u), ra = unitRoll(state, u, u.attack, bonus);
   const vs = civCombatOn(state) ? '' : diceVs(state, ra, u.type, 'city');
   const rd = roll(state, city.defense);
   const dv = rd.value + city.coastalDefense;
@@ -439,7 +453,7 @@ export function bombardCity(state: GameState, u: Unit, city: City) {
   seeFace(state, pd, u, 'attack', ra.index);
   if (!pd.seenUnitTypes.includes(u.type)) pd.seenUnitTypes.push(u.type);
   if (civCombatOn(state)) {
-    const sA = Math.max(0.5, dieMean(u.attack) - elementPenalty(state, u)) * civVs(state, u.type, 'city'), sD = cityStrength(state, city, city.coastalDefense), dmg = civDamage(state, sA, sD).toDef;
+    const sA = Math.max(0.5, dieMean(u.attack) - elementPenalty(state, u) + bonus) * civVs(state, u.type, 'city'), sD = cityStrength(state, city, city.coastalDefense), dmg = civDamage(state, sA, sD).toDef;
     city.hp = Math.max(1, cityHp(state, city) - dmg);
     event(state, 'siege', `${state.content.units[u.type].name} (${pa.name}) bombarded ${city.name}: strength ${sA.toFixed(1)} vs ${sD.toFixed(1)}. ${city.name} took ${dmg} (${cityHp(state, city)}/${cityMaxHp(state, city)}).`, [u.owner, city.owner], city.tile, { ...bombard, win: true, dmg });
     return;
@@ -471,7 +485,7 @@ export function cityAssault(state: GameState, u: Unit, city: City, prev: number)
   gainXp(state, u, 5);
   callAllies(state, u.owner, city.owner);
   const pa = state.players[u.owner], pd = state.players[city.owner];
-  const ra = roll(state, u.attack, elementPenalty(state, u));
+  const bonus = rollAuraBonus(state, u), ra = unitRoll(state, u, u.attack, bonus);
   ra.value += breachOf(state, u);
   // Great Generals: a general nearby helps an assault too
   const gm = nearGeneral(state, u) ? GENERAL_BONUS : 0;
@@ -485,7 +499,7 @@ export function cityAssault(state: GameState, u: Unit, city: City, prev: number)
   let text = `${state.content.units[u.type].name} (${pa.name}) assaulted ${city.name}: ${ra.value} vs ${rd.value}${vs ? ` (${vs.trim()})` : ''}.`;
   if (civCombatOn(state)) {
     // a melee assault: the city and the attacker both take damage; at no health left the city falls
-    const sA = Math.max(0.5, (dieMean(u.attack) - elementPenalty(state, u) + breachOf(state, u)) * (1 - (1 - unitHp(state, u) / maxHp(state, u)) / 3)) * civVs(state, u.type, 'city') * (1 + gm), sD = cityStrength(state, city);
+    const sA = Math.max(0.5, (dieMean(u.attack) - elementPenalty(state, u) + breachOf(state, u) + bonus) * (1 - (1 - unitHp(state, u) / maxHp(state, u)) / 3)) * civVs(state, u.type, 'city') * (1 + gm), sD = cityStrength(state, city);
     const { toDef, toAtt } = civDamage(state, sA, sD);
     const tx = `${state.content.units[u.type].name} (${pa.name}) assaulted ${city.name}: strength ${sA.toFixed(1)} vs ${sD.toFixed(1)}.`;
     if (cityHp(state, city) - toDef > 0) {

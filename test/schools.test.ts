@@ -5,6 +5,9 @@ import { createGame, resolveSetup } from '../src/gen/game';
 import { SCHOOL_SKILLS, SCHOOL_UNITS } from '../src/gen/schooltrees';
 import { canBuildBuilding, canBuildUnit, cityOutput, cityTiles, citiesOf, fire, foodCap, grantKnowledge, lanePower, playerUnitStats, researchCost, researchable, resolveTurn, spawnUnit, withLane } from '../src/core/engine';
 import { runHooks } from '../src/core/rules';
+import { combatRoll } from '../src/core/base/combat';
+import { newFlags } from '../src/core/base/effects';
+import { describeEffect, namerOf, validateEffect } from '../src/gen/effects';
 import { restoreSchoolPrerequisites } from '../src/core/mech/schoolTrees';
 import { advanceResearch, deliverWaitingDiscoveryUnits, ponderCandidates } from '../src/core/engine';
 import { elementPenalty, gridOf, moveNow, movesLeftNow, raiseTargets, resolveStep, unitAt, validPath } from '../src/core/engine';
@@ -12,7 +15,7 @@ import { decideOrders } from '../src/ai/ai';
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import { SKILL_CHOICES } from '../src/core/trees';
 import { viewFor } from '../src/core/view';
-import { buildingCard, unitCard } from '../src/client/cards';
+import { buildingCard, unitCard, unitRole } from '../src/client/cards';
 import { atlasSVG } from '../src/client/tree';
 import { lookupUnitIcon } from '../src/core/unitIcons';
 import { sigilSpec, sigilSVG } from '../src/client/ink';
@@ -30,6 +33,55 @@ const faces = (d: { value: number }[]) => d.map(f => f.value);
 const power = (s: GameState, pid: number, tree: string) => lanePower(s, s.players[pid], tree).total;
 
 describe('Holy, Death and Nature', () => {
+  it('describes the Priest aura from its grammar in both the tree and unit card', () => {
+    const s = game(18);
+    const e = s.content.units.hdnPriest.effects.map(id => s.content.effects[id]).find(fx => fx.action.kind === 'rollAura')!;
+    expect(validateEffect(e, 'unit')).toEqual([]);
+    const text = describeEffect(e, namerOf(s.content));
+    expect(text).toContain('+1 to attack, defense, and ranged rolls');
+    const node = () => viewFor(s, 0).lanes.flatMap(l => l.atlas ?? []).find(n => n.id === 'hdnPriestK')!;
+    expect(node().text).toContain(text);
+    expect(node().text).toContain('+1 Holy');
+    const summary = node().text;
+    s.content.knowledge.hdnPriestK.text = 'Every Priest makes +1 Holy a turn.';
+    delete s.content.effects[e.id];
+    const priest = s.content.units.hdnPriest;
+    priest.effects = priest.effects.filter(id => id !== e.id);
+    restoreSchoolPrerequisites(s);
+    restoreSchoolPrerequisites(s);
+    expect(node().text).toBe(summary);
+    expect(priest.effects.filter(id => id === e.id)).toHaveLength(1);
+    expect(node().does).toContain(`${e.name}: ${text}`);
+    learn(s, 0, 'Priest');
+    expect(unitCard(viewFor(s, 0), 'hdnPriest')).toContain(text);
+  });
+  it('uses current adjacent friendly auras for each unit die without stacking or changing faces', () => {
+    const s = game(18), tile = citiesOf(s, 0)[0].tile, grid = gridOf(s);
+    const [a, b] = grid.neighbors(tile);
+    const elf = spawnUnit(s, 0, 'hdnElf', tile), priest = spawnUnit(s, 0, 'hdnPriest', a);
+    const bonus = (u: Unit, kind: 'attack' | 'defense', shot = false) => {
+      const r = combatRoll(s, u, kind, newFlags(), shot ? s.content.units[u.type].shot : undefined);
+      return r.value - r.face.value;
+    };
+    expect(bonus(priest, 'attack')).toBe(0);
+    const other = spawnUnit(s, 0, 'hdnPriest', b);
+    expect(bonus(elf, 'attack')).toBe(1);
+    expect(bonus(elf, 'defense')).toBe(1);
+    expect(bonus(elf, 'attack', true)).toBe(1);
+    priest.tile = citiesOf(s, 1)[0].tile;
+    expect(bonus(elf, 'attack')).toBe(1);
+    delete s.units[other.id];
+    spawnUnit(s, 1, 'hdnPriest', a);
+    expect(bonus(elf, 'attack')).toBe(0);
+  });
+  it('describes practical roles without comparing undiscovered die faces', () => {
+    const s = game(18);
+    learn(s, 0, 'Ent'); learn(s, 0, 'Faeries');
+    const types = viewFor(s, 0).unitTypes;
+    expect(unitRole(types.hdnFaeries)).toContain('Scout ahead');
+    expect(unitRole(types.hdnEnt)).toContain('slow to redeploy');
+    expect(unitRole({ ...types.hdnEnt, attack: [null] })).not.toContain('stronger on defense');
+  });
   it.each(['hdnAngel', 'hdnFaeries'])('%s can cross water and return to land on the same move', type => {
     const s = game(18, { instantMoves: true }), grid = gridOf(s), start = citiesOf(s, 0)[0].tile;
     const empty = (t: number) => !unitAt(s, t) && !Object.values(s.cities).some(c => c.tile === t);
@@ -161,8 +213,8 @@ describe('Holy, Death and Nature', () => {
     expect(overview).toContain(`${chosen.cost} research`);
     expect(overview).not.toContain('production');
     expect(chosen.productionCosts).toEqual([
-      { name: 'Reaper', cost: s.content.units.hdnReaper.cost },
-      { name: 'Bone Factory', cost: s.content.buildings.hdnBoneFactory.cost },
+      { kind: 'unit', name: 'Reaper', cost: s.content.units.hdnReaper.cost },
+      { kind: 'building', name: 'Bone Factory', cost: s.content.buildings.hdnBoneFactory.cost },
     ]);
     expect(atlas.find(n => n.name === 'Necromancy')!.productionCosts).toBeUndefined();
   });

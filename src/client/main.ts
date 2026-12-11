@@ -9,7 +9,7 @@ import { lastBattle } from './fieldNotes';
 import { showMenu } from './menu';
 import { closeScreen, toggleScreen } from './screens';
 import { RemoteSession } from './session';
-import { renderPanel } from './sidepanel';
+import { exitMapMode, renderPanel } from './sidepanel';
 import { $, canvas, overlay, renderer, ui } from './state';
 import { hideToast, toast } from './toast';
 import { buildOrders, drawTop, endTurn, openTree } from './topbar';
@@ -23,7 +23,7 @@ $('btn-march').onclick = () => {
   if (!ui.view || ui.submitted) return;
   ui.marching = !ui.marching;
   if (ui.marching) { ui.selection = null; renderPanel(); toast('Tap a tile on the map: all your units, settlers too, head there turn after turn (a settler told to found a city stays). Esc to cancel.', 0); }
-  else hideToast();
+  else { hideToast(); renderPanel(); }
   drawTop();
 };
 $('btn-idle').onclick = () => nextIdleUnit();
@@ -104,12 +104,10 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Tab' && ui.view && overlay.hidden && !ui.openScreen && !(e.target as HTMLElement).closest?.('#panel, #screen')) { e.preventDefault(); nextIdleUnit(e.shiftKey); return; }
   if (e.key === 'Escape' && ui.pendingMove !== null) { clearTargetTip(); hideToast(); showRoute(); return; }
   if (e.key === 'Escape') clearTargetTip();
-  if (e.key === 'Escape' && ui.sitePreview) { ui.sitePreview = null; renderPanel(); return; }
-  if (e.key === 'Escape' && ui.raising) { ui.raising = null; hideToast(); renderPanel(); return; }
-  if (e.key === 'Escape' && ui.shooting !== null) { ui.shooting = null; hideToast(); renderPanel(); return; }
-  if (e.key === 'Escape' && ui.marching) { ui.marching = false; hideToast(); drawTop(); return; }
-  if (e.key === 'Escape' && ui.buyingTile) { const c = ui.buyingTile.city; ui.buyingTile = null; hideToast(); ui.selection = { kind: 'city', id: c }; renderPanel(); return; }
-  if (e.key === 'Escape') { if (ui.placing) { const c = ui.placing.city; ui.placing = null; hideToast(); ui.selection = { kind: 'city', id: c }; renderPanel(); } else if (ui.aiming) { ui.aiming = null; hideToast(); renderPanel(); } else if (ui.openScreen) closeScreen(); else { ui.selection = null; renderPanel(); } }
+  if (e.key === 'Escape') {
+    if (ui.openScreen) closeScreen();
+    else if (!exitMapMode()) { ui.selection = null; renderPanel(); }
+  }
 });
 void effectText;
 // resume an online game after a reload
