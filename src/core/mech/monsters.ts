@@ -1,5 +1,5 @@
 // A mechanic: monsters. Split from engine.ts; engine.ts re-exports everything.
-import { killUnit, roll } from '../base/combat';
+import { killUnit, roll, rollPair } from '../base/combat';
 import { FOOD_PASSIVE } from '../base/effects';
 import { event, gridOf, terrainOk, unitAt } from '../base/helpers';
 import { resolveMovement } from '../base/movement';
@@ -54,6 +54,7 @@ export function rousers(state: GameState): number[] {
 /** A roused monster that reaches a city raids it: on a win the city loses its work in progress and its newest building. It never takes the city. */
 export function monsterRaid(state: GameState, u: Unit, city: City, prev: number) {
   const ra = roll(state, u.attack), rd = roll(state, city.defense);
+  const data = { city: city.id, a: u.id, raid: true, ...rollPair(ra, rd) };
   const name = state.content.units[u.type].name;
   if (ra.value > rd.value) {
     let lost = '';
@@ -62,10 +63,10 @@ export function monsterRaid(state: GameState, u: Unit, city: City, prev: number)
     const i = [...city.buildings].reverse().findIndex(b => !state.content.buildings[b].wonder);
     if (i >= 0) { const [b] = city.buildings.splice(city.buildings.length - 1 - i, 1); lost += `; ${state.content.buildings[b].name} lies in ruins`; }
     bounce(state, u, prev);
-    event(state, 'siege', `A ${name} raided ${city.name}: ${ra.value} vs ${rd.value}. Its work in progress is lost${lost}.`, [city.owner], city.tile, { city: city.id, raid: true });
+    event(state, 'siege', `A ${name} raided ${city.name}: ${ra.value} vs ${rd.value}. Its work in progress is lost${lost}.`, [city.owner], city.tile, data);
   } else {
     if (u.shield > 0) { u.shield--; bounce(state, u, prev); } else killUnit(state, u);
-    event(state, 'siege', `A ${name} raided ${city.name}: ${ra.value} vs ${rd.value}. The walls held.`, [city.owner], city.tile, { city: city.id, raid: true });
+    event(state, 'siege', `A ${name} raided ${city.name}: ${ra.value} vs ${rd.value}. The walls held.`, [city.owner], city.tile, data);
   }
 }
 /** Tiles monsters keep away from: around cities with a ward. */

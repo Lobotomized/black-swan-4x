@@ -5,10 +5,17 @@ import { createGame, resolveSetup } from '../src/gen/game';
 import { SCHOOL_SKILLS, SCHOOL_UNITS } from '../src/gen/schooltrees';
 import { canBuildBuilding, canBuildUnit, cityOutput, cityTiles, citiesOf, fire, foodCap, grantKnowledge, lanePower, playerUnitStats, researchCost, researchable, resolveTurn, spawnUnit, withLane } from '../src/core/engine';
 import { runHooks } from '../src/core/rules';
+import { restoreSchoolPrerequisites } from '../src/core/mech/schoolTrees';
+import { advanceResearch, deliverWaitingDiscoveryUnits, ponderCandidates } from '../src/core/engine';
+import { gridOf, moveNow, movesLeftNow, raiseTargets, resolveStep, unitAt } from '../src/core/engine';
 import { decideOrders } from '../src/ai/ai';
 import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import { SKILL_CHOICES } from '../src/core/trees';
 import { viewFor } from '../src/core/view';
+import { buildingCard } from '../src/client/cards';
+import { atlasSVG } from '../src/client/tree';
+import { lookupUnitIcon } from '../src/core/unitIcons';
+import { sigilSpec, sigilSVG } from '../src/client/ink';
 import type { GameState, Mechanics, Unit } from '../src/core/types';
 
 const two = [{ isAI: false }, { isAI: true }];
@@ -23,6 +30,68 @@ const faces = (d: { value: number }[]) => d.map(f => f.value);
 const power = (s: GameState, pid: number, tree: string) => lanePower(s, s.players[pid], tree).total;
 
 describe('Holy, Death and Nature', () => {
+  const summoner = (instantMoves: boolean) => {
+    const s = game(18, { instantMoves });
+    const u = spawnUnit(s, 0, 'hdnNecromancer', citiesOf(s, 0)[0].tile);
+    const sites = gridOf(s).neighbors(u.tile).filter(t => !unitAt(s, t));
+    sites.forEach(t => { s.terrain[t] = 'plains'; });
+    const order = (type: string, tile: number) => ({ player: 0, units: [{ unit: u.id, raise: { type, tile } }], cities: [] });
+    return { s, u, sites, order };
+  };
+  it('raises either skeleton exactly where clicked, spending the whole turn only on success', () => {
+    const { s, u, sites: [a, b], order } = summoner(true);
+    expect(viewFor(s, 0).units.find(x => x.id === u.id)?.raiseTargets).toContain(a);
+    for (const invalid of [order('hdnSkeleton', u.tile), order('hdnSkeleton', -1), order('hdnAngel', a)]) expect(moveNow(s, invalid)).toBe(false);
+    s.terrain[a] = 'water';
+    expect(moveNow(s, order('hdnSkeleton', a))).toBe(false);
+    s.terrain[a] = 'plains';
+    expect(movesLeftNow(s, u)).toBe(2);
+    expect(moveNow(s, order('hdnSkeleton', a))).toBe(true);
+    expect(unitAt(s, a)).toMatchObject({ type: 'hdnSkeleton', owner: 0 });
+    expect(movesLeftNow(s, u)).toBe(0);
+    expect(moveNow(s, order('hdnSkelArcher', b))).toBe(false);
+    resolveStep(s, [order('hdnSkelArcher', b)]);
+    expect(unitAt(s, b)).toBeUndefined();
+    resolveStep(s, []);
+    expect(moveNow(s, order('hdnSkelArcher', b))).toBe(true);
+    expect(unitAt(s, b)).toMatchObject({ type: 'hdnSkelArcher', owner: 0 });
+  });
+  it('requires unspent movement and resolves a queued summon only once', () => {
+    const { s, u, sites: [a, b], order } = summoner(false);
+    s.spentNow = { [u.id]: 1 };
+    expect(raiseTargets(s, u)).toEqual([]);
+    delete s.spentNow;
+    const q = order('hdnSkelArcher', b);
+    q.units.push(...order('hdnSkeleton', a).units);
+    resolveStep(s, [q]);
+    expect(unitAt(s, b)?.type).toBe('hdnSkelArcher');
+    expect(unitAt(s, a)).toBeUndefined();
+  });
+  it('gives each trainable school unit its own emblem from the matching family', () => {
+    const s = game(1);
+    const families = { nature: 'Nature', death: 'Necromancy', holy: 'Holy' };
+    const paths = new Set<string>();
+    for (const { id } of SCHOOL_UNITS) {
+      const unit = s.content.units[id];
+      const icon = lookupUnitIcon(unit.icon, unit.sigil)!;
+      expect(icon.family).toBe(families[SCHOOL_SKILLS.find(k => k.unit === id || k.repeatableUnit === id)!.tree]);
+      expect(sigilSVG(sigilSpec(unit), '#456')).toContain(icon.path);
+      paths.add(icon.path);
+    }
+    expect(paths.size).toBe(SCHOOL_UNITS.length);
+  });
+  it('reproduces an entire emblem set by seed and redraws each motif in another match', () => {
+    const designs = (seed: number) => {
+      const { content } = game(seed);
+      return SCHOOL_UNITS.map(({ id }) => {
+        const u = content.units[id];
+        return lookupUnitIcon(u.icon, u.sigil)!.path;
+      });
+    };
+    const a = designs(101), b = designs(202);
+    expect(designs(101)).toEqual(a);
+    a.forEach((path, i) => expect(path).not.toBe(b[i]));
+  });
   it('is a Prebuilt skill that sets the visible tree and Science, and Random can pick it', () => {
     expect(SKILL_CHOICES()).toContain('schools');
     expect(resolveSetup({ seed: 3, prebuilt: 'schools' }).mechanics).toMatchObject({ schoolTrees: true, starterTree: false, openTree: true, science: true, civTech: false });
@@ -61,6 +130,88 @@ describe('Holy, Death and Nature', () => {
     const v = viewFor(s, 0);
     expect(v.noKnowledge).toBe(true);
     expect(v.lanes.map(l => l.name)).toEqual(['Holy', 'Death', 'Nature']);
+  });
+  it('lists each unlocked unit and building at its own production cost, separate from research', () => {
+    const s = game(3), reaper = s.content.knowledge[kid(s, 'Reaper')];
+    reaper.bundle = [kid(s, 'Bone Factory')];
+    const view = viewFor(s, 0), death = view.lanes.find(l => l.id === 'death')!, atlas = death.atlas!;
+    const chosen = atlas.find(n => n.id === reaper.id)!;
+    const overview = atlasSVG({ ...view, atlas: [chosen], research: death.research });
+    expect(overview).toContain(`${chosen.cost} research`);
+    expect(overview).not.toContain('production');
+    expect(chosen.productionCosts).toEqual([
+      { name: 'Reaper', cost: s.content.units.hdnReaper.cost },
+      { name: 'Bone Factory', cost: s.content.buildings.hdnBoneFactory.cost },
+    ]);
+    expect(atlas.find(n => n.name === 'Necromancy')!.productionCosts).toBeUndefined();
+  });
+  it('grants an Angel per paid Holy completion without making Angels trainable', () => {
+    const s = game(2), p = s.players[0], id = kid(s, 'Angel');
+    learn(s, 0, 'Priest');
+    const city = citiesOf(s, 0)[0];
+    for (const t of gridOf(s).neighbors(city.tile)) s.terrain[t] = 'plains';
+    for (const count of [1, 2]) {
+      withLane(s, p, 'holy', () => {
+        p.research = { target: id, progress: 49 };
+        advanceResearch(s, p);
+        expect(p.research.target).toBe(id);
+        p.research.progress += 1;
+        advanceResearch(s, p);
+        expect(p.research).toEqual({ target: '', progress: 0 });
+      });
+      const angels = Object.values(s.units).filter(u => u.owner === p.id && u.type === 'hdnAngel');
+      expect(angels).toHaveLength(count);
+      expect(angels.every(u => gridOf(s).distance(u.tile, city.tile) <= 1)).toBe(true);
+      expect(p.known.filter(k => k === id)).toHaveLength(1);
+      expect(canBuildUnit(s, p, 'hdnAngel')).toBe(false);
+      expect(viewFor(s, 0).lanes.find(l => l.id === 'holy')!.atlas!.find(n => n.id === id)).toMatchObject({ known: true, open: true, path: [id], cost: 50 });
+    }
+  });
+  it('supports a repeatable reward in ordinary pondering and preserves an unplaced unit across saves', () => {
+    const s = createGame({ seed: 42, players: two, mechanics: { settlerStart: false } }), p = s.players[0];
+    const id = 'reinforcements', type = s.content.settler;
+    s.content.knowledge[id] = { id, name: 'Reinforcements', tier: 1, kind: 'bonus', sources: ['everything'], related: [], unlocks: {}, text: '', repeatableUnit: type };
+    const city = citiesOf(s, p.id)[0];
+    for (const t of gridOf(s).within(city.tile, 1)) if (!unitAt(s, t)) spawnUnit(s, p.id, type, t);
+    grantKnowledge(s, p, id, 'everything');
+    expect(ponderCandidates(s, p, 'everything').some(k => k.id === id)).toBe(true);
+    expect(p.pendingDiscoveryUnits).toEqual([type]);
+    const resumed = JSON.parse(JSON.stringify(s)) as GameState;
+    delete resumed.units[unitAt(resumed, city.tile)!.id];
+    deliverWaitingDiscoveryUnits(resumed, resumed.players[0]);
+    expect(unitAt(resumed, city.tile)?.type).toBe(type);
+    expect(resumed.players[0].pendingDiscoveryUnits).toBeUndefined();
+  });
+  it.each([false, true])('can study Necromancer immediately after Plague Doctor (legacy save: %s)', legacy => {
+    const s = game(11), k = s.content.knowledge.hdnNecromancerK;
+    learn(s, 0, 'Necromancy');
+    learn(s, 0, 'Plague Doctor');
+    if (legacy) {
+      k.sources = ['knowledge:hdnCerberosK'];
+      expect(withLane(s, s.players[0], 'death', () => researchable(s, s.players[0], k.id))).toBe(false);
+      restoreSchoolPrerequisites(s);
+    }
+    const death = () => viewFor(s, 0).lanes.find(l => l.id === 'death')!;
+    expect(death().atlas!.find(n => n.id === k.id)).toMatchObject({ open: true, path: [k.id] });
+    resolveStep(s, [{ player: 0, units: [], cities: [], lanes: { death: { research: k.id } } }]);
+    expect(death().research).toMatchObject({ target: k.id, step: k.id });
+  });
+  it('shows building-specific discovery bonuses without revealing later upgrades', () => {
+    const s = game(3), wall = bid(s, 'Living Wall'), factory = bid(s, 'Bone Factory');
+    const defense = 'Each city with a Living Wall: +1 on every face of its defence die.';
+    const upgrade = 'Each city with a Living Wall: +2 production.';
+    s.content.knowledge[kid(s, 'Weeds Everywhere')].bonuses!.push({ scope: 'building', building: wall, production: 2, text: upgrade });
+    const preview = () => viewFor(s, 0).lanes.find(l => l.id === 'nature')!.atlas!.find(n => n.name === 'Living Wall')!.does;
+    expect(preview()).toEqual([defense]);
+    learn(s, 0, 'Living Wall');
+    expect(preview()).toEqual([defense]);
+    expect(buildingCard(viewFor(s, 0), wall)).toContain(defense);
+    expect(buildingCard(viewFor(s, 0), wall)).not.toContain(upgrade);
+    learn(s, 0, 'Weeds Everywhere');
+    learn(s, 0, 'Bone Factory');
+    const v = viewFor(s, 0);
+    expect(v.buildings[wall].abilityText).toEqual([defense, upgrade]);
+    expect(v.buildings[factory].abilityText).toEqual(['Each city with a Bone Factory: +2 production.']);
   });
   it('the buildings and discoveries do what they say', () => {
     const s = game(3), c = citiesOf(s, 0)[0];

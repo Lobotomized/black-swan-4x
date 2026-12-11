@@ -1,5 +1,7 @@
 // The client: the session and the view it sends.
 import { Grid } from '../core/grid';
+import { clearFieldNotes, updateFieldNotes } from './fieldNotes';
+import { clearTargetTip } from './input';
 import type { PlayerView } from '../core/view';
 import { citiesLost, forgetHeldCities } from './cityLoss';
 import { collectFound, unseenFound } from './found';
@@ -30,6 +32,8 @@ export function resize() { renderer.resize(); }
 export function startSession(s: Session) {
   ui.session?.close?.();
   ui.session = s;
+  ui.raising = null; ui.raises.clear();
+  clearFieldNotes(); clearTargetTip();
   goals.clear(); paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); joinOrder.clear(); faithOrder.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; clearLaneChoices(); ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.shooting = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
   ui.view = null; unseenFound.clear(); forgetHeldCities();
   closeScreen();
@@ -37,7 +41,7 @@ export function startSession(s: Session) {
 }
 export function onSessionEvent(e: SessionEvent) {
   if (e.type === 'view') { ui.clockTick = e.clock?.tick ?? 0; ui.clockEndsAt = Date.now() + (e.clock?.ms ?? 0); return applyView(e.view); }
-  if (e.type === 'handoff') return showHandoff(e.name, e.color);
+  if (e.type === 'handoff') { clearTargetTip(); return showHandoff(e.name, e.color); }
   if (e.type === 'waiting') return toast(`Waiting for ${e.waitingFor.join(', ')}…`, 0);
   if (e.type === 'lobby') return showLobby(e);
   if (e.type === 'error') return toast(e.message, 5000);
@@ -55,10 +59,13 @@ export function applyView(v: PlayerView) {
   const lost = citiesLost(v, hadView);
   ui.view = v;
   ui.grid = new Grid(v.grid);
+  clearTargetTip();
+  const woke = updateFieldNotes(v, ui.grid);
   overlay.hidden = true;
   topbar.hidden = false;
-  renderer.setView(v, animate);
+  renderer.setView(v, animate, !hadView);
   if (newTurn) {
+    ui.raising = null; ui.raises.clear();
     ui.submitted = false;
     paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); joinOrder.clear(); faithOrder.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; clearLaneChoices(); ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.shooting = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
     diploAnswers.clear(); ui.draftOffers = [];
@@ -93,6 +100,7 @@ export function applyView(v: PlayerView) {
   drawTop();
   if (lost.length) toast(`⚔ ${lost.join(' ')}${told.length ? ` ${told.map(e => e.text).join(' ')}` : ''}`, 8000);
   else if (told.length) toast(told.map(e => e.text).join(' '), 6000);
+  else if (woke.length) toast(`${woke.length === 1 ? 'A waiting unit spotted' : `${woke.length} waiting units spotted`} a new enemy. Check Next unit.`, 4500);
   // Religion: enough faith for a pantheon or a religion is told when it comes, like a finished research
   const faithNow = faithReady(v.faith, ui.pendingFaith), faithNews = newTurn && hadView && faithNewlyReady(faithBefore, faithNow);
   if (faithNews && !told.length && !lost.length) toast(`☼ ${faithReadyText(faithNow!)} Open Faith to choose its gift.`, 6000);

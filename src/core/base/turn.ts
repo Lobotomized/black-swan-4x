@@ -6,8 +6,9 @@ import { FOOD_PASSIVE, fire } from '../base/effects';
 import { event, gridOf } from '../base/helpers';
 import { resolveMovement } from '../base/movement';
 import { foundCity, spawnTile, spawnUnit } from '../base/naming';
+import { raiseUndead } from '../mech/schoolTrees';
 import { buildLabel, canFoundAt, isBuildable, validPath } from '../base/orders';
-import { addPonder, canPonder, completePonder, defaultTopic, ponderPowerOf, topicLabel } from '../base/pondering';
+import { addPonder, canPonder, completePonder, defaultTopic, deliverWaitingDiscoveryUnits, ponderPowerOf, topicLabel } from '../base/pondering';
 import { visibleTiles } from '../base/sight';
 import { startOfTurnUpkeep } from '../base/verbs';
 import { meetRealms } from '../base/victory';
@@ -216,10 +217,16 @@ export function act(state: GameState, byPlayer: Map<number, Orders>) {
       const unpaid = (o.units ?? []).filter(uo => spendsAp(uo) && state.units[uo.unit]?.owner === pid && !paid.has(uo.unit)).length;
       if (unpaid) event(state, 'orders', `${unpaid} ${unpaid === 1 ? 'order' : 'orders'} went unheeded: ${p.name} had only ${paid.size} action points.`, [pid]);
     }
+    const raised = new Set<number>();
     for (const uo of [...(o.units ?? [])].sort((a, b) => a.unit - b.unit)) {
       const u = state.units[uo.unit];
       if (!u || u.owner !== pid) continue;
       if (paid && !paid.has(u.id)) continue;
+      if (raised.has(u.id)) continue;
+      if (uo.raise) {
+        if (raiseUndead(state, u, uo.raise)) { paths.delete(u.id); raised.add(u.id); }
+        continue;
+      }
       // Ranged attacks: a shot instead of a move
       if (uo.shoot !== undefined && u.carriedBy === undefined && unitRange(state, u) > 0) { shots.push({ pid, unit: u, tile: uo.shoot }); continue; }
       if (uo.work !== undefined && workersOn(state)) { if (uo.work === '') delete u.working; else if (u.working?.work !== uo.work && !workerProblem(state, u, uo.work)) u.working = { work: uo.work, tile: u.tile, progress: 0 }; }
@@ -346,6 +353,7 @@ export function endRound(state: GameState) {
   }
 
   // ---- phase 5: pondering. One topic per player; power comes from cities and modifiers.
+  for (const p of state.players) if (p.alive) deliverWaitingDiscoveryUnits(state, p);
   // Science: the same power goes into research toward each realm's goal instead
   // (every realm adds its thought, then every realm's complete topics are discovered: one tree after another)
   for (const lane of lanesOf(state)) {

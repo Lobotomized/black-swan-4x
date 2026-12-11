@@ -9,6 +9,8 @@ import { validateEffect } from '../gen/effects';
 import { decideOrders } from '../ai/ai';
 import { esc } from './cards';
 import { TREE_DEFS } from '../core/treeDefs';
+import { UNIT_ICONS } from '../core/unitIcons';
+import { SEPIA, sigilSpec, sigilSVG } from './ink';
 
 const STORE = 'blackswan.custom.sets';
 
@@ -269,6 +271,10 @@ function formFor(t: ListTab, id: string): string {
   if (t === 'units') {
     const u = c.units[id];
     return `<h3>${esc(u.name)} <small>${esc(id)}${id === c.settler ? ' · the settler' : ''}</small></h3>
+      <div class="row">${(u.icon ? [u.sigil, u.sigil+1, u.sigil+2] : [u.sigil]).map(sigil => sigilSVG(sigilSpec({ ...u, sigil }), SEPIA, 64)).join('')}${pick('Unit icon motif', ['units', id, 'icon'], [
+        ['', 'Default sigil'], ...Object.entries(UNIT_ICONS).map(([key, icon]): [string, string] => [key, `${icon.family}: ${icon.name}`]),
+      ], true, 'opt')}</div>
+      ${u.icon ? '<div class="setting-help">Three example rolls. Each match seed draws its own version of this motif.</div>' : ''}
       <div class="ed-grid">${txt('Name', ['units', id, 'name'])}${num('Tier', ['units', id, 'tier'])}${pick('Domain', ['units', id, 'domain'], ['land', 'water', 'amphibious'], true)}${u.domain === 'amphibious' ? pick('At home on', ['units', id, 'home'], [['', '(either)'], 'land', 'water'], false, 'opt') : ''}
       ${num('Movement', ['units', id, 'movement'])}${num('Cost (production)', ['units', id, 'cost'])}${num('Food eaten', ['units', id, 'food'])}${num('Ponder power', ['units', id, 'ponderPower'])}</div>
       <div class="chips tight">${chk('Can found cities', ['units', id, 'canFound'])}${chk('Support unit', ['units', id, 'support'])}${chk('Monster', ['units', id, 'monster'])}</div>
@@ -287,7 +293,7 @@ function formFor(t: ListTab, id: string): string {
     return `<h3>${esc(k.name)} <small>${esc(id)}</small></h3>
       <div class="ed-grid">${txt('Name', ['knowledge', id, 'name'])}${num('Tier', ['knowledge', id, 'tier'])}${pick('Kind', ['knowledge', id, 'kind'], ['unit', 'building', 'resource', 'bonus', 'spell', 'work'])}${pick('Tree', ['knowledge', id, 'tree'], [['', 'Knowledge'], ...TREE_DEFS.map(t => t.id)], false, 'opt')}</div>
       ${area('Text', ['knowledge', id, 'text'])}
-      <div class="ed-grid">${pick('Unlocks unit', ['knowledge', id, 'unlocks', 'unit'], listOf(c.units, true).filter(([u]) => u !== c.settler), false, 'opt')}${pick('Unlocks building', ['knowledge', id, 'unlocks', 'building'], listOf(c.buildings, true), false, 'opt')}${pick('Reveals resource', ['knowledge', id, 'unlocks', 'resource'], [['', '(none)'], ...resList()], false, 'opt')}
+      <div class="ed-grid">${pick('Unit granted each completion (repeatable)', ['knowledge', id, 'repeatableUnit'], listOf(c.units, true), false, 'opt')}${pick('Unlocks unit', ['knowledge', id, 'unlocks', 'unit'], listOf(c.units, true).filter(([u]) => u !== c.settler), false, 'opt')}${pick('Unlocks building', ['knowledge', id, 'unlocks', 'building'], listOf(c.buildings, true), false, 'opt')}${pick('Reveals resource', ['knowledge', id, 'unlocks', 'resource'], [['', '(none)'], ...resList()], false, 'opt')}
       ${c.spells ? pick('Teaches spell', ['knowledge', id, 'unlocks', 'spell'], listOf(c.spells, true), false, 'opt') : ''}${c.works ? pick('Unlocks work', ['knowledge', id, 'unlocks', 'work'], listOf(c.works, true), false, 'opt') : ''}</div>
       ${idList('Grants abilities (to the realm)', ['knowledge', id, 'unlocks', 'effects'], effList(), x => `${nameOf('effects', x)}: ${c.effects[x]?.text ?? 'missing'}`, 'effects')}
       <div class="row"><button class="ink-btn small" data-new-effect="global" data-id="${esc(id)}">+ New ability for this discovery</button></div>

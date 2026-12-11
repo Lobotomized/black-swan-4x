@@ -5,6 +5,7 @@ import type { GameState, Orders } from '../core/types';
 import { STATE_VERSION } from '../core/types';
 import { viewFor, type PlayerView } from '../core/view';
 import { createGame, type NewGameOptions } from '../gen/game';
+import { restoreSchoolPrerequisites } from '../core/mech/schoolTrees';
 
 export type SessionEvent =
   | { type: 'view'; view: PlayerView; /** real time: ms until the turn resolves, and the interval */ clock?: { ms: number; tick: number } }
@@ -41,6 +42,7 @@ export class LocalSession implements Session {
 
   constructor(opts: NewGameOptions | { resume: GameState }) {
     this.state = 'resume' in opts ? opts.resume : createGame(opts);
+    if ('resume' in opts) restoreSchoolPrerequisites(this.state);
     // turn by turn: if an AI moves first, let it (and any AI after it) play before the first human
     if (sequentialOn(this.state) && this.state.players[activePlayer(this.state)].isAI && this.humans().length) playTurn(this.state, [], decideOrders);
     this.seat = this.nextHuman() ?? this.humans()[0] ?? 0;

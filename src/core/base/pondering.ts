@@ -3,6 +3,8 @@ import { wideFactor } from '../base/costs';
 import { applyToUnit, onePowerOn } from '../base/effects';
 import { cloneDie, event, mechanicOn } from '../base/helpers';
 import { withRng } from '../base/random';
+import { freeTileNear } from './placement';
+import { spawnUnit } from './naming';
 import { applyToCity } from '../base/verbs';
 import { citiesOf, cityTiles, playerUnitStats, territory, unitsOf } from '../base/world';
 import { civEmbarkOn } from '../mech/civEmbark';
@@ -79,7 +81,7 @@ export function ponderCandidates(state: GameState, p: PlayerState, topic: Topic)
   const knownSet = new Set(p.known);
   const cands: { id: string; w: number; tier: number }[] = [];
   for (const k of Object.values(c.knowledge)) {
-    if (knownSet.has(k.id) || !inLane(k) || k.partOf) continue; // a bundle's member comes only with its bundle
+    if ((knownSet.has(k.id) && !k.repeatableUnit) || !inLane(k) || k.partOf) continue; // a bundle's member comes only with its bundle
     if (!k.sources.includes(topic)) continue;
     if (!tierAllowed(p, k.tier)) continue;
     if (!requirementsKnown(state, p, k)) continue;
@@ -212,8 +214,36 @@ export function canBuildBuilding(state: GameState, p: PlayerState, bId: string) 
 export function knownResources(state: GameState, p: PlayerState): string[] {
   return p.known.map(k => state.content.knowledge[k].unlocks.resource).filter((x): x is string => !!x);
 }
+function deliverDiscoveryUnit(state: GameState, p: PlayerState, type: string): boolean {
+  const def = state.content.units[type];
+  if (!def) return false;
+  const sites = citiesOf(state, p.id).flatMap(city => {
+    const tile = freeTileNear(state, city.tile, { owner: p.id, domain: def.domain, id: -1 }, 1);
+    return tile === undefined ? [] : [{ city, tile }];
+  });
+  if (!sites.length) return false;
+  const { city, tile } = withRng(state, rng => rng.pick(sites));
+  spawnUnit(state, p.id, type, tile);
+  event(state, 'unit', `${city.name} received ${def.name} from a discovery.`, [p.id], tile);
+  return true;
+}
+
+export function deliverWaitingDiscoveryUnits(state: GameState, p: PlayerState) {
+  if (!p.pendingDiscoveryUnits) return;
+  p.pendingDiscoveryUnits = p.pendingDiscoveryUnits.filter(type => !deliverDiscoveryUnit(state, p, type));
+  if (!p.pendingDiscoveryUnits.length) delete p.pendingDiscoveryUnits;
+}
+
+function rewardDiscovery(state: GameState, p: PlayerState, k: KnowledgeDef) {
+  if (k.repeatableUnit && !deliverDiscoveryUnit(state, p, k.repeatableUnit)) {
+    (p.pendingDiscoveryUnits ??= []).push(k.repeatableUnit);
+    event(state, 'unit', `${k.name}: the reward is waiting for space at one of your cities.`, [p.id]);
+  }
+}
+
 export function grantKnowledge(state: GameState, p: PlayerState, kid: string, topic: Topic) {
   const k = state.content.knowledge[kid];
+  rewardDiscovery(state, p, k);
   if (p.known.includes(kid)) return;
   p.known.push(kid);
   p.found[kid] = { from: topic, turn: state.turn };
@@ -238,6 +268,7 @@ export function grantKnowledge(state: GameState, p: PlayerState, kid: string, to
 export function grantMember(state: GameState, p: PlayerState, kid: string, topic: Topic) {
   const k = state.content.knowledge[kid];
   if (p.known.includes(kid)) return;
+  rewardDiscovery(state, p, k);
   p.known.push(kid);
   p.found[kid] = { from: topic, turn: state.turn };
   if (k.unlocks.resource) p.resources[k.unlocks.resource] ??= 0;

@@ -3,8 +3,10 @@ import type { CityFocus, Gift, GreatKind } from '../core/types';
 import type { PlayerView, ViewCity, ViewUnit } from '../core/view';
 import { DISTRICT_MARK, DOES_NOTHING_ALONE, WORK_MARK, districtCard, buildingCard, diceRow, esc, foodCard, foodChip, knowledgeCard, knowledgeDoes, resChips, resourceCard, unitCard, workCard } from './cards';
 import { resourceSVG } from './ink';
-import { drawIdle, reachableFrom, showRoute } from './input';
+import { battleMath, isWaiting, lastBattle, waitUnit, wakeUnit } from './fieldNotes';
+import { clearTargetTip, drawIdle, reachableFrom, showRoute } from './input';
 import { type Selection, canOrder, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, found, goals, instant, laneV, lanesHere, paths, pendingCivics, promoOrder, joinOrder, faithOrder, setLane, shots, workOrder } from './orders';
+import { NECROMANCER_SKILLS } from '../core/mech/schoolTrees';
 import { moodSection } from './panels/amenities';
 import { minorsPanel } from './panels/cityStates';
 import { civicsPanel } from './panels/civics';
@@ -34,7 +36,8 @@ export function openCard(key: string) {
   renderPanel();
 }
 export function renderPanel() {
-  if (ui.view?.ap) drawTop(); // the orders chip counts the moves given so far
+  clearTargetTip();
+  if (ui.view) drawTop();
   renderer.selectedUnit = ui.selection?.kind === 'unit' ? ui.selection.id : null;
   renderer.selectedCity = ui.selection?.kind === 'city' ? ui.selection.id : null;
   renderer.reachable = new Set();
@@ -44,6 +47,8 @@ export function renderPanel() {
   const selC = ui.selection?.kind === 'city' ? ui.view?.cities.find(c => c.id === (ui.selection as { id: number }).id) : undefined;
   // a unit's targets are ringed only while its Ranged attack is picking one (leaving the unit calls it off)
   if (ui.shooting !== null && (ui.submitted || selU?.id !== ui.shooting)) ui.shooting = null;
+  if (ui.raising && (ui.submitted || selU?.id !== ui.raising.unit || !selU?.raiseTargets?.length)) ui.raising = null;
+  if (ui.raising) renderer.sites = new Set(selU?.raiseTargets);
   renderer.targets = new Set(!ui.submitted ? (selU?.mine ? (ui.shooting === selU.id ? selU.targets : undefined) : selC?.mine ? selC.targets : undefined) ?? [] : []);
   renderer.shots = [...[...shots].map(([id, to]) => ({ from: ui.view?.units.find(u => u.id === id)?.tile ?? -1, to })), ...[...cityShots].map(([id, to]) => ({ from: ui.view?.cities.find(c => c.id === id)?.tile ?? -1, to }))].filter(s => s.from >= 0);
   showRoute(); drawIdle();
@@ -57,7 +62,7 @@ export function renderPanel() {
   if (ui.selection.kind === 'unit') {
     const u = ui.view.units.find(x => x.id === (ui.selection as { id: number }).id);
     if (!u) { panel.hidden = true; return; }
-    if (u.mine && !ui.submitted) renderer.reachable = reachableFrom(u);
+    if (u.mine && !ui.submitted && !ui.raising) renderer.reachable = reachableFrom(u);
     html += unitPanel(u);
   } else if (ui.selection.kind === 'city') {
     const c = ui.view.cities.find(x => x.id === (ui.selection as { id: number }).id);
@@ -65,6 +70,10 @@ export function renderPanel() {
     html += cityPanel(c);
   } else if (ui.selection.kind === 'tile') html += tilePanel(ui.selection.tile);
   else if (ui.selection.kind === 'log') html += logPanel();
+  else if (ui.selection.kind === 'battle') {
+    const e = lastBattle(ui.view.me);
+    html += e ? `<h2>Last battle</h2><div class="meta">Turn ${e.turn}</div><p><b>${esc(battleMath(e, !!ui.view.mechanics.civCombat))}</b></p><p>${esc(e.text)}</p>` : '<p>No battle reported yet.</p>';
+  }
   else if (ui.selection.kind === 'ponder') html += ponderPanel();
   else if (ui.selection.kind === 'diplo') html += diploPanel();
   else if (ui.selection.kind === 'spells') html += spellPanel();
@@ -168,7 +177,17 @@ export function unitPanel(u: ViewUnit): string {
   h += `<div class="row">`;
   const gl = goals.get(u.id);
   if (u.mine && gl !== undefined && gl !== u.tile) { const r = routeTo(u, gl); if (r.length) h += `<p class="muted small">Arrives in ${turnWord(turnsFor(u, r))}. The numbered rings on the map show where each turn ends.</p>`; }
-  if (p?.length || shots.has(u.id)) h += `<button class="act" id="u-hold"><span class="ic">✋</span>Hold</button>`;
+  if (p?.length || shots.has(u.id) || ui.raises.has(u.id)) h += `<button class="act" id="u-hold"><span class="ic">✋</span>Hold</button>`;
+  if (u.raiseTargets) {
+    const planned = ui.raises.get(u.id);
+    h += `<p class="muted">${ui.raising ? 'Choose a highlighted tile. Esc cancels.' : planned ? `${NECROMANCER_SKILLS.find(s => s.type === planned.type)?.label} on tile ${planned.tile} when the turn ends.` : 'Instead of moving, summon once on an empty adjacent land tile.'}</p>`;
+    for (const skill of NECROMANCER_SKILLS) h += `<button class="act" data-raise="${skill.type}" aria-pressed="${ui.raising?.type === skill.type}" ${ui.submitted || !u.raiseTargets.length ? 'disabled' : ''}>${skill.label}</button>`;
+  }
+  if (!ui.submitted && u.carriedBy === undefined && !busy && !found.has(u.id)) {
+    const waiting = isWaiting(v.me, u.id);
+    h += `<button class="act" id="u-wait" aria-pressed="${waiting}">${waiting ? 'Wake unit' : 'Wait until threatened'}</button>`;
+    if (waiting) h += '<span class="muted">Waiting: a new enemy in sight returns this unit to Next unit.</span>';
+  }
   if (u.workHere) {
     if (u.charges !== undefined) h += `<p class="muted small">${u.charges} ${u.charges === 1 ? 'charge' : 'charges'} left.</p>`;
     const told = workOrder.get(u.id), now = told === undefined ? u.working?.work : told || undefined;
@@ -486,9 +505,31 @@ export function wirePanel() {
   const vc = document.getElementById('v-centre');
   if (vc && ui.view?.centreTile !== undefined) { const t = ui.view.centreTile; vc.onclick = () => renderer.centerOn(t); }
   const hold = document.getElementById('u-hold');
-  if (hold && ui.selection?.kind === 'unit') { const id = ui.selection.id; hold.onclick = () => { paths.delete(id); goals.delete(id); shots.delete(id); renderPanel(); }; }
+  const wait = document.getElementById('u-wait');
+  if (wait && ui.selection?.kind === 'unit') {
+    const id = ui.selection.id;
+    wait.onclick = () => {
+      const v = ui.view!, u = v.units.find(x => x.id === id && x.mine);
+      if (!u || !ui.grid) return;
+      if (isWaiting(v.me, id)) wakeUnit(v.me, id);
+      else { paths.delete(id); goals.delete(id); shots.delete(id); ui.raises.delete(id); ui.raising = null; joinOrder.delete(id); faithOrder.delete(id); ui.shooting = null; waitUnit(v, ui.grid, u); }
+      renderPanel();
+    };
+  }
+  if (hold && ui.selection?.kind === 'unit') { const id = ui.selection.id; hold.onclick = () => { paths.delete(id); goals.delete(id); shots.delete(id); ui.raises.delete(id); ui.raising = null; renderPanel(); }; }
+  if (ui.selection?.kind === 'unit') {
+    const unit = ui.selection.id;
+    panel.querySelectorAll<HTMLButtonElement>('[data-raise]').forEach(b => { b.onclick = () => {
+      if (!canOrder(unit)) return;
+      const type = b.dataset.raise!;
+      ui.raising = ui.raising?.type === type ? null : { unit, type };
+      ui.shooting = null; ui.aiming = null; ui.placing = null; ui.buyingTile = null; ui.marching = false; ui.pendingMove = null;
+      renderPanel();
+    }; });
+  }
   if (ui.selection?.kind === 'unit') { const id = ui.selection.id; panel.querySelectorAll<HTMLButtonElement>('[data-work]').forEach(b => { b.onclick = () => {
     if (!canOrder(id, false)) return;
+    wakeUnit(ui.view!.me, id);
     const u = ui.view!.units.find(x => x.id === id), told = workOrder.get(id), now = told === undefined ? u?.working?.work : told || undefined;
     if (now === b.dataset.work) workOrder.set(id, ''); else { workOrder.set(id, b.dataset.work!); paths.delete(id); goals.delete(id); shots.delete(id); }
     drawTop(); renderPanel();
@@ -515,6 +556,7 @@ export function wirePanel() {
   const fb = document.getElementById('u-found');
   if (fb && ui.selection?.kind === 'unit') { const id = ui.selection.id; fb.onclick = () => {
     if (!canOrder(id, false)) return;
+    wakeUnit(ui.view!.me, id);
     // Moves at once: a settler with moves left founds its city now
     const u = ui.view!.units.find(x => x.id === id);
     if (u && instant() && ui.view!.turnOrder?.active === ui.view!.me && !(u.movesLeft !== undefined && u.movesLeft <= 0)) {

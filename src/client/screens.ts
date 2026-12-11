@@ -1,6 +1,6 @@
 // The client: full screens: the knowledge tree and tech.
 import type { Topic } from '../core/types';
-import { diceRow, esc } from './cards';
+import { diceRow, esc, unlockCostList } from './cards';
 import { type UILane, diploAnswers, laneV, lanesHere, setLane, topicOf } from './orders';
 import { cardHTML, incomeNotice, renderPanel, wireCards, wireIncomeNotice } from './sidepanel';
 import { $, screen, ui } from './state';
@@ -51,7 +51,7 @@ export function renderScreen() {
       if (pz.wasDrag()) return;
       const id = n.dataset.atlas!, node = L.atlas!.find(x => x.id === id);
       // Science: a click on a discovery you can reach makes it your goal; the whole way there lights up
-      if (L.research && node && !node.known && node.path && !ui.submitted && currentTopic() !== id) { setGoal(id); return; }
+      if (L.research && node && (!node.known || node.rewardUnitName) && node.path && !ui.submitted && currentTopic() !== id) { setGoal(id); return; }
       showAtlasCard(id);
     }));
     markPondered();
@@ -139,7 +139,7 @@ export function setGoal(id: string) {
   ui.researchChoice = id;
   drawTop();
   if (ui.selection?.kind === 'ponder') renderPanel();
-  if (ui.openScreen === 'tree') { renderScreen(); if (ui.view?.atlas?.some(n => n.id === id)) showAtlasCard(id); }
+  if (ui.openScreen === 'tree') { renderScreen(); if (laneV().atlas?.some(n => n.id === id)) showAtlasCard(id); }
 }
 export const treeTabs = () => `<div class="chips tight tree-tabs"><button class="chip-opt ${ui.treeTab === 'atlas' ? 'on' : ''}" data-tree-tab="atlas">The whole tree</button><button class="chip-opt ${ui.treeTab === 'history' ? 'on' : ''}" data-tree-tab="history">What you found</button></div>`;
 export function wireTreeTabs() { screen.querySelectorAll<HTMLButtonElement>('[data-tree-tab]').forEach(b => { b.onclick = () => { ui.treeTab = b.dataset.treeTab as 'atlas' | 'history'; renderScreen(); }; }); wireLaneTabs(screen); }
@@ -163,6 +163,8 @@ export function showAtlasCard(id: string) {
   const from = n.sources.map(s => s.via ? `<a href="#" data-atlas-go="${esc(s.via)}">${esc(s.label)}</a>` : esc(s.label)).join(', ');
   let h = `<button class="close" id="sc-close" aria-label="Close">×</button><h2>${esc(n.name)}</h2><div class="meta">${kindWord[n.kind] ?? 'A discovery'} · tier ${n.tier}${n.known ? ' · known' : n.open ? ' · open now' : ''}</div>`;
   if (!v.research) h += ponderButton(`atlas:${id}`);
+  if (n.rewardUnitName) h += `<p><b>Repeatable:</b> Grants ${esc(n.rewardUnitName)} at a random owned city on each completion. If no tile is free, the unit waits for space.</p>`;
+  if (n.productionCosts?.length) h += `<p><b>Base production cost:</b> ${esc(unlockCostList(n.productionCosts))}</p>`;
   if (n.detail) h += `<p>${esc(n.detail)}</p>`;
   // Several unlocks a discovery: everything that comes with it
   if (n.bundle?.length) h += `<h3>Comes with</h3><ul class="abilities">${n.bundle.map(m => `<li><b>${esc(m.name)}</b>${m.detail ? ` ${esc(m.detail)}` : m.text ? ` ${esc(m.text)}` : ''}</li>`).join('')}</ul>`;
@@ -176,7 +178,7 @@ export function showAtlasCard(id: string) {
   h += `<p class="muted small"><span class="lk in">━</span> lines lead here, <span class="lk out">━</span> lines lead on.</p>`;
   if (n.boost) h += `<p class="muted">${n.boost.name}: ${esc(n.boost.text)} (${n.boost.done ? 'done: 40% cheaper' : `${n.boost.have}/${n.boost.need}; makes it 40% cheaper`}).</p>`;
   if (n.needs?.length) h += `<p class="muted">Learned only after: ${n.needs.map(x => `<a href="#" data-atlas-go="${esc(x.id)}">${esc(x.name)}</a>${x.known ? ' ✓' : ''}`).join(', ')}.</p>`;
-  if (v.research && !n.known) {
+  if (v.research && (!n.known || n.rewardUnitName)) {
     const isGoal = currentTopic() === n.id;
     if (n.path) {
       const steps = n.path, total = steps.reduce((s, id) => s + (v.atlas!.find(x => x.id === id)?.cost ?? 0), 0);
@@ -185,10 +187,10 @@ export function showAtlasCard(id: string) {
       h += `<p class="muted small">${steps.length} ${steps.length === 1 ? 'step' : 'steps'}, ${total} research${pace}. They are learned one after the other.</p>`;
       const top = Math.max(...steps.map(id => v.atlas!.find(x => x.id === id)?.tier ?? 1));
       const need = (top - 1) * 3, have = ui.view!.knowledge.length;
-      if (need > have + steps.length - 1) h += `<p class="muted small">Tier ${top} opens once you know ${need} discoveries (you know ${have}): until then research also takes the cheapest open discoveries, and the full route shows in the research panel from next turn.</p>`;
+      if (n.col === undefined && need > have + steps.length - 1) h += `<p class="muted small">Tier ${top} opens once you know ${need} discoveries (you know ${have}): until then research also takes the cheapest open discoveries, and the full route shows in the research panel from next turn.</p>`;
       h += isGoal ? `<p><b>★ This is your goal.</b> <button class="ink-btn small" id="ac-clear" ${ui.submitted ? 'disabled' : ''}>Clear the goal</button></p>` : `<button class="ink-btn small primary" id="ac-goal" ${ui.submitted ? 'disabled' : ''}>Make this my goal</button>`;
     } else h += `<p class="muted">${n.cost} research. Out of reach for now: the way to it is shut (a resource or discovery it needs can't be researched yet).</p>`;
-  } else if (!n.known && !v.research) {
+  } else if ((!n.known || n.rewardUnitName) && !v.research) {
     h += `<p class="muted">${n.open ? 'You could find it now by pondering one of the things it comes from.' : 'Not within reach yet: it needs more of what you know first.'}</p>`;
     // the things it comes from that you can ponder now: pick one here
     // with the chance each one gives of finding it on the next pondering, best first

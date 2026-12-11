@@ -247,6 +247,7 @@ export interface UnitTypeDef {
   effects: string[]; // effect ids (abilities)
   tier: number;
   sigil: number; // seed for generated sigil
+  icon?: import('./unitIcons').UnitIcon;
   /** a roaming monster: never built, never pondered */
   monster?: boolean;
   /** Support units: joins a combat unit and lends it its abilities; never attacks */
@@ -466,6 +467,8 @@ export interface WorkDef {
 export type KnowledgeKind = 'unit' | 'building' | 'resource' | 'bonus' | 'spell' | 'work';
 
 export interface KnowledgeDef {
+  /** Repeatable discovery: each completion grants this unit at a random owned city, not a training unlock. */
+  repeatableUnit?: string;
   id: string;
   name: string;
   tier: number;
@@ -980,6 +983,8 @@ export interface PonderState {
 }
 
 export interface PlayerState {
+  /** Earned discovery rewards still waiting for a legal city or adjacent tile. */
+  pendingDiscoveryUnits?: string[];
   /** Grievances: what this realm holds against each other realm */
   grievances?: Record<number, number>;
   /** Golden and dark ages: era score this era, the age the realm is in, and the moments already counted */
@@ -1316,6 +1321,6 @@ export interface GameSettings {
 }
 
 // ---------------- orders ----------------
-export interface UnitOrder { unit: number; /** Promotions: the promotion to take (applied before anything else) */ promote?: string; path?: number[]; found?: boolean; /** Workers: the work to raise where it stands ('' stops) */ work?: string; /** Ranged attacks: the tile to shoot at this turn (instead of moving) */ shoot?: number; /** Corps and armies: the unit this one joins (next to it, same type) */ join?: number; /** Religious units: the city to spread the religion to, or the foe's religious unit to challenge */ spread?: number; debate?: number }
+export interface UnitOrder { unit: number; raise?: { type: string; tile: number }; /** Promotions: the promotion to take (applied before anything else) */ promote?: string; path?: number[]; found?: boolean; /** Workers: the work to raise where it stands ('' stops) */ work?: string; /** Ranged attacks: the tile to shoot at this turn (instead of moving) */ shoot?: number; /** Corps and armies: the unit this one joins (next to it, same type) */ join?: number; /** Religious units: the city to spread the religion to, or the foe's religious unit to challenge */ spread?: number; debate?: number }
 export interface CityOrder { city: number; /** Gold: buy what the city is building now (it is done this turn), and/or buy a tile for its land */ buy?: boolean; buyTile?: number; /** Ranged attacks: the tile a city with walls shoots at this turn */ shoot?: number; build?: string | null; /** Population: what the citizens favour */ focus?: CityFocus }
 export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; /** City-states: gold given to them this turn */ gifts?: { to: number; gold: number }[]; /** City-states: the ones this realm goes to war with */ war?: number[]; /** Religion: the pantheon to take, or the religion to found, with its gift */ religion?: { pantheon?: Gift; found?: Gift; /** Religious units: bought with faith in a follower city */ buy?: { unit: 'missionary' | 'apostle'; city: number }[] }; /** Great people: the ones used this turn (an architect works in a city) */ greats?: { kind: GreatKind; city?: number }[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Governments: a government to take, and/or the cards to sit in its slots */ government?: { id?: string; cards?: string[] }; /** Envoys: the city-states this realm sends an envoy to this turn (one each entry) */ envoys?: number[]; /** Governors: titles spent (appoint, promote) and governors sent to cities this turn */ governors?: { appoint?: string; promote?: string; assign?: { id: string; city: number } }[]; /** Civics: the options picked this turn */ civics?: { id: string; choice: 0 | 1 }[]; /** Trees: the topic to ponder or the research goal in each tree besides Knowledge, by tree id */ lanes?: Record<string, { ponder?: Topic; research?: string }> }

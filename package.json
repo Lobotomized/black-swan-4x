@@ -4,6 +4,7 @@
   "description": "Turn-based 4X where the knowledge tree is generated and hidden every match",
   "scripts": {
     "dev": "vite",
+    "icons:export": "tsx src/gen/exportUnitIcons.ts",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",

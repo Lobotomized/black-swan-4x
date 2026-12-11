@@ -26,7 +26,7 @@ export function actionPoints(state: GameState, p: PlayerState): { total: number;
   return { total: total - founded, parts };
 }
 /** Does this order spend an action point? (a move or founding a city) */
-export const spendsAp = (uo: UnitOrder) => !!uo.found || !!uo.path?.length || uo.shoot !== undefined;
+export const spendsAp = (uo: UnitOrder) => !!uo.found || !!uo.path?.length || uo.shoot !== undefined || !!uo.raise;
 /** The unit orders a realm can pay for: the first ones, in the order given. */
 export function affordableOrders(state: GameState, pid: number, units: UnitOrder[]): Set<number> {
   const out = new Set<number>();

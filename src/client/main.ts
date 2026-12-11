@@ -5,7 +5,8 @@
 import { effectText, wireFaceTips } from './cards';
 import { openFound } from './found';
 import { frame, resize, startSession } from './game';
-import { depositTip, nextIdleUnit, pointers, previewTo, showDepositTip, showRoute, up } from './input';
+import { clearTargetTip, depositTip, focusTile, nextIdleUnit, pointers, previewTo, showDepositTip, showRoute, up } from './input';
+import { lastBattle } from './fieldNotes';
 import { showMenu } from './menu';
 import { closeScreen, toggleScreen } from './screens';
 import { RemoteSession } from './session';
@@ -27,6 +28,13 @@ $('btn-march').onclick = () => {
   drawTop();
 };
 $('btn-idle').onclick = () => nextIdleUnit();
+$('btn-battle').onclick = () => {
+  const e = ui.view && lastBattle(ui.view.me);
+  if (e?.tile === undefined) return;
+  clearTargetTip(); ui.aiming = null; ui.shooting = null; ui.placing = null; ui.buyingTile = null; ui.marching = false;
+  if (ui.openScreen) closeScreen();
+  ui.selection = { kind: 'battle' }; renderPanel(); focusTile(e.tile);
+};
 $('btn-tech').onclick = () => toggleScreen('tech');
 $('btn-diplo').onclick = () => toggleScreen('diplo');
 $('btn-world').onclick = () => { renderer.otherWorld(); drawTop(); };
@@ -93,9 +101,11 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 window.addEventListener('keydown', e => {
   if ((e.target as HTMLElement).tagName === 'INPUT') return;
-  if (e.key === 'Enter' && !ui.openScreen) endTurn();
+  if (e.key === 'Enter' && !ui.openScreen && !(e.target as HTMLElement).closest('button,[role="button"],select,textarea')) endTurn();
   if (e.key === 'Tab' && ui.view && overlay.hidden && !ui.openScreen && !(e.target as HTMLElement).closest?.('#panel, #screen')) { e.preventDefault(); nextIdleUnit(e.shiftKey); return; }
-  if (e.key === 'Escape' && ui.pendingMove !== null) { ui.pendingMove = null; hideToast(); showRoute(); return; }
+  if (e.key === 'Escape' && ui.pendingMove !== null) { clearTargetTip(); hideToast(); showRoute(); return; }
+  if (e.key === 'Escape') clearTargetTip();
+  if (e.key === 'Escape' && ui.raising) { ui.raising = null; hideToast(); renderPanel(); return; }
   if (e.key === 'Escape' && ui.shooting !== null) { ui.shooting = null; hideToast(); renderPanel(); return; }
   if (e.key === 'Escape' && ui.marching) { ui.marching = false; hideToast(); drawTop(); return; }
   if (e.key === 'Escape' && ui.buyingTile) { const c = ui.buyingTile.city; ui.buyingTile = null; hideToast(); ui.selection = { kind: 'city', id: c }; renderPanel(); return; }

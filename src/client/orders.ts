@@ -28,7 +28,7 @@ export const cityBuyTile = new Map<number, number>();
 export const cityFocus = new Map<number, CityFocus>();
 /** Action points: the units given an order this turn, in the order they were given (the engine pays for them in this order) */
 export function acting(): number[] {
-  return [...new Set([...found, ...shots.keys(), ...[...paths].filter(([, p]) => p.length).map(([id]) => id), ...(ui.view?.units.filter(u => u.movesLeft !== undefined).map(u => u.id) ?? [])])];
+  return [...new Set([...found, ...shots.keys(), ...ui.raises.keys(), ...[...paths].filter(([, p]) => p.length).map(([id]) => id), ...(ui.view?.units.filter(u => u.movesLeft !== undefined).map(u => u.id) ?? [])])];
 }
 /** Moves at once (turn by turn): a move order is carried out as soon as it is given. */
 export function instant(): boolean {
@@ -86,6 +86,7 @@ export const pendingCivics = new Map<string, 0 | 1>();
 // diplomacy this turn: answers to offers, and new offers drafted
 export const diploAnswers = new Map<number, 'accept' | 'decline'>();
 export type Selection =
+  | { kind: 'battle' }
   | { kind: 'unit'; id: number } | { kind: 'city'; id: number } | { kind: 'tile'; tile: number }
   | { kind: 'log' } | { kind: 'ponder' } | { kind: 'diplo' } | { kind: 'victory' } | { kind: 'deal' } | { kind: 'spells' } | { kind: 'policies' } | { kind: 'greats' } | { kind: 'faith' } | { kind: 'minors' } | { kind: 'government' } | { kind: 'civics' } | { kind: 'governors' } | { kind: 'dynasty' } | { kind: 'card'; key: string; back: Selection }
   | null;

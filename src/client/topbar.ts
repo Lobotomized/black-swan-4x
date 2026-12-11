@@ -5,6 +5,7 @@ import { esc, foodSVG } from './cards';
 import { drawFoundNote, foundPending, openFound } from './found';
 import { resourceSVG } from './ink';
 import { drawIdle, focusTile } from './input';
+import { battleSummary, lastBattle } from './fieldNotes';
 import { TOGGLES } from './options';
 import { type UILane, acting, choicesOf, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, diploAnswers, found, laneV, lanesHere, paths, pendingCivics, promoOrder, joinOrder, faithOrder, setLane, shots, topicOf, workOrder } from './orders';
 import { goldLeft } from './panels/gold';
@@ -14,6 +15,7 @@ import { openCard, renderPanel } from './sidepanel';
 import { $, renderer, topbar, ui } from './state';
 import { toast } from './toast';
 import { faithReady, faithReadyText } from './faithready';
+import { needsLearningChoice } from './treeIncome';
 
 // ---------------------------------------------------------------- top bar
 /** The topic pondered, or (Science) the research goal. */
@@ -62,7 +64,9 @@ export function drawTop() {
   const chips = lanesHere().map(l => {
     setLane(l);
     const lv = laneV(l), pw = lv.ponder.power, t = currentTopic(), tree = l === 'knowledge' ? '' : `${lv.name} tree: `;
-    const h = `<button class="chip ponder lane-${l} ${pw === 0 ? 'zero' : ''} ${t ? '' : 'unset'}" ${l === 'knowledge' ? 'id="chip-ponder"' : ''} data-lane-chip="${l}" title="${esc(`${tree}${lv.research ? `research goal ${topicLabel(t)}, ${pw} ${l === 'knowledge' ? 'research' : lv.unit} per turn` : `pondering ${topicLabel(t)} with ${pw} ${lv.unit} per turn`}`)}">${l === 'knowledge' ? lv.mark : `${lv.mark}${lv.research ? '⚗' : ''}`} ${esc(topicLabel(t))} <b>+${pw}</b></button>`;
+    const required = needsLearningChoice(lv, t);
+    const label = !t && !required ? lv.name : topicLabel(t);
+    const h = `<button class="chip ponder lane-${l} ${pw === 0 ? 'zero' : ''} ${required ? 'unset' : ''}" ${l === 'knowledge' ? 'id="chip-ponder"' : ''} data-lane-chip="${l}" title="${esc(`${tree}${t ? topicLabel(t) : lv.research ? 'No research goal' : 'No topic chosen'}, ${pw} ${lv.unit} per turn`)}">${l === 'knowledge' ? lv.mark : `${lv.mark}${lv.research ? '⚗' : ''}`} ${esc(label)} <b>+${pw}</b></button>`;
     return h;
   }).join('');
   setLane(shown);
@@ -97,11 +101,17 @@ export function drawTop() {
   const cg = document.getElementById('chip-greats');
   if (cg) cg.onclick = () => { ui.selection = ui.selection?.kind === 'greats' ? null : { kind: 'greats' }; renderPanel(); };
   drawFoundNote();
+  const report = lastBattle(ui.view.me), battle = $('btn-battle');
+  battle.hidden = !report;
+  if (report) {
+    battle.textContent = `Last battle: ${battleSummary(report)}`;
+    battle.title = report.text;
+  }
   const end = $<HTMLButtonElement>('btn-end');
   const notMine = !!ui.view.turnOrder && ui.view.turnOrder.active !== ui.view.me;
   end.disabled = ui.submitted || ui.view.winner !== null || !me.alive || notMine;
-  const mustPick = needsPonder(), idle = idleCities().length, adopt = needsPolicy(), pray = needsFaith();
-  end.textContent = notMine ? `${ui.view.players[ui.view.turnOrder!.active].name}'s turn` : ui.submitted ? 'Waiting…' : foundPending() ? 'See what you found' : mustPick ? (ui.view.research ? 'Pick a research goal' : 'Pick what to ponder') : idle || adopt || pray ? 'Next' : 'End turn';
+  const pickLane = laneNeedingPick(), mustPick = pickLane !== undefined, idle = idleCities().length, adopt = ui.selection?.kind !== 'policies' && needsPolicy(), pray = ui.selection?.kind !== 'faith' && needsFaith();
+  end.textContent = notMine ? `${ui.view.players[ui.view.turnOrder!.active].name}'s turn` : ui.submitted ? 'Waiting…' : foundPending() ? 'See what you found' : mustPick ? (laneV(pickLane).research ? 'Pick a research goal' : 'Pick what to ponder') : idle ? `Choose production (${idle})` : adopt ? 'Adopt a policy' : pray === 'pantheon' ? 'Choose a pantheon' : pray ? 'Found a religion' : 'End turn';
   end.title = !ui.submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : !ui.submitted && !mustPick && adopt ? 'You can adopt a policy' : !ui.submitted && !mustPick && pray ? faithReadyText(pray) : '';
   end.classList.toggle('must-ponder', (mustPick || !!idle || adopt || !!pray || foundPending()) && !ui.submitted);
   $('btn-victory').classList.toggle('must-ponder', !ui.victorySeen && ui.view.turn <= 1);
@@ -190,17 +200,12 @@ export function needsFaith(): 'pantheon' | 'found' | null {
   if (!ui.view || ui.view.winner !== null || !ui.view.players[ui.view.me].alive || ui.faithLater === ui.view.turn) return null;
   return faithReady(ui.view.faith, ui.pendingFaith);
 }
-/** A turn can't end while nothing is being pondered (unless there is nothing you could ponder). */
+/** Whether a learning choice is required before ending this turn. */
 export function needsPonder(): boolean { return !!laneNeedingPick(); }
-/** The first tree with nothing pondered (or no goal) while something could be: a turn can't end until it has one. */
+/** Each tree qualifies independently, using its current income, not a queued source. */
 export function laneNeedingPick(): UILane | undefined {
   if (!ui.view || !ui.view.players[ui.view.me].alive || ui.view.winner !== null) return undefined;
-  return lanesHere().find(l => {
-    if (topicOf(l)) return false;
-    const lv = laneV(l);
-    if (lv.research) return !!lv.atlas?.some(n => n.open) || lv.research.refinements.length > 0;
-    return lv.ponder.topics.length > 0;
-  });
+  return lanesHere().find(l => needsLearningChoice(laneV(l), topicOf(l)));
 }
 /** Your cities with nothing in production and no choice made this turn ("Nothing" picked on purpose counts as a choice). */
 export function idleCities(): ViewCity[] {
@@ -265,6 +270,7 @@ export function buildOrders(): Orders {
     if (joinOrder.has(u.id)) o.join = joinOrder.get(u.id);
     if (faithOrder.has(u.id)) Object.assign(o, faithOrder.get(u.id));
     if (found.has(u.id)) o.found = true;
+    else if (ui.raises.has(u.id)) o.raise = ui.raises.get(u.id);
     else if (shots.has(u.id)) o.shoot = shots.get(u.id);
     else if (paths.get(u.id)?.length) o.path = paths.get(u.id);
     orders.units.push(o);

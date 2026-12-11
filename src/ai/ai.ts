@@ -958,7 +958,7 @@ function chooseResearch(state: GameState, p: PlayerState, rng: Rng, persona?: Pe
   };
   let best: string | undefined, bs = -1;
   const scienceAim = aimOf(state, p) === 'science' && state.turn > 30;
-  for (const id of [...Object.keys(c.knowledge).filter(id => !p.known.includes(id)), ...refinements(state, p)]) {
+  for (const id of [...Object.keys(c.knowledge).filter(id => !p.known.includes(id) || c.knowledge[id].repeatableUnit), ...refinements(state, p)]) {
     const path = researchPath(state, p, id);
     if (!path) continue;
     const cost = path.reduce((s, x) => s + researchCost(state, p, x), 0);

@@ -245,7 +245,7 @@ export function atlasSVG(v: PlayerView, goal = '', path: string[] = []): string 
     // pondering: an open discovery names what you can ponder now to find it (all of it; a few, then "+N"); others name their land
     const ponderable = !v.research && n.open ? n.sources.filter(s => v.ponder?.topics.some(t => t.topic === s.topic)).map(s => s.topic.startsWith('terrain:') ? s.label.toLowerCase() : s.label) : [];
     const listed = (xs: string[], room: number) => { const out: string[] = []; for (const x of xs) { if ((out.join(', ') + ', ' + x).length > room && out.length) break; out.push(x); } return out.join(', ') + (xs.length > out.length ? ` +${xs.length - out.length}` : ''); };
-    const sub = n.known ? 'known' : v.research ? `${n.open ? 'open · ' : ''}${n.cost} research${n.boost?.done ? ' ✧' : ''}` : ponderable.length ? `ponder ${listed(ponderable, 24)}` : `${n.open ? 'open · ' : ''}${land.length ? `from ${land.join(', ')}` : `tier ${n.tier}`}`;
+    const sub = n.rewardUnitName ? `Repeatable${v.research ? ` · ${n.cost} research` : ''}` : n.known ? 'known' : v.research ? `${n.open ? 'open · ' : ''}${n.cost} research${n.boost?.done ? ' ✧' : ''}` : ponderable.length ? `ponder ${listed(ponderable, 24)}` : `${n.open ? 'open · ' : ''}${land.length ? `from ${land.join(', ')}` : `tier ${n.tier}`}`;
     const pct = (x: number) => x >= 0.995 ? '100%' : x < 0.01 ? '<1%' : `${Math.round(x * 100)}%`;
     const tip = n.odds?.length && !n.known
       ? `${n.name} · ponder to find it: ${n.odds.map(o => `${o.label} ${pct(o.chance)}`).join(', ')}`

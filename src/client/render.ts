@@ -6,6 +6,7 @@ import {
 } from './ink';
 import { DISTRICT_MARK, WORK_MARK } from './cards';
 import { turnStops } from './turnplan';
+import { battleBadges, DICE_MS, drawBattleDie, freshMapEvents, type BattleDice } from './battleDice';
 
 /** Software (CPU) canvases for the map and its cached layers; see the constructor. */
 const CANVAS_OPTS: CanvasRenderingContext2DSettings = { willReadFrequently: true };
@@ -31,6 +32,8 @@ export class MapRenderer {
   private anims = new Map<number, Anim>();
   private ghosts: Ghost[] = [];
   private floats: FloatText[] = [];
+  private dice: BattleDice[] = [];
+  private seatEvents = new Map<number, PlayerView['events']>();
   selectedUnit: number | null = null;
   selectedCity: number | null = null;
   plannedPaths = new Map<number, number[]>();
@@ -60,8 +63,12 @@ export class MapRenderer {
     this.paper = makePaper(Math.min(2048, this.canvas.width), Math.min(2048, this.canvas.height));
   }
 
-  setView(v: PlayerView, animate: boolean) {
+  setView(v: PlayerView, animate: boolean, freshSession = false) {
     const prev = this.view;
+    if (freshSession) this.seatEvents.clear();
+    if (freshSession || prev?.me !== v.me) {
+      this.dice = []; this.floats = []; this.ghosts = []; this.anims.clear();
+    }
     if (!this.grid || this.grid.shape !== v.grid.shape || this.grid.width !== v.grid.width || this.grid.height !== v.grid.height || this.grid.planes !== (v.grid.planes ?? 1)) {
       this.grid = new Grid(v.grid);
       this.edgeCache.clear();
@@ -80,16 +87,29 @@ export class MapRenderer {
         // vanished: died, or simply out of sight. Only ghost if the tile is still visible.
         if (v.visible[old.tile]) this.ghosts.push({ unit: old, at: g.center(old.tile), start: now, color: v.players[old.owner].color });
       }
-      for (const e of v.events) {
-        if (e.tile === undefined || !v.visible[e.tile]) continue;
+    }
+    if (!freshSession && prev) {
+      for (const e of freshMapEvents(this.seatEvents.get(v.me) ?? [], v.events)) {
+        if (e.tile === undefined) continue;
         if (e.kind === 'combat' || e.kind === 'siege') {
+          const sides = battleBadges(e, v, prev.me === v.me ? prev : undefined);
+          if (sides) {
+            let start = now;
+            for (const queued of this.dice) {
+              if (queued.sides.some(q => sides.some(s => s.tile === q.tile))) start = Math.max(start, queued.start + DICE_MS);
+            }
+            this.dice.push({ sides, start });
+            continue;
+          }
+          if (!v.visible[e.tile]) continue;
           const d = e.data as { ra?: number; rb?: number; bombard?: boolean } | undefined;
           const txt = d?.bombard ? '⚔ bombard' : e.kind === 'siege' ? '⚔ siege' : d?.ra !== undefined ? `⚔ ${d.ra} vs ${d.rb}` : '⚔';
-          this.floats.push({ text: txt, at: g.center(e.tile), start: now + 350, color: '#8c2b1e' });
+          this.floats.push({ text: txt, at: this.grid.center(e.tile), start: now + 350, color: '#8c2b1e' });
         }
-        if (e.kind === 'city') this.floats.push({ text: '✦ new city', at: g.center(e.tile), start: now, color: INK });
+        if (e.kind === 'city' && v.visible[e.tile]) this.floats.push({ text: '✦ new city', at: this.grid.center(e.tile), start: now, color: INK });
       }
     }
+    this.seatEvents.set(v.me, v.events);
     this.view = v;
   }
 
@@ -659,6 +679,21 @@ export class MapRenderer {
       ctx.fillStyle = f.color; ctx.fillText(f.text, f.at.x, f.at.y - 0.6 - t * 0.5);
       ctx.globalAlpha = 1; ctx.textAlign = 'start';
     }
+    this.dice = this.dice.filter(b => now - b.start < DICE_MS);
+    ctx.save(); ctx.scale(px, px);
+    for (const { sides, start } of this.dice) {
+      if (start > now) continue;
+      const points = sides.map(s => {
+        const p = g.center(s.tile);
+        return { x: p.x / px, y: (p.y - unitScale * 0.39) / px - 28 };
+      });
+      if (Math.abs(points[0].x - points[1].x) < 50 && Math.abs(points[0].y - points[1].y) < 60) {
+        const mid = (points[0].x + points[1].x) / 2, dir = points[0].x <= points[1].x ? 1 : -1;
+        points[0].x = mid - dir * 25; points[1].x = mid + dir * 25;
+      }
+      sides.forEach((s, i) => drawBattleDie(ctx, points[i].x, points[i].y, s, now - start, !v.mechanics.civCombat));
+    }
+    ctx.restore();
   }
 
   private edgeCache = new Map<string, number | undefined>();
@@ -680,7 +715,7 @@ export class MapRenderer {
     return nb;
   }
 
-  get animating(): boolean { return this.anims.size > 0 || this.ghosts.length > 0 || this.floats.length > 0; }
+  get animating(): boolean { return this.anims.size > 0 || this.ghosts.length > 0 || this.floats.length > 0 || this.dice.length > 0; }
 
   private drawCity(c: PlayerView['cities'][number], color: string, sc: number, px: number, selected: boolean) {
     const ctx = this.ctx;

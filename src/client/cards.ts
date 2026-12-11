@@ -202,15 +202,20 @@ export const WORK_MARK: Record<string, string> = { produce: '⚒', harvest: '❦
 export const DOES_NOTHING_ALONE = 'Does nothing by itself. It only works together with something you have not discovered yet.';
 
 /** What a discovery does for you right now, one plain line per thing. Empty when it does nothing on its own. */
+export function unlockCostList(items: { name: string; cost: number }[]): string {
+  return items.map(x => `${x.name}: ${x.cost} production`).join('; ');
+}
+
 export function knowledgeDoes(v: PlayerView, kid: string): { text: string; card?: string }[] {
   const k = v.knowledge.find(x => x.id === kid);
   if (!k) return [];
   const out: { text: string; card?: string }[] = [];
+  if (k.rewardUnitName) out.push({ text: `Repeatable: grants ${k.rewardUnitName} at a random owned city each time it is learned.` });
   const u = k.unlocks.unit ? v.unitTypes[k.unlocks.unit] : undefined;
   const b = k.unlocks.building ? v.buildings[k.unlocks.building] : undefined;
   const r = k.unlocks.resource ? v.resources[k.unlocks.resource] : undefined;
-  if (u) out.push({ text: `Lets you train ${u.name}${u.domain === 'water' ? ' (a ship)' : ''}.`, card: `unit:${u.id}` });
-  if (b) out.push({ text: `Lets you build ${b.name}${b.coastal ? ' in coastal cities' : ''}.`, card: `building:${b.id}` });
+  if (u) out.push({ text: `Lets you train ${u.name}${u.domain === 'water' ? ' (a ship)' : ''}${u.cost !== undefined ? ` for ${u.cost} production` : ''}.`, card: `unit:${u.id}` });
+  if (b) out.push({ text: `Lets you build ${b.name}${b.coastal ? ' in coastal cities' : ''}${b.cost !== undefined ? ` for ${b.cost} production` : ''}.`, card: `building:${b.id}` });
   const w = k.unlocks.work ? v.works?.types[k.unlocks.work] : undefined;
   if (w) out.push({ text: `Lets your cities raise a ${w.name} on ${w.terrains.join(' or ')} in their land.`, card: `work:${w.id}` });
   if (r) out.push({ text: `${r.name} deposits now show on the map. Your cities gather from the ones in their land.`, card: `res:${r.id}` });

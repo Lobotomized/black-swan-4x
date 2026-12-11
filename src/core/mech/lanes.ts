@@ -60,7 +60,7 @@ export function withLane<T>(state: GameState, p: PlayerState, lane: Lane, fn: ()
 /** Could pondering this topic lead anywhere in the tree being worked? (Every topic counts in the Knowledge tree.) */
 export function topicUseful(state: GameState, p: PlayerState, topic: Topic): boolean {
   if (LANE === KNOWLEDGE_TREE) return true;
-  if (Object.values(state.content.knowledge).some(k => inLane(k) && !k.partOf && !p.known.includes(k.id) && k.sources.includes(topic))) return true;
+  if (Object.values(state.content.knowledge).some(k => inLane(k) && !k.partOf && (!p.known.includes(k.id) || k.repeatableUnit) && k.sources.includes(topic))) return true;
   return techLane(state, topic) === LANE && !!techFor(state.content, topic, p.techLevels[topic] ?? 0);
 }
 /** Skill trees: what every city gives a tree each turn (1, or the start menu's share of a first-tier discovery's cost). */

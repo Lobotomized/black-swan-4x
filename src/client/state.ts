@@ -43,6 +43,8 @@ export const ui = {
   aiming: null as string | null,
   /** Ranged attacks: the unit whose Ranged attack button was pressed, waiting for a target tap */
   shooting: null as number | null,
+  raising: null as { unit: number; type: string } | null,
+  raises: new Map<number, { type: string; tile: number }>(),
   /** Buildings outside cities: a work waiting for its tile */
   placing: null as { city: number; work: string; build?: string; sites: number[] } | null,
   /** Quick order: the next tap on the map sends every unit there */

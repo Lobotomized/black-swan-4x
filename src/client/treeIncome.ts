@@ -1,6 +1,15 @@
 import type { BuildOption, PlayerView } from '../core/view';
 import { describeTreeIncome } from '../core/treeDefs';
 
+const OPTIONAL_LEARNING_INCOME = 1;
+
+export function needsLearningChoice(lane: Pick<PlayerView, 'ponder' | 'research' | 'atlas'>, choice: string): boolean {
+  if (choice || lane.ponder.power <= OPTIONAL_LEARNING_INCOME) return false;
+  return lane.research
+    ? !!lane.atlas?.some(n => n.open) || lane.research.refinements.length > 0
+    : lane.ponder.topics.length > 0;
+}
+
 function treeWords(v: PlayerView, id: string) {
   if (id === 'knowledge' && !v.noKnowledge) return { name: 'Knowledge', unit: v.research ? 'research' : 'ponder power', research: !!v.research };
   const lane = v.lanes.find(l => l.id === id);

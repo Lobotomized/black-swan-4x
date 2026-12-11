@@ -67,6 +67,7 @@ describe('siege engines', () => {
     city.defense = [{ value: 2 }];
     resolveTurn(s, orders(s, { 0: [{ unit: sg.id, path: [city.tile] }] }));
     const ev = s.events.find(e => e.kind === 'siege')!;
+    expect(ev.data).toMatchObject({ faceA: 1, ra: 1 + breachOf(s, sg), faceB: 2, rb: 2 });
     expect(ev.text).toContain(`: ${1 + breachOf(s, sg)} vs 2`);
   });
 

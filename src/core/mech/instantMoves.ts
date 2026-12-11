@@ -15,6 +15,7 @@ import { mayShootNow } from '../mech/shootAfterMove';
 import { cityRange, rangedOn, shotTargets, unitRange } from '../mech/ranged';
 import { promoteUnit, promotionsOn } from '../mech/promotions';
 import { activePlayer } from '../mech/sequential';
+import { raiseUndead } from './schoolTrees';
 import type { City, GameState, Orders, Unit } from '../types';
 
 // ---------------------------------------------------------------- moves at once (optional, turn by turn only)
@@ -68,6 +69,15 @@ export function moveNow(state: GameState, o: Orders): boolean {
   if (founded) for (const p of state.players) if (p.alive) for (const t of visibleTiles(state, p.id)) p.explored[t] = true;
   const shot = shootNow(state, pid, o);
   const spent = (state.spentNow ??= {});
+  let raised = false;
+  for (const order of o.units ?? []) {
+    const u = state.units[order.unit];
+    if (!order.raise || u?.owner !== pid || !affordableOrders(state, pid, [order]).has(u.id)) continue;
+    if (!raiseUndead(state, u, order.raise)) continue;
+    spent[u.id] = moveAllowance(state, u);
+    raised = true;
+  }
+  if (raised) for (const t of visibleTiles(state, pid)) state.players[pid].explored[t] = true;
   const plans: { u: Unit; path: number[]; costs: number[]; foeAt: boolean[] }[] = [];
   for (const uo of o.units ?? []) {
     const u = state.units[uo.unit];
@@ -88,7 +98,7 @@ export function moveNow(state: GameState, o: Orders): boolean {
   }
   const paid = affordableOrders(state, pid, plans.map(x => ({ unit: x.u.id, path: x.path })));
   const go = actionPointsOn(state) ? plans.filter(x => paid.has(x.u.id)) : plans;
-  if (!go.length) return promoted || bought || founded || shot;
+  if (!go.length) return promoted || bought || founded || shot || raised;
   const from = new Map(go.map(x => [x.u.id, { tile: x.u.tile, carrier: x.u.carriedBy }]));
   // a unit thrown back goes to where this move began, not to where its turn began
   for (const x of go) { x.u.startTile = x.u.tile; x.u.startCarrier = x.u.carriedBy; acted(state, x.u); }

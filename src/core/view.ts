@@ -1,4 +1,6 @@
 import { CIV_ERAS } from '../gen/themes';
+import { unitSight, isBlind } from './base/sight';
+import { breachOf } from './mech/siege';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyOn, RELIGIOUS, religiousBuyProblem, isReligious, religiousChoices, religiousKind, chargesOf, zealOf, needsSite, wonderSites, tileWondersOn, traderRoadsOn, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
   unitRange, cityRange, shotTargets, rangedOn, cityOnly,
@@ -22,10 +24,15 @@ import { perCity, treesOf, treePowerAmount } from './mech/lanes';
 import { civTechOn } from './mech/science';
 import { civFactsOn } from './mech/civBuildings';
 import { describeTreeIncome } from './treeDefs';
+import { bonusesOf } from './mech/treeBonuses';
+import type { KnowledgeBonus } from './types';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
+import { raiseTargets } from './mech/schoolTrees';
+
 export interface ViewUnitType {
+  icon?: import('./unitIcons').UnitIcon;
   treeIncome?: Record<string, number>;
   id: string; name: string; movement: number; canFound: boolean; canWork?: boolean; ponderPower: number; domain: Domain; home?: 'land' | 'water';
   attack: (ViewFace | null)[]; defense: (ViewFace | null)[]; effects: string[]; tags: string[]; sigil: number; tier: number;
@@ -67,6 +74,8 @@ export function unitClassOf(c: GameState['content'], d: GameState['content']['un
 }
 
 export interface ViewUnit {
+  raiseTargets?: number[];
+  sightRadius?: number; breach?: number;
   id: number; owner: number; type: string; tile: number; movement: number; shield: number; moved: boolean; domain: Domain;
   attack: (ViewFace | null)[]; defense: (ViewFace | null)[]; mine: boolean;
   upgrades: number; carriedBy?: number; cargo: number[]; penalty: number;
@@ -160,6 +169,7 @@ export interface ViewWork {
   adjacency?: string;
 }
 export interface ViewKnowledge {
+  rewardUnitName?: string;
   id: string; name: string; kind: string; text: string; tier: number;
   unlocks: { unit?: string; building?: string; resource?: string; effects?: string[]; work?: string };
   from: Topic; fromLabel: string; turn: number;
@@ -180,7 +190,9 @@ export interface ViewSpell {
   refined: SpellMods;
 }
 export interface AtlasNode {
+  rewardUnitName?: string;
   id: string; name: string; kind: string; tier: number; text: string; detail: string;
+  productionCosts?: { name: string; cost: number }[];
   /** Civ 5 tech tree: its place on the tree (column, row) */
   col?: number; row?: number;
   /** Several unlocks a discovery: what else comes with it */
@@ -483,7 +495,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       ...treeIncome(abilities, d.ponderPower, true),
       id, name: d.name, movement: st.movement, canFound: d.canFound, ...(d.canWork ? { canWork: true } : {}), ponderPower: d.ponderPower, domain: st.domain, home: d.home,
       attack: viewDie(st.attack, seen?.attack, full, canSee), defense: viewDie(st.defense, seen?.defense, full, canSee),
-      effects: abilities, tags: d.tags, sigil: d.sigil, tier: d.tier, cls: unitClassOf(c, d), known: own,
+      effects: abilities, tags: d.tags, sigil: d.sigil, icon: d.icon, tier: d.tier, cls: unitClassOf(c, d), known: own,
       cost: own ? d.cost : undefined, resources: own ? d.resources : undefined, food: foodOn(state) ? d.food : 0,
     };
     if (d.shot) vt.shot = viewDie(d.shot, undefined, true, canSee);
@@ -524,6 +536,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       upgrades: mine || everything ? u.upgrades : 0, carriedBy: u.carriedBy, penalty: elementPenalty(state, u),
       cargo: mine || everything ? cargoOf(state, u).map(x => x.id) : [],
       ...(mine && state.spentNow?.[u.id] !== undefined ? { movesLeft: movesLeftNow(state, u) } : {}),
+      ...(mine && u.type === 'hdnNecromancer' ? { raiseTargets: raiseTargets(state, u) } : {}),
     };
     if (civiliansOn(state)) { if (isGuarded(state, u)) vu.guarded = true; const g = guardedBy(state, u); if (g && (mine || everything || unitSeenBy(state, g, pid, vis))) vu.guards = g.id; }
     if (healthOn(state)) { vu.hp = unitHp(state, u); vu.maxHp = maxHp(state, u); }
@@ -538,6 +551,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     }
     if (mine) {
       const d = c.units[u.type];
+      vu.sightRadius = isBlind(state, u) ? 0 : state.settings.vision + unitSight(state, u);
+      if (cityOnly(state, u)) vu.breach = breachOf(state, u);
       if (d.canFound) {
         const why = !standsFree(state, u) ? 'Aboard a ship: step onto land first.' : foundSiteProblem(state, u.tile, pid);
         vu.canFoundHere = !why;
@@ -611,6 +626,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     }
   }
   const buildings: PlayerView['buildings'] = {};
+  const learnedBonuses = bonusesOf(state, p).map(x => x.b);
   const addB = (id: string) => {
     if (buildings[id]) return;
     const b = c.buildings[id];
@@ -618,7 +634,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     const effects = keepEffects(b.effects);
     buildings[id] = {
       ...treeIncome(effects, b.ponderPower + (civFactsOn(state) ? b.civ?.sci ?? 0 : 0), false),
-      abilityText: buildingAbilityText(state, b, effects),
+      abilityText: buildingAbilityText(state, b, effects, learnedBonuses),
       ...(b.civ && Object.keys(b.civ).length ? { civ: civBuildingText(b.civ) } : {}),
       id, name: b.name, ponderPower: b.ponderPower, produces: Object.fromEntries(Object.entries(b.produces).filter(([r]) => r === 'food' || everything || knownResources(state, p).includes(r))),
       effects, glyph: b.glyph, cost: known ? b.cost : undefined, resources: known ? b.resources : undefined,
@@ -755,6 +771,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     const f = p.found[k] ?? { from: 'everything', turn: 0 };
     return {
       id: k, name: d.name, kind: d.kind, text: effects.length || d.kind !== 'bonus' ? d.text : '', tier: d.tier,
+      ...(d.repeatableUnit ? { rewardUnitName: c.units[d.repeatableUnit].name } : {}),
       unlocks: { ...d.unlocks, effects }, from: f.from, fromLabel: topicLabel(state, f.from), turn: f.turn, lane: laneOf(d),
     };
   });
@@ -981,8 +998,8 @@ function describeSpell(state: GameState, target: SpellTarget, a: Action, base: s
   return `${aim}: ${body}.`;
 }
 /** Shared by the city card and the atlas. Callers supply only the effects their view can reveal. */
-function buildingAbilityText(state: GameState, b: BuildingDef, ids: string[]): string[] {
-  const lines: string[] = [];
+function buildingAbilityText(state: GameState, b: BuildingDef, ids: string[], bonuses: KnowledgeBonus[]): string[] {
+  const lines = bonuses.filter(x => x.scope === 'building' && x.building === b.id).map(x => x.text);
   const flatScience = civFactsOn(state) ? b.civ?.sci ?? 0 : 0;
   const knowledge = b.ponderPower + flatScience;
   const explainKnowledge = knowledge > 0 && !schoolTreesOn(state);
@@ -1005,7 +1022,7 @@ function buildingAbilityText(state: GameState, b: BuildingDef, ids: string[]): s
   return lines;
 }
 /** What a discovery's unit, building, wonder, work or resource does, line by line (the open tree's cards). */
-function unlockDoes(state: GameState, k: GameState['content']['knowledge'][string]): string[] {
+function unlockDoes(state: GameState, k: GameState['content']['knowledge'][string], bonuses: KnowledgeBonus[]): string[] {
   const c = state.content, out: string[] = [];
   const eff = (id: string) => { const e = c.effects[id]; return e ? `${e.name ? `${e.name}: ` : ''}${e.text}` : ''; };
   const u = k.unlocks.unit ? c.units[k.unlocks.unit] : undefined;
@@ -1023,7 +1040,7 @@ function unlockDoes(state: GameState, k: GameState['content']['knowledge'][strin
   if (b) {
     if (b.wonder) out.push('A wonder: only one city in the world can raise it, and it takes no building slot.');
     if (b.coastal) out.push('Coastal cities only.');
-    out.push(...buildingAbilityText(state, b, b.effects));
+    out.push(...buildingAbilityText(state, b, b.effects, bonuses));
     if (b.prod) out.push(prodText(b.prod));
     for (const [r, n] of Object.entries(b.produces)) out.push(r === 'food' ? `+${n} Food limit while it stands.` : `+${n} ${c.resources[r]?.name ?? r} each turn.`);
     if (b.waterProduction) out.push(`+1 production for every ${b.waterProduction} water tiles the city holds.`);
@@ -1042,6 +1059,8 @@ function unlockDoes(state: GameState, k: GameState['content']['knowledge'][strin
 }
 function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
   const c = state.content;
+  const learnedBonuses = bonusesOf(state, p).map(x => x.b);
+  const preview = (k: KnowledgeDef) => unlockDoes(state, k, !p.known.includes(k.id) && k.bonuses ? learnedBonuses.concat(k.bonuses) : learnedBonuses);
   // a bundle's member is drawn as its bundle
   const lead = (id?: string) => (id && c.knowledge[id]?.partOf) || id;
   const by = (key: 'unit' | 'building' | 'spell', id: string) => lead(Object.values(c.knowledge).find(k => k.unlocks[key] === id)?.id);
@@ -1059,6 +1078,10 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
   };
   return Object.values(c.knowledge).filter(k => inLane(k) && !k.partOf).map(k => {
     const group = [k, ...(k.bundle ?? []).map(m => c.knowledge[m]).filter(Boolean)];
+    const productionCosts = group.flatMap(g => [
+      ...(g.unlocks.unit ? [c.units[g.unlocks.unit]] : []),
+      ...(g.unlocks.building ? [c.buildings[g.unlocks.building]] : []),
+    ]).filter(Boolean).map(({ name, cost }) => ({ name, cost }));
     const uk = group.find(g => g.unlocks.unit), u = uk ? c.units[uk.unlocks.unit!] : undefined;
     const detail = detailOf(k);
     const sources = k.sources.map(t => {
@@ -1067,15 +1090,16 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
       return { topic: t, label: topicLabel(state, t), ...(via ? { via } : {}) };
     });
     const open = scienceOn(state) ? researchable(state, p, k.id)
-      : !p.known.includes(k.id) && tierAllowed(p, k.tier) && requirementsKnown(state, p, k) && k.sources.some(t => canPonder(state, p, t));
+      : (!p.known.includes(k.id) || !!k.repeatableUnit) && tierAllowed(p, k.tier) && requirementsKnown(state, p, k) && k.sources.some(t => canPonder(state, p, t));
     const needs = strictOrderOn(state) ? knowledgeNeeds(state, k.id).map(n => ({ id: n, name: c.knowledge[n].name, known: p.known.includes(n) })) : undefined;
-    const path = paths && !p.known.includes(k.id) ? paths.get(k.id) ?? null : undefined;
+    const path = paths && (!p.known.includes(k.id) || k.repeatableUnit) ? paths.get(k.id) ?? null : undefined;
     const dice = u ? {
       attack: u.attack.map(f => ({ value: f.value, ...(f.effect ? { effect: f.effect } : {}) })),
       defense: u.defense.map(f => ({ value: f.value, ...(f.effect ? { effect: f.effect } : {}) })),
       faceEffects: Object.fromEntries([...u.attack, ...u.defense].flatMap(f => f.effect && c.effects[f.effect] ? [[f.effect, { id: f.effect, name: c.effects[f.effect].name, text: c.effects[f.effect].text, kind: c.effects[f.effect].action.kind, gatedBy: [] }]] : [])),
     } : undefined;
-    return { id: k.id, name: k.name, kind: k.kind, tier: k.tier, ...(k.col !== undefined ? { col: k.col, row: k.row ?? 0 } : {}), text: k.text, detail, ...(dice ? { dice } : {}), ...(odds.get(k.id) ? { odds: odds.get(k.id)!.sort((a, b) => b.chance - a.chance || a.label.localeCompare(b.label)) } : {}), does: group.flatMap(g => unlockDoes(state, g)), ...(group.length > 1 ? { bundle: group.slice(1).map(g => ({ id: g.id, name: g.name, kind: g.kind, text: g.text, detail: detailOf(g) })) } : {}), sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id), ...(needs?.length ? { needs } : {}), ...(path !== undefined ? { path } : {}), ...(boostsOn(state) && k.boost && !p.known.includes(k.id) ? { boost: boostView(state, p, k) } : {}) };
+    return { ...(k.repeatableUnit ? { rewardUnitName: c.units[k.repeatableUnit].name } : {}),
+      id: k.id, name: k.name, kind: k.kind, tier: k.tier, ...(productionCosts.length ? { productionCosts } : {}), ...(k.col !== undefined ? { col: k.col, row: k.row ?? 0 } : {}), text: k.text, detail, ...(dice ? { dice } : {}), ...(odds.get(k.id) ? { odds: odds.get(k.id)!.sort((a, b) => b.chance - a.chance || a.label.localeCompare(b.label)) } : {}), does: group.flatMap(preview), ...(group.length > 1 ? { bundle: group.slice(1).map(g => ({ id: g.id, name: g.name, kind: g.kind, text: g.text, detail: detailOf(g) })) } : {}), sources, known: p.known.includes(k.id), open, cost: researchCost(state, p, k.id), ...(needs?.length ? { needs } : {}), ...(path !== undefined ? { path } : {}), ...(boostsOn(state) && k.boost && !p.known.includes(k.id) ? { boost: boostView(state, p, k) } : {}) };
   });
 }
 function researchView(state: GameState, p: PlayerState): NonNullable<PlayerView['research']> {

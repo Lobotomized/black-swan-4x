@@ -45,6 +45,9 @@ export function cityStrength(state: GameState, c: City, extra = 0): number {
 // ---------------------------------------------------------------- combat
 
 export interface Roll { face: Face; index: number; value: number }
+export function rollPair(ra: Roll, rb: Roll) {
+  return { faceA: ra.face.value, faceB: rb.face.value, ra: ra.value, rb: rb.value };
+}
 export function roll(state: GameState, die: Die, penalty = 0): Roll {
   const index = withRng(state, r => r.int(die.length));
   return { face: die[index], index, value: Math.max(0, die[index].value - penalty) };
@@ -102,9 +105,10 @@ export function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | '
     diceVs(state, sa, b.type, a.type); diceVs(state, sd, a.type, b.type);
     if (sa.value > sd.value) {
       const who = state.content.units[a.type].name;
-      if (a.shield > 0) { a.shield--; bounce(state, a, prevA); event(state, 'combat', `${state.content.units[b.type].name} (${pb.name}) ambushed ${who}: ${sa.value} vs ${sd.value}; a ward saved it.`, [a.owner, b.owner], b.tile); return 'b'; }
+      const data = { a: a.id, b: b.id, ...rollPair(sd, sa), out: 'b', mode: 'ambush' };
+      if (a.shield > 0) { a.shield--; bounce(state, a, prevA); event(state, 'combat', `${state.content.units[b.type].name} (${pb.name}) ambushed ${who}: ${sa.value} vs ${sd.value}; a ward saved it.`, [a.owner, b.owner], b.tile, data); return 'b'; }
       killUnit(state, a);
-      event(state, 'combat', `${state.content.units[b.type].name} (${pb.name}) ambushed ${who} (${pa.name}): ${sa.value} vs ${sd.value}. ${who} was destroyed.`, [a.owner, b.owner], b.tile, { a: a.id, b: b.id, out: 'b', mode: 'ambush' });
+      event(state, 'combat', `${state.content.units[b.type].name} (${pb.name}) ambushed ${who} (${pa.name}): ${sa.value} vs ${sd.value}. ${who} was destroyed.`, [a.owner, b.owner], b.tile, data);
       return 'b';
     }
   }
@@ -150,7 +154,7 @@ export function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | '
 
   const names = `${state.content.units[a.type].name} (${pa.name}) vs ${state.content.units[b.type].name} (${pb.name})`;
   const rollText = `${ra.value} vs ${rb.value}${civCombatOn(state) ? '' : mods ? ` (${mods.trim()})` : ''}`;
-  const data = { a: a.id, b: b.id, ra: ra.value, rb: rb.value, aType: a.type, bType: b.type, aOwner: a.owner, bOwner: b.owner, mode };
+  const data = { a: a.id, b: b.id, ...rollPair(ra, rb), aType: a.type, bType: b.type, aOwner: a.owner, bOwner: b.owner, mode };
 
   if (out === 'escape') {
     if (flags.escaped.has(a.id)) bounce(state, a, prevA);
@@ -271,7 +275,6 @@ export function strike(state: GameState, a: Unit, b: Unit) {
     }
   }
   const names = `${state.content.units[a.type].name} (${pa.name}) struck ${state.content.units[b.type].name} (${pb.name})`;
-  const data = { a: a.id, b: b.id, ra: ra.value, rb: rb.value, aType: a.type, bType: b.type, aOwner: a.owner, bOwner: b.owner, mode: 'strike' };
   finishRolls(state, a, b, ra, rb, flags);
   rb.value += fortifyOf(state, b) + aidOf(state, b) + valorOf(state, b);
   const ma = battleMods(state, a, 'attack', { at: b.tile }), mb = battleMods(state, b, 'defense');
@@ -280,6 +283,7 @@ export function strike(state: GameState, a: Unit, b: Unit) {
   let vs = '';
   if (!civCombatOn(state)) { scaleRoll(ra, ma); scaleRoll(rb, mb); vs = diceVs(state, ra, a.type, b.type) + diceVs(state, rb, b.type, a.type); }
   const mods = modText(state.content.units[a.type].name, ma) + modText(state.content.units[b.type].name, mb) + vs, mt = mods ? ` (${mods.trim()})` : '';
+  const data = { a: a.id, b: b.id, ...rollPair(ra, rb), aType: a.type, bType: b.type, aOwner: a.owner, bOwner: b.owner, mode: 'strike' };
   if (flags.escaped.size || flags.pushed.size || flags.phase.size || flags.flee.size) {
     for (const u of [a, b]) if (flags.flee.has(u.id) && state.units[u.id]) teleportHome(state, u);
     event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}${mt}, the target slipped away.`, [a.owner, b.owner], b.tile, { ...data, out: 'escape' });
@@ -362,7 +366,7 @@ export function rangedShot(state: GameState, pid: number, tile: number, shooter?
     const mods = (shooter ? modText(state.content.units[shooter.type].name, ma) : '') + modText(state.content.units[target.type].name, mb) + vs, mt = mods ? ` (${mods.trim()})` : '';
     if (shooter && city) ra.value += breachOf(state, shooter);
     const names = `${who} shot at ${state.content.units[target.type].name} (${pb.name})`;
-    const data = { ...(shooter ? { a: shooter.id, aType: shooter.type } : { city: fromCity!.id }), b: target.id, ra: ra.value, rb: rb.value, bType: target.type, aOwner: pid, bOwner: target.owner, mode: 'shot' };
+    const data = { ...(shooter ? { a: shooter.id, aType: shooter.type } : { city: fromCity!.id, fromCity: fromCity!.id }), b: target.id, ...rollPair(ra, rb), bType: target.type, aOwner: pid, bOwner: target.owner, mode: 'shot' };
     if (civCombatOn(state)) {
       // a shot always lands; its damage comes from the strengths, and nothing answers it
       const sA = (shooter ? civStrength(state, shooter, shooter.attack, ra) * civVs(state, shooter.type, target.type) : cityStrength(state, fromCity!)) * (1 + ma.pct), sB = civStrength(state, target, dieOfKind(target, rb.die ?? 'defense'), rb) * (shooter ? civVs(state, target.type, shooter.type) : 1) * (1 + mb.pct);
@@ -399,19 +403,20 @@ export function rangedShot(state: GameState, pid: number, tile: number, shooter?
   if (shooter) ra.value += breachOf(state, shooter);
   const vs = shooter && !civCombatOn(state) ? diceVs(state, ra, shooter.type, 'city') : '';
   const rd = roll(state, city.defense);
+  const shot = { city: city.id, ...(shooter ? { a: shooter.id } : { fromCity: fromCity!.id }), ...rollPair(ra, rd), shot: true };
   if (shooter) { if (!shotDie(state, shooter)) seeFace(state, pd, shooter, 'attack', ra.index); if (!pd.seenUnitTypes.includes(shooter.type)) pd.seenUnitTypes.push(shooter.type); }
   if (civCombatOn(state)) {
     const sA = shooter ? civStrength(state, shooter, shooter.attack, ra) * civVs(state, shooter.type, 'city') : cityStrength(state, fromCity!), dmg = civDamage(state, sA, cityStrength(state, city)).toDef;
     city.hp = Math.max(1, cityHp(state, city) - dmg);
-    event(state, 'siege', `${who} shot at ${city.name}: strength ${sA.toFixed(1)} vs ${cityStrength(state, city).toFixed(1)}. ${city.name} took ${dmg} (${cityHp(state, city)}/${cityMaxHp(state, city)}).`, [pid, city.owner], tile, { city: city.id, win: true, shot: true, dmg });
+    event(state, 'siege', `${who} shot at ${city.name}: strength ${sA.toFixed(1)} vs ${cityStrength(state, city).toFixed(1)}. ${city.name} took ${dmg} (${cityHp(state, city)}/${cityMaxHp(state, city)}).`, [pid, city.owner], tile, { ...shot, win: true, dmg });
     return;
   }
   const text = `${who} shot at ${city.name}: ${ra.value} vs ${rd.value}${vs ? ` (${vs.trim()})` : ''}.`;
-  if (ra.value <= rd.value) { event(state, 'siege', `${text} The walls held.`, [pid, city.owner], tile, { city: city.id, win: false, shot: true }); return; }
+  if (ra.value <= rd.value) { event(state, 'siege', `${text} The walls held.`, [pid, city.owner], tile, { ...shot, win: false }); return; }
   if (healthOn(state)) {
     const dmg = ra.value - rd.value + (shooter ? pierceOf(state, shooter) : 0);
     city.hp = Math.max(1, cityHp(state, city) - dmg); // a shot wears a city down, never takes it
-    event(state, 'siege', `${text} ${city.name} took ${dmg} damage (${cityHp(state, city)}/${cityMaxHp(state, city)}).`, [pid, city.owner], tile, { city: city.id, win: true, shot: true, dmg });
+    event(state, 'siege', `${text} ${city.name} took ${dmg} damage (${cityHp(state, city)}/${cityMaxHp(state, city)}).`, [pid, city.owner], tile, { ...shot, win: true, dmg });
     return;
   }
   let cracked = false;
@@ -420,7 +425,7 @@ export function rangedShot(state: GameState, pid: number, tile: number, shooter?
     for (let i = 1; i < city.defense.length; i++) if (city.defense[i].value > city.defense[hi].value) hi = i;
     city.defense.splice(hi, 1); cracked = true;
   }
-  event(state, 'siege', `${text} ${cracked ? 'A wall face crumbled.' : 'The walls are already at their weakest.'}`, [pid, city.owner], tile, { city: city.id, win: true, shot: true });
+  event(state, 'siege', `${text} ${cracked ? 'A wall face crumbled.' : 'The walls are already at their weakest.'}`, [pid, city.owner], tile, { ...shot, win: true });
 }
 /** A water unit bombards a coastal city: it can crack walls, never take the city. */
 export function bombardCity(state: GameState, u: Unit, city: City) {
@@ -430,19 +435,20 @@ export function bombardCity(state: GameState, u: Unit, city: City) {
   const vs = civCombatOn(state) ? '' : diceVs(state, ra, u.type, 'city');
   const rd = roll(state, city.defense);
   const dv = rd.value + city.coastalDefense;
+  const bombard = { city: city.id, a: u.id, ...rollPair(ra, rd), rb: dv, bombard: true };
   seeFace(state, pd, u, 'attack', ra.index);
   if (!pd.seenUnitTypes.includes(u.type)) pd.seenUnitTypes.push(u.type);
   if (civCombatOn(state)) {
     const sA = Math.max(0.5, dieMean(u.attack) - elementPenalty(state, u)) * civVs(state, u.type, 'city'), sD = cityStrength(state, city, city.coastalDefense), dmg = civDamage(state, sA, sD).toDef;
     city.hp = Math.max(1, cityHp(state, city) - dmg);
-    event(state, 'siege', `${state.content.units[u.type].name} (${pa.name}) bombarded ${city.name}: strength ${sA.toFixed(1)} vs ${sD.toFixed(1)}. ${city.name} took ${dmg} (${cityHp(state, city)}/${cityMaxHp(state, city)}).`, [u.owner, city.owner], city.tile, { city: city.id, win: true, bombard: true, dmg });
+    event(state, 'siege', `${state.content.units[u.type].name} (${pa.name}) bombarded ${city.name}: strength ${sA.toFixed(1)} vs ${sD.toFixed(1)}. ${city.name} took ${dmg} (${cityHp(state, city)}/${cityMaxHp(state, city)}).`, [u.owner, city.owner], city.tile, { ...bombard, win: true, dmg });
     return;
   }
   const text = `${state.content.units[u.type].name} (${pa.name}) bombarded ${city.name}: ${ra.value} vs ${dv}${vs ? ` (${vs.trim()})` : ''}.`;
   if (healthOn(state)) {
     const dmg = Math.max(0, ra.value - dv + pierceOf(state, u));
     if (dmg > 0) city.hp = Math.max(1, cityHp(state, city) - dmg); // ships wear a city down, never take it
-    event(state, 'siege', `${text} ${dmg ? `${city.name} took ${dmg} damage (${cityHp(state, city)}/${cityMaxHp(state, city)}).` : 'The walls held.'}`, [u.owner, city.owner], city.tile, { city: city.id, win: dmg > 0, bombard: true, dmg });
+    event(state, 'siege', `${text} ${dmg ? `${city.name} took ${dmg} damage (${cityHp(state, city)}/${cityMaxHp(state, city)}).` : 'The walls held.'}`, [u.owner, city.owner], city.tile, { ...bombard, win: dmg > 0, dmg });
     return;
   }
   if (ra.value > dv) {
@@ -453,10 +459,10 @@ export function bombardCity(state: GameState, u: Unit, city: City) {
       city.defense.splice(hi, 1);
       cracked = true;
     }
-    event(state, 'siege', `${text} ${cracked ? 'A wall face crumbled.' : 'The walls are already at their weakest.'}`, [u.owner, city.owner], city.tile, { city: city.id, win: true, bombard: true });
+    event(state, 'siege', `${text} ${cracked ? 'A wall face crumbled.' : 'The walls are already at their weakest.'}`, [u.owner, city.owner], city.tile, { ...bombard, win: true });
   } else {
     if (u.shield > 0) u.shield--; else killUnit(state, u);
-    event(state, 'siege', `${text} The shore guns answered.`, [u.owner, city.owner], city.tile, { city: city.id, win: false, bombard: true });
+    event(state, 'siege', `${text} The shore guns answered.`, [u.owner, city.owner], city.tile, { ...bombard, win: false });
   }
 }
 export function cityAssault(state: GameState, u: Unit, city: City, prev: number): boolean {
@@ -475,6 +481,7 @@ export function cityAssault(state: GameState, u: Unit, city: City, prev: number)
   seeFace(state, pd, u, 'attack', ra.index);
   if (!pd.seenUnitTypes.includes(u.type)) pd.seenUnitTypes.push(u.type);
   const win = ra.value > rd.value; // ties go to the defender
+  const siege = { city: city.id, a: u.id, ...rollPair(ra, rd) };
   let text = `${state.content.units[u.type].name} (${pa.name}) assaulted ${city.name}: ${ra.value} vs ${rd.value}${vs ? ` (${vs.trim()})` : ''}.`;
   if (civCombatOn(state)) {
     // a melee assault: the city and the attacker both take damage; at no health left the city falls
@@ -485,7 +492,7 @@ export function cityAssault(state: GameState, u: Unit, city: City, prev: number)
       city.hp = cityHp(state, city) - toDef;
       const dies = u.shield > 0 ? (u.shield--, false) : wound(state, u, toAtt);
       if (dies) killUnit(state, u); else bounce(state, u, prev);
-      event(state, 'siege', `${tx} ${city.name} took ${toDef} (${cityHp(state, city)}/${cityMaxHp(state, city)})${dies ? `; the ${state.content.units[u.type].name} fell` : `; the ${state.content.units[u.type].name} took ${toAtt}`}.`, [u.owner, city.owner], city.tile, { city: city.id, win: false, dmg: toDef });
+      event(state, 'siege', `${tx} ${city.name} took ${toDef} (${cityHp(state, city)}/${cityMaxHp(state, city)})${dies ? `; the ${state.content.units[u.type].name} fell` : `; the ${state.content.units[u.type].name} took ${toAtt}`}.`, [u.owner, city.owner], city.tile, { ...siege, win: false, dmg: toDef });
       return false;
     }
     city.hp = Math.ceil(cityMaxHp(state, city) / 2);
@@ -495,13 +502,13 @@ export function cityAssault(state: GameState, u: Unit, city: City, prev: number)
     if (cityHp(state, city) - dmg > 0) {
       if (dmg) city.hp = cityHp(state, city) - dmg;
       bounce(state, u, prev);
-      event(state, 'siege', `${text} ${dmg ? `${city.name} took ${dmg} damage (${cityHp(state, city)}/${cityMaxHp(state, city)}).` : 'The walls held.'}`, [u.owner, city.owner], city.tile, { city: city.id, win: false, dmg });
+      event(state, 'siege', `${text} ${dmg ? `${city.name} took ${dmg} damage (${cityHp(state, city)}/${cityMaxHp(state, city)}).` : 'The walls held.'}`, [u.owner, city.owner], city.tile, { ...siege, win: false, dmg });
       return false;
     }
     city.hp = Math.ceil(cityMaxHp(state, city) / 2); // a taken city starts half mended
   } else if (!win) {
     if (u.shield > 0) { u.shield--; bounce(state, u, prev); } else killUnit(state, u);
-    event(state, 'siege', `${text} The walls held.`, [u.owner, city.owner], city.tile, { city: city.id, win: false });
+    event(state, 'siege', `${text} The walls held.`, [u.owner, city.owner], city.tile, { ...siege, win: false });
     return false;
   }
   u.tile = city.tile;
@@ -513,11 +520,11 @@ export function cityAssault(state: GameState, u: Unit, city: City, prev: number)
     razeCity(state, city);
     if (fallen) {
       endRealm(state, pd.id, u.owner);
-      event(state, 'siege', `${text} The capital was razed. ${pd.name} is no more, and its cities lie in ruins.`, [], city.tile, { city: city.id, win: true, capital: true, razed: true });
+      event(state, 'siege', `${text} The capital was razed. ${pd.name} is no more, and its cities lie in ruins.`, [], city.tile, { ...siege, win: true, capital: true, razed: true });
     } else {
       let moved = '';
       if (city.capital) { const next = citiesOf(state, pd.id).sort((a, b) => a.id - b.id)[0]; if (next) { next.capital = true; moved = ` ${pd.name}'s capital moves to ${next.name}.`; } }
-      event(state, 'siege', `${text} ${city.name} was razed to the ground.${moved}`, city.capital ? [] : [u.owner, pd.id], city.tile, { city: city.id, win: true, razed: true });
+      event(state, 'siege', `${text} ${city.name} was razed to the ground.${moved}`, city.capital ? [] : [u.owner, pd.id], city.tile, { ...siege, win: true, razed: true });
     }
     return true;
   }
@@ -527,14 +534,14 @@ export function cityAssault(state: GameState, u: Unit, city: City, prev: number)
     captureCity(state, city, u.owner);
     const next = citiesOf(state, pd.id).sort((a, b) => a.id - b.id)[0];
     if (next) next.capital = true;
-    event(state, 'siege', `${text} ${city.name} was captured.${next ? ` ${pd.name}'s capital moves to ${next.name}.` : ''}`, [], city.tile, { city: city.id, win: true });
+    event(state, 'siege', `${text} ${city.name} was captured.${next ? ` ${pd.name}'s capital moves to ${next.name}.` : ''}`, [], city.tile, { ...siege, win: true });
     fire(state, 'cityCaptured', { player: u.owner, unit: u, city, foe: pd.id, depth: 0 });
   } else if (city.capital) {
     destroyCapital(state, city, u.owner);
-    event(state, 'siege', `${text} The capital fell. ${pd.name} is no more.`, [], city.tile, { city: city.id, win: true, capital: true });
+    event(state, 'siege', `${text} The capital fell. ${pd.name} is no more.`, [], city.tile, { ...siege, win: true, capital: true });
   } else {
     captureCity(state, city, u.owner);
-    event(state, 'siege', `${text} ${city.name} was captured.`, [u.owner, pd.id], city.tile, { city: city.id, win: true });
+    event(state, 'siege', `${text} ${city.name} was captured.`, [u.owner, pd.id], city.tile, { ...siege, win: true });
     fire(state, 'cityCaptured', { player: u.owner, unit: u, city, foe: pd.id, depth: 0 });
   }
   return true;

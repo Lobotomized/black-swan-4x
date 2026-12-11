@@ -1,12 +1,37 @@
 import { expect, it } from 'vitest';
 import { buildingCard } from '../src/client/cards';
-import { incomeHint, incomeLines, optionIncome } from '../src/client/treeIncome';
+import { incomeHint, incomeLines, needsLearningChoice, optionIncome } from '../src/client/treeIncome';
 import { viewFor } from '../src/core/view';
 import { createGame } from '../src/gen/game';
 
 const setup = { seed: 31, players: [{ isAI: false }, { isAI: true }] };
 const schools = (settlerStart = false) => createGame({ ...setup, prebuilt: 'schools', mechanics: { settlerStart } });
 const pending = new Map<number, string | null>();
+
+it('asks only the tree that has started earning more than one per turn', () => {
+  const s = schools(), v = viewFor(s, 0), city = v.cities.find(c => c.mine)!;
+  const school = city.buildOptions!.find(o => o.label === 'School of Nature')!;
+  s.cities[city.id].build = school.id;
+  const needsPick = () => viewFor(s, 0).lanes.filter(l => needsLearningChoice(l, '')).map(l => l.name);
+  expect(needsPick()).toEqual([]);
+  s.cities[city.id].build = null;
+  s.cities[city.id].buildings.push(school.id.slice(9));
+  expect(needsPick()).toEqual(['Nature']);
+  const lane = viewFor(s, 0).lanes.find(l => l.name === 'Nature')!;
+  expect(needsLearningChoice(lane, 'already-chosen')).toBe(false);
+  lane.ponder.power = 1;
+  expect(needsLearningChoice(lane, '')).toBe(false);
+});
+
+it('uses the same threshold for pondering, without asking when no topics remain', () => {
+  const v = viewFor(createGame({ ...setup, mechanics: { science: false } }), 0);
+  v.ponder.power = 1;
+  expect(needsLearningChoice(v, '')).toBe(false);
+  v.ponder.power = 2;
+  expect(needsLearningChoice(v, '')).toBe(true);
+  v.ponder.topics = [];
+  expect(needsLearningChoice(v, '')).toBe(false);
+});
 
 it('connects the production row, building card and zero-income hint to the same tree', () => {
   const s = schools(), v = viewFor(s, 0), c = v.cities.find(c => c.mine)!;

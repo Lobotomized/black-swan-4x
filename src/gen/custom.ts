@@ -110,6 +110,8 @@ export function checkCustomSet(set: CustomSet): Check {
   };
   for (const k of Object.values(c.knowledge)) {
     const w = `discovery ${k.name}`, u = k.unlocks;
+    if (k.repeatableUnit && !c.units[k.repeatableUnit]) broken.push(`${w} grants a unit that does not exist (${k.repeatableUnit})`);
+    if (k.repeatableUnit && k.partOf) broken.push(`${w} is repeatable and must be independently selectable, not a bundle member`);
     if (u.unit && !c.units[u.unit]) broken.push(`${w} unlocks a unit that does not exist (${u.unit})`);
     if (u.building && !c.buildings[u.building]) broken.push(`${w} unlocks a building that does not exist (${u.building})`);
     if (u.resource && !c.resources[u.resource]) broken.push(`${w} reveals a resource that does not exist (${u.resource})`);

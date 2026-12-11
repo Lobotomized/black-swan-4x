@@ -8,6 +8,7 @@
 // (column), row, research cost, what it comes from (all of them are needed), and what it unlocks or improves.
 import type { BuildingDef, Content, Die, Effect, KnowledgeBonus, KnowledgeDef, SkillTree, UnitTypeDef } from '../core/types';
 import { SCIENCE_FACTOR } from '../core/mech/science';
+import type { UnitIcon } from '../core/unitIcons';
 
 export type SchoolTree = 'holy' | 'death' | 'nature';
 /** The three trees, as skill trees of the match: no power from cities, their own marks and colours. */
@@ -29,17 +30,26 @@ export interface SchoolUnit {
   /** when it dies in battle, every face of the dice of the foe that killed it moves by this much */
   lastCurse?: number;
 }
+const schoolIcons: Record<string, UnitIcon> = {
+  hdnFaeries: 'faerie', hdnEnt: 'ent', hdnElf: 'elf',
+  hdnSkeleton: 'skeleton', hdnSkelArcher: 'boneBow', hdnPlague: 'plagueMask',
+  hdnCerberos: 'cerberos', hdnReaper: 'scythe', hdnGolem: 'golem', hdnNecromancer: 'skeleton',
+  hdnCrusader: 'crusader', hdnPriest: 'chalice', hdnAngel: 'angel',
+};
 export const SCHOOL_UNITS: SchoolUnit[] = [
   // Nature
   { id: 'hdnFaeries', name: 'Faeries', attack: [0, 2, 4], defense: [0, 2], mv: 5, cost: 6, food: 1 },
   { id: 'hdnEnt', name: 'Ent', attack: [6, 8, 10], defense: [8, 10], mv: 1, cost: 18, food: 3 },
-  { id: 'hdnElf', name: 'Elf', attack: [2, 3, 4], defense: [2, 3, 4], mv: 3, cost: 12, food: 2, range: 3, shot: [3, 4, 5, 6] },
+  { id: 'hdnElf', name: 'Elf', attack: [2, 3, 4], defense: [2, 3, 4], mv: 3, cost: 12, food: 1, range: 3, shot: [3, 4, 5, 6] },
   // Death
   { id: 'hdnSkeleton', name: 'Skeleton', attack: [1, 2, 3, 4], defense: [1, 2, 3, 4], mv: 2, cost: 4, food: 0 },
   { id: 'hdnSkelArcher', name: 'Skeleton Archer', attack: [1, 2, 3, 4], defense: [1, 2, 3, 4], mv: 1, cost: 4, food: 0, range: 2, shot: [1, 2, 3, 4] },
   { id: 'hdnPlague', name: 'Plague Doctor', attack: [3, 4, 5, 6], defense: [3, 4, 5, 6], mv: 2, cost: 10, food: 2, lastCurse: -2 },
   { id: 'hdnCerberos', name: 'Cerberos', attack: [5, 5, 5, 4, 3, 10], defense: [5, 6, 7, 8], mv: 3, cost: 12, food: 3 },
-  { id: 'hdnReaper', name: 'Reaper', attack: [6, 6, 6, 10], defense: [2, 3, 4], mv: 3, cost: 20, food: 0 },
+  { id: 'hdnReaper', name: 'Reaper', attack: [6, 6, 6, 6, 6, 6, 999999999], defense: [2, 3, 4], mv: 3, cost: 30, food: 0 },
+  { id: 'hdnGolem', name: 'Golem', attack: [4,5,6], defense: [4,5,6], mv: 1, cost: 12, food: 0 },
+  { id: 'hdnNecromancer', name: 'Necromancer', attack: [4,5,6,7,8], defense: [4,5,6,7,8], mv: 2, cost: 24, food: 2 },
+  
   // Holy
   { id: 'hdnCrusader', name: 'Crusader', attack: [2, 3, 4, 5], defense: [2, 3, 4, 5], mv: 2, cost: 8, food: 1 },
   { id: 'hdnPriest', name: 'Priest', attack: [1, 2, 3], defense: [1, 2, 3], mv: 4, cost: 6, food: 1, power: { tree: 'holy', amount: 1 } },
@@ -83,6 +93,7 @@ export interface SchoolSkill {
   cost: number;
   /** the discoveries it comes from (every one of them is needed) */
   from?: string[];
+  repeatableUnit?: KnowledgeDef['repeatableUnit'];
   unit?: string; building?: string;
   bonuses?: SchoolBonus[];
   text: string;
@@ -94,16 +105,22 @@ export const SCHOOL_SKILLS: SchoolSkill[] = [
   { id: 'hdnFaeriesK', name: 'Faeries', tree: 'nature', level: 1, row: 2, cost: 20, unit: 'hdnFaeries', text: 'Lets your cities train Faeries.' },
   { id: 'hdnWeeds', name: 'Weeds Everywhere', tree: 'nature', level: 2, row: 0, cost: 32, from: ['hdnNatureProvides', 'hdnLivingWallK'], bonuses: [{ target: 'perCity', raise: 1, text: 'Each city: +1 on every face of its defence die.' }], text: '+1 on every face of every city\'s defence die.' },
   { id: 'hdnMoonwellK', name: 'Moonwell', tree: 'nature', level: 2, row: 2, cost: 20, from: ['hdnFaeriesK'], building: 'hdnMoonwell', text: 'Lets your cities build the Moonwell: +3 Nature a turn.' },
+  { id: 'hdnNatureIsAbundant', name: 'Nature Is Abundant', tree: 'nature', level: 3, row: 2, cost: 20, from: ['hdnMoonwellK'],bonuses: [{ target: 'perCity', food: 1, text: 'Each city: +1 Food.' }], text: '+1 Food from every city.'   },  
+  { id: 'hdnDrinkLight', name: 'Drink Light', tree: 'nature', level: 4, row: 2, cost: 30, from: ['hdnNatureIsAbundant'],bonuses: [{ target: 'building', name: 'hdnMoonwell', food: 3, text: 'Each city with moonwell: +3 Food.' }], text: '+3 Food from every city with moonwell.'   },  
+
   { id: 'hdnEntK', name: 'Ent', tree: 'nature', level: 3, row: 1, cost: 40, from: ['hdnMoonwellK', 'hdnWeeds'], unit: 'hdnEnt', text: 'Lets your cities train the Ent.' },
-  { id: 'hdnElfK', name: 'Elf', tree: 'nature', level: 3, row: 2, cost: 40, from: ['hdnMoonwellK'], unit: 'hdnElf', text: 'Lets your cities train the Elf, which shoots 3 tiles.' },
+  { id: 'hdnElfK', name: 'Elf', tree: 'nature', level: 2, row: 3, cost: 30, from: ['hdnFaeriesK'], unit: 'hdnElf', text: 'Lets your cities train the Elf, which shoots 3 tiles.' },
   // Death
   { id: 'hdnSkeletonK', name: 'Skeleton', tree: 'death', level: 1, row: 0, cost: 12, unit: 'hdnSkeleton', text: 'Lets your cities train Skeletons.' },
   { id: 'hdnSkelArcherK', name: 'Skeleton Archer', tree: 'death', level: 1, row: 1, cost: 12, unit: 'hdnSkelArcher', text: 'Lets your cities train Skeleton Archers, which shoot 2 tiles.' },
   { id: 'hdnNecromancy', name: 'Necromancy', tree: 'death', level: 1, row: 2, cost: 16, bonuses: [{ target: 'perCity', power: { tree: 'death', amount: 1 }, text: 'Each city: +1 Death a turn.' }], text: '+1 Death a turn from every city.' },
+  { id: 'hdnGolemK', name: 'Golem', tree: 'death', level: 2, row: 1, cost: 12, unit: 'hdnGolem', from: ['hdnSkeletonK', 'hdnSkelArcherK'], text: 'Lets your cities train Golems.' },
   { id: 'hdnBoneFactoryK', name: 'Bone Factory', tree: 'death', level: 2, row: 0, cost: 12, from: ['hdnSkeletonK', 'hdnSkelArcherK'], building: 'hdnBoneFactory', bonuses: [{ target: 'building', name: 'Bone Factory', production: 2, text: 'Each city with a Bone Factory: +2 production.' }], text: 'Lets your cities build the Bone Factory: +2 production a turn in its city.' },
   { id: 'hdnPlagueK', name: 'Plague Doctor', tree: 'death', level: 2, row: 2, cost: 20, from: ['hdnNecromancy'], unit: 'hdnPlague', text: 'Lets your cities train the Plague Doctor: if it dies in battle, every face of the dice of the foe that killed it drops by 2.' },
   { id: 'hdnCerberosK', name: 'Cerberos', tree: 'death', level: 2, row: 3, cost: 32, from: ['hdnNecromancy'], unit: 'hdnCerberos', text: 'Lets your cities train Cerberos.' },
-  { id: 'hdnReaperK', name: 'Reaper', tree: 'death', level: 3, row: 2, cost: 60, from: ['hdnPlagueK'], unit: 'hdnReaper', text: 'Lets your cities train the Reaper.' },
+  { id: 'hdnNecromancerK', name: 'Necromancer', tree: 'death', level: 3, row: 3, cost: 32, from: ['hdnPlagueK'], unit: 'hdnNecromancer', text: 'Lets your cities train Necromancers. Instead of moving, a Necromancer can summon a Skeleton or Skeleton Archer on an empty adjacent land tile.' },
+
+  { id: 'hdnReaperK', name: 'Reaper', tree: 'death', level: 3, row: 0, cost: 60, from: ['hdnBoneFactoryK'], unit: 'hdnReaper', text: 'Lets your cities train the Reaper.' },
   // Holy
   { id: 'hdnCrusaderK', name: 'Crusader', tree: 'holy', level: 1, row: 0, cost: 12, unit: 'hdnCrusader', text: 'Lets your cities train Crusaders.' },
   { id: 'hdnFarmK', name: 'Farm', tree: 'holy', level: 1, row: 2, cost: 12, building: 'hdnFarm', text: 'Lets your cities build the Farm: +2 Food.' },
@@ -113,7 +130,7 @@ export const SCHOOL_SKILLS: SchoolSkill[] = [
   { id: 'hdnChurchK', name: 'Church', tree: 'holy', level: 3, row: 2, cost: 12, from: ['hdnTempleK'], building: 'hdnChurch', text: 'Lets your cities build the Church: +5 Holy a turn.' },
   { id: 'hdnPriestK', name: 'Priest', tree: 'holy', level: 3, row: 3, cost: 20, from: ['hdnTempleK'], unit: 'hdnPriest', text: 'Lets your cities train the Priest: every Priest makes +1 Holy a turn.' },
   { id: 'hdnWarTraining', name: 'War Training', tree: 'holy', level: 4, row: 0, cost: 20, from: ['hdnHorseback'], bonuses: [{ target: 'unit', name: 'Crusader', raise: 1, text: 'Crusaders: +1 on every face of their Attack and Defense dice.' }], text: '+1 on every face of the Crusaders\' dice.' },
-  { id: 'hdnAngelK', name: 'Angel', tree: 'holy', level: 4, row: 3, cost: 50, from: ['hdnPriestK'], unit: 'hdnAngel', text: 'Lets your cities train the Angel.' },
+  { id: 'hdnAngelK', name: 'Angel', tree: 'holy', level: 4, row: 3, cost: 50, from: ['hdnPriestK'], repeatableUnit: 'hdnAngel', text: 'Each time you learn this skill, an Angel joins you at one of your cities.' },
 ];
 
 const die = (faces: number[]): Die => faces.map(value => ({ value }));
@@ -144,7 +161,7 @@ export function applySchoolTrees(c0: Content): Content {
     id: `hdnPow_${tree}${amount}_${target}`, name: TREE_NAME[tree], trigger: 'passive', target, action: { kind: 'treePower', tree, name: TREE_NAME[tree], amount },
     cost: Math.round(1.4 * amount * 10) / 10, text: `+${amount} ${TREE_NAME[tree]} each turn.`,
   });
-  const levelOf = (kind: 'unit' | 'building', id: string) => SCHOOL_SKILLS.find(s => s[kind] === id)?.level ?? 1;
+  const levelOf = (kind: 'unit' | 'building', id: string) => SCHOOL_SKILLS.find(s => s[kind] === id || (kind === 'unit' && s.repeatableUnit === id))?.level ?? 1;
   SCHOOL_UNITS.forEach((s, i) => {
     const effects: string[] = [];
     if (ranged && s.range) effects.push(fx({ id: `hdnRange${s.range}`, name: 'Ranged', trigger: 'passive', target: 'self', action: { kind: 'ranged', range: s.range }, cost: 3, text: `It shoots at foes up to ${s.range} tiles away instead of moving, rolling its Ranged die; the target cannot strike back.` }));
@@ -153,7 +170,7 @@ export function applySchoolTrees(c0: Content): Content {
     const tags = [...(s.mv >= 4 ? ['swift'] : []), ...(mean(s.attack) > mean(s.defense) ? ['fierce'] : [])];
     const def: UnitTypeDef = {
       id: s.id, name: s.name, attack: die(s.attack), defense: die(s.defense), movement: s.mv, ponderPower: 0, canFound: false, domain: 'land',
-      cost: s.cost, resources: {}, food: s.food, tags, effects, tier: levelOf('unit', s.id), sigil: 4400 + i * 37,
+      cost: s.cost, resources: {}, food: s.food, tags, effects, tier: levelOf('unit', s.id), sigil: 4400 + i * 37, icon: schoolIcons[s.id],
       ...(ranged && s.shot ? { shot: die(s.shot) } : {}),
     };
     c.units[s.id] = def;
@@ -181,6 +198,7 @@ export function applySchoolTrees(c0: Content): Content {
     const kind: KnowledgeDef['kind'] = s.unit ? 'unit' : s.building ? 'building' : 'bonus';
     c.knowledge[s.id] = {
       id: s.id, name: s.name, tier: s.level, kind, tree: s.tree,
+      ...(s.repeatableUnit ? { repeatableUnit: s.repeatableUnit } : {}),
       unlocks: s.unit ? { unit: s.unit } : s.building ? { building: s.building } : { effects: [] },
       related: [...(s.from ?? []), ...after], sources: s.from?.length ? s.from.map(f => `knowledge:${f}`) : ['everything'],
       text: s.text, col: s.level - 1, row: s.row,

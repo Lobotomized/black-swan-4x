@@ -86,7 +86,7 @@ export function sourceOpen(state: GameState, p: PlayerState, topic: Topic): bool
 export function researchable(state: GameState, p: PlayerState, id: string): boolean {
   if (id.startsWith('tech:')) return refinements(state, p).includes(id);
   const k = state.content.knowledge[id];
-  if (!k || p.known.includes(id) || !inLane(k) || k.partOf) return false;
+  if (!k || (p.known.includes(id) && !k.repeatableUnit) || !inLane(k) || k.partOf) return false;
   if ((civTechOn(state) || k.needsAll) && !civPrereqs(state, id).every(n => p.known.includes(n))) return false;
   // Civ 5 tech tree: no tier gate (the prerequisites are the gate)
   return (k.col !== undefined || (tierAllowed(p, k.tier) && requirementsKnown(state, p, k))) && k.sources.some(t => sourceOpen(state, p, t));
@@ -148,7 +148,10 @@ export function researchPlanner(state: GameState, p: PlayerState, keepFailures: 
     return out;
   };
   const cost = (ids: string[]) => ids.reduce((s, id) => s + TIER_COST[c.knowledge[id].tier], 0);
-  return (id: string) => plan(id, new Set());
+  // Known prerequisites stay satisfied. Only an explicitly chosen repeatable goal is paid for again.
+  return (id: string) => c.knowledge[id]?.repeatableUnit && p.known.includes(id)
+    ? researchable(state, p, id) ? [id] : null
+    : plan(id, new Set());
 }
 export function researchPath(state: GameState, p: PlayerState, target: string): string[] | null {
   if (!target) return null;
@@ -159,13 +162,14 @@ export function researchPath(state: GameState, p: PlayerState, target: string): 
 export function researchPaths(state: GameState, p: PlayerState): Map<string, string[] | null> {
   const plan = researchPlanner(state, p, false);
   const out = new Map<string, string[] | null>();
-  for (const id of Object.keys(state.content.knowledge)) if (!p.known.includes(id) && inLane(state.content.knowledge[id]) && !state.content.knowledge[id].partOf) out.set(id, plan(id));
+  for (const k of Object.values(state.content.knowledge)) if ((!p.known.includes(k.id) || k.repeatableUnit) && inLane(k) && !k.partOf) out.set(k.id, plan(k.id));
   return out;
 }
 /** What the research works on now: the first open step toward the goal, or (while a tier is still closed) the cheapest open discovery. */
 /** Science: every step research will take to reach the goal, in order, as things stand (with what fills the wait for a closed tier). */
 export function researchRoute(state: GameState, p: PlayerState, goal: string): string[] {
   if (!goal || goal.startsWith('tech:')) return researchPath(state, p, goal) ?? [];
+  if (p.known.includes(goal) && state.content.knowledge[goal]?.repeatableUnit) return researchPath(state, p, goal) ?? [];
   const sim = { ...p, known: [...p.known], research: { target: goal, progress: 0 } } as PlayerState;
   const out: string[] = [];
   for (let i = 0; i < 80 && !sim.known.includes(goal); i++) {
@@ -183,14 +187,14 @@ export function researchStep(state: GameState, p: PlayerState): string | undefin
   const open = path.find(id => researchable(state, p, id));
   if (open) return open;
   // a higher tier opens after enough discoveries: learn the cheapest open one meanwhile
-  const filler = Object.keys(state.content.knowledge).filter(id => researchable(state, p, id))
+  const filler = Object.keys(state.content.knowledge).filter(id => !p.known.includes(id) && researchable(state, p, id))
     .sort((a, b) => researchCost(state, p, a) - researchCost(state, p, b) || a.localeCompare(b));
   return filler[0];
 }
 /** End of a round, Science: research gathered goes into the current step; a finished step is learned at once. */
 export function advanceResearch(state: GameState, p: PlayerState) {
   const r = (p.research ??= { target: '', progress: 0 });
-  if (r.target && !r.target.startsWith('tech:') && p.known.includes(r.target)) r.target = '';
+  if (r.target && p.known.includes(r.target) && !state.content.knowledge[r.target]?.repeatableUnit) r.target = '';
   if (r.target && !researchPath(state, p, r.target)) r.target = '';
   for (let n = 0; n < 6; n++) {
     const step = researchStep(state, p);

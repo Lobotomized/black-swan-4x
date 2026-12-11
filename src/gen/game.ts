@@ -469,6 +469,10 @@ export function createGame(opts: NewGameOptions): GameState {
   if (setup.mechanics.theology && setup.mechanics.religion && !custom) content = { ...content, units: { ...content.units, ...religiousDefs() } };
   // One Power die: every unit's two dice become one, rolled to attack and to defend (after every other pass, the Worker too)
   if (setup.mechanics.onePower) content = applyOnePower(content);
+  // Store the art roll with the roster so replays, saves and all players see the same design.
+  for (const u of Object.values(content.units)) {
+    if (u.icon) u.sigil = Rng.derive(seed, `emblem:${u.id}:${u.sigil}`).state;
+  }
   let map = generateMap(seed, opts.players.length, opts.shape, setup.mapSize);
   // Two worlds: the second world joins the first through portals (from its own seed: the first world is unchanged)
   if (setup.mechanics.twoWorlds) { const w = addSecondWorld(seed, map); map = { ...map, spec: w.spec, terrain: w.terrain, landmass: [...map.landmass, ...w.terrain.slice(map.terrain.length).map(() => -2)] }; }
