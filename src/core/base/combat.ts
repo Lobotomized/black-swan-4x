@@ -550,6 +550,9 @@ export function captureCity(state: GameState, city: City, to: number) {
   city.owner = to;
   if (city.size !== undefined) { city.size = Math.max(1, city.size - 1); city.growth = 0; }
   city.build = null;
+  delete city.nextBuild;
+  delete city.buildQueue;
+  delete city.queuedOnce;
   city.progress = 0;
   city.stalled = undefined;
 }

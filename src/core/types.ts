@@ -1138,6 +1138,10 @@ export const GREAT_KINDS: GreatKind[] = ['scholar', 'architect', 'merchant', 'ar
 /** Trade routes: a caravan from one city to another. */
 export interface TradeRoute { from: number; to: number; owner: number; until: number }
 export interface City {
+  buildQueue?: string[];
+  queuedOnce?: boolean;
+  /** Legacy single-slot queue, consumed when the city next advances. */
+  nextBuild?: string;
   id: number;
   owner: number;
   tile: number;
@@ -1325,5 +1329,5 @@ export interface GameSettings {
 
 // ---------------- orders ----------------
 export interface UnitOrder { unit: number; raise?: { type: string; tile: number }; /** Promotions: the promotion to take (applied before anything else) */ promote?: string; path?: number[]; found?: boolean; /** Workers: the work to raise where it stands ('' stops) */ work?: string; /** Ranged attacks: the tile to shoot at this turn (instead of moving) */ shoot?: number; /** Corps and armies: the unit this one joins (next to it, same type) */ join?: number; /** Religious units: the city to spread the religion to, or the foe's religious unit to challenge */ spread?: number; debate?: number }
-export interface CityOrder { city: number; /** Gold: buy what the city is building now (it is done this turn), and/or buy a tile for its land */ buy?: boolean; buyTile?: number; /** Ranged attacks: the tile a city with walls shoots at this turn */ shoot?: number; build?: string | null; /** Population: what the citizens favour */ focus?: CityFocus }
+export interface CityOrder { city: number; buildQueue?: string[]; nextBuild?: string | null; /** Gold: buy what the city is building now (it is done this turn), and/or buy a tile for its land */ buy?: boolean; buyTile?: number; /** Ranged attacks: the tile a city with walls shoots at this turn */ shoot?: number; build?: string | null; /** Population: what the citizens favour */ focus?: CityFocus }
 export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; /** City-states: gold given to them this turn */ gifts?: { to: number; gold: number }[]; /** City-states: the ones this realm goes to war with */ war?: number[]; /** Religion: the pantheon to take, or the religion to found, with its gift */ religion?: { pantheon?: Gift; found?: Gift; /** Religious units: bought with faith in a follower city */ buy?: { unit: 'missionary' | 'apostle'; city: number }[] }; /** Great people: the ones used this turn (an architect works in a city) */ greats?: { kind: GreatKind; city?: number }[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Governments: a government to take, and/or the cards to sit in its slots */ government?: { id?: string; cards?: string[] }; /** Envoys: the city-states this realm sends an envoy to this turn (one each entry) */ envoys?: number[]; /** Governors: titles spent (appoint, promote) and governors sent to cities this turn */ governors?: { appoint?: string; promote?: string; assign?: { id: string; city: number } }[]; /** Civics: the options picked this turn */ civics?: { id: string; choice: 0 | 1 }[]; /** Trees: the topic to ponder or the research goal in each tree besides Knowledge, by tree id */ lanes?: Record<string, { ponder?: Topic; research?: string }> }

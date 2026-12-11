@@ -169,11 +169,12 @@ describe('Holy, Death and Nature', () => {
   it('grants an Angel per paid Holy completion without making Angels trainable', () => {
     const s = game(2), p = s.players[0], id = kid(s, 'Angel');
     learn(s, 0, 'Priest');
+    const cost = SCHOOL_SKILLS.find(k => k.id === id)!.cost;
     const city = citiesOf(s, 0)[0];
     for (const t of gridOf(s).neighbors(city.tile)) s.terrain[t] = 'plains';
     for (const count of [1, 2]) {
       withLane(s, p, 'holy', () => {
-        p.research = { target: id, progress: 49 };
+        p.research = { target: id, progress: cost - 1 };
         advanceResearch(s, p);
         expect(p.research.target).toBe(id);
         p.research.progress += 1;
@@ -185,7 +186,7 @@ describe('Holy, Death and Nature', () => {
       expect(angels.every(u => gridOf(s).distance(u.tile, city.tile) <= 1)).toBe(true);
       expect(p.known.filter(k => k === id)).toHaveLength(1);
       expect(canBuildUnit(s, p, 'hdnAngel')).toBe(false);
-      expect(viewFor(s, 0).lanes.find(l => l.id === 'holy')!.atlas!.find(n => n.id === id)).toMatchObject({ known: true, open: true, path: [id], cost: 50 });
+      expect(viewFor(s, 0).lanes.find(l => l.id === 'holy')!.atlas!.find(n => n.id === id)).toMatchObject({ known: true, open: true, path: [id], cost });
     }
   });
   it('supports a repeatable reward in ordinary pondering and preserves an unplaced unit across saves', () => {

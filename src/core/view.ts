@@ -110,6 +110,8 @@ export interface BuildOption {
   goldPrice?: number;
 }
 export interface ViewCity {
+  buildQueue?: string[];
+  claimedTiles?: number[];
   id: number; owner: number; tile: number; name: string; capital: boolean; radius: number; buildings: string[];
   defense: ViewFace[]; coastalDefense: number; mine: boolean; coastal?: boolean;
   /** Religion: the realm whose religion it follows, whether it is that religion's holy city, and (yours) another religion's pull */
@@ -319,6 +321,7 @@ export interface PlayerView {
   /** Food limit each worked Food deposit gives */
   foodPerDeposit: number;
   resourcePerDeposit: number;
+  foundingRadius?: number;
   strategicSlotsPerDeposit?: number;
   /** without Food: units / the old supply limit */
   supply?: { used: number; cap: number; /** Civ 5 food: production lost to units past supply, in percent */ penalty?: number };
@@ -665,6 +668,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       id: city.id, owner: city.owner, tile: city.tile, name: city.name, capital: city.capital, radius: city.radius,
       buildings: mine || vis.has(city.tile) ? [...city.buildings] : [], defense: city.defense.map(f => ({ value: f.value })), mine,
       coastalDefense: city.coastalDefense,
+      ...(city.bought?.length ? { claimedTiles: city.bought.filter(t => explored(t) && terr[t] === city.id) } : {}),
     };
     if (mine && borderGrowthOn(state)) vc.border = { points: city.border?.points ?? 0, need: borderNeed(city.border?.claimed ?? 0), perTurn: borderCulture(state, city) };
     if (religionOn(state)) {
@@ -683,6 +687,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       const tiles = cityTiles(state, city, terr);
       vc.coastal = isCoastal(state, city, terr);
       vc.build = city.build; vc.progress = city.progress; vc.stalled = !!city.stalled && city.stalled === city.build;
+      vc.buildQueue = city.buildQueue?.slice() ?? (city.nextBuild ? [city.nextBuild] : []);
       vc.production = cityOutput(state, city, tiles);
       if (productionOn(state)) vc.amp = { ...cityAmplifier(state, city), base: cityProduction(state, city, tiles) };
       if (populationOn(state)) {
@@ -797,6 +802,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
   return {
     ...(state.settings.prebuilt === 'civ' && !state.settings.custom ? { eras: CIV_ERAS } : {}),
     turn: state.turn, me: pid, seed: state.seed, grid: state.grid, terrain, ...landView, visible, owner, deposits, foodDeposits,
+    ...(myUnits.some(u => c.units[u.type].canFound) ? { foundingRadius: bonusesOf(state, p).reduce((r, { b }) =>
+      (b.scope === 'realm' || b.scope === 'perCity') && b.radius ? Math.min(4, Math.max(1, r + b.radius)) : r, 1) } : {}),
     players: state.players.map(x => ({
       id: x.id, name: x.name, color: x.color, alive: x.alive, isAI: x.isAI, truceUntil: p.truces[x.id],
       ponders: x.id !== pid && (p.foresightUntil ?? 0) >= state.turn && x.ponderTopic ? topicLabel(state, x.ponderTopic) : undefined,

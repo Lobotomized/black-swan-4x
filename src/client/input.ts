@@ -17,7 +17,7 @@ import { drawTop, targetName } from './topbar';
 // ---------------------------------------------------------------- route preview
 /** The selected unit of yours that a tap on this tile would send moving, if any. */
 export function moverFor(tile: number): ViewUnit | null {
-  if (ui.raising) return null;
+  if (ui.raising || ui.sitePreview) return null;
   if (!ui.view || ui.submitted || ui.aiming || ui.shooting !== null || ui.placing || ui.buyingTile || ui.marching || ui.selection?.kind !== 'unit') return null;
   const sid = ui.selection.id;
   const sel = ui.view.units.find(u => u.id === sid);
@@ -242,6 +242,7 @@ function atPeaceTarget(tile: number): boolean {
 export function onTap(tile: number) {
   if (!ui.view) return;
   const v = ui.view;
+  if (ui.sitePreview) { ui.sitePreview.tile = tile; renderPanel(); return; }
   if (ui.aiming) { aimAt(tile); return; }
   if (ui.placing) { placeAt(tile); return; }
   if (ui.buyingTile) { buyTileAt(tile); return; }

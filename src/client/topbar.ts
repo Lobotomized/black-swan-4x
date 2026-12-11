@@ -210,7 +210,7 @@ export function laneNeedingPick(): UILane | undefined {
 /** Your cities with nothing in production and no choice made this turn ("Nothing" picked on purpose counts as a choice). */
 export function idleCities(): ViewCity[] {
   if (!ui.view || ui.view.winner !== null || !ui.view.players[ui.view.me].alive) return [];
-  return ui.view.cities.filter(c => c.mine && !c.build && !cityBuild.has(c.id) && (c.buildOptions ?? []).some(o => !o.blocked));
+  return ui.view.cities.filter(c => c.mine && !c.build && !(ui.buildQueues.get(c.id) ?? c.buildQueue)?.length && !cityBuild.has(c.id) && (c.buildOptions ?? []).some(o => !o.blocked));
 }
 export function promptIdleCity(): boolean {
   const c = idleCities()[0];
@@ -279,6 +279,7 @@ export function buildOrders(): Orders {
     if (!c.mine) continue;
     const o: Orders['cities'][number] = { city: c.id };
     if (cityBuild.has(c.id)) o.build = cityBuild.get(c.id)!;
+    if (ui.buildQueues.has(c.id)) o.buildQueue = ui.buildQueues.get(c.id)!;
     if (cityFocus.has(c.id)) o.focus = cityFocus.get(c.id)!;
     if (cityShots.has(c.id)) o.shoot = cityShots.get(c.id)!;
     if (cityBuy.has(c.id)) o.buy = true;

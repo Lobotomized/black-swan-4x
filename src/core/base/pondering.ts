@@ -223,8 +223,8 @@ function deliverDiscoveryUnit(state: GameState, p: PlayerState, type: string): b
   });
   if (!sites.length) return false;
   const { city, tile } = withRng(state, rng => rng.pick(sites));
-  spawnUnit(state, p.id, type, tile);
-  event(state, 'unit', `${city.name} received ${def.name} from a discovery.`, [p.id], tile);
+  const unit = spawnUnit(state, p.id, type, tile);
+  event(state, 'unit', `${city.name} received ${def.name} from a discovery.`, [p.id], tile, { unit: unit.id, reward: type });
   return true;
 }
 
@@ -237,7 +237,7 @@ export function deliverWaitingDiscoveryUnits(state: GameState, p: PlayerState) {
 function rewardDiscovery(state: GameState, p: PlayerState, k: KnowledgeDef) {
   if (k.repeatableUnit && !deliverDiscoveryUnit(state, p, k.repeatableUnit)) {
     (p.pendingDiscoveryUnits ??= []).push(k.repeatableUnit);
-    event(state, 'unit', `${k.name}: the reward is waiting for space at one of your cities.`, [p.id]);
+    event(state, 'unit', `${state.content.units[k.repeatableUnit].name} is waiting for space at one of your cities.`, [p.id], undefined, { waiting: k.repeatableUnit });
   }
 }
 

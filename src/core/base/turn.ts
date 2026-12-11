@@ -43,6 +43,18 @@ import { defineMechanic, runHooks } from '../rules';
 import { CITY_FOCI, type City, type Die, type Face, type GameState, type Lane, type Orders, type PlayerState, type Unit } from '../types';
 
 // ---------------------------------------------------------------- the turn
+function advanceQueue(state: GameState, c: City) {
+  const queue = c.buildQueue ?? (c.nextBuild ? [c.nextBuild] : []);
+  delete c.nextBuild;
+  while (queue.length) {
+    const build = queue.shift()!;
+    if (isBuildable(state, state.players[c.owner], c, build)) {
+      c.build = build; c.queuedOnce = true; break;
+    }
+    event(state, 'stalled', `${c.name} skipped ${buildLabel(state, build)}: it can no longer be produced here.`, [c.owner], c.tile);
+  }
+  if (queue.length) c.buildQueue = queue; else delete c.buildQueue;
+}
 
 export function resolveTurn(state: GameState, allOrders: Orders[]): GameState {
   if (state.winner !== null) return state;
@@ -115,7 +127,7 @@ export function playTurn(state: GameState, humanOrders: Orders[], ai: (state: Ga
 /** Real time: fill in what a player left unchosen (production of idle cities, the pondering topic) with the AI's choice. */
 export function autoPick(state: GameState, o: Orders, aiOrders: () => Orders) {
   const p = state.players[o.player];
-  const idle = citiesOf(state, p.id).filter(c => !c.build && !o.cities.some(co => co.city === c.id && co.build !== undefined));
+  const idle = citiesOf(state, p.id).filter(c => !c.build && !c.buildQueue?.length && !c.nextBuild && !o.cities.some(co => co.city === c.id && (co.build !== undefined || co.buildQueue?.length)));
   const noTopic = scienceOn(state) ? !p.research?.target && !o.research : !p.ponderTopic && !o.ponder;
   if (!idle.length && !noTopic) return;
   const a = aiOrders();
@@ -199,10 +211,17 @@ export function act(state: GameState, byPlayer: Map<number, Orders>) {
       const c = state.cities[co.city];
       if (!c || c.owner !== pid) continue;
       if (co.build !== undefined) {
+        const previous = c.build;
         if (co.build === null) { c.build = null; c.progress = 0; c.stalled = undefined; }
         else if (isBuildable(state, p, c, co.build) && co.build !== c.build) { c.build = co.build; c.progress = 0; c.stalled = undefined; }
+        if (c.build !== previous) delete c.queuedOnce;
       }
       if (populationOn(state) && co.focus && CITY_FOCI.includes(co.focus)) c.focus = co.focus;
+      if (Array.isArray(co.buildQueue)) {
+        c.buildQueue = co.buildQueue.filter(b => typeof b === 'string' && isBuildable(state, p, c, b));
+        delete c.nextBuild;
+      } else if (co.build === null || co.nextBuild === null) { delete c.nextBuild; delete c.buildQueue; }
+      else if (typeof co.nextBuild === 'string' && isBuildable(state, p, c, co.nextBuild)) c.nextBuild = co.nextBuild;
       if (goldOn(state) && co.buyTile !== undefined) buyTile(state, p, c, co.buyTile);
       if (goldOn(state) && co.buy && c.build && !buyProblem(state, c)) {
         const price = buyPrice(state, c)!;
@@ -280,8 +299,9 @@ export function endRound(state: GameState) {
   for (const c of Object.values(state.cities).sort((a, b) => a.id - b.id)) {
     const p = state.players[c.owner];
     const tiles = cityTiles(state, c, terr);
+    if (c.build && !isBuildable(state, p, c, c.build)) { c.build = null; c.progress = 0; c.stalled = undefined; }
+    if (!c.build) { delete c.queuedOnce; advanceQueue(state, c); }
     if (!c.build) continue;
-    if (!isBuildable(state, p, c, c.build)) { c.build = null; c.progress = 0; c.stalled = undefined; continue; }
     c.progress += cityOutput(state, c, tiles);
     const [kind, id] = c.build.split(':');
     const cost = buildCost(state, c, c.build);
@@ -316,9 +336,10 @@ export function endRound(state: GameState) {
       const t = spawnTile(state, c, state.content.units[id], c.owner);
       if (t === undefined) { c.progress = cost; continue; }
       if (!strat) for (const [r, n] of Object.entries(res)) p.resources[r] -= n;
-      spawnUnit(state, c.owner, id, t);
+      const trained = spawnUnit(state, c.owner, id, t);
+      event(state, 'unit', `${c.name} trained ${state.content.units[id].name}.`, [c.owner], t, { unit: trained.id });
       c.progress = 0; c.stalled = undefined;
-      if (id === state.content.settler) c.build = null;
+      if (id === state.content.settler || c.queuedOnce) c.build = null;
     } else if (kind === 'route') {
       const to = state.cities[+id];
       (state.routes ??= []).push({ from: c.id, to: +id, owner: c.owner, until: state.turn + TRADE_TURNS });
@@ -350,6 +371,8 @@ export function endRound(state: GameState) {
       }
       fire(state, 'buildingBuilt', { player: c.owner, city: c, building: id, depth: 0 });
     }
+    delete c.queuedOnce;
+    advanceQueue(state, c);
   }
 
   // ---- phase 5: pondering. One topic per player; power comes from cities and modifiers.

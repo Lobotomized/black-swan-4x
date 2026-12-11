@@ -3,7 +3,6 @@
 // state.ts (what the client changes as it runs), menu.ts and options.ts (the start menu), sidepanel.ts and panels/ (one panel per mechanic),
 // topbar.ts, screens.ts, input.ts, orders.ts, game.ts (the session).
 import { effectText, wireFaceTips } from './cards';
-import { openFound } from './found';
 import { frame, resize, startSession } from './game';
 import { clearTargetTip, depositTip, focusTile, nextIdleUnit, pointers, previewTo, showDepositTip, showRoute, up } from './input';
 import { lastBattle } from './fieldNotes';
@@ -105,18 +104,13 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Tab' && ui.view && overlay.hidden && !ui.openScreen && !(e.target as HTMLElement).closest?.('#panel, #screen')) { e.preventDefault(); nextIdleUnit(e.shiftKey); return; }
   if (e.key === 'Escape' && ui.pendingMove !== null) { clearTargetTip(); hideToast(); showRoute(); return; }
   if (e.key === 'Escape') clearTargetTip();
+  if (e.key === 'Escape' && ui.sitePreview) { ui.sitePreview = null; renderPanel(); return; }
   if (e.key === 'Escape' && ui.raising) { ui.raising = null; hideToast(); renderPanel(); return; }
   if (e.key === 'Escape' && ui.shooting !== null) { ui.shooting = null; hideToast(); renderPanel(); return; }
   if (e.key === 'Escape' && ui.marching) { ui.marching = false; hideToast(); drawTop(); return; }
   if (e.key === 'Escape' && ui.buyingTile) { const c = ui.buyingTile.city; ui.buyingTile = null; hideToast(); ui.selection = { kind: 'city', id: c }; renderPanel(); return; }
   if (e.key === 'Escape') { if (ui.placing) { const c = ui.placing.city; ui.placing = null; hideToast(); ui.selection = { kind: 'city', id: c }; renderPanel(); } else if (ui.aiming) { ui.aiming = null; hideToast(); renderPanel(); } else if (ui.openScreen) closeScreen(); else { ui.selection = null; renderPanel(); } }
 });
-{
-  const box = $('found-note');
-  box.setAttribute('role', 'button'); box.tabIndex = 0;
-  box.onclick = () => openFound();
-  box.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFound(); } };
-}
 void effectText;
 // resume an online game after a reload
 const remote = (() => { try { return JSON.parse(localStorage.getItem('blackswan.remote') ?? 'null'); } catch { return null; } })();

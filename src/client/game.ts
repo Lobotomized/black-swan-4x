@@ -34,6 +34,7 @@ export function startSession(s: Session) {
   ui.session?.close?.();
   ui.session = s;
   incomeGuide.reset();
+  ui.sitePreview = null; ui.buildQueues.clear(); ui.marchNews = [];
   ui.raising = null; ui.raises.clear();
   clearFieldNotes(); clearTargetTip();
   goals.clear(); paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); joinOrder.clear(); faithOrder.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; clearLaneChoices(); ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.shooting = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
@@ -68,6 +69,7 @@ export function applyView(v: PlayerView) {
   topbar.hidden = false;
   renderer.setView(v, animate, !hadView);
   if (newTurn) {
+    ui.sitePreview = null; ui.buildQueues.clear(); ui.marchNews = [];
     ui.raising = null; ui.raises.clear();
     ui.submitted = false;
     paths.clear(); found.clear(); workOrder.clear(); promoOrder.clear(); joinOrder.clear(); faithOrder.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; clearLaneChoices(); ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.shooting = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
@@ -79,14 +81,14 @@ export function applyView(v: PlayerView) {
       const u = v.units.find(x => x.id === uid && x.mine);
       if (!u || u.tile === goal) { goals.delete(uid); continue; }
       const p = planPath(u, goal);
-      if (!p.length) { goals.delete(uid); continue; }
+      if (!p.length) { goals.delete(uid); marchStopped(uid, 'no open route'); continue; }
       if (v.ap && acting().length >= v.ap.total) continue; // no point left this turn: it marches on next turn
       paths.set(uid, p);
     }
     // Moves at once: on your own turn, units marching somewhere carry on at once
     if (instant() && v.turnOrder?.active === v.me && v.winner === null) {
       // a march never walks into a fight on its own: a foe in the way calls it off
-      for (const [uid, p] of [...paths]) if (p.some(foeOn)) { paths.delete(uid); goals.delete(uid); }
+      for (const [uid, p] of [...paths]) if (p.some(foeOn)) { paths.delete(uid); goals.delete(uid); marchStopped(uid, 'enemy ahead'); }
       moveNowAll([...paths].filter(([, p]) => p.length).map(([unit, path]) => ({ unit, path })));
     }
     if (!renderer.selectedUnit && !renderer.selectedCity) {
@@ -119,4 +121,9 @@ export function applyView(v: PlayerView) {
   if (ui.openScreen) renderScreen();
   if (v.winner !== null) showGameOver();
   else if (!v.players[v.me].alive) showDefeat();
+}
+
+function marchStopped(id: number, why: string) {
+  const v = ui.view!, u = v.units.find(x => x.mine && x.id === id);
+  if (u) ui.marchNews.push({ kind: 'march', turn: v.turn, players: [v.me], tile: u.tile, data: { unit: id }, text: `${v.unitTypes[u.type].name} stopped marching: ${why}.` });
 }

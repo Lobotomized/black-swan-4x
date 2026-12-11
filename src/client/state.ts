@@ -20,6 +20,9 @@ export const topbar = $('topbar');
 export const ui = {
   session: null as Session | null,
   view: null as PlayerView | null,
+  sitePreview: null as { unit: number; tile: number } | null,
+  buildQueues: new Map<number, string[]>(),
+  marchNews: [] as PlayerView['events'],
   grid: null as Grid | null,
   buyingTile: null as { city: number; prices: Record<number, number> } | null,
   ponderChoice: null as Topic | null,
@@ -46,7 +49,7 @@ export const ui = {
   raising: null as { unit: number; type: string } | null,
   raises: new Map<number, { type: string; tile: number }>(),
   /** Buildings outside cities: a work waiting for its tile */
-  placing: null as { city: number; work: string; build?: string; sites: number[] } | null,
+  placing: null as { city: number; work: string; build?: string; sites: number[]; next?: boolean } | null,
   /** Quick order: the next tap on the map sends every unit there */
   marching: false,
   /** Social policies: the policy (or branch) to adopt when the turn ends */
