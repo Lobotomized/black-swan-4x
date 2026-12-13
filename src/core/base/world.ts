@@ -12,6 +12,9 @@ export function passives(state: GameState, typeId: string, kind: Action['kind'])
   return def.effects.map(id => state.content.effects[id]).filter(e => e && e.trigger === 'passive' && e.action.kind === kind).map(e => e.action);
 }
 export const typeOf = (u: Unit | UnitTypeDef | { type: string }) => ('type' in u ? u.type : u.id);
+export function rollAuraStrength(state: GameState, type: string): number {
+  return Math.max(0, ...passives(state, type, 'rollAura').map(a => a.kind === 'rollAura' ? a.amount : 0));
+}
 export function carryCapacity(state: GameState, u: Unit | UnitTypeDef | { type: string }): number {
   return passives(state, typeOf(u), 'carry').reduce((s, a) => s + (a.kind === 'carry' ? a.amount : 0), 0);
 }

@@ -17,6 +17,7 @@ import { SKILL_CHOICES } from '../src/core/trees';
 import { viewFor } from '../src/core/view';
 import { buildingCard, unitCard, unitRole } from '../src/client/cards';
 import { atlasSVG } from '../src/client/tree';
+import { auraPreview } from '../src/client/auraPreview';
 import { lookupUnitIcon } from '../src/core/unitIcons';
 import { sigilSpec, sigilSVG } from '../src/client/ink';
 import type { GameState, Mechanics, Unit } from '../src/core/types';
@@ -73,6 +74,27 @@ describe('Holy, Death and Nature', () => {
     delete s.units[other.id];
     spawnUnit(s, 1, 'hdnPriest', a);
     expect(bonus(elf, 'attack')).toBe(0);
+  });
+  it('previews custom roll auras and generals, showing only effective gains and losses', () => {
+    const s = game(18, { generals: true }), g = gridOf(s);
+    const tile = citiesOf(s, 0)[0].tile, [a, b] = g.neighbors(tile);
+    const ally = spawnUnit(s, 0, 'hdnElf', tile), backup = spawnUnit(s, 0, 'hdnPriest', b);
+    const source = spawnUnit(s, 0, 'hdnAngel', a);
+    s.content.effects.customAura = { ...s.content.effects.hdnRollAura1, id: 'customAura', action: { kind: 'rollAura', amount: 3 } };
+    s.content.units[source.type].effects.push('customAura');
+    source.general = true;
+    const far = citiesOf(s, 1)[0].tile;
+    const preview = (end?: number) => auraPreview(g, viewFor(s, 0).units, source.id, end);
+    expect(preview().get(ally.id)?.map(m => m.text)).toEqual(['+3 roll', '+15% strength']);
+    expect(preview(far).get(ally.id)?.map(m => m.delta)).toEqual([-2, -15]);
+    expect(preview(far).get(source.id)?.map(m => m.text)).toEqual(['+15% strength']);
+    source.tile = far;
+    expect(preview(a).get(ally.id)?.map(m => m.delta)).toEqual([2, 15]);
+    backup.carriedBy = ally.id;
+    expect(preview(a).get(ally.id)?.[0].delta).toBe(3);
+    const enemyView = viewFor(s, 1).units.find(u => u.id === source.id);
+    expect(enemyView).toBeDefined();
+    expect(enemyView?.auras).toBeUndefined();
   });
   it('describes practical roles without comparing undiscovered die faces', () => {
     const s = game(18);

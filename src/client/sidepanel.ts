@@ -205,6 +205,7 @@ export function unitPanel(u: ViewUnit): string {
   const founding = now && !(u.movesLeft !== undefined && u.movesLeft <= 0) ? 'now' : 'at turn end';
   h = h.slice(0, head) + `<section class="unit-orders"><h3>Orders</h3><p class="small">Movement${u.range ? ' and ranged attacks' : ''} ${u.range ? 'resolve' : 'resolves'} ${timing}.${t.canFound ? ` Founding resolves ${founding}.` : ''}</p>`;
   const p = paths.get(u.id);
+  if (u.auras?.length) h += '<p class="small">Map labels show allies this unit supports. Hover or tap an empty destination to preview bonus changes on arrival.</p>';
   const last = p?.length ? p[p.length - 1] : undefined;
   const special = last !== undefined ? specialStep(u, last) : null;
   const there = last !== undefined ? v.units.find(x => x.tile === last && x.carriedBy === undefined && x.mine && x.id !== u.id) : undefined;

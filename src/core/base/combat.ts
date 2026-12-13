@@ -6,7 +6,7 @@ import { bounce, placeOk, pushAway } from '../base/placement';
 import { withRng } from '../base/random';
 import { converts, lastRites, teleportHome } from '../base/verbs';
 import { civDominationOn, conquestOn, destroyCapital, endRealm } from '../base/victory';
-import { citiesOf, cityAt, elementPenalty, passives } from '../base/world';
+import { citiesOf, cityAt, elementPenalty, passives, rollAuraStrength } from '../base/world';
 import { acted } from '../mech/battleMods';
 import { valorOf } from '../mech/characters';
 import { civCombatOn, civDamage, civStrength } from '../mech/civCombat';
@@ -57,7 +57,7 @@ function rollAuraBonus(state: GameState, u: Unit): number {
   let best = 0;
   for (const ally of Object.values(state.units)) {
     if (ally.owner !== u.owner || ally.id === u.id || ally.carriedBy !== undefined || !adjacent.includes(ally.tile)) continue;
-    for (const a of passives(state, ally.type, 'rollAura')) if (a.kind === 'rollAura') best = Math.max(best, a.amount);
+    best = Math.max(best, rollAuraStrength(state, ally.type));
   }
   return best;
 }

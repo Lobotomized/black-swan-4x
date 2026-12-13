@@ -6,6 +6,7 @@ import {
 } from './ink';
 import { DISTRICT_MARK, WORK_MARK } from './cards';
 import { turnStops } from './turnplan';
+import { auraPreview, type AuraMark } from './auraPreview';
 import { battleBadges, DICE_MS, drawBattleDie, freshMapEvents, type BattleDice } from './battleDice';
 
 /** Software (CPU) canvases for the map and its cached layers; see the constructor. */
@@ -36,6 +37,7 @@ export class MapRenderer {
   private seatEvents = new Map<number, PlayerView['events']>();
   selectedUnit: number | null = null;
   selectedCity: number | null = null;
+  private auraCache?: { view: PlayerView; selected: number; end?: number; marks: Map<number, AuraMark[]> };
   plannedPaths = new Map<number, number[]>();
   reachable = new Set<number>();
   /** Buildings outside cities: the free tiles a work waiting for its place may go */
@@ -638,6 +640,31 @@ export class MapRenderer {
         ctx.strokeStyle = v.players[u.owner].color; ctx.lineWidth = r * 0.1; ctx.stroke();
         ctx.font = `bold ${r * 0.55}px Georgia, serif`; ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.fillText(String(u.cargo.length), bx, by + r * 0.19); ctx.textAlign = 'start';
       }
+    }
+
+    if (this.selectedUnit !== null) {
+      const end = this.preview?.unit === this.selectedUnit ? this.preview.path.at(-1) : undefined;
+      let cache = this.auraCache;
+      if (!cache || cache.view !== v || cache.selected !== this.selectedUnit || cache.end !== end) {
+        // Boarding, joining, and attacking aren't simple relocations. Don't promise a bonus after those orders.
+        const occupied = end !== undefined && (v.units.some(u => u.tile === end) || v.cities.some(c => !c.mine && c.tile === end));
+        cache = this.auraCache = { view: v, selected: this.selectedUnit, end,
+          marks: auraPreview(g, v.units, this.selectedUnit, occupied ? undefined : end) };
+      }
+      ctx.save();
+      ctx.font = `bold ${11 * px}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const u of v.units) {
+        const rows = cache.marks.get(u.id);
+        if (!rows) continue;
+        const at = g.center(u.tile);
+        rows.forEach(({ text, delta }, i) => {
+          const y = at.y + unitScale * 0.43 + i * 14 * px, w = ctx.measureText(text).width + 6 * px;
+          ctx.fillStyle = PAPER_LIGHT; ctx.fillRect(at.x - w / 2, y - 7 * px, w, 14 * px);
+          ctx.fillStyle = delta < 0 ? '#842f20' : delta > 0 ? '#245e37' : INK;
+          ctx.fillText(text, at.x, y);
+        });
+      }
+      ctx.restore();
     }
 
     // works outside cities: a small mark in the lower part of the tile, in the owner's colour. Drawn over the units, so a

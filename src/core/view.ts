@@ -33,6 +33,8 @@ import { raiseTargets } from './mech/schoolTrees';
 
 import { FLYING_DESCRIPTION } from './types';
 import { DEPOSIT_YIELD } from './base/yields';
+import { rollAuraStrength } from './base/world';
+import { GENERAL_RADIUS, GENERAL_BONUS } from './mech/generals';
 
 export interface ViewUnitType {
   flying?: boolean;
@@ -77,7 +79,12 @@ export function unitClassOf(c: GameState['content'], d: GameState['content']['un
   return 'melee';
 }
 
+/** Friendly proximity bonuses. Sources with the same stat overlap rather than stacking. */
+export interface ViewAura {
+  stat: string; amount: number; percent?: boolean; minDistance: number; radius: number;
+}
 export interface ViewUnit {
+  auras?: ViewAura[];
   raiseTargets?: number[];
   sightRadius?: number; breach?: number;
   id: number; owner: number; type: string; tile: number; movement: number; shield: number; moved: boolean; domain: Domain;
@@ -561,6 +568,9 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     }
     if (mine) {
       const d = c.units[u.type];
+      const rollBonus = u.carriedBy === undefined ? rollAuraStrength(state, u.type) : 0;
+      if (rollBonus) vu.auras = [{ stat: 'roll', amount: rollBonus, minDistance: 1, radius: 1 }];
+      if (vu.general) (vu.auras ??= []).push({ stat: 'strength', amount: GENERAL_BONUS * 100, percent: true, minDistance: 0, radius: GENERAL_RADIUS });
       vu.sightRadius = isBlind(state, u) ? 0 : state.settings.vision + unitSight(state, u);
       if (cityOnly(state, u)) vu.breach = breachOf(state, u);
       if (d.canFound) {
