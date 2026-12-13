@@ -1,9 +1,11 @@
 // Unit vision: a unit type's own `vision` sets how far it sees (with fog of war and Unit vision on).
 import { describe, expect, it } from 'vitest';
-import { sightRadius, spawnUnit, visibleTiles, gridOf } from '../src/core/engine';
+import { grantKnowledge, sightRadius, spawnUnit, visibleTiles, gridOf } from '../src/core/engine';
 import { createGame } from '../src/gen/game';
 import { SCHOOL_UNITS } from '../src/gen/schooltrees';
 import type { GameState, Mechanics } from '../src/core/types';
+import { viewFor } from '../src/core/view';
+import { unitCard } from '../src/client/cards';
 
 type M = Partial<Record<keyof Mechanics, boolean>>;
 function match(extra: M = {}): GameState {
@@ -56,5 +58,25 @@ describe('unit vision', () => {
       expect(s.content.units[SCHOOL_UNITS[0].id]?.vision).toBe(3);
       expect(s.events.find(e => e.kind === 'world')!.text).toContain(`unit vision: ${SCHOOL_UNITS[0].name} 3 tiles`);
     } finally { if (had === undefined) delete SCHOOL_UNITS[0].vision; else SCHOOL_UNITS[0].vision = had; }
+  });
+  it.each([true, false])('the unit card and its knowledge tree entry show its vision (Unit vision %s)', on => {
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], mapSize: 0.6, mechanics: { fog: true, sequential: true, openTree: true, science: true, schoolTrees: true, unitVision: on } });
+    s.content.units.hdnFaeries.vision = 3;
+    grantKnowledge(s, s.players[0], 'hdnFaeriesK', '');
+    grantKnowledge(s, s.players[0], 'hdnEntK', '');
+    const v = viewFor(s, 0);
+    const detail = v.lanes.flatMap(l => l.atlas ?? []).find(n => n.id === 'hdnFaeriesK')!.detail;
+    if (on) {
+      expect(v.unitTypes.hdnFaeries.vision).toBe(3);
+      expect(unitCard(v, 'hdnFaeries')).toContain('Vision 3');
+      expect(detail).toContain('Faeries: Movement 5, Vision 3');
+    } else {
+      expect(v.unitTypes.hdnFaeries.vision).toBeUndefined();
+      expect(unitCard(v, 'hdnFaeries')).not.toContain('Vision');
+      expect(detail).not.toContain('Vision');
+    }
+    // a unit without a vision of its own says nothing about it
+    expect(v.unitTypes.hdnEnt).toBeDefined();
+    expect(unitCard(v, 'hdnEnt')).not.toContain('Vision');
   });
 });
