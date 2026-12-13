@@ -389,3 +389,16 @@ describe('Holy, Death and Nature: research results say what bonus skills do', ()
     expect(knowledgeDoes(viewFor(s, 0), 'hdnNecromancy')[0].text).toBe('Each city: +1 Death a turn.');
   });
 });
+
+describe('Holy, Death and Nature: Drink Light', () => {
+  it('gives +3 Food for each city with a Moonwell, and its research result says so', async () => {
+    const { knowledgeDoes } = await import('../src/client/cards');
+    const s = game(31);
+    expect(s.content.knowledge.hdnDrinkLight.bonuses?.[0]).toMatchObject({ scope: 'building', building: 'hdnMoonwell', resource: 'food', amount: 3 });
+    build(s, 0, 'Moonwell');
+    const food = foodCap(s, 0);
+    learn(s, 0, 'Drink Light');
+    expect(foodCap(s, 0)).toBe(food + 3);
+    expect(knowledgeDoes(viewFor(s, 0), 'hdnDrinkLight')[0].text).toBe('Each city with moonwell: +3 Food.');
+  });
+});

@@ -111,7 +111,7 @@ export const SCHOOL_SKILLS: SchoolSkill[] = [
   { id: 'hdnWeeds', name: 'Weeds Everywhere', tree: 'nature', level: 2, row: 0, cost: 32, from: ['hdnNatureProvides', 'hdnLivingWallK'], bonuses: [{ target: 'perCity', raise: 1, text: 'Each city: +1 on every face of its defence die.' }], text: '+1 on every face of every city\'s defence die.' },
   { id: 'hdnMoonwellK', name: 'Moonwell', tree: 'nature', level: 2, row: 2, cost: 20, from: ['hdnFaeriesK'], building: 'hdnMoonwell', text: 'Lets your cities build the Moonwell: +3 Nature a turn.' },
   { id: 'hdnNatureIsAbundant', name: 'Nature Is Abundant', tree: 'nature', level: 3, row: 2, cost: 20, from: ['hdnMoonwellK'],bonuses: [{ target: 'perCity', food: 1, text: 'Each city: +1 Food.' }], text: '+1 Food from every city.'   },  
-  { id: 'hdnDrinkLight', name: 'Drink Light', tree: 'nature', level: 4, row: 2, cost: 30, from: ['hdnNatureIsAbundant'],bonuses: [{ target: 'building', name: 'hdnMoonwell', food: 3, text: 'Each city with moonwell: +3 Food.' }], text: '+3 Food from every city with moonwell.'   },  
+  { id: 'hdnDrinkLight', name: 'Drink Light', tree: 'nature', level: 4, row: 2, cost: 30, from: ['hdnNatureIsAbundant'],bonuses: [{ target: 'building', name: 'Moonwell', food: 3, text: 'Each city with moonwell: +3 Food.' }], text: '+3 Food from every city with moonwell.'   },  
 
   { id: 'hdnEntK', name: 'Ent', tree: 'nature', level: 3, row: 1, cost: 40, from: ['hdnMoonwellK', 'hdnWeeds'], unit: 'hdnEnt', text: 'Lets your cities train the Ent.' },
   { id: 'hdnElfK', name: 'Elf', tree: 'nature', level: 2, row: 3, cost: 30, from: ['hdnFaeriesK'], unit: 'hdnElf', text: 'Lets your cities train the Elf, which shoots 3 tiles.' },
