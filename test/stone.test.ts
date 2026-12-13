@@ -89,3 +89,19 @@ describe('stone amount', () => {
     expect(off.stones).toBeUndefined();
   });
 });
+
+describe('one resource a tile', () => {
+  it('no tile holds more than one of a resource deposit, a Food deposit and stone', async () => {
+    const { PRESETS, presetMechanics } = await import('../src/core/presets');
+    const schools = PRESETS.find(x => x.id === 'schools')!;
+    expect(schools.settings?.stone).toBe(2.5);
+    for (const seed of [1, 3, 41, 977, 2024]) for (const stone of [1, 2.5, 3]) {
+      const s = createGame({ seed, players: [{ isAI: false }, { isAI: true }, { isAI: true }], mechanics: { stone: true, food: true }, expansion: { stone } });
+      const stones = new Set(s.stones);
+      for (let t = 0; t < s.terrain.length; t++) expect([!!s.deposits[t], s.foodDeposits[t] > 0, stones.has(t)].filter(Boolean).length, `tile ${t}, seed ${seed}`).toBeLessThanOrEqual(1);
+    }
+    const m = presetMechanics(schools);
+    const s = createGame({ seed: 7, players: two, mechanics: m as never, expansion: { stone: 2.5 } });
+    for (let t = 0; t < s.terrain.length; t++) expect([!!s.deposits[t], s.foodDeposits[t] > 0, s.stones?.includes(t)].filter(Boolean).length).toBeLessThanOrEqual(1);
+  });
+});

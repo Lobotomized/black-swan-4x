@@ -398,7 +398,7 @@ function placeNaturalWonders(state: GameState) {
   state.naturalWonders = placed.sort((a, b) => a.tile - b.tile);
 }
 
-/** Stone: about one stone per 12 land tiles (times the amount set), never on a city (or a capital's site) or a natural wonder, none next to another (from its own seed). */
+/** Stone: about one stone per 12 land tiles (times the amount set), never on a city (or a capital's site), a natural wonder or a tile with a resource or Food deposit (one resource a tile), none next to another (from its own seed). */
 function placeStones(state: GameState, starts: number[], amount = 1) {
   const grid = gridOf(state), rng = Rng.derive(state.seed, 'stone');
   const land = [...Array(grid.size).keys()].filter(t => state.terrain[t] !== 'water');
@@ -407,7 +407,7 @@ function placeStones(state: GameState, starts: number[], amount = 1) {
   const placed: number[] = [];
   for (const t of rng.shuffle(land)) {
     if (placed.length >= want) break;
-    if (taken.has(t) || placed.some(p => grid.distance(p, t) < 2)) continue;
+    if (taken.has(t) || state.deposits[t] || state.foodDeposits[t] > 0 || placed.some(p => grid.distance(p, t) < 2)) continue;
     placed.push(t);
   }
   state.stones = placed.sort((a, b) => a - b);
@@ -512,7 +512,7 @@ export function createGame(opts: NewGameOptions): GameState {
   if (root?.col === 0) for (const p of players) for (const kid of ['cv0', ...(root.bundle ?? [])]) { p.known.push(kid); const r = content.knowledge[kid].unlocks.resource; if (r) p.resources[r] = 0; }
   const deposits = placeDeposits(seed, new Grid(map.spec), map.terrain, content, map.starts);
   const food = setup.food;
-  const foodDeposits = setup.mechanics.food ? placeFoodDeposits(seed, new Grid(map.spec), map.terrain, deposits, map.starts, food) : new Array<number>(map.terrain.length).fill(0);
+  const foodDeposits = setup.mechanics.food ? placeFoodDeposits(seed, new Grid(map.spec), map.terrain, deposits, map.starts, food, r => (Object.keys(content.terrainResources) as Terrain[]).filter(t => content.terrainResources[t].includes(r))) : new Array<number>(map.terrain.length).fill(0);
   const state: GameState = {
     version: STATE_VERSION, deposits, foodDeposits, seed, turn: 1, rng: Rng.derive(seed, 'play').state, grid: map.spec, terrain: map.terrain, content, players,
     units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS, ...setup.rules, foodAbundance: food, mechanics: { ...setup.mechanics }, ...(setup.mechanics.realtime ? { tickSeconds: setup.tick } : {}), ...(setup.mechanics.seasons ? { seasonLength: setup.seasonLength } : {}), ...(setup.mapSize !== 1 ? { mapSize: setup.mapSize } : {}), ...(setup.mechanics.cityCap ? { cityCap: setup.expansion.cityCap } : {}), ...(setup.mechanics.settlerCost ? { settlerGrowth: setup.expansion.settlerGrowth } : {}), ...(setup.mechanics.startUnits ? { startUnits: setup.expansion.startUnits } : {}), ...(setup.mechanics.wideCost ? { wideCost: setup.expansion.wideCost } : {}), ...(setup.mechanics.strategic ? { strategicPer: setup.expansion.strategic } : {}), ...(setup.mechanics.civUpkeep && setup.mechanics.gold ? { freeUnits: setup.expansion.freeUnits } : {}), ...(setup.mechanics.disasters ? { disasters: setup.expansion.disasters } : {}), ...(setup.mechanics.stone && setup.expansion.stone !== 1 ? { stoneAmount: setup.expansion.stone } : {}), ...(setup.mechanics.draft ? { dealt: setup.dealt } : {}), ...(bp ? { prebuilt: bp.id } : {}), ...(custom ? { custom: custom.name } : {}), ...(setup.trees || schools ? { trees: [...(setup.trees ?? []), ...(schools ? structuredClone(SCHOOL_TREES) : [])] } : {}), victory: setup.victory },
@@ -549,9 +549,10 @@ export function createGame(opts: NewGameOptions): GameState {
 
 /**
  * Food deposits: mostly on tiles without a resource deposit, each holding 25-45 turns of harvest.
- * Every capital gets three in its first ring (sharing a tile with a resource if it must), so it can feed a few units at first.
+ * Every capital gets three in its first ring, so it can feed a few units at first. One resource a tile: where one of them must take a
+ * tile with a resource deposit, that deposit moves to the nearest free tile around the capital that can hold it (`deposits` is changed).
  */
-export function placeFoodDeposits(seed: number, grid: Grid, terrain: Terrain[], deposits: (string | null)[], starts: number[], abundance = 1): number[] {
+export function placeFoodDeposits(seed: number, grid: Grid, terrain: Terrain[], deposits: (string | null)[], starts: number[], abundance = 1, resourceTerrains?: (r: string) => Terrain[]): number[] {
   const rng = Rng.derive(seed, 'food');
   // abundance scales both how many deposits there are and how long each lasts
   const life = () => Math.max(5, Math.round(rng.range(25, 45) * abundance));
@@ -560,7 +561,18 @@ export function placeFoodDeposits(seed: number, grid: Grid, terrain: Terrain[], 
     const near = grid.within(s, 1).filter(t => t !== s);
     const have = near.filter(t => out[t]).length;
     const empty = [...rng.shuffle(near.filter(t => !out[t] && !deposits[t])), ...rng.shuffle(near.filter(t => !out[t] && deposits[t]))];
-    for (let k = 0; k < 3 - have && k < empty.length; k++) out[empty[k]] = life();
+    for (let k = 0; k < 3 - have && k < empty.length; k++) {
+      const t = empty[k];
+      out[t] = life();
+      // one resource a tile: a resource deposit already here moves to the nearest free tile around the capital
+      // that can hold it (or is lost, if none can), so the capital keeps both its Food and its resources
+      const dep = deposits[t];
+      if (!dep) continue;
+      deposits[t] = null;
+      const to = grid.within(s, 2).filter(x => x !== s && !deposits[x] && !out[x] && terrain[x] !== 'water' && (!resourceTerrains || resourceTerrains(dep).includes(terrain[x])))
+        .sort((x, z) => grid.distance(t, x) - grid.distance(t, z) || x - z)[0];
+      if (to !== undefined) deposits[to] = dep;
+    }
   }
   return out;
 }
