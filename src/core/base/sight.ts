@@ -1,7 +1,7 @@
 // The core game: sight. Split from engine.ts; engine.ts re-exports everything.
 import { alliesOf } from '../mech/civ6diplo';
 import { FOOD_PASSIVE } from '../base/effects';
-import { gridOf, unitAt } from '../base/helpers';
+import { gridOf, mechanicOn, unitAt } from '../base/helpers';
 import { citiesOf, cityAt, passives, unitsOf } from '../base/world';
 import { worksWith } from '../mech/works';
 import type { City, GameState, Unit } from '../types';
@@ -24,6 +24,14 @@ export function citySight(state: GameState, c: City): number {
   for (const e of FOOD_PASSIVE(state, state.players[c.owner].globalEffects, 'sight')) if (e.action.kind === 'sight') s += e.action.amount;
   return s;
 }
+/** Is Unit vision in play? On: a unit type's own `vision` sets how far it sees. Needs fog of war. */
+export const unitVisionOn = (state: GameState) => mechanicOn(state, 'unitVision');
+/** Fog of war: how many tiles around it this unit sees (its type's own vision or the standard radius, plus its sight bonuses; 0 while blinded). */
+export function sightRadius(state: GameState, u: Unit): number {
+  if (isBlind(state, u)) return 0;
+  const own = unitVisionOn(state) ? state.content.units[u.type]?.vision : undefined;
+  return Math.max(0, own ?? state.settings.vision) + unitSight(state, u);
+}
 export const isBlind = (state: GameState, u: Unit) => fogOn(state) && (u.blindUntil ?? 0) > state.turn;
 export const isVeiled = (state: GameState, u: Unit) => fogOn(state) && passives(state, u.type, 'veil').length > 0;
 export function visibleTiles(state: GameState, playerId: number): Set<number> {
@@ -36,7 +44,7 @@ function ownVisibleTiles(state: GameState, playerId: number): Set<number> {
   const grid = gridOf(state);
   if (!fogOn(state)) return new Set(Array.from({ length: grid.size }, (_, i) => i));
   const vis = new Set<number>();
-  for (const u of unitsOf(state, playerId)) for (const t of grid.within(u.tile, isBlind(state, u) ? 0 : state.settings.vision + unitSight(state, u))) vis.add(t);
+  for (const u of unitsOf(state, playerId)) for (const t of grid.within(u.tile, sightRadius(state, u))) vis.add(t);
   for (const c of citiesOf(state, playerId)) for (const t of grid.within(c.tile, c.radius + state.settings.cityVision + citySight(state, c))) vis.add(t);
   for (const w of state.watches ?? []) if (w.owner === playerId) for (const t of grid.within(w.tile, w.radius)) vis.add(t);
   // watchtowers and the like (works with sight)
