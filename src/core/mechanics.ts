@@ -32,6 +32,10 @@ export const MECHANIC_RULES: Partial<Record<MechanicId, MechanicRule>> = {
   starterTree: { requires: ['science'], excludedBy: ['civTech'] },
   diceClassBonus: { requires: ['starterTree'], excludedBy: ['civCombat'] },
   schoolTrees: { requires: ['science'], excludedBy: ['civTech', 'starterTree'] },
+  // map resources that feed the Holy, Death and Nature trees
+  altarNature: { requires: ['schoolTrees'] },
+  altarDeath: { requires: ['schoolTrees'] },
+  altarHoly: { requires: ['schoolTrees'] },
   civTechYields: { requires: ['civTree'] },
   civEmbark: { requires: ['civTree'] },
   civRoads: { requires: ['civTree', 'workers'] },

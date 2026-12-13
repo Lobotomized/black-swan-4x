@@ -1,4 +1,5 @@
 // A mechanic: lanes. Split from engine.ts; engine.ts re-exports everything.
+import { mapResourcePower } from './mapResources';
 import { FOOD_PASSIVE } from '../base/effects';
 import { mechanicOn, setTreeRules } from '../base/helpers';
 import { TIER_COST } from '../base/pondering';
@@ -86,6 +87,8 @@ export function powerBreakdown(state: GameState, p: PlayerState, kind: Action['k
   if (kind === 'treePower') for (const u of Object.values(state.units)) if (u.owner === p.id) { const d = state.content.units[u.type]; if (d) for (const e of FOOD_PASSIVE(state, d.effects, kind)) addG(d.name, amount(e.action)); }
   // a skill tree's power from tech bonuses (Holy, Death and Nature: Necromancy)
   if (kind === 'treePower' && tree) bonusTreePower(state, p, tree.id, addG);
+  // a skill tree's power from map resources in the realm's land (Holy, Death and Nature: the Altars)
+  if (kind === 'treePower' && tree) mapResourcePower(state, p, tree.id, addG);
   for (const [label, amount] of group) parts.push({ label, amount });
   return { total: Math.max(0, parts.reduce((s, x) => s + x.amount, 0)), parts };
 }

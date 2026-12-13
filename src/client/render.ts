@@ -1,8 +1,9 @@
 // Map renderer: a cached terrain layer plus per-frame overlays (borders, cities, units, orders).
 import { Grid, type Point } from '../core/grid';
 import type { PlayerView, ViewUnit } from '../core/view';
+import type { MapResourceId } from '../core/mech/mapResources';
 import {
-  INK, PAPER_LIGHT, SEPIA, TERRAIN_FILL, LAND_FILL, drawFood, drawResource, drawStone, drawSigil, drawTerrainGlyph, makePaper, roughLine, roughPolygon, seeded, sigilSpec,
+  INK, PAPER_LIGHT, SEPIA, TERRAIN_FILL, LAND_FILL, drawFood, drawResource, drawMapResource, drawSigil, drawTerrainGlyph, makePaper, roughLine, roughPolygon, seeded, sigilSpec,
 } from './ink';
 import { DISTRICT_MARK, WORK_MARK } from './cards';
 import { turnStops } from './turnplan';
@@ -172,7 +173,7 @@ export class MapRenderer {
 
   private buildTerrainLayer() {
     const v = this.view!, g = this.grid!;
-    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',') + '|' + v.foodDeposits.map(f => (f ? (f <= 5 ? 1 : 2) : 0)).join('') + '|' + (v.stones?.join(',') ?? '');
+    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',') + '|' + v.foodDeposits.map(f => (f ? (f <= 5 ? 1 : 2) : 0)).join('') + '|' + (v.mapResources?.map(r => `${r.id}:${r.tiles.join(',')}`).join(';') ?? '');
     if (key === this.layerKey && this.terrainLayer) return;
     this.layerKey = key;
     const b = g.bounds();
@@ -182,7 +183,8 @@ export class MapRenderer {
     const ctx = c.getContext('2d', CANVAS_OPTS)!;
     ctx.clearRect(0, 0, c.width, c.height);
     const ts = g.tileScale() * S;
-    const stones = new Set(v.stones ?? []);
+    const onTile = new Map<number, MapResourceId>();
+    for (const r of v.mapResources ?? []) for (const t of r.tiles) onTile.set(t, r.id as MapResourceId);
     for (let i = 0; i < g.size; i++) {
       const t = v.terrain[i];
       const poly = g.polygon(i).map(p => ({ x: p.x * S, y: p.y * S }));
@@ -219,12 +221,13 @@ export class MapRenderer {
         const at = { x: cc.x * S + (corner.x - cc.x * S) * k - S * 0.06, y: cc.y * S + (corner.y - cc.y * S) * k - S * 0.04 };
         drawFood(ctx, at, ts * 0.15, fd <= 5);
       }
-      if (stones.has(i)) {
-        // stone: a small cairn toward the lower-left corner, clear of the deposit and the Food sheaf
+      const mr = onTile.get(i);
+      if (mr) {
+        // a map resource (stone, an altar): a small mark toward the lower-left corner, clear of the deposit and the Food sheaf
         const corner = poly.reduce((best, q) => (q.y - q.x > best.y - best.x ? q : best), poly[0]);
         const k = g.shape === 'tri' ? 0.5 : 0.45;
         const at = { x: cc.x * S + (corner.x - cc.x * S) * k + S * 0.06, y: cc.y * S + (corner.y - cc.y * S) * k - S * 0.04 };
-        drawStone(ctx, at, ts * 0.19);
+        drawMapResource(ctx, at, ts * 0.19, mr);
       }
       if (g.plane(i) > 0) {
         // the second world: a violet cast over its land and water

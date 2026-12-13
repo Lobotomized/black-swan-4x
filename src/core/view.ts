@@ -31,6 +31,7 @@ export interface ViewFace { value: number; effect?: string; /** temporary (curse
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
 import { raiseTargets } from './mech/schoolTrees';
 import { STONE_PRODUCTION, stoneOn, stonesIn } from './mech/stone';
+import { MAP_RESOURCES, mapResourceEach, mapResourceGives, mapResourceOn, resourceTiles } from './mech/mapResources';
 
 import { FLYING_DESCRIPTION } from './types';
 import { DEPOSIT_YIELD } from './base/yields';
@@ -365,6 +366,8 @@ export interface PlayerView {
   /** Stone: stone on tiles you have seen (each +stoneProduction to the city whose land holds it) */
   stones?: number[];
   stoneProduction?: number;
+  /** Map resources (Stone, the Altars) whose option is on: each one's tiles you have seen, and what one gives (in words) */
+  mapResources?: { id: string; name: string; tiles: number[]; gives: string; each: { amount: number; of: string } }[];
   /** how the match was won */
   winReason?: string;
   /** null when no part of diplomacy is in play */
@@ -899,6 +902,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     centreTile: state.centreTile,
     ...(state.ruins ? { ruins: state.ruins.filter(explored) } : {}),
     ...(stoneOn(state) ? { stones: state.stones!.filter(explored), stoneProduction: STONE_PRODUCTION } : {}),
+    ...(MAP_RESOURCES.some(r => mapResourceOn(state, r.id)) ? { mapResources: MAP_RESOURCES.filter(r => mapResourceOn(state, r.id)).map(r => ({ id: r.id, name: r.name, tiles: resourceTiles(state, r.id)!.filter(explored), gives: mapResourceGives(state, r), each: mapResourceEach(state, r) })) } : {}),
     ...(state.naturalWonders && state.content.naturalWonders ? { naturalWonders: state.naturalWonders.filter(w => explored(w.tile)).map(w => {
       const d = state.content.naturalWonders![w.id];
       return { tile: w.tile, id: w.id, name: d.name, find: d.findText, gift: state.content.buildings[d.building].effects.map(e => state.content.effects[e]?.text ?? '').filter(Boolean), foundBy: w.foundBy ?? null };

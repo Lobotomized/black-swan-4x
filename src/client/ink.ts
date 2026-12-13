@@ -2,6 +2,7 @@
 // but never flickers between frames.
 import { Rng } from '../core/rng';
 import type { Terrain } from '../core/types';
+import type { MapResourceId } from '../core/mech/mapResources';
 
 export const INK = '#2a1d12';
 export const SEPIA = '#6b4a2b';
@@ -429,15 +430,30 @@ export function drawFood(ctx: CanvasRenderingContext2D, c: P, r: number, low: bo
 /** Stone: three grey blocks stacked like a cairn (unit coords, -1..1). Shared by the map and the tooltip. */
 export const STONE_PATH = 'M-0.75 0.75 L-0.7 0.2 L-0.05 0.15 L0 0.75 Z M0.1 0.75 L0.12 0.15 L0.72 0.2 L0.78 0.75 Z M-0.4 0.05 L-0.32 -0.55 L0.35 -0.6 L0.42 0.05 Z';
 export const STONE_FILL = '#9a958c';
-export function drawStone(ctx: CanvasRenderingContext2D, c: P, r: number) {
+/** Altars: a stone altar (slab on a pedestal) with its school's sign above it (unit coords, -1..1). */
+const ALTAR_PATH = 'M-0.8 0.05 L0.8 0.05 L0.74 0.3 L-0.74 0.3 Z M-0.45 0.3 L0.45 0.3 L0.52 0.82 L-0.52 0.82 Z';
+const LEAF_PATH = 'M0 0 Q-0.55 -0.45 0 -0.98 Q0.55 -0.45 0 0 Z';
+const SKULL_PATH = 'M-0.21 -0.2 L-0.3 -0.38 A0.34 0.34 0 1 1 0.3 -0.38 L0.21 -0.2 L0.21 0 L-0.21 0 Z';
+const SKULL_EYES = 'M-0.2 -0.5 A0.08 0.08 0 1 0 -0.04 -0.5 A0.08 0.08 0 1 0 -0.2 -0.5 Z M0.04 -0.5 A0.08 0.08 0 1 0 0.2 -0.5 A0.08 0.08 0 1 0 0.04 -0.5 Z';
+const CROSS_PATH = 'M-0.09 -0.98 L0.09 -0.98 L0.09 -0.74 L0.3 -0.74 L0.3 -0.57 L0.09 -0.57 L0.09 0 L-0.09 0 L-0.09 -0.57 L-0.3 -0.57 L-0.3 -0.74 L-0.09 -0.74 Z';
+/** How each map resource is drawn: layers of a path and its fill, on a pale disc. Shared by the map and the tooltip. */
+export const MAP_RESOURCE_LOOKS: Record<MapResourceId, { d: string; fill: string }[]> = {
+  stone: [{ d: STONE_PATH, fill: STONE_FILL }],
+  altarNature: [{ d: ALTAR_PATH, fill: STONE_FILL }, { d: LEAF_PATH, fill: '#3f8a3a' }],
+  altarDeath: [{ d: ALTAR_PATH, fill: STONE_FILL }, { d: SKULL_PATH, fill: '#5a4766' }, { d: SKULL_EYES, fill: PAPER_LIGHT }],
+  altarHoly: [{ d: ALTAR_PATH, fill: STONE_FILL }, { d: CROSS_PATH, fill: '#d4a520' }],
+};
+export function drawMapResource(ctx: CanvasRenderingContext2D, c: P, r: number, id: MapResourceId) {
   ctx.save();
   ctx.translate(c.x, c.y);
   ctx.beginPath(); ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2); ctx.fillStyle = PAPER_LIGHT; ctx.fill();
   ctx.lineWidth = r * 0.12; ctx.strokeStyle = INK; ctx.stroke();
   ctx.scale(r, r);
-  const p = path2d(STONE_PATH);
-  ctx.fillStyle = STONE_FILL; ctx.fill(p);
-  ctx.lineWidth = 0.12; ctx.strokeStyle = INK; ctx.lineJoin = 'round'; ctx.stroke(p);
+  for (const l of MAP_RESOURCE_LOOKS[id] ?? []) {
+    const p = path2d(l.d);
+    ctx.fillStyle = l.fill; ctx.fill(p);
+    ctx.lineWidth = 0.12; ctx.strokeStyle = INK; ctx.lineJoin = 'round'; ctx.stroke(p);
+  }
   ctx.restore();
 }
 

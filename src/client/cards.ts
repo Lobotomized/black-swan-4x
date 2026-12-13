@@ -2,7 +2,8 @@
 // Built only from the PlayerView, so they can never show what the player doesn't know.
 import type { PlayerView, ViewFace, ViewUnit, ViewUnitType } from '../core/view';
 import { FLYING_DESCRIPTION } from '../core/types';
-import { CLASS_NAME, faceSVG, resourceSVG, sigilSVG, STONE_FILL, STONE_PATH, sigilSpec } from './ink';
+import { CLASS_NAME, MAP_RESOURCE_LOOKS, faceSVG, resourceSVG, sigilSVG, sigilSpec } from './ink';
+import type { MapResourceId } from '../core/mech/mapResources';
 import { incomeLines } from './treeIncome';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -22,9 +23,9 @@ export function diceRow(v: PlayerView, faces: (ViewFace | null)[], base?: ViewFa
 }
 
 /** Food's mark: a sheaf. */
-/** Stone's mark, as in the map's emblem. */
-export function stoneSVG(size = 16): string {
-  return `<svg width="${size}" height="${size}" viewBox="-1.3 -1.3 2.6 2.6"><circle r="1.15" fill="#f3e7c9" stroke="#2a1d12" stroke-width="0.12"/><path d="${STONE_PATH}" fill="${STONE_FILL}" stroke="#2a1d12" stroke-width="0.12" stroke-linejoin="round"/></svg>`;
+/** A map resource's mark (Stone, the Altars), as in the map's emblem. */
+export function mapResourceSVG(id: MapResourceId, size = 16): string {
+  return `<svg width="${size}" height="${size}" viewBox="-1.3 -1.3 2.6 2.6"><circle r="1.15" fill="#f3e7c9" stroke="#2a1d12" stroke-width="0.12"/>${(MAP_RESOURCE_LOOKS[id] ?? []).map(l => `<path d="${l.d}" fill="${l.fill}" stroke="#2a1d12" stroke-width="0.12" stroke-linejoin="round"/>`).join('')}</svg>`;
 }
 export function foodSVG(size = 16, missing = false): string {
   return `<svg width="${size}" height="${size}" viewBox="-1.3 -1.3 2.6 2.6"><circle r="1.15" fill="#f3e7c9" stroke="${missing ? '#b02a1a' : '#2a1d12'}" stroke-width="${missing ? 0.24 : 0.12}"/><path d="M0 0.8 L0 -0.6 M0 0.1 L-0.45 -0.45 M0 0.1 L0.45 -0.45 M0 -0.2 L-0.35 -0.75 M0 -0.2 L0.35 -0.75" stroke="#9a6a12" stroke-width="0.2" stroke-linecap="round" fill="none"/></svg>`;
