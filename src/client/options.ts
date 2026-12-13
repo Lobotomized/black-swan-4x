@@ -1,6 +1,6 @@
 // The client: the start menu's options: every toggle and number, with its words.
 import { MECHANIC_RULES } from '../core/mechanics';
-import { DISASTER_RANGE, BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_STATES_RANGE, CULTURE_BRANCHES_RANGE, DEPTH_RANGE, DIPLO_TURNS_RANGE, DOMINION_RANGE, DRAFT_RANGE, FOOD_RANGE, FREE_UNITS_RANGE, HOLD_RANGE, MAP_SIZE_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type Mechanics, SCIENCE_PCT_RANGE, SCORE_TURNS_RANGE, SEASON_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, STRATEGIC_RANGE, SURPLUS_RANGE, type SettingChoice, TICK_RANGE, type VictorySettings, WIDE_COST_RANGE, RULE_RANGES, DEFAULT_RULES } from '../core/types';
+import { DISASTER_RANGE, STONE_RANGE, BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_STATES_RANGE, CULTURE_BRANCHES_RANGE, DEPTH_RANGE, DIPLO_TURNS_RANGE, DOMINION_RANGE, DRAFT_RANGE, FOOD_RANGE, FREE_UNITS_RANGE, HOLD_RANGE, MAP_SIZE_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type Mechanics, SCIENCE_PCT_RANGE, SCORE_TURNS_RANGE, SEASON_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, STRATEGIC_RANGE, SURPLUS_RANGE, type SettingChoice, TICK_RANGE, type VictorySettings, WIDE_COST_RANGE, RULE_RANGES, DEFAULT_RULES } from '../core/types';
 
 /**
  * Start-screen settings. Each is a preset (a range the match rolls inside: a "soft" choice),
@@ -8,7 +8,7 @@ import { DISASTER_RANGE, BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_
  */
 export interface Preset { label: string; value: SettingChoice; tip: string }
 export interface SettingDef { key: string; title: string; help: string; presets: Preset[]; full: [number, number]; step: number; dflt: SettingChoice; fmt: (n: number) => string; range: (lo: number, hi: number) => string }
-export const SETTINGS: Record<'foodPerCity' | 'foodPerDeposit' | 'freeUnits' | 'disasters' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+export const SETTINGS: Record<'foodPerCity' | 'foodPerDeposit' | 'freeUnits' | 'disasters' | 'stone' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
   draftCards: {
     key: 'draftCards', title: 'Cards dealt', help: 'How many mechanics the deal hands out.',
     presets: [
@@ -48,6 +48,16 @@ export const SETTINGS: Record<'foodPerCity' | 'foodPerDeposit' | 'freeUnits' | '
       { label: 'Lots', value: [5, 6], tip: '5-6' },
     ],
     full: FREE_UNITS_RANGE, step: 1, dflt: 2, fmt: n => `${n} free`, range: (a, b) => `${a}-${b} free`,
+  },
+  stone: {
+    key: 'stone', title: 'Stone amount', help: 'How much stone the map gets. Standard is about one land tile in 12; stones never lie next to each other, so the most a map holds is capped by the room on its land.',
+    presets: [
+      { label: 'Scarce', value: 0.5, tip: '×0.5' },
+      { label: 'Standard', value: 1, tip: '×1' },
+      { label: 'Plentiful', value: 1.6, tip: '×1.6' },
+      { label: 'Abundant', value: 2.5, tip: '×2.5' },
+    ],
+    full: STONE_RANGE, step: 0.1, dflt: 1, fmt: n => `×${n}`, range: (a, b) => `×${a}-${b}`,
   },
   disasters: {
     key: 'disasters', title: 'Disaster intensity', help: 'How often disasters strike, and so how much they wreck (Civ 6\'s disaster intensity): a 3% chance a round for each step.',

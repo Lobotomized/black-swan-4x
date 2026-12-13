@@ -895,8 +895,10 @@ export const CITY_STATES_RANGE: [number, number] = [1, 12]; // how many
 export const FREE_UNITS_RANGE: [number, number] = [0, 6]; // Civ 5 upkeep: units free of gold upkeep
 /** Natural disasters: how fierce (as Civ 6's disaster intensity 1-4) */
 export const DISASTER_RANGE: [number, number] = [1, 4];
-export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number; disasters: number }
-export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2, disasters: 2 };
+/** Stone: how much stone the map gets, as a multiple of the standard (about one land tile in 12) */
+export const STONE_RANGE: [number, number] = [0.2, 3];
+export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number; disasters: number; stone: number }
+export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2, disasters: 2, stone: 1 };
 /**
  * Core rule numbers that each mode (preset) and the start menu may set for a match. A key here is a number in
  * GameSettings; left unset it keeps its standard value (DEFAULT_RULES). To make another core number settable
@@ -1329,6 +1331,8 @@ export interface GameSettings {
   freeUnits?: number;
   /** Natural disasters: their intensity (1-4) */
   disasters?: number;
+  /** Stone: how much stone the map got (×1 = about one land tile in 12; absent = ×1) */
+  stoneAmount?: number;
   /** roaming monsters, when any are in play */
   monsters?: MonsterSettings;
   /** late-game pressure: from this turn on, every `erosionEvery` turns each city's walls lose their highest face */

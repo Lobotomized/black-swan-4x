@@ -60,3 +60,32 @@ describe('stone', () => {
     expect(presetMechanics(p).stone).toBe(true);
   });
 });
+
+describe('stone amount', () => {
+  it('scales how many stones the map gets; standard is as before', () => {
+    const count = (stone?: number | 'random') => createGame({ seed: 41, players: two, mechanics: { stone: true }, ...(stone !== undefined ? { expansion: { stone } } : {}) }).stones!.length;
+    const std = count();
+    expect(count(1)).toBe(std);
+    expect(count(0.5)).toBeLessThan(std);
+    expect(count(2.5)).toBeGreaterThan(std);
+  });
+  it('rolls Random and ranges inside the full range, the same for the same seed', async () => {
+    const { resolveSetup } = await import('../src/gen/game');
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const a = resolveSetup({ seed, mechanics: { stone: true }, expansion: { stone: 'random' } }).expansion.stone;
+      expect(a).toBeGreaterThanOrEqual(0.2); expect(a).toBeLessThanOrEqual(3);
+      expect(resolveSetup({ seed, mechanics: { stone: true }, expansion: { stone: 'random' } }).expansion.stone).toBe(a);
+      const r = resolveSetup({ seed, mechanics: { stone: true }, expansion: { stone: [1.5, 2] } }).expansion.stone;
+      expect(r).toBeGreaterThanOrEqual(1.5); expect(r).toBeLessThanOrEqual(2);
+    }
+  });
+  it('names a non-standard amount in the Chronicle, and leaves the settings alone at ×1 or with Stone off', () => {
+    const s = createGame({ seed: 41, players: two, mechanics: { stone: true }, expansion: { stone: 2.5 } });
+    expect(s.settings.stoneAmount).toBe(2.5);
+    expect(s.events[0].text).toContain('(×2.5)');
+    expect(createGame({ seed: 41, players: two, mechanics: { stone: true } }).settings.stoneAmount).toBeUndefined();
+    const off = createGame({ seed: 41, players: two, expansion: { stone: 2.5 } });
+    expect(off.settings.stoneAmount).toBeUndefined();
+    expect(off.stones).toBeUndefined();
+  });
+});
