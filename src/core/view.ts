@@ -30,6 +30,7 @@ import type { KnowledgeBonus } from './types';
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
 import { raiseTargets } from './mech/schoolTrees';
+import { STONE_PRODUCTION, stoneOn, stonesIn } from './mech/stone';
 
 import { FLYING_DESCRIPTION } from './types';
 import { DEPOSIT_YIELD } from './base/yields';
@@ -132,6 +133,8 @@ export interface ViewCity {
   /** health battles only */
   hp?: number; maxHp?: number;
   build?: string | null; progress?: number; buildCost?: number; production?: number; stalled?: boolean;
+  /** Stone (yours, with the option): how many stones its land holds */
+  stone?: number;
   /** Production option: the amplifier (percent), the production before it, and where the amplifier comes from */
   amp?: { total: number; base: number; parts: { label: string; amount: number }[] };
   /** foresight: what a foe's city is building */
@@ -359,6 +362,9 @@ export interface PlayerView {
   ruins?: number[];
   /** Natural wonders on tiles you have seen: what the first to find it gains, the gift to nearby cities, and who found it */
   naturalWonders?: { tile: number; id: string; name: string; find: string; gift: string[]; foundBy: number | null }[];
+  /** Stone: stone on tiles you have seen (each +stoneProduction to the city whose land holds it) */
+  stones?: number[];
+  stoneProduction?: number;
   /** how the match was won */
   winReason?: string;
   /** null when no part of diplomacy is in play */
@@ -705,6 +711,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       vc.build = city.build; vc.progress = city.progress; vc.stalled = !!city.stalled && city.stalled === city.build;
       vc.buildQueue = city.buildQueue?.slice() ?? (city.nextBuild ? [city.nextBuild] : []);
       vc.production = cityOutput(state, city, tiles);
+      if (stoneOn(state)) vc.stone = stonesIn(state, tiles);
       if (productionOn(state)) vc.amp = { ...cityAmplifier(state, city), base: cityProduction(state, city, tiles) };
       if (populationOn(state)) {
         const now = cityCitizens(state, city, tiles);
@@ -891,6 +898,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     }) : null,
     centreTile: state.centreTile,
     ...(state.ruins ? { ruins: state.ruins.filter(explored) } : {}),
+    ...(stoneOn(state) ? { stones: state.stones!.filter(explored), stoneProduction: STONE_PRODUCTION } : {}),
     ...(state.naturalWonders && state.content.naturalWonders ? { naturalWonders: state.naturalWonders.filter(w => explored(w.tile)).map(w => {
       const d = state.content.naturalWonders![w.id];
       return { tile: w.tile, id: w.id, name: d.name, find: d.findText, gift: state.content.buildings[d.building].effects.map(e => state.content.effects[e]?.text ?? '').filter(Boolean), foundBy: w.foundBy ?? null };

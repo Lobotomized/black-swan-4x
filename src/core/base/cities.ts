@@ -3,6 +3,7 @@ import { isWater } from '../base/helpers';
 import { rulerProduction } from '../mech/characters';
 import { civ6BuildingsOn, civB, civBuildingsOn, marvelOf } from '../mech/civBuildings';
 import { cityCitizens, populationOn } from '../mech/population';
+import { stoneProduction } from '../mech/stone';
 import { cityExtras, extraOf, neighbourhoodOn, worksOn } from '../mech/works';
 import { applyMods } from '../rules';
 import type { City, GameState } from '../types';
@@ -11,14 +12,14 @@ export function cityProduction(state: GameState, c: City, tiles: number[]): numb
   if (populationOn(state)) {
     let prod = state.settings.cityBaseProduction + cityCitizens(state, c, tiles).prod;
     if (worksOn(state) || neighbourhoodOn(state)) prod += extraOf(cityExtras(state, c, tiles), 'production');
-    return prod + marvelOf(state, c) + rulerProduction(state, c) + civB(state, c, 'prod');
+    return prod + marvelOf(state, c) + rulerProduction(state, c) + civB(state, c, 'prod') + stoneProduction(state, tiles);
   }
   const land = tiles.filter(t => !isWater(state, t)).length;
   const water = tiles.length - land;
   let prod = state.settings.cityBaseProduction //+ Math.floor(land / 3) + Math.floor(water / 4);
   for (const b of c.buildings) { const w = state.content.buildings[b].waterProduction; if (w) prod += Math.floor(water / w); }
   if (worksOn(state) || neighbourhoodOn(state)) prod += extraOf(cityExtras(state, c, tiles), 'production');
-  return prod + marvelOf(state, c) + rulerProduction(state, c) + civB(state, c, 'prod');
+  return prod + marvelOf(state, c) + rulerProduction(state, c) + civB(state, c, 'prod') + stoneProduction(state, tiles);
 }
 /** What a city adds to its build each turn: its production, amplified (just its production when the option is off). */
 export function cityOutput(state: GameState, c: City, tiles: number[]): number {

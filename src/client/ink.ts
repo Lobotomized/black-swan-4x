@@ -426,6 +426,21 @@ export function drawFood(ctx: CanvasRenderingContext2D, c: P, r: number, low: bo
   ctx.restore();
 }
 
+/** Stone: three grey blocks stacked like a cairn (unit coords, -1..1). Shared by the map and the tooltip. */
+export const STONE_PATH = 'M-0.75 0.75 L-0.7 0.2 L-0.05 0.15 L0 0.75 Z M0.1 0.75 L0.12 0.15 L0.72 0.2 L0.78 0.75 Z M-0.4 0.05 L-0.32 -0.55 L0.35 -0.6 L0.42 0.05 Z';
+export const STONE_FILL = '#9a958c';
+export function drawStone(ctx: CanvasRenderingContext2D, c: P, r: number) {
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  ctx.beginPath(); ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2); ctx.fillStyle = PAPER_LIGHT; ctx.fill();
+  ctx.lineWidth = r * 0.12; ctx.strokeStyle = INK; ctx.stroke();
+  ctx.scale(r, r);
+  const p = path2d(STONE_PATH);
+  ctx.fillStyle = STONE_FILL; ctx.fill(p);
+  ctx.lineWidth = 0.12; ctx.strokeStyle = INK; ctx.lineJoin = 'round'; ctx.stroke(p);
+  ctx.restore();
+}
+
 export function drawResource(ctx: CanvasRenderingContext2D, c: P, r: number, glyph: number) {
   ctx.save();
   ctx.translate(c.x, c.y);

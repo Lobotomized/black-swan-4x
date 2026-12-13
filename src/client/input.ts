@@ -1,7 +1,7 @@
 // The client: pointer and keyboard input on the map.
 import type { ViewUnit } from '../core/view';
 import { attackPreview, isWaiting, wakeUnit } from './fieldNotes';
-import { WORK_MARK, esc, foodSVG } from './cards';
+import { WORK_MARK, esc, foodSVG, stoneSVG } from './cards';
 import { resourceSVG } from './ink';
 import { acting, canOrder, cityShots, foeOn, found, goals, instant, moveNowAll, paths, shots, workOrder } from './orders';
 import { buyTileAt } from './panels/gold';
@@ -158,10 +158,11 @@ export function showDepositTip(tile: number | null, x: number, y: number) {
   const d = v && tile !== null ? v.deposits[tile] : null;
   const r = v && d ? v.resources[d] : undefined;
   const food = v && tile !== null ? v.foodDeposits[tile] : 0;
-  if (targetText && !r && !food) { tipAt(targetText, x, y); return; }
+  const stone = !!v && tile !== null && !!v.stones?.includes(tile);
+  if (targetText && !r && !food && !stone) { tipAt(targetText, x, y); return; }
   const nw = v && tile !== null ? v.naturalWonders?.find(x => x.tile === tile) : undefined;
   const work = v && tile !== null ? v.works?.tiles.find(x => x.tile === tile) : undefined;
-  if (!v || tile === null || (!r && !food && !nw && !work)) { depositTip.hidden = true; return; }
+  if (!v || tile === null || (!r && !food && !stone && !nw && !work)) { depositTip.hidden = true; return; }
   const city = v.cities.find(c => c.id === v.owner[tile]);
   const who = city?.mine ? `Gathered by ${esc(city.name)}` : city ? `Held by ${esc(v.players[city.owner].name)}` : 'Unclaimed';
   const prefix = city?.mine ? 'In your territory' : 'If in your territory';
@@ -175,6 +176,10 @@ export function showDepositTip(tile: number | null, x: number, y: number) {
   if (food) {
     const left = city ? `${food} turn${food === 1 ? '' : 's'} of harvest left${v.visible[tile] ? '' : ' when last seen'}` : `${food} turns of harvest; it runs down only while a city works it`;
     html += `${r ? '<hr>' : ''}${foodSVG(16, food <= 5)} <b>Food</b> deposit<br>${prefix}: +${v.foodPerDeposit} Food limit until exhausted.<br><span class="muted">${who}. ${left}.</span>`;
+  }
+  if (stone) {
+    const held = city?.mine ? `${esc(city.name)} gets it` : city ? `Held by ${esc(v.players[city.owner].name)}` : 'Unclaimed';
+    html += `${html ? '<hr>' : ''}${stoneSVG(16)} <b>Stone</b><br>+${v.stoneProduction ?? 1} production a turn to the city whose territory holds it.<br><span class="muted">${held}.</span>`;
   }
   if (work) {
     // a work (farm, mine, ...): what it gives here
