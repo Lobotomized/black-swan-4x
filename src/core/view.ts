@@ -1,5 +1,5 @@
 import { CIV_ERAS } from '../gen/themes';
-import { unitSight, isBlind, sightRadius } from './base/sight';
+import { unitSight, isBlind, sightRadius, unitTypeVision, fogOn } from './base/sight';
 import { breachOf } from './mech/siege';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyOn, RELIGIOUS, religiousBuyProblem, isReligious, religiousChoices, religiousKind, chargesOf, zealOf, needsSite, wonderSites, tileWondersOn, traderRoadsOn, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
@@ -40,6 +40,8 @@ export interface ViewUnitType {
   flying?: boolean;
   icon?: import('./unitIcons').UnitIcon;
   treeIncome?: Record<string, number>;
+  /** Fog of war: the tiles around it this kind of unit sees (its own vision, or the standard radius); absent without fog */
+  vision?: number;
   id: string; name: string; movement: number; canFound: boolean; canWork?: boolean; ponderPower: number; domain: Domain; home?: 'land' | 'water';
   attack: (ViewFace | null)[]; defense: (ViewFace | null)[]; effects: string[]; tags: string[]; sigil: number; tier: number;
   /** Holy, Death and Nature: the die it rolls when it shoots (absent: its Attack die) */
@@ -516,6 +518,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       cost: own ? d.cost : undefined, resources: own ? d.resources : undefined, food: foodOn(state) ? d.food : 0,
     };
     if (d.shot) vt.shot = viewDie(d.shot, undefined, true, canSee);
+    if (fogOn(state)) vt.vision = unitTypeVision(state, id);
     const bonuses = civUnitText(state, d);
     if (bonuses.length) vt.bonuses = bonuses;
     const cn = civClassName(d);
@@ -1100,7 +1103,7 @@ function atlasView(state: GameState, p: PlayerState): AtlasNode[] {
     const u = k.unlocks.unit ? c.units[k.unlocks.unit] : undefined, b = k.unlocks.building ? c.buildings[k.unlocks.building] : undefined;
     const flyers = [...new Set([k.unlocks.unit, k.repeatableUnit])].flatMap(id => id && c.units[id]?.flying ? [`${c.units[id].name} (Flying): ${FLYING_DESCRIPTION}`] : []);
     const extraCost = (def: { resources: Record<string, number> }) => Object.keys(def.resources).length ? `Also requires ${need(def.resources)}.` : '';
-    const detail = u ? `${u.name}: Movement ${u.movement}${!u.flying && u.domain !== 'land' ? `, ${u.domain === 'water' ? 'a ship' : 'goes on land and water'}` : ''}. ${extraCost(u)}`.trim()
+    const detail = u ? `${u.name}: Movement ${u.movement}${fogOn(state) ? `, Vision ${unitTypeVision(state, u.id)}` : ''}${!u.flying && u.domain !== 'land' ? `, ${u.domain === 'water' ? 'a ship' : 'goes on land and water'}` : ''}. ${extraCost(u)}`.trim()
       : b ? [extraCost(b), b.ponderPower && `Ponder power ${b.ponderPower > 0 ? '+' : ''}${b.ponderPower}.`, b.prod && `Production ${b.prod > 0 ? '+' : ''}${b.prod}.`].filter(Boolean).join(' ')
       : k.unlocks.work && c.works?.[k.unlocks.work] ? `${c.works[k.unlocks.work].name}: costs ${c.works[k.unlocks.work].cost} production${Object.keys(c.works[k.unlocks.work].resources).length ? ` and ${need(c.works[k.unlocks.work].resources)}` : ''}.`
       : k.unlocks.resource ? `Found in ${c.resources[k.unlocks.resource].terrains.join(' and ')} land.` : '';

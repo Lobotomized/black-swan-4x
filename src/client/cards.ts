@@ -86,6 +86,7 @@ const DOMAIN_TEXT = { land: 'land', water: 'ship (water only)', amphibious: 'amp
 function statLine(t: ViewUnitType, movement: number, baseMove?: number): string {
   const bits: string[] = [];
   bits.push(`<span class="${baseMove !== undefined && baseMove !== movement ? 'upt' : ''}">Movement ${movement}${baseMove !== undefined && baseMove !== movement ? ` (was ${baseMove})` : ''}</span>`);
+  if (t.vision !== undefined) bits.push(`Vision ${t.vision}`);
   if (!t.flying) bits.push(DOMAIN_TEXT[t.domain]);
   if (!t.flying && t.domain === 'amphibious') bits.push(`−1 on every face ${t.home === 'water' ? 'on land' : 'on water'}`);
   if (t.ponderPower) bits.push(`<span class="${t.ponderPower > 0 ? 'pp-plus' : 'pp-minus'}">${t.ponderPower > 0 ? '+' : '−'}${Math.abs(t.ponderPower)} ponder power</span>`);

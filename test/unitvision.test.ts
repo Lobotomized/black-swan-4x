@@ -1,9 +1,11 @@
 // Unit vision: a unit type's own `vision` sets how far it sees (with fog of war and Unit vision on).
 import { describe, expect, it } from 'vitest';
-import { sightRadius, spawnUnit, visibleTiles, gridOf } from '../src/core/engine';
+import { grantKnowledge, sightRadius, spawnUnit, visibleTiles, gridOf } from '../src/core/engine';
 import { createGame } from '../src/gen/game';
 import { SCHOOL_UNITS } from '../src/gen/schooltrees';
 import type { GameState, Mechanics } from '../src/core/types';
+import { viewFor } from '../src/core/view';
+import { unitCard } from '../src/client/cards';
 
 type M = Partial<Record<keyof Mechanics, boolean>>;
 function match(extra: M = {}): GameState {
@@ -56,5 +58,29 @@ describe('unit vision', () => {
       expect(s.content.units[SCHOOL_UNITS[0].id]?.vision).toBe(3);
       expect(s.events.find(e => e.kind === 'world')!.text).toContain(`unit vision: ${SCHOOL_UNITS[0].name} 3 tiles`);
     } finally { if (had === undefined) delete SCHOOL_UNITS[0].vision; else SCHOOL_UNITS[0].vision = had; }
+  });
+  it.each([true, false])('every unit card and knowledge tree entry shows its vision (Unit vision %s)', on => {
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], mapSize: 0.6, mechanics: { fog: true, sequential: true, openTree: true, science: true, schoolTrees: true, unitVision: on } });
+    s.content.units.hdnFaeries.vision = 3;
+    grantKnowledge(s, s.players[0], 'hdnFaeriesK', '');
+    grantKnowledge(s, s.players[0], 'hdnEntK', '');
+    const v = viewFor(s, 0);
+    const detail = (id: string) => v.lanes.flatMap(l => l.atlas ?? []).find(n => n.id === id)!.detail;
+    const faeries = on ? 3 : s.settings.vision;
+    expect(v.unitTypes.hdnFaeries.vision).toBe(faeries);
+    expect(unitCard(v, 'hdnFaeries')).toContain(`Vision ${faeries}`);
+    expect(detail('hdnFaeriesK')).toContain(`Faeries: Movement 5, Vision ${faeries}`);
+    // a unit without a vision of its own shows the standard radius
+    expect(v.unitTypes.hdnEnt.vision).toBe(s.settings.vision);
+    expect(unitCard(v, 'hdnEnt')).toContain(`Vision ${s.settings.vision}`);
+    expect(detail('hdnEntK')).toContain(`Vision ${s.settings.vision}`);
+  });
+  it('without fog of war no vision is shown', () => {
+    const s = createGame({ seed: 3, players: [{ isAI: false }, { isAI: true }], mapSize: 0.6, mechanics: { fog: false, sequential: true, openTree: true, science: true, schoolTrees: true } });
+    grantKnowledge(s, s.players[0], 'hdnFaeriesK', '');
+    const v = viewFor(s, 0);
+    expect(v.unitTypes.hdnFaeries.vision).toBeUndefined();
+    expect(unitCard(v, 'hdnFaeries')).not.toContain('Vision');
+    expect(v.lanes.flatMap(l => l.atlas ?? []).find(n => n.id === 'hdnFaeriesK')!.detail).not.toContain('Vision');
   });
 });

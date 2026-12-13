@@ -221,7 +221,7 @@ Optional (start screen: On / Off / Random, on by default). On, you see only what
 
 Off plays like the game with no fog: no unexplored land, no hidden units, none of the verbs above.
 
-**Unit vision** (start screen: On / Off / Random, on by default, needs fog): each unit type may set `vision`, the number of tiles around it that it sees, for example `{ id: 'hdnFaeries', name: 'Faeries', ..., vision: 3 }`. A type without one sees the standard radius (2). Sight bonuses (the **sight** verb, realm-wide sight) add on top, and blinding still drops it to its own tile. Off, every unit sees the standard radius whatever its `vision`.
+**Unit vision** (start screen: On / Off / Random, on by default, needs fog): each unit type may set `vision`, the number of tiles around it that it sees, for example `{ id: 'hdnFaeries', name: 'Faeries', ..., vision: 3 }`. A type without one sees the standard radius (2). Sight bonuses (the **sight** verb, realm-wide sight) add on top, and blinding still drops it to its own tile. With fog of war, every unit's card and the knowledge tree entry that unlocks it show its Vision (its own, or the standard radius). Off, every unit sees (and shows) the standard radius whatever its `vision`.
 
 ## Food
 
