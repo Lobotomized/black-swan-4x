@@ -25,6 +25,8 @@ export const SCHOOL_CITY_DIE = [3, 4, 5, 6];
 export interface SchoolUnit {
   rollAura?: number;
   flying?: boolean;
+  /** Unit vision: how many tiles around it the unit sees (absent: the standard sight radius) */
+  vision?: number;
   id: string; name: string; attack: number[]; defense: number[]; mv: number; cost: number; food: number;
   /** shoots this far, rolling the `shot` die (with Ranged attacks) */
   range?: number; shot?: number[];
@@ -195,6 +197,7 @@ export function applySchoolTrees(c0: Content): Content {
     const def: UnitTypeDef = {
       id: s.id, name: s.name, attack: die(s.attack), defense: die(s.defense), movement: s.mv, ponderPower: 0, canFound: false, domain: 'land',
       ...(s.flying ? { flying: true } : {}),
+      ...(s.vision !== undefined ? { vision: s.vision } : {}),
       cost: s.cost, resources: {}, food: s.food, tags, effects, tier: levelOf('unit', s.id), sigil: 4400 + i * 37, icon: schoolIcons[s.id],
       ...(ranged && s.shot ? { shot: die(s.shot) } : {}),
     };

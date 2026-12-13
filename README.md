@@ -57,6 +57,7 @@ At least one way to win is always in play: if every victory condition is off or 
 | Food per city (each city's own Food, before deposits and buildings) | Lean 1, Standard 2, Rich 3, Bountiful 4-5 | 0-8 (default 2). A mode sets it with `foodPerCity` in its `settings` (src/core/presets.ts) |
 | Food per deposit (each worked Food deposit while it lasts) | Lean 1, Standard 2, Rich 3, Bountiful 4-5 | 0-6 (default 2). A mode sets it with `foodPerDeposit` in its `settings` |
 | Fog of war (the whole mechanic) | On, Off, Random | Off: the whole map, every city and every unit is visible from turn 1, and no fog verbs are generated |
+| Unit vision | On, Off, Random (needs Fog of war) | On (default): a unit type with its own `vision` (in its definition, such as `SCHOOL_UNITS` in src/gen/schooltrees.ts, or the custom content editor's Vision field) sees that many tiles around it; types without one see the standard 2. Off: every unit sees 2 tiles |
 | Turn order | Simultaneous (default), One after another, Real time, Random (one of the three) | One after another: players move in turn and see each move; production and pondering happen at the end of each round. Real time: like simultaneous, but each turn resolves on a timer |
 | Moves at once | On, Off (default), Random | Only with turn-by-turn play (switched off in resolveSetup otherwise); on in the Civilization mode. A move order is carried out as soon as it is given (the unit walks and any battle on the way is fought), without ending the turn. Each unit moves once a turn, as far as its moves allow; a unit still marching toward a far goal sets off at the start of its owner's next turn. Founding, shots, builds and everything else still happen when the turn ends. Off: moves are planned and carried out at End turn, as before |
 | One Power die | On, Off (default), Random | On in the Civilization mode. Every unit has a single die, its Power, rolled both to attack and to defend (the one combat strength of Civilization V). At match start each unit's two dice are blended face by face into the Power die (each face the mean of the matching attack and defense faces, sorted low to high), so a unit keeps about the average of the two; abilities, upgrades and ruins that named either die change the Power die, and the unit cards show one Power die. With Strength battles a unit's strength is the mean of its Power die. Cities keep their wall die. Off: an Attack die and a Defense die, as before |
@@ -219,6 +220,8 @@ Optional (start screen: On / Off / Random, on by default). On, you see only what
 - **unseen** (condition): the ability fires only while no foe can see the unit.
 
 Off plays like the game with no fog: no unexplored land, no hidden units, none of the verbs above.
+
+**Unit vision** (start screen: On / Off / Random, on by default, needs fog): each unit type may set `vision`, the number of tiles around it that it sees, for example `{ id: 'hdnFaeries', name: 'Faeries', ..., vision: 3 }`. A type without one sees the standard radius (2). Sight bonuses (the **sight** verb, realm-wide sight) add on top, and blinding still drops it to its own tile. Off, every unit sees the standard radius whatever its `vision`.
 
 ## Food
 

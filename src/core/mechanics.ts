@@ -23,6 +23,8 @@ export const MECHANIC_RULES: Partial<Record<MechanicId, MechanicRule>> = {
   shootAfterMove: { requires: ['ranged', 'instantMoves'] },
   civCombat: { requires: ['health'] },
   civUnits: { requires: ['civCombat'] },
+  // sight
+  unitVision: { requires: ['fog'] },
   // the knowledge tree
   science: { requires: ['openTree'] },
   civTech: { requires: ['science'] },
