@@ -12,7 +12,7 @@ type Combo = { trigger: Trigger; target: Target; actions: ActionKind[] };
 const UNIT_COMBAT: Combo[] = [
   { trigger: 'enterTile', target: 'self', actions: ['movement', 'shield', 'razeTerrain'] },
   { trigger: 'enterTile', target: 'owner', actions: ['reveal', 'produce'] },
-  { trigger: 'combatStart', target: 'self', actions: ['retreat', 'shield', 'captureInstead', 'reroll', 'swapDice', 'mirror', 'swap', 'phase'] },
+  { trigger: 'combatStart', target: 'self', actions: ['retreat', 'shield', 'captureInstead', 'reroll', 'swapDice', 'trimLowest', 'mirror', 'swap', 'phase'] },
   { trigger: 'combatStart', target: 'enemy', actions: ['removeHighestFace', 'reroll', 'blind'] },
   { trigger: 'combatStart', target: 'owner', actions: ['truce', 'envoy'] },
   { trigger: 'combatWin', target: 'self', actions: ['improveFace', 'movement', 'stealFace', 'razeTerrain', 'heal'] },
@@ -68,9 +68,9 @@ export const COMBOS: Record<Host, Combo[]> = {
 const UNIT_TRIGGERS: Trigger[] = ['passive', 'turnStart', 'enterTile', 'combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
 const ONE_SHOT: Trigger[] = ['buildingBuilt', 'cityFounded', 'cityCaptured'];
 /** Verbs the generator never rolls at random: only hand-made content (the Great Library, custom sets) carries them. */
-export const NEVER_ROLLED: ActionKind[] = ['winMatch', 'shiftFaces', 'rollAura'];
+export const NEVER_ROLLED: ActionKind[] = ['winMatch', 'shiftFaces', 'rollAura', 'trimLowest'];
 /** Verbs that make the unit they touch stronger, and ones that make it weaker: the first never aim at a foe, the second only at one. */
-export const HELPS: ActionKind[] = ['removeLowestFace', 'shrinkDie', 'improveFace', 'addFace', 'growDie', 'shield', 'heal', 'movement', 'explode'];
+export const HELPS: ActionKind[] = ['removeLowestFace', 'trimLowest', 'shrinkDie', 'improveFace', 'addFace', 'growDie', 'shield', 'heal', 'movement', 'explode'];
 export const HURTS: ActionKind[] = ['removeHighestFace', 'crushDie', 'curseFace', 'blind'];
 const STACKING: ActionKind[] = ['addFace', 'improveFace', 'cityRadius', 'cityDefense', 'coastalDefense', 'stealFace', 'growDie', 'shrinkDie'];
 const WATER_ONLY: ActionKind[] = ['carry', 'waterMovement'];
@@ -115,6 +115,7 @@ export function actionValue(a: Action): number {
     case 'coastalDefense': return a.amount;
     case 'reroll': return 1.5;
     case 'swapDice': return 1;
+    case 'trimLowest': return 1.2 * a.amount;
     case 'stealFace': return 2.5;
     case 'curseFace': return 0.6 + 0.3 * a.turns;
     case 'explode': return 1.4;
@@ -313,6 +314,7 @@ export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number
     case 'swapDice': case 'explode': case 'teleport': case 'swap': case 'phase': case 'flood': case 'drain':
     case 'split': case 'sacrifice': case 'plague': case 'ambush': case 'forage': case 'veil': case 'winMatch': return { kind };
     case 'shiftFaces': return { kind, amount: 1 };
+    case 'trimLowest': return { kind, amount: 1 };
   }
 }
 
@@ -429,7 +431,7 @@ export function validateEffect(e: Effect, host: Host, domain?: Domain): string[]
   if (NEEDS_FOE.includes(a.kind) && !COMBAT_TRIGGERS.includes(e.trigger) && e.trigger !== 'cityCaptured') errs.push(`${a.kind} needs a foe`);
   if (a.kind === 'curseFace' && e.target === 'enemy' && !COMBAT_TRIGGERS.includes(e.trigger)) errs.push('a curse needs a foe');
   if (['explode'].includes(a.kind) && e.trigger !== 'passive' && e.trigger !== 'faceRolled') errs.push('explode works on a roll');
-  if (['swap', 'swapDice', 'mirror'].includes(a.kind) && e.trigger !== 'combatStart') errs.push(`${a.kind} must be set before the roll`);
+  if (['swap', 'swapDice', 'mirror', 'trimLowest'].includes(a.kind) && e.trigger !== 'combatStart') errs.push(`${a.kind} must be set before the roll`);
   if (['split', 'sacrifice'].includes(a.kind) && e.trigger !== 'combatLose') errs.push(`${a.kind} happens on a lost fight`);
   if (a.kind === 'teleport' && e.trigger !== 'combatLose' && e.trigger !== 'faceRolled') errs.push('teleport is an escape');
   if ((a.kind === 'teleport' || a.kind === 'split') && e.trigger === 'combatLose' && e.chance > 0.35) errs.push('cheating death is rare');
@@ -683,6 +685,7 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'coastalDefense': return `${tgt}'s walls roll +${a.amount} against attacks from the water`;
     case 'reroll': return a.keep === 'best' ? `${tgt} rolls twice and keeps the better` : `${tgt} rolls twice and keeps the worse`;
     case 'swapDice': return `${tgt} rolls its other die this fight`;
+    case 'trimLowest': return `${tgt} sets aside its ${a.amount === 1 ? 'weakest face' : `${a.amount} weakest faces`} from its Attack and Defense dice for this fight`;
     case 'stealFace': return `${tgt} takes the foe's best ${die(a.die)} face`;
     case 'curseFace': return `${tgt} gets a 1 face on its ${die(a.die)} Die for ${a.turns} turns`;
     case 'explode': return tgt === 'it' ? 'when its highest face comes up, it rolls again and adds' : `${tgt} rolls again and adds`;

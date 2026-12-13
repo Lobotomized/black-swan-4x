@@ -42,11 +42,11 @@ export interface Ctx {
 }
 export interface CombatFlags {
   escaped: Set<number>; pushed: Set<number>; capture: Set<number>;
-  reroll: Map<number, 'best' | 'worst'>; swapDice: Set<number>; mirror: Map<number, number>; extraRoll: Set<number>;
+  reroll: Map<number, 'best' | 'worst'>; swapDice: Set<number>; trim: Map<number, number>; mirror: Map<number, number>; extraRoll: Set<number>;
   swap: Set<number>; phase: Set<number>; flee: Set<number>; teleport: Set<number>; split: Set<number>; sacrifice: Set<number>;
 }
 export function newFlags(): CombatFlags {
-  return { escaped: new Set(), pushed: new Set(), capture: new Set(), reroll: new Map(), swapDice: new Set(), mirror: new Map(), extraRoll: new Set(),
+  return { escaped: new Set(), pushed: new Set(), capture: new Set(), reroll: new Map(), swapDice: new Set(), trim: new Map(), mirror: new Map(), extraRoll: new Set(),
     swap: new Set(), phase: new Set(), flee: new Set(), teleport: new Set(), split: new Set(), sacrifice: new Set() };
 }
 export const UNIT_SCOPE = new Set(['self', 'adjacentFriendly', 'enemy', 'owner']);
@@ -185,6 +185,7 @@ export function applyToUnitDice(state: GameState, u: Unit, a: Action, ctx: Ctx) 
     // dice
     case 'reroll': ctx.combat?.reroll.set(u.id, a.keep); break;
     case 'swapDice': ctx.combat?.swapDice.add(u.id); break;
+    case 'trimLowest': if (ctx.combat) ctx.combat.trim.set(u.id, (ctx.combat.trim.get(u.id) ?? 0) + a.amount); break;
     case 'mirror': ctx.combat?.mirror.set(u.id, a.offset); break;
     case 'explode': ctx.combat?.extraRoll.add(u.id); break;
     case 'stealFace': {

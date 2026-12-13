@@ -6,7 +6,7 @@
 // To change the trees, edit the lists below. A unit: name, its dice, speed, production and Food; `range` and `shot`
 // make it shoot (with Ranged attacks). A building: name, production, and what it gives. A discovery: its tree, level
 // (column), row, research cost, what it comes from (all of them are needed), and what it unlocks or improves.
-import type { BuildingDef, Content, Die, Effect, KnowledgeBonus, KnowledgeDef, SkillTree, UnitTypeDef } from '../core/types';
+import type { BuildingDef, Content, Die, Effect, KnowledgeBonus, KnowledgeDef, SkillTree, Terrain, UnitTypeDef } from '../core/types';
 import { SCIENCE_FACTOR } from '../core/mech/science';
 import type { UnitIcon } from '../core/unitIcons';
 import { describeEffect, namerOf } from './effects';
@@ -34,6 +34,8 @@ export interface SchoolUnit {
   power?: { tree: SchoolTree; amount: number };
   /** when it dies in battle, every face of the dice of the foe that killed it moves by this much */
   lastCurse?: number;
+  /** in a fight on this terrain, its weakest faces (this many) are set aside from its Attack and Defense dice for that fight */
+  homeGround?: { terrain: Terrain; faces: number };
 }
 const schoolIcons: Record<string, UnitIcon> = {
   hdnFaeries: 'faerie', hdnBoar: 'boar', hdnEnt: 'ent', hdnElf: 'elf',
@@ -44,7 +46,7 @@ const schoolIcons: Record<string, UnitIcon> = {
 export const SCHOOL_UNITS: SchoolUnit[] = [
   // Nature
   { id: 'hdnFaeries', name: 'Faeries', flying: true, attack: [0, 2,  4], defense: [0, 2], mv: 5, cost: 6, food: 1 },
-  { id: 'hdnBoar', name: 'Wild Boar',  attack: [3,4,5,6], defense: [3,4,5,6], mv: 3, cost: 6, food: 3 },
+  { id: 'hdnBoar', name: 'Wild Boar',  attack: [3,4,5,6], defense: [3,4,5,6], mv: 3, cost: 6, food: 3, homeGround: { terrain: 'forest', faces: 1 } },
   { id: 'hdnEnt', name: 'Ent', attack: [6, 8, 10], defense: [8, 10], mv: 1, cost: 18, food: 3 },
   { id: 'hdnElf', name: 'Elf', attack: [2, 3, 4], defense: [2, 3, 4], mv: 3, cost: 12, food: 1, range: 3, vision:5, shot: [3, 4, 5, 6] },
   // Death
@@ -144,18 +146,30 @@ const die = (faces: number[]): Die => faces.map(value => ({ value }));
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / Math.max(1, xs.length);
 const TREE_NAME: Record<SchoolTree, string> = { holy: 'Holy', death: 'Death', nature: 'Nature' };
 
-/** Shared by new matches and older Schools saves, which embed the unit and discovery separately. */
-export function syncSchoolRollAuras(c: Content): void {
+const TERRAIN_WORD: Record<Terrain, string> = { plains: 'on the plains', forest: 'in a forest', hills: 'on the hills', mountains: 'in the mountains', desert: 'in the desert', water: 'on the water' };
+/** Shared by new matches and older Schools saves, which embed the unit and discovery separately: the abilities added after those saves (Blessing, home ground). */
+export function syncSchoolAbilities(c: Content): void {
   for (const spec of SCHOOL_UNITS) {
     const unit = c.units[spec.id];
-    if (!spec.rollAura || !unit) continue;
-    const id = `hdnRollAura${spec.rollAura}`;
-    const effect = c.effects[id] ??= {
-      id, name: 'Blessing', trigger: 'passive', target: 'adjacentFriendly', conditions: [], chance: 1, cost: 1,
-      action: { kind: 'rollAura', amount: spec.rollAura }, text: '',
-    };
-    effect.text = describeEffect(effect, namerOf(c));
-    if (!unit.effects.includes(id)) unit.effects.push(id);
+    if ((!spec.rollAura && !spec.homeGround) || !unit) continue;
+    if (spec.rollAura) {
+      const id = `hdnRollAura${spec.rollAura}`;
+      const effect = c.effects[id] ??= {
+        id, name: 'Blessing', trigger: 'passive', target: 'adjacentFriendly', conditions: [], chance: 1, cost: 1,
+        action: { kind: 'rollAura', amount: spec.rollAura }, text: '',
+      };
+      effect.text = describeEffect(effect, namerOf(c));
+      if (!unit.effects.includes(id)) unit.effects.push(id);
+    }
+    if (spec.homeGround) {
+      const { terrain, faces } = spec.homeGround, id = `hdnHome_${terrain}${faces}`;
+      const face = faces === 1 ? `its weakest face (the ${Math.min(...spec.attack)})` : `its ${faces} weakest faces`;
+      c.effects[id] = {
+        id, name: 'Home Ground', trigger: 'combatStart', target: 'self', conditions: [{ kind: 'terrain', terrain }], chance: 1, cost: 1.2 * faces,
+        action: { kind: 'trimLowest', amount: faces }, text: `Fighting ${TERRAIN_WORD[terrain]}, it loses ${face} from its Attack and Defense dice for that fight.`,
+      };
+      if (!unit.effects.includes(id)) unit.effects.push(id);
+    }
     const skill = SCHOOL_SKILLS.find(s => s.unit === unit.id);
     if (skill && c.knowledge[skill.id]) {
       c.knowledge[skill.id].text = [skill.text, ...unit.effects.map(e => c.effects[e]?.text)].filter(Boolean).join(' ');
@@ -237,6 +251,6 @@ export function applySchoolTrees(c0: Content): Content {
       ...((s.from?.length ?? 0) > 1 ? { needsAll: true } : {}), ...(bonuses.length ? { bonuses } : {}),
     };
   }
-  syncSchoolRollAuras(c);
+  syncSchoolAbilities(c);
   return c;
 }

@@ -102,6 +102,7 @@ export type Action =
   // ---- dice
   | { kind: 'reroll'; keep: 'best' | 'worst' } // self: reroll, keep the better; enemy: the foe rerolls, keeps the worse
   | { kind: 'swapDice' } // this fight it rolls its other die
+  | { kind: 'trimLowest'; amount: number } // this fight only: its lowest faces (this many) are set aside from the die it rolls
   | { kind: 'stealFace'; die: DieKind } // takes the foe's best face onto its own die
   | { kind: 'curseFace'; die: DieKind; turns: number } // adds a 1 face to the target's die (0 turns = for good)
   | { kind: 'explode' } // a top-face roll rolls again and adds

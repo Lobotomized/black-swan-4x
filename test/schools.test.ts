@@ -56,6 +56,32 @@ describe('Holy, Death and Nature', () => {
     learn(s, 0, 'Priest');
     expect(unitCard(viewFor(s, 0), 'hdnPriest')).toContain(text);
   });
+  it('Wild Boars lose their weakest face in a forest fight, and say so in the tree and unit card', () => {
+    const s = game(18);
+    const e = s.content.units.hdnBoar.effects.map(id => s.content.effects[id]).find(fx => fx.action.kind === 'trimLowest')!;
+    expect(validateEffect(e, 'unit')).toEqual([]);
+    expect(e.text).toContain('in a forest');
+    const node = () => viewFor(s, 0).lanes.flatMap(l => l.atlas ?? []).find(n => n.id === 'hdnBoarK')!;
+    expect(node().text).toContain(e.text);
+    // an older save without it gets it back, once
+    s.content.units.hdnBoar.effects = [];
+    restoreSchoolPrerequisites(s); restoreSchoolPrerequisites(s);
+    expect(s.content.units.hdnBoar.effects).toEqual([e.id]);
+    learn(s, 0, 'Boars');
+    expect(unitCard(viewFor(s, 0), 'hdnBoar')).toContain(e.text);
+    // the roll: never the 3 in a forest, the die itself untouched
+    const forest = s.terrain.findIndex((t, i) => t === 'forest' && !unitAt(s, i));
+    const boar = spawnUnit(s, 0, 'hdnBoar', forest);
+    const rolls = new Set<number>();
+    for (let i = 0; i < 80; i++) {
+      const flags = newFlags();
+      fire(s, 'combatStart', { player: 0, unit: boar, combat: flags, depth: 0 });
+      for (const kind of ['attack', 'defense'] as const) { const r = combatRoll(s, boar, kind, flags); rolls.add(r.face.value); expect(boar[kind][r.index].value).toBe(r.face.value); }
+    }
+    expect([...rolls].sort()).toEqual([4, 5, 6]);
+    expect(faces(boar.attack)).toEqual([3, 4, 5, 6]);
+    expect(faces(boar.defense)).toEqual([3, 4, 5, 6]);
+  });
   it('uses current adjacent friendly auras for each unit die without stacking or changing faces', () => {
     const s = game(18), tile = citiesOf(s, 0)[0].tile, grid = gridOf(s);
     const [a, b] = grid.neighbors(tile);
