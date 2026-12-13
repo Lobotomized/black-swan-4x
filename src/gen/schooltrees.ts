@@ -44,6 +44,8 @@ const schoolIcons: Record<string, UnitIcon> = {
 export const SCHOOL_UNITS: SchoolUnit[] = [
   // Nature
   { id: 'hdnFaeries', name: 'Faeries', flying: true, attack: [0, 2,  4], defense: [0, 2], mv: 5, cost: 6, food: 1 },
+  { id: 'hdnBoar', name: 'Wild Boar',  attack: [3,4,5,6], defense: [3,4,5,6], mv: 3, cost: 6, food: 3 },
+
   { id: 'hdnEnt', name: 'Ent', attack: [6, 8, 10], defense: [8, 10], mv: 1, cost: 18, food: 3 },
   { id: 'hdnElf', name: 'Elf', attack: [2, 3, 4], defense: [2, 3, 4], mv: 3, cost: 12, food: 1, range: 3, vision:5, shot: [3, 4, 5, 6] },
   // Death
@@ -108,6 +110,8 @@ export const SCHOOL_SKILLS: SchoolSkill[] = [
   { id: 'hdnNatureProvides', name: 'Nature Provides', tree: 'nature', level: 1, row: 0, cost: 20, bonuses: [{ target: 'perCity', food: 1, text: 'Each city: +1 Food.' }], text: '+1 Food from every city.' },
   { id: 'hdnLivingWallK', name: 'Living Wall', tree: 'nature', level: 1, row: 1, cost: 20, building: 'hdnLivingWall', bonuses: [{ target: 'building', name: 'Living Wall', raise: 1, text: 'Each city with a Living Wall: +1 on every face of its defence die.' }], text: 'Lets your cities build the Living Wall: +1 on every face of the city\'s defence die.' },
   { id: 'hdnFaeriesK', name: 'Faeries', tree: 'nature', level: 1, row: 2, cost: 20, unit: 'hdnFaeries', text: 'Lets your cities train Faeries.' },
+  { id: 'hdnBoarK', name: 'Boars', tree: 'nature', level: 1, row: 4, cost: 20, unit: 'hdnBoar', text: 'Lets your cities train Wild Boars.' },
+
   { id: 'hdnWeeds', name: 'Weeds Everywhere', tree: 'nature', level: 2, row: 0, cost: 32, from: ['hdnNatureProvides', 'hdnLivingWallK'], bonuses: [{ target: 'perCity', raise: 1, text: 'Each city: +1 on every face of its defence die.' }], text: '+1 on every face of every city\'s defence die.' },
   { id: 'hdnMoonwellK', name: 'Moonwell', tree: 'nature', level: 2, row: 2, cost: 20, from: ['hdnFaeriesK'], building: 'hdnMoonwell', text: 'Lets your cities build the Moonwell: +3 Nature a turn.' },
   { id: 'hdnNatureIsAbundant', name: 'Nature Is Abundant', tree: 'nature', level: 3, row: 2, cost: 20, from: ['hdnMoonwellK'],bonuses: [{ target: 'perCity', food: 1, text: 'Each city: +1 Food.' }], text: '+1 Food from every city.'   },  
