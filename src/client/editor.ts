@@ -90,6 +90,8 @@ const field = (label: string, inner: string, wide = false) => `<label class="ed-
 const txt = (label: string, path: (string | number)[], wide = false) => field(label, `<input class="ink" data-path="${P(path)}" data-type="str" value="${esc(String(getAt(path) ?? ''))}" />`, wide);
 const area = (label: string, path: (string | number)[]) => field(label, `<textarea class="ink" rows="3" data-path="${P(path)}" data-type="str">${esc(String(getAt(path) ?? ''))}</textarea>`, true);
 const num = (label: string, path: (string | number)[], step = 1) => field(label, `<input class="ink" type="number" step="${step}" data-path="${P(path)}" data-type="num" value="${esc(String(getAt(path) ?? 0))}" />`);
+/** A number that may be left empty (empty: the default applies). */
+const optNum = (label: string, path: (string | number)[], placeholder: string) => field(label, `<input class="ink" type="number" step="1" min="0" data-path="${P(path)}" data-type="optnum" placeholder="${esc(placeholder)}" value="${esc(String(getAt(path) ?? ''))}" />`);
 const chk = (label: string, path: (string | number)[]) => `<label class="ed-check"><input type="checkbox" data-path="${P(path)}" data-type="bool" ${getAt(path) ? 'checked' : ''} /> ${label}</label>`;
 const opts = (list: (string | [string, string])[], now: unknown) => list.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(now ?? '') === v ? 'selected' : ''}>${esc(l)}</option>`; }).join('');
 const pick = (label: string, path: (string | number)[], list: (string | [string, string])[], rerender = false, type = 'str') => field(label, `<select class="ink" data-path="${P(path)}" data-type="${type}" ${rerender ? 'data-rerender="1"' : ''}>${opts(list, getAt(path))}</select>`);
@@ -276,7 +278,7 @@ function formFor(t: ListTab, id: string): string {
       ], true, 'opt')}</div>
       ${u.icon ? '<div class="setting-help">Three example rolls. Each match seed draws its own version of this motif.</div>' : ''}
       <div class="ed-grid">${txt('Name', ['units', id, 'name'])}${num('Tier', ['units', id, 'tier'])}${pick('Domain', ['units', id, 'domain'], ['land', 'water', 'amphibious'], true)}${u.domain === 'amphibious' ? pick('At home on', ['units', id, 'home'], [['', '(either)'], 'land', 'water'], false, 'opt') : ''}
-      ${num('Movement', ['units', id, 'movement'])}${num('Cost (production)', ['units', id, 'cost'])}${num('Food eaten', ['units', id, 'food'])}${num('Ponder power', ['units', id, 'ponderPower'])}</div>
+      ${num('Movement', ['units', id, 'movement'])}${num('Cost (production)', ['units', id, 'cost'])}${num('Food eaten', ['units', id, 'food'])}${num('Ponder power', ['units', id, 'ponderPower'])}${optNum('Vision (tiles)', ['units', id, 'vision'], 'standard (2)')}</div>
       <div class="chips tight">${chk('Flying (land and water)', ['units', id, 'flying'])}${chk('Can found cities', ['units', id, 'canFound'])}${chk('Support unit', ['units', id, 'support'])}${chk('Monster', ['units', id, 'monster'])}</div>
       ${field('Tags (comma separated)', `<input class="ink" data-path="${P(['units', id, 'tags'])}" data-type="csv" value="${esc(u.tags.join(', '))}" />`, true)}
       ${dieEditor(id, 'attack')}${dieEditor(id, 'defense')}
@@ -512,6 +514,7 @@ function wire() {
       const eid = effectOfPath(path), before = eid ? effectText(C(), C().effects[eid]) : '';
       let v: unknown = (inp as HTMLInputElement).value;
       if (type === 'num') { const n = Number(v); if (!Number.isFinite(n) || v === '') return; v = n; }
+      if (type === 'optnum') { const n = Number(v); if (v === '') v = undefined; else if (!Number.isFinite(n) || n < 0) return; else v = Math.round(n); }
       if (type === 'bool') v = (inp as HTMLInputElement).checked;
       if (type === 'csv') v = String(v).split(',').map(x => x.trim()).filter(Boolean);
       if (type === 'opt' && v === '') v = undefined;

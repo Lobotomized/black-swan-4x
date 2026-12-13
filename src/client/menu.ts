@@ -194,6 +194,7 @@ export function showMenu() {
         <input class="ink" id="m-seed" placeholder="random" inputmode="numeric" value="${esc(seedVal)}" /></div>
       ${toggleRow('twoWorlds')}
       ${toggleRow('fog')}
+      ${toggleRow('unitVision')}
     </section>
     ${skillTreesSection()}
     <section class="menu-sec"><h2>Cities</h2>${toggleRow('population')}${toggleRow('civGrowth')}${toggleRow('civFood')}${toggleRow('borderGrowth')}${toggleRow('production')}${toggleRow('works')}${toggleRow('workers')}${toggleRow('builderCharges')}${toggleRow('neighbourhood')}${toggleRow('districts')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civ6Governments')}${toggleRow('civics')}${toggleRow('characters')}${toggleRow('gold')}${toggleRow('civUpkeep')}${toggles.civUpkeep !== false ? dependent('civUpkeep', settingRow('freeUnits')) : ''}${toggleRow('civDeficit')}${toggleRow('housing')}${toggleRow('amenities')}${toggleRow('loyalty')}${toggleRow('governors')}${toggleRow('ages')}${toggleRow('happiness')}${toggleRow('tradeRoutes')}${toggleRow('traderRoads')}${toggleRow('greatPeople')}${toggleRow('religion')}${toggleRow('theology')}</section>

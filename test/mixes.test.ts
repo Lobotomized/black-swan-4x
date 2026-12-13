@@ -44,6 +44,8 @@ const QUIET = new Set<MechanicId>([
   'realtime', 'instantMoves', 'shootAfterMove', 'openTree',
   'civCombat', 'civ6Combat', 'terrainDefense', 'flanking', 'promotions',
   'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'civDeficit', 'builderCharges', 'grievances', 'emergencies', 'corps', 'diceClassBonus',
+  // Unit vision only matters for unit types that set a vision of their own; the generated roster sets none
+  'unitVision',
 ]);
 
 describe('every option on its own', () => {

@@ -1,5 +1,5 @@
 import { CIV_ERAS } from '../gen/themes';
-import { unitSight, isBlind } from './base/sight';
+import { unitSight, isBlind, sightRadius } from './base/sight';
 import { breachOf } from './mech/siege';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyOn, RELIGIOUS, religiousBuyProblem, isReligious, religiousChoices, religiousKind, chargesOf, zealOf, needsSite, wonderSites, tileWondersOn, traderRoadsOn, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
@@ -561,7 +561,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     }
     if (mine) {
       const d = c.units[u.type];
-      vu.sightRadius = isBlind(state, u) ? 0 : state.settings.vision + unitSight(state, u);
+      vu.sightRadius = sightRadius(state, u);
       if (cityOnly(state, u)) vu.breach = breachOf(state, u);
       if (d.canFound) {
         const why = !standsFree(state, u) ? 'Aboard a ship: step onto land first.' : foundSiteProblem(state, u.tile, pid);
