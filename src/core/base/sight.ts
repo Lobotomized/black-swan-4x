@@ -26,11 +26,12 @@ export function citySight(state: GameState, c: City): number {
 }
 /** Is Unit vision in play? On: a unit type's own `vision` sets how far it sees. Needs fog of war. */
 export const unitVisionOn = (state: GameState) => mechanicOn(state, 'unitVision');
+/** How many tiles around it a kind of unit sees before bonuses: its own vision (Unit vision on) or the standard radius. */
+export const unitTypeVision = (state: GameState, typeId: string): number => Math.max(0, (unitVisionOn(state) ? state.content.units[typeId]?.vision : undefined) ?? state.settings.vision);
 /** Fog of war: how many tiles around it this unit sees (its type's own vision or the standard radius, plus its sight bonuses; 0 while blinded). */
 export function sightRadius(state: GameState, u: Unit): number {
   if (isBlind(state, u)) return 0;
-  const own = unitVisionOn(state) ? state.content.units[u.type]?.vision : undefined;
-  return Math.max(0, own ?? state.settings.vision) + unitSight(state, u);
+  return unitTypeVision(state, u.type) + unitSight(state, u);
 }
 export const isBlind = (state: GameState, u: Unit) => fogOn(state) && (u.blindUntil ?? 0) > state.turn;
 export const isVeiled = (state: GameState, u: Unit) => fogOn(state) && passives(state, u.type, 'veil').length > 0;
