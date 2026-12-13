@@ -43,11 +43,11 @@ const schoolIcons: Record<string, UnitIcon> = {
 };
 export const SCHOOL_UNITS: SchoolUnit[] = [
   // Nature
-  { id: 'hdnFaeries', name: 'Faeries', flying: true, attack: [0, 2, 2, 4], defense: [0, 2], mv: 5, cost: 6, food: 1, vision:5 },
+  { id: 'hdnFaeries', name: 'Faeries', flying: true, attack: [0, 2,  4], defense: [0, 2], mv: 5, cost: 6, food: 1 },
   { id: 'hdnEnt', name: 'Ent', attack: [6, 8, 10], defense: [8, 10], mv: 1, cost: 18, food: 3 },
-  { id: 'hdnElf', name: 'Elf', attack: [2, 3, 4], defense: [2, 3, 4], mv: 3, cost: 12, food: 1, range: 3, shot: [3, 4, 5, 6] },
+  { id: 'hdnElf', name: 'Elf', attack: [2, 3, 4], defense: [2, 3, 4], mv: 3, cost: 12, food: 1, range: 3, vision:5, shot: [3, 4, 5, 6] },
   // Death
-  { id: 'hdnSkeleton', name: 'Skeleton', attack: [1, 2, 3, 4,5], defense: [1, 2, 3, 4,5], mv: 2, cost: 4, food: 0, vision:1 },
+  { id: 'hdnSkeleton', name: 'Skeleton', attack: [1, 2, 3, 4,5], defense: [1, 2, 3, 4, 5], mv: 2, cost: 4, food: 0, vision:1 },
   { id: 'hdnSkelArcher', name: 'Skeleton Archer', attack: [1, 2, 3, 4,5], defense: [1, 2, 3, 4,5], mv: 1, cost: 4, food: 1, range: 2, shot: [1, 2, 3, 4,5], vision:0 },
   { id: 'hdnPlague', name: 'Plague Doctor', attack: [3, 4, 5, 6], defense: [3, 4, 5, 6], mv: 2, cost: 10, food: 2, lastCurse: -2 },
   { id: 'hdnCerberos', name: 'Cerberos', attack: [5, 5, 5, 4, 3, 10], defense: [5, 6, 7, 8], mv: 3, cost: 12, food: 3 },
