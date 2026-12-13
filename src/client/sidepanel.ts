@@ -301,6 +301,7 @@ export function cityPanel(c: ViewCity): string {
   if (c.faith !== undefined || c.pull) h += `<p class="small">☼ ${c.faith !== undefined ? `Follows the religion of ${esc(v.players[c.faith]?.name ?? 'a realm')}${c.holy ? ' (its holy city)' : ''}.` : 'Follows no religion.'}${c.pull ? ` ${esc(v.players[c.pull.by]?.name ?? 'A realm')}'s religion pulls on it: ${c.pull.points}/${c.pull.need}.` : ''}</p>`;
   if (c.routes?.length) h += `<h3>Trade routes</h3>` + c.routes.map(r => `<p class="small">⇄ ${r.out ? `To ${esc(r.to)}` : `From ${esc(r.from)}`}${r.abroad ? ' (abroad)' : ''}: ${r.amount ? `+${r.amount} ${r.gives}${r.out ? '' : ' here'}` : `+production in ${esc(r.to)}`} a turn, ${r.left} ${r.left === 1 ? 'turn' : 'turns'} left</p>`).join('');
   h += `<h3>Production · ${c.production}/turn</h3>`;
+  if (c.stone) h += `<p class="muted">Stone in its land: +${c.stone * (v.stoneProduction ?? 1)} production (${c.stone} ${c.stone === 1 ? 'stone' : 'stones'}).</p>`;
   if (c.amp) h += `<p class="muted">${c.amp.base} production × ${c.amp.total}% amplifier${c.amp.parts.length ? ` (100%${c.amp.parts.map(x => ` ${x.amount < 0 ? '−' : '+'}${Math.abs(x.amount)}% ${esc(x.label)}`).join(',')})` : ''}</p>`;
   const queue = ui.buildQueues.get(c.id) ?? c.buildQueue ?? [];
   h += '<p class="muted">Start now chooses what receives production this turn. Add to Queue keeps the current project and its progress.</p>';

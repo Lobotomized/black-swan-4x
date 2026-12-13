@@ -28,8 +28,8 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 'schools', name: 'Holy, Death and Nature',
-    blurb: 'The Starter game with the knowledge tree taken away: three hand-made trees instead, Holy, Death and Nature, each researched with its own power on the visible tree. Cities make none of it and defend with a 3-4-5-6 die; any city can build the Schools of Holy, Death and Nature from the start (each +2 of its own power) and the Settler. Every realm starts with a single settler and founds its capital itself. Turn by turn with moves at once, Food and fog of war, simple dice battles with ranged attacks, and Conquest the way to win.',
-    mechanics: { ranged: true, sequential: true,shootAfterMove:true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true, settlerStart: true },
+    blurb: 'The Starter game with the knowledge tree taken away: three hand-made trees instead, Holy, Death and Nature, each researched with its own power on the visible tree. Cities make none of it and defend with a 3-4-5-6 die; any city can build the Schools of Holy, Death and Nature from the start (each +2 of its own power) and the Settler. Every realm starts with a single settler and founds its capital itself. Stone on the map (+1 production to the city whose land holds it). Turn by turn with moves at once, Food and fog of war, simple dice battles with ranged attacks, and Conquest the way to win.',
+    mechanics: { ranged: true, sequential: true,shootAfterMove:true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true, settlerStart: true, stone: true },
     settings: { mapSize: 1, food:2, foodPerCity: 0, foodPerDeposit: 2 },
     tree: 'schools',
   },
