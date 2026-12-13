@@ -245,6 +245,8 @@ export function knowledgeDoes(v: PlayerView, kid: string): { text: string; card?
   if (w) out.push({ text: `Lets your cities raise a ${w.name} on ${w.terrains.join(' or ')} in their land.`, card: `work:${w.id}` });
   if (r) out.push({ text: `${r.name} deposits now show on the map. Your cities gather from the ones in their land.`, card: `res:${r.id}` });
   for (const e of k.unlocks.effects ?? []) if (v.effects[e]) out.push({ text: v.effects[e].text });
+  // tech bonuses (hand-made trees): what it improves besides its unlocks
+  for (const t of k.bonuses ?? []) out.push({ text: t });
   // abilities elsewhere whose text this discovery made readable
   for (const e of Object.values(v.effects)) {
     if (!e.gatedBy.includes(kid)) continue;

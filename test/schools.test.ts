@@ -373,3 +373,19 @@ describe('Holy, Death and Nature', () => {
     expect(Object.values(s.cities).some(c => c.buildings.some(b => s.content.buildings[b].basic))).toBe(true);
   }, 60000);
 });
+
+describe('Holy, Death and Nature: research results say what bonus skills do', () => {
+  it('a learned bonus skill (Necromancy and the rest) names its bonus, not "does nothing by itself"', async () => {
+    const { knowledgeDoes } = await import('../src/client/cards');
+    const s = game(23);
+    for (const sk of SCHOOL_SKILLS.filter(x => x.bonuses?.length)) {
+      const def = s.content.knowledge[sk.id];
+      if (!def.bonuses?.length) continue; // a bonus its tree could not resolve gives nothing to say
+      learn(s, 0, sk.name);
+      const k = viewFor(s, 0).knowledge.find(x => x.id === sk.id)!;
+      expect(knowledgeDoes(viewFor(s, 0), k.id).map(d => d.text)).toEqual(expect.arrayContaining(def.bonuses.map(b => b.text)));
+    }
+    learn(s, 0, 'Necromancy');
+    expect(knowledgeDoes(viewFor(s, 0), 'hdnNecromancy')[0].text).toBe('Each city: +1 Death a turn.');
+  });
+});

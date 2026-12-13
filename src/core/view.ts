@@ -187,6 +187,8 @@ export interface ViewKnowledge {
   rewardUnitName?: string;
   id: string; name: string; kind: string; text: string; tier: number;
   unlocks: { unit?: string; building?: string; resource?: string; effects?: string[]; work?: string };
+  /** Tech bonuses (hand-made trees): what learning it improves besides its unlocks, one line each */
+  bonuses?: string[];
   from: Topic; fromLabel: string; turn: number;
   /** the tree it belongs to (Knowledge, Culture or Magic) */
   lane: Lane;
@@ -798,6 +800,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     return {
       id: k, name: d.name, kind: d.kind, text: effects.length || d.kind !== 'bonus' ? d.text : '', tier: d.tier,
       ...(d.repeatableUnit ? { rewardUnitName: c.units[d.repeatableUnit].name } : {}),
+      ...(d.bonuses?.length ? { bonuses: d.bonuses.map(b => b.text) } : {}),
       unlocks: { ...d.unlocks, effects }, from: f.from, fromLabel: topicLabel(state, f.from), turn: f.turn, lane: laneOf(d),
     };
   });
