@@ -1,5 +1,5 @@
 // The core game: combat. Split from engine.ts; engine.ts re-exports everything.
-import { type CombatFlags, dieKind, dieOfKind, fire, newFlags } from '../base/effects';
+import { type CombatFlags, checkCondition, dieKind, dieOfKind, fire, newFlags } from '../base/effects';
 import { cargoOf, dieMean, event, gridOf, terrainOk, unitAt } from '../base/helpers';
 import { seeFace } from '../base/knowledge';
 import { bounce, placeOk, pushAway } from '../base/placement';
@@ -72,6 +72,15 @@ export function fightFaces(die: Die, n = 0): number[] {
   if (n <= 0) return all;
   const drop = new Set([...all].sort((x, y) => die[x].value - die[y].value || x - y).slice(0, Math.max(0, Math.min(n, die.length - 2))));
   return all.filter(i => !drop.has(i));
+}
+/** Where it stands now: the faces its own fight-start abilities would set aside in a fight here (a Wild Boar in a forest), and the abilities' names. */
+export function trimHere(state: GameState, u: Unit): { faces: number; names: string[] } | undefined {
+  if (u.carriedBy !== undefined) return undefined;
+  const ctx = { player: u.owner, unit: u, depth: 0 };
+  const fx = state.content.units[u.type].effects.map(id => state.content.effects[id])
+    .filter(e => e && e.trigger === 'combatStart' && e.target === 'self' && e.chance >= 1 && e.action.kind === 'trimLowest' && e.conditions.every(c => checkCondition(state, ctx, c)));
+  const faces = fx.reduce((n, e) => n + (e.action.kind === 'trimLowest' ? e.action.amount : 0), 0);
+  return faces > 0 ? { faces, names: [...new Set(fx.map(e => e.name))] } : undefined;
 }
 const fightDie = (die: Die, u: Unit, flags: CombatFlags): Die => fightFaces(die, flags.trim.get(u.id)).map(i => die[i]);
 /** One combatant's roll with this fight's modifiers: swapped dice, set-aside faces, rerolls, exploding top faces. */

@@ -34,6 +34,7 @@ import { STONE_PRODUCTION, stoneOn, stonesIn } from './mech/stone';
 import { MAP_RESOURCES, mapResourceEach, mapResourceGives, mapResourceOn, resourceTiles } from './mech/mapResources';
 
 import { FLYING_DESCRIPTION } from './types';
+import { fightFaces, trimHere } from './base/combat';
 import { DEPOSIT_YIELD } from './base/yields';
 import { rollAuraStrength } from './base/world';
 import { GENERAL_RADIUS, GENERAL_BONUS } from './mech/generals';
@@ -102,6 +103,8 @@ export interface ViewUnit {
   guards?: number; guarded?: boolean;
   /** health battles only */
   hp?: number; maxHp?: number; /** Fortifying: rounds dug in */ fortified?: number; /** Great Generals: a general rides with it */ general?: boolean; /** Promotions: experience, the next promotion's mark, those taken, and those it could take now (yours) */ xp?: number; nextXp?: number; promos?: string[]; promoChoices?: { id: string; name: string; text: string }[];
+  /** On its home ground (a Wild Boar in a forest): the places of the faces it sets aside in a fight here, and why */
+  homeGround?: { attack: number[]; defense: number[]; why: string };
   canFoundHere?: boolean; /** Why it can't found a city here now, if it can't */ foundBlocked?: string; carrySpace?: number;
   /** Ranged attacks: how far it shoots, and (yours) the tiles it can shoot at now */
   range?: number; targets?: number[];
@@ -569,6 +572,12 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       ...(mine && state.spentNow?.[u.id] !== undefined ? { movesLeft: movesLeftNow(state, u) } : {}),
       ...(mine && u.type === 'hdnNecromancer' ? { raiseTargets: raiseTargets(state, u) } : {}),
     };
+    const trim = trimHere(state, u);
+    if (trim) {
+      const aside = (d: Face[]) => { const keep = fightFaces(d, trim.faces); return d.map((_, i) => i).filter(i => !keep.includes(i)); };
+      const where = (state.land ? LAND_NAMES[state.land[u.tile]] : state.terrain[u.tile])?.toLowerCase();
+      vu.homeGround = { attack: aside(u.attack), defense: aside(u.defense), why: `${trim.names.join(', ')}${where ? ` (${where})` : ''}` };
+    }
     if (civiliansOn(state)) { if (isGuarded(state, u)) vu.guarded = true; const g = guardedBy(state, u); if (g && (mine || everything || unitSeenBy(state, g, pid, vis))) vu.guards = g.id; }
     if (healthOn(state)) { vu.hp = unitHp(state, u); vu.maxHp = maxHp(state, u); }
     if (u.fortified && fortifyingOn(state)) vu.fortified = u.fortified;

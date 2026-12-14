@@ -11,9 +11,14 @@ export const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<
 export function effectText(v: PlayerView, id?: string) { return id && v.effects[id] ? v.effects[id].text : ''; }
 
 /** One die as a row of faces. `base` (own units) marks faces an upgrade changed. */
-export function diceRow(v: PlayerView, faces: (ViewFace | null)[], base?: ViewFace[], why?: string): string {
+export function diceRow(v: PlayerView, faces: (ViewFace | null)[], base?: ViewFace[], why?: string, aside?: { faces: number[]; why: string }): string {
   return `<div class="dice">${faces.map((f, i) => {
     const temp = f?.until !== undefined;
+    if (aside?.faces.includes(i)) {
+      // on its home ground: this face is set aside in a fight here
+      const tip = `${f ? `Face ${f.value}` : 'A face'}: set aside in a fight here, by ${aside.why}. It comes back elsewhere.`;
+      return `<span class="face aside" data-tip="${esc(tip)}" tabindex="0" aria-label="${esc(tip)}">${faceSVG(f, f?.effect ? v.effects[f.effect]?.kind : undefined)}</span>`;
+    }
     const changed = !temp && !!base && !!f && (i >= base.length || base[i].value !== f.value);
     const eff = f?.effect ? v.effects[f.effect] : undefined;
     const tip = [eff ? `${eff.name ? `${eff.name}: ` : ''}${eff.text}` : '', temp ? `Cursed face: gone at the start of turn ${f!.until}` : '', changed ? `Upgraded${why ? ' by ' + why : ''}${i < (base?.length ?? 0) ? ` (was ${base![i].value})` : ' (new face)'}` : ''].filter(Boolean).join(' · ');
@@ -147,9 +152,17 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
   if (unit?.general) h += `<p class="stats"><b>✠ A Great General rides with it:</b> your units within 2 tiles fight 15% stronger.</p>`;
   if (unit?.fortified) h += `<p class="stats">Fortified: defends ${25 * unit.fortified}% stronger.</p>`;
   if (unit?.penalty) h += `<p class="warn">Out of its element here: −${unit.penalty} on every face.</p>`;
+  // On its home ground (a Wild Boar in a forest): the faces it sets aside in a fight here are struck out, and the die says it is upgraded
+  const home = unit?.homeGround;
+  const homeTag = (d: (ViewFace | null)[], aside: number[]) => {
+    if (!home || !aside.length) return '';
+    const left = d.filter((_, i) => !aside.includes(i));
+    return ` <span class="home-up" title="${esc(`Upgraded here by ${home.why}`)}">▲ upgraded here${left.every(f => f) ? `: rolls ${left.map(f => f!.value).join('-')}` : ''}</span>`;
+  };
+  const aside = (faces: number[]) => (home && faces.length ? { faces, why: home.why } : undefined);
   // One Power die: one die, rolled to attack and to defend
-  if (v.mechanics.onePower) h += `<h3>Power die <span class="dsz">${attack.length} faces</span></h3>${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp)}`;
-  else h += `<h3>Attack die <span class="dsz">${attack.length} faces</span></h3>${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp)}<h3>Defense die <span class="dsz">${defense.length} faces</span></h3>${diceRow(v, defense, mine ? t.base?.defense : undefined, lastUp)}${t.shot ? `<h3>Ranged die <span class="dsz">${t.shot.length} faces</span></h3>${diceRow(v, t.shot, undefined, lastUp)}` : ''}`;
+  if (v.mechanics.onePower) h += `<h3>Power die <span class="dsz">${attack.length} faces</span>${homeTag(attack, home?.attack ?? [])}</h3>${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp, aside(home?.attack ?? []))}`;
+  else h += `<h3>Attack die <span class="dsz">${attack.length} faces</span>${homeTag(attack, home?.attack ?? [])}</h3>${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp, aside(home?.attack ?? []))}<h3>Defense die <span class="dsz">${defense.length} faces</span>${homeTag(defense, home?.defense ?? [])}</h3>${diceRow(v, defense, mine ? t.base?.defense : undefined, lastUp, aside(home?.defense ?? []))}${t.shot ? `<h3>Ranged die <span class="dsz">${t.shot.length} faces</span></h3>${diceRow(v, t.shot, undefined, lastUp)}` : ''}`;
   const faceEffects = [...attack, ...defense].filter(f => f?.effect).map(f => f!.effect!);
   const abil = [...t.effects, ...new Set(faceEffects)].filter(e => v.effects[e]);
   if (abil.length) h += `<h3>Abilities</h3><ul class="abilities">${abil.map(e => `<li>${esc(effectText(v, e))}${v.effects[e].gatedBy.length ? ` <span class="gate">revealed by ${esc(v.effects[e].gatedBy.map(k => v.knowledge.find(x => x.id === k)?.name ?? '').filter(Boolean).join(', '))}</span>` : ''}</li>`).join('')}</ul>`;

@@ -81,6 +81,15 @@ describe('Holy, Death and Nature', () => {
     expect([...rolls].sort()).toEqual([4, 5, 6]);
     expect(faces(boar.attack)).toEqual([3, 4, 5, 6]);
     expect(faces(boar.defense)).toEqual([3, 4, 5, 6]);
+    // its die says so while it stands there, and only there
+    const seen = () => viewFor(s, 0).units.find(u => u.id === boar.id)!;
+    expect(seen().homeGround).toEqual({ attack: [0], defense: [0], why: 'Home Ground (forest)' });
+    const card = unitCard(viewFor(s, 0), 'hdnBoar', seen());
+    expect(card).toContain('▲ upgraded here: rolls 4-5-6');
+    expect(card.match(/class="face aside"/g)).toHaveLength(2);
+    boar.tile = s.terrain.findIndex((t, i) => t === 'plains' && !unitAt(s, i));
+    expect(seen().homeGround).toBeUndefined();
+    expect(unitCard(viewFor(s, 0), 'hdnBoar', seen())).not.toContain('upgraded here');
   });
   it('uses current adjacent friendly auras for each unit die without stacking or changing faces', () => {
     const s = game(18), tile = citiesOf(s, 0)[0].tile, grid = gridOf(s);
