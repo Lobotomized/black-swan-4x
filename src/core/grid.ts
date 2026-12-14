@@ -1,5 +1,7 @@
 // Abstract grid. Rules only use neighbors()/distance()/within(); never the shape.
 export type GridShape = 'square' | 'hex' | 'tri' | 'pent' | 'hept' | 'oct';
+/** Every grid shape, in the order a Random grid picks from. */
+export const GRID_SHAPES: readonly GridShape[] = ['square', 'hex', 'tri', 'pent', 'hept', 'oct'];
 /**
  * A grid of width × height cells, once per plane. Two worlds: a second plane drawn beside the first, its tiles
  * numbered after the first plane's; the only ways between them are portals (pairs of tiles that are neighbours).

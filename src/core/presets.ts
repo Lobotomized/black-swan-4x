@@ -16,6 +16,8 @@ export interface Preset {
   allRandom?: boolean;
   /** the grid it plays on (absent: left as it was) */
   shape?: 'hex' | 'square' | 'tri' | 'pent' | 'hept' | 'oct';
+  /** a Random grid that picks only from these shapes (absent: every shape) */
+  shapes?: ('hex' | 'square' | 'tri' | 'pent' | 'hept' | 'oct')[];
 }
 
 export const PRESETS: Preset[] = [
@@ -32,6 +34,7 @@ export const PRESETS: Preset[] = [
     mechanics: { ranged: true, sequential: true,shootAfterMove:true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true, settlerStart: true, stone: true, altarNature: true, altarDeath: true, altarHoly: true },
     settings: { mapSize: 1, food:2, foodPerCity: 0, foodPerDeposit: 2, stone: 1, altarNature:0.5,altarDeath:0.5,altarHoly:0.5 },
     tree: 'schools',
+    shapes: ['square', 'hex', 'pent', 'hept', 'oct'],
   },
   {
     id: 'classic', name: 'Classic',

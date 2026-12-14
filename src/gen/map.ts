@@ -1,6 +1,6 @@
 // Map generation: random grid shape, fixed terrain set, seas, lakes and islands,
 // fair capital placement. Every capital sits on the same landmass, so no war ever needs a ship.
-import { Grid, type GridShape, type GridSpec } from '../core/grid';
+import { Grid, GRID_SHAPES, type GridShape, type GridSpec } from '../core/grid';
 import { Rng } from '../core/rng';
 import type { Terrain } from '../core/types';
 
@@ -26,9 +26,11 @@ function noiseField(rng: Rng, grid: Grid, octaves: number[]): number[] {
   return out;
 }
 
-export function generateMap(seed: number, players: number, forceShape?: GridShape, size = 1): MapResult {
+/** `allowed`: the shapes a Random grid may pick (absent or empty: all of them). */
+export function generateMap(seed: number, players: number, forceShape?: GridShape, size = 1, allowed?: readonly GridShape[]): MapResult {
   const rng = Rng.derive(seed, 'map');
-  const shape: GridShape = forceShape ?? rng.pick(['square', 'hex', 'tri', 'pent', 'hept', 'oct'] as const);
+  const pool = GRID_SHAPES.filter(s => !allowed?.length || allowed.includes(s));
+  const shape: GridShape = forceShape ?? rng.pick(pool.length ? pool : GRID_SHAPES);
   // ~30% of tiles are water now; scale up so there is about as much land as before
   const target = Math.round((players <= 2 ? (55 + players * 34) * 1.15 : (70 + players * 24) * 1.05) * size);
   let width: number, height: number;
