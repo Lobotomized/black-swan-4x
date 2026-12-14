@@ -329,13 +329,13 @@ details.online[open] summary { margin-bottom: 10px; }
 .atlas .tnode { transition: opacity .15s; }
 .atlas .tnode.far { opacity: .5; }
 .atlas .tnode.far.path { opacity: 1; }
-.atlas.focus .edge { opacity: .04; }
-.atlas.focus .edge.gold { opacity: .35; }
-.atlas.focus .edge.on { display: inline; opacity: .95; stroke-width: 2.2; }
-.atlas.focus .edge.on.in { stroke: #24406b; }
-.atlas.focus .edge.on.out { stroke: #8c2b1e; }
-.atlas.focus .tnode { opacity: .2; }
-.atlas.focus .tnode.on { opacity: 1; }
+.atlas.focused .edge { opacity: .04; }
+.atlas.focused .edge.gold { opacity: .35; }
+.atlas.focused .edge.on { display: inline; opacity: .95; stroke-width: 2.2; }
+.atlas.focused .edge.on.in { stroke: #24406b; }
+.atlas.focused .edge.on.out { stroke: #8c2b1e; }
+.atlas.focused .tnode { opacity: .2; }
+.atlas.focused .tnode.on { opacity: 1; }
 .lk { font-weight: bold; }
 .lk.in { color: #24406b; }
 .lk.out { color: #8c2b1e; }
