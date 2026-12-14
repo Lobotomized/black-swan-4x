@@ -13,6 +13,10 @@ import { battleBadges, DICE_MS, drawBattleDie, freshMapEvents, type BattleDice }
 /** Software (CPU) canvases for the map and its cached layers; see the constructor. */
 const CANVAS_OPTS: CanvasRenderingContext2DSettings = { willReadFrequently: true };
 
+export type FogStyle = 'classic' | 'sketch' | 'random';
+/** The fog look a match uses: Random is settled by the match seed, so a match always keeps its look. */
+export const fogLook = (style: FogStyle, seed: number): 'classic' | 'sketch' => (style === 'random' ? (seeded(seed + 0x5ce7).next() < 0.5 ? 'classic' : 'sketch') : style);
+
 export interface Camera { x: number; y: number; scale: number } // screen = (world - cam) * scale
 
 interface Anim { from: Point; to: Point; start: number; dur: number }
@@ -50,6 +54,8 @@ export class MapRenderer {
   /** A route to show before (or after) it is ordered: the whole way, with where each turn ends. */
   preview: { unit: number; path: number[]; perTurn: number; first: number; firm: boolean } | null = null;
   private dpr = 1;
+  /** How fog of war looks (start menu): Classic (dark veil and hatching) or Sketch (an unfinished drawing); Random picks one from the match seed. */
+  fogStyle: FogStyle = 'classic';
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -173,7 +179,7 @@ export class MapRenderer {
 
   private buildTerrainLayer() {
     const v = this.view!, g = this.grid!;
-    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',') + '|' + v.foodDeposits.map(f => (f ? (f <= 5 ? 1 : 2) : 0)).join('') + '|' + (v.mapResources?.map(r => `${r.id}:${r.tiles.join(',')}`).join(';') ?? '');
+    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',') + '|' + v.foodDeposits.map(f => (f ? (f <= 5 ? 1 : 2) : 0)).join('') + '|' + (v.mapResources?.map(r => `${r.id}:${r.tiles.join(',')}`).join(';') ?? '') + '|' + this.fogStyle;
     if (key === this.layerKey && this.terrainLayer) return;
     this.layerKey = key;
     const b = g.bounds();
@@ -183,12 +189,20 @@ export class MapRenderer {
     const ctx = c.getContext('2d', CANVAS_OPTS)!;
     ctx.clearRect(0, 0, c.width, c.height);
     const ts = g.tileScale() * S;
+    const sketch = fogLook(this.fogStyle, v.seed) === 'sketch';
+    // Sketch: how far each unknown tile lies from explored land; the drawing trails off away from it
+    const reach = sketch ? frontierDistance(g, i => !!v.terrain[i]) : null;
     const onTile = new Map<number, MapResourceId>();
     for (const r of v.mapResources ?? []) for (const t of r.tiles) onTile.set(t, r.id as MapResourceId);
     for (let i = 0; i < g.size; i++) {
       const t = v.terrain[i];
       const poly = g.polygon(i).map(p => ({ x: p.x * S, y: p.y * S }));
       const rng = seeded(i * 31 + v.seed);
+      if (!t && sketch) {
+        // never seen (Sketch): bare parchment with the artist's faint pencil construction lines
+        sketchBlank(ctx, poly, rng, S, Math.max(0, 1 - (reach![i] - 1) / 4));
+        continue;
+      }
       if (!t) {
         // never seen: a dark, cross-hatched blank on the chart
         roughPolygon(ctx, poly, rng, 0);
@@ -241,7 +255,10 @@ export class MapRenderer {
         for (const r of [0.42, 0.28, 0.14]) { ctx.beginPath(); ctx.arc(cc.x * S, cc.y * S, ts * r, 0.3, Math.PI * 2 - 0.3); ctx.stroke(); }
         ctx.restore();
       }
-      if (!v.visible[i]) {
+      if (!v.visible[i] && sketch) {
+        // remembered (Sketch): the colour fades back toward the paper, under loose pencil shading
+        sketchFaded(ctx, poly, seeded(i * 17 + v.seed), S);
+      } else if (!v.visible[i]) {
         // remembered but not currently seen: a grey-sepia veil with diagonal hatching
         roughPolygon(ctx, poly, seeded(i), 0);
         ctx.fillStyle = 'rgba(95, 80, 62, 0.42)'; ctx.fill();
@@ -820,6 +837,82 @@ function pointInPoly(p: Point, poly: Point[]): boolean {
 }
 
 /** Diagonal hatching clipped to a tile (cross = both directions). */
+const PENCIL = '74, 66, 58';
+/** Sketch fog, never seen: no colour or ink, only faint pencil edges that break off and overshoot, and a few undecided marks. */
+function frontierDistance(g: Grid, known: (i: number) => boolean): number[] {
+  const d = new Array<number>(g.size).fill(Infinity);
+  let front: number[] = [];
+  for (let i = 0; i < g.size; i++) if (known(i)) { d[i] = 0; front.push(i); }
+  for (let k = 1; front.length; k++) {
+    const next: number[] = [];
+    for (const i of front) for (const n of g.neighbors(i)) if (d[n] === Infinity) { d[n] = k; next.push(n); }
+    front = next;
+  }
+  return d;
+}
+/** `near` is 1 beside explored land and falls to 0 a few tiles out: fewer, fainter lines the further the artist has yet to reach. */
+function sketchBlank(ctx: CanvasRenderingContext2D, poly: Point[], rng: ReturnType<typeof seeded>, S: number, near: number) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  const n = poly.length;
+  for (let k = 0; k < n; k++) {
+    const a = poly[k], b = poly[(k + 1) % n];
+    if (rng.next() < 0.12 + (1 - near) * 0.6) continue; // an edge not yet drawn
+    const dx = b.x - a.x, dy = b.y - a.y;
+    // one or two strokes along the edge, starting a little before the corner and stopping short or running past it
+    const strokes = rng.next() < 0.45 ? 2 : 1;
+    for (let s = 0; s < strokes; s++) {
+      const t0 = -0.08 + rng.next() * 0.2, t1 = 0.85 + rng.next() * 0.25;
+      const off = (rng.next() - 0.5) * S * 0.04;
+      const nx = -dy / Math.hypot(dx, dy) * off, ny = dx / Math.hypot(dx, dy) * off;
+      ctx.beginPath();
+      roughLine(ctx, { x: a.x + dx * t0 + nx, y: a.y + dy * t0 + ny }, { x: a.x + dx * t1 + nx, y: a.y + dy * t1 + ny }, rng, S * 0.05);
+      ctx.strokeStyle = `rgba(${PENCIL}, ${((0.13 + rng.next() * 0.14) * (0.45 + 0.75 * near)).toFixed(2)})`;
+      ctx.lineWidth = 0.6 + rng.next() * 0.5;
+      ctx.stroke();
+    }
+  }
+  // now and then a loose scribble inside: a guessed coast, a half-begun hill
+  if (rng.next() < 0.5 * near) {
+    const cx = poly.reduce((s, p) => s + p.x, 0) / n, cy = poly.reduce((s, p) => s + p.y, 0) / n;
+    const w = S * (0.18 + rng.next() * 0.16);
+    ctx.beginPath();
+    let x = cx - w, y = cy + (rng.next() - 0.5) * S * 0.2;
+    ctx.moveTo(x, y);
+    for (let s = 0; s < 3; s++) {
+      const nxp = x + w * 0.66, nyp = y + (rng.next() - 0.5) * S * 0.12;
+      ctx.quadraticCurveTo((x + nxp) / 2, y - S * (0.05 + rng.next() * 0.1), nxp, nyp);
+      x = nxp; y = nyp;
+    }
+    ctx.strokeStyle = `rgba(${PENCIL}, 0.13)`; ctx.lineWidth = 0.7; ctx.stroke();
+  }
+  ctx.restore();
+}
+/** Sketch fog, remembered: the colours wash back toward the paper and loose pencil shading lies over them. */
+function sketchFaded(ctx: CanvasRenderingContext2D, poly: Point[], rng: ReturnType<typeof seeded>, S: number) {
+  ctx.save();
+  ctx.beginPath(); polyPath(ctx, poly); ctx.clip();
+  ctx.fillStyle = 'rgba(234, 220, 184, 0.62)'; ctx.fill();
+  const xs = poly.map(p => p.x), ys = poly.map(p => p.y);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  // short hand-drawn shading strokes at a slightly varying slant, some left out
+  ctx.lineCap = 'round';
+  const gap = S * 0.12;
+  for (let k = x0 - (y1 - y0); k < x1; k += gap * (0.8 + rng.next() * 0.5)) {
+    if (rng.next() < 0.2) continue;
+    const slant = 0.9 + rng.next() * 0.25;
+    const t0 = rng.next() * 0.25, t1 = 0.7 + rng.next() * 0.3;
+    const ya = y0 + (y1 - y0) * t0, yb = y0 + (y1 - y0) * t1;
+    ctx.beginPath();
+    ctx.moveTo(k + (y1 - ya) * slant, ya);
+    ctx.lineTo(k + (y1 - yb) * slant + (rng.next() - 0.5) * S * 0.03, yb);
+    ctx.strokeStyle = `rgba(${PENCIL}, ${(0.12 + rng.next() * 0.12).toFixed(2)})`;
+    ctx.lineWidth = 0.6 + rng.next() * 0.4;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function hatch(ctx: CanvasRenderingContext2D, poly: { x: number; y: number }[], gap: number, color: string, cross: boolean) {
   const xs = poly.map(p => p.x), ys = poly.map(p => p.y);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);

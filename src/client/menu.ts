@@ -15,7 +15,8 @@ import { showOverlay } from './overlays';
 import { closeScreen } from './screens';
 import { setTrees, skillTreesSection, treeSetups, wireSkillTrees } from './panels/trees';
 import { LocalSession, RemoteSession } from './session';
-import { $, overlay, panel, topbar, ui } from './state';
+import type { FogStyle } from './render';
+import { $, FOG_STYLE_KEY, overlay, panel, renderer, topbar, ui } from './state';
 import { toast } from './toast';
 
 export const PREBUILT_KEY = 'blackswan.prebuilt';
@@ -46,6 +47,20 @@ export function turnOrderRow(): string {
   return `<div class="setting">
     <div class="setting-head"><span class="setting-title">Turn order</span><span class="setting-help">How players take their turns.</span></div>
     <div class="chips">${TURN_ORDERS.map(o => `<button class="chip-opt ${o === cur ? 'on' : ''}" data-turn-order="${o.id}">${o.label}</button>`).join('')}</div>
+    <div class="setting-now">${esc(cur.now)}</div>
+  </div>`;
+}
+/** How fog of war is drawn: a look only, it changes nothing in play. */
+const FOG_STYLES: { id: FogStyle; label: string; now: string }[] = [
+  { id: 'classic', label: 'Classic', now: 'Unexplored land is a dark cross-hatched blank; land seen before is veiled in grey-sepia.' },
+  { id: 'sketch', label: 'Sketch', now: 'Unexplored land is an unfinished drawing: bare parchment with faint pencil lines. Land seen before fades toward the paper under pencil shading.' },
+  { id: 'random', label: 'Random', now: 'Classic or Sketch, decided by the match seed.' },
+];
+export function fogStyleRow(): string {
+  const cur = FOG_STYLES.find(f => f.id === renderer.fogStyle) ?? FOG_STYLES[0];
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">Fog style</span><span class="setting-help">How unexplored and remembered land is drawn. Only the look changes.</span></div>
+    <div class="chips">${FOG_STYLES.map(f => `<button class="chip-opt ${f === cur ? 'on' : ''}" data-fog-style="${f.id}">${f.label}</button>`).join('')}</div>
     <div class="setting-now">${esc(cur.now)}</div>
   </div>`;
 }
@@ -197,6 +212,7 @@ export function showMenu() {
         <input class="ink" id="m-seed" placeholder="random" inputmode="numeric" value="${esc(seedVal)}" /></div>
       ${toggleRow('twoWorlds')}
       ${toggleRow('fog')}
+      ${toggles.fog !== false ? fogStyleRow() : ''}
       ${toggleRow('unitVision')}
     </section>
     ${skillTreesSection()}
@@ -245,6 +261,7 @@ export function showMenu() {
   $('m-editor').onclick = () => showEditor(ui.customChoice && ui.customChoice !== 'random' ? ui.customChoice : undefined);
   wireSkillTrees(overlay, showMenu);
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(b => { b.onclick = () => { ui.shape = b.dataset.shape as GridShape | 'random'; showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-fog-style]').forEach(b => { b.onclick = () => { renderer.fogStyle = b.dataset.fogStyle as FogStyle; localStorage.setItem(FOG_STYLE_KEY, renderer.fogStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach(b => { b.onclick = () => { const k = b.dataset.set as SettingKey; setup[k] = SETTINGS[k].presets[Number(b.dataset.preset)].value; saveSetup(); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-diplo]').forEach(b => {
     b.onclick = () => { const v = b.dataset.diplo; for (const id of ['peace', 'trade', 'lore'] as const) toggles[id] = v === 'random' ? 'random' : v === 'true'; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
