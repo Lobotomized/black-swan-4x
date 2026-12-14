@@ -6,6 +6,7 @@ import type { PlayerView } from '../core/view';
 import { PLAYER_NAMES } from '../gen/game';
 import { CUSTOM_KEY, PREBUILT_KEY, type SeatSetup } from './menu';
 import type { Selection, UILane } from './orders';
+import type { CityStyle } from './inkedCities';
 import { type FogStyle, MapRenderer, type MapStyle } from './render';
 import type { Session } from './session';
 
@@ -16,6 +17,8 @@ export const FOG_STYLE_KEY = 'blackswan.fogStyle';
 renderer.fogStyle = (() => { const s = localStorage.getItem(FOG_STYLE_KEY); return s === 'sketch' || s === 'random' ? s : 'classic'; })() as FogStyle;
 export const MAP_STYLE_KEY = 'blackswan.mapStyle';
 renderer.mapStyle = (() => { const s = localStorage.getItem(MAP_STYLE_KEY); return s === 'inked' || s === 'random' ? s : 'classic'; })() as MapStyle;
+export const CITY_STYLE_KEY = 'blackswan.cityStyle';
+renderer.cityStyle = (() => { const s = localStorage.getItem(CITY_STYLE_KEY); return s === 'inked' || s === 'random' ? s : 'classic'; })() as CityStyle;
 export const panel = $('panel');
 export const overlay = $('overlay');
 export const screen = $('screen');
