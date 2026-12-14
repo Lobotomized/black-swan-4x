@@ -16,7 +16,8 @@ import { closeScreen } from './screens';
 import { setTrees, skillTreesSection, treeSetups, wireSkillTrees } from './panels/trees';
 import { LocalSession, RemoteSession } from './session';
 import type { FogStyle } from './render';
-import { $, FOG_STYLE_KEY, overlay, panel, renderer, topbar, ui } from './state';
+import type { CityStyle } from './inkedCities';
+import { $, CITY_STYLE_KEY, FOG_STYLE_KEY, overlay, panel, renderer, topbar, ui } from './state';
 import { toast } from './toast';
 
 export const PREBUILT_KEY = 'blackswan.prebuilt';
@@ -61,6 +62,20 @@ export function fogStyleRow(): string {
   return `<div class="setting">
     <div class="setting-head"><span class="setting-title">Fog style</span><span class="setting-help">How unexplored and remembered land is drawn. Only the look changes.</span></div>
     <div class="chips">${FOG_STYLES.map(f => `<button class="chip-opt ${f === cur ? 'on' : ''}" data-fog-style="${f.id}">${f.label}</button>`).join('')}</div>
+    <div class="setting-now">${esc(cur.now)}</div>
+  </div>`;
+}
+/** How cities and borders are drawn: a look only, it changes nothing in play. */
+const CITY_STYLES: { id: CityStyle; label: string; now: string }[] = [
+  { id: 'classic', label: 'Classic', now: 'Each city is a walled ring with a few roofs; borders are solid lines over a flat wash of the realm\'s colour.' },
+  { id: 'inked', label: 'Inked', now: 'Each city is a small inked town that grows with its buildings, from a hamlet to a palisaded town to a walled city. Borders are painted brush lines in the realm\'s colour, with the wash pooling along the edge.' },
+  { id: 'random', label: 'Random', now: 'Classic or Inked, decided by the match seed.' },
+];
+export function cityStyleRow(): string {
+  const cur = CITY_STYLES.find(f => f.id === renderer.cityStyle) ?? CITY_STYLES[0];
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">Cities and borders</span><span class="setting-help">How cities and the land they hold are drawn. Only the look changes.</span></div>
+    <div class="chips">${CITY_STYLES.map(f => `<button class="chip-opt ${f === cur ? 'on' : ''}" data-city-style="${f.id}">${f.label}</button>`).join('')}</div>
     <div class="setting-now">${esc(cur.now)}</div>
   </div>`;
 }
@@ -213,6 +228,7 @@ export function showMenu() {
       ${toggleRow('twoWorlds')}
       ${toggleRow('fog')}
       ${toggles.fog !== false ? fogStyleRow() : ''}
+      ${cityStyleRow()}
       ${toggleRow('unitVision')}
     </section>
     ${skillTreesSection()}
@@ -261,6 +277,7 @@ export function showMenu() {
   $('m-editor').onclick = () => showEditor(ui.customChoice && ui.customChoice !== 'random' ? ui.customChoice : undefined);
   wireSkillTrees(overlay, showMenu);
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(b => { b.onclick = () => { ui.shape = b.dataset.shape as GridShape | 'random'; showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-city-style]').forEach(b => { b.onclick = () => { renderer.cityStyle = b.dataset.cityStyle as CityStyle; localStorage.setItem(CITY_STYLE_KEY, renderer.cityStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-fog-style]').forEach(b => { b.onclick = () => { renderer.fogStyle = b.dataset.fogStyle as FogStyle; localStorage.setItem(FOG_STYLE_KEY, renderer.fogStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach(b => { b.onclick = () => { const k = b.dataset.set as SettingKey; setup[k] = SETTINGS[k].presets[Number(b.dataset.preset)].value; saveSetup(); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-diplo]').forEach(b => {

@@ -9,6 +9,7 @@ import { DISTRICT_MARK, WORK_MARK } from './cards';
 import { turnStops } from './turnplan';
 import { auraPreview, type AuraMark } from './auraPreview';
 import { battleBadges, DICE_MS, drawBattleDie, freshMapEvents, type BattleDice } from './battleDice';
+import { cityLook, drawInkedTown, paintBorders, type CityStyle } from './inkedCities';
 
 /** Software (CPU) canvases for the map and its cached layers; see the constructor. */
 const CANVAS_OPTS: CanvasRenderingContext2DSettings = { willReadFrequently: true };
@@ -56,6 +57,8 @@ export class MapRenderer {
   private dpr = 1;
   /** How fog of war looks (start menu): Classic (dark veil and hatching) or Sketch (an unfinished drawing); Random picks one from the match seed. */
   fogStyle: FogStyle = 'classic';
+  /** How cities and borders are drawn (start menu): Classic (walled rings, flat borders) or Inked (towns that grow with their buildings, painted borders); Random picks one from the match seed. */
+  cityStyle: CityStyle = 'classic';
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -315,7 +318,8 @@ export class MapRenderer {
   private buildTerritoryLayer() {
     const v = this.view!, g = this.grid!;
     const cityOwner = new Map(v.cities.map(c => [c.id, c.owner]));
-    const key = v.owner.join(',') + '|' + v.cities.map(c => `${c.id}:${c.owner}`).join(',');
+    const inked = cityLook(this.cityStyle, v.seed) === 'inked';
+    const key = v.owner.join(',') + '|' + v.cities.map(c => `${c.id}:${c.owner}`).join(',') + (inked ? '|inked' : '');
     if (key === this.territoryKey && this.territoryLayer) return;
     this.territoryKey = key;
     const b = g.bounds();
@@ -324,6 +328,7 @@ export class MapRenderer {
     c.width = Math.ceil((b.w + 0.5) * S); c.height = Math.ceil((b.h + 0.5) * S);
     const ctx = c.getContext('2d', CANVAS_OPTS)!;
     ctx.clearRect(0, 0, c.width, c.height);
+    if (inked) { paintBorders(ctx, g, v, S, (i, k) => this.edgeNeighbor(i, k)); this.territoryLayer = c; return; }
     const sc = (p: Point) => ({ x: p.x * S, y: p.y * S });
     // wash
     for (let i = 0; i < g.size; i++) {
@@ -513,7 +518,8 @@ export class MapRenderer {
     }
 
     // cities
-    for (const c of v.cities) this.drawCity(c, v.players[c.owner].color, unitScale, px, c.id === this.selectedCity);
+    const inkedTowns = cityLook(this.cityStyle, v.seed) === 'inked';
+    for (const c of v.cities) this.drawCity(c, v.players[c.owner].color, unitScale, px, c.id === this.selectedCity, inkedTowns);
 
     // route preview: the whole way to a destination, a ring and the turn number where each turn's march ends
     if (this.preview && this.preview.path.length) {
@@ -772,10 +778,16 @@ export class MapRenderer {
 
   get animating(): boolean { return this.anims.size > 0 || this.ghosts.length > 0 || this.floats.length > 0 || this.dice.length > 0; }
 
-  private drawCity(c: PlayerView['cities'][number], color: string, sc: number, px: number, selected: boolean) {
+  private drawCity(c: PlayerView['cities'][number], color: string, sc: number, px: number, selected: boolean, inked = false) {
     const ctx = this.ctx;
     const g = this.grid!;
     const p = g.center(c.tile);
+    if (inked) {
+      // Inked: a small town that grows with its buildings; the health bar, selection ring and name scroll as in Classic
+      const R = drawInkedTown(ctx, p, sc, px, c, color);
+      this.drawCityLabel(c, p, R, px, selected, R * 1.15, R * 1.45, p.y - R * 1.9, 1.2 * px);
+      return;
+    }
     const r = 0.42 * sc;
     const rng = seeded(c.id * 13);
     ctx.save();
@@ -804,13 +816,22 @@ export class MapRenderer {
       ctx.beginPath(); ctx.moveTo(p.x, p.y - r * 1.6); ctx.lineTo(p.x + r * 0.7, p.y - r * 1.38); ctx.lineTo(p.x, p.y - r * 1.15); ctx.closePath();
       ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 1 * px; ctx.stroke();
     }
-    if (c.maxHp) drawHpBar(ctx, p.x, p.y - r * 1.75, r * 2.4, r * 0.24, (c.hp ?? c.maxHp) / c.maxHp, px);
-    if (selected) { ctx.beginPath(); ctx.arc(p.x, p.y, r * 1.55, 0, Math.PI * 2); ctx.setLineDash([3 * px, 3 * px]); ctx.stroke(); ctx.setLineDash([]); }
+    ctx.restore();
+    this.drawCityLabel(c, p, r, px, selected, r * 1.25, r * 1.55, p.y - r * 1.75, (c.capital ? 1 : 0.8) * px);
+  }
+
+  /** A city's health bar, selection ring and name scroll (below it, at `below`). */
+  private drawCityLabel(c: PlayerView['cities'][number], p: Point, r: number, px: number, selected: boolean, below: number, ringR: number, hpY: number, ringW: number) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.lineWidth = ringW; ctx.strokeStyle = INK;
+    if (c.maxHp) drawHpBar(ctx, p.x, hpY, r * 2.4, r * 0.24, (c.hp ?? c.maxHp) / c.maxHp, px);
+    if (selected) { ctx.beginPath(); ctx.arc(p.x, p.y, ringR, 0, Math.PI * 2); ctx.setLineDash([3 * px, 3 * px]); ctx.stroke(); ctx.setLineDash([]); }
     // name scroll
     const fs = Math.max(11, Math.min(16, 13 * this.cam.scale / 40)) * px;
     ctx.font = `italic ${fs}px Georgia, serif`;
     const tw = ctx.measureText(c.name).width + fs * 1.6;
-    const y = p.y + r * 1.25, h = fs * 1.45;
+    const y = p.y + below, h = fs * 1.45;
     ctx.beginPath();
     ctx.moveTo(p.x - tw / 2, y); ctx.lineTo(p.x + tw / 2, y); ctx.lineTo(p.x + tw / 2 - h * 0.35, y + h / 2); ctx.lineTo(p.x + tw / 2, y + h);
     ctx.lineTo(p.x - tw / 2, y + h); ctx.lineTo(p.x - tw / 2 + h * 0.35, y + h / 2); ctx.closePath();
