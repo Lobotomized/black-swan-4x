@@ -1,7 +1,9 @@
 // Tech bonuses: discoveries of the hand-made trees (Starter, Civ 5, Civ 6, from src/gen) may carry `bonuses`, improvements
 // besides what they unlock: a unit, a class of units or every unit (dice faces, movement), the cities with a building,
 // every city, or the realm (production, ponder power, resources, gold, Food, city defence and radius).
-// A match whose content has none (every match so far) runs none of this.
+// A building may hold bonuses of its own too (`bonuses` on its def, Holy, Death and Nature: the Living Wall and Bone
+// Factory): they hold in each city that has it, whatever its owner knows.
+// A match whose content has none runs none of this.
 import { applyToUnit, onePowerOn } from '../base/effects';
 import { cloneDie } from '../base/helpers';
 import { statChanges } from '../base/pondering';
@@ -15,7 +17,7 @@ const hasBonuses = new WeakMap<Content, boolean>();
 export function treeBonusesOn(state: GameState): boolean {
   const c = state.content;
   let on = hasBonuses.get(c);
-  if (on === undefined) { on = Object.values(c.knowledge).some(k => !!k.bonuses?.length); hasBonuses.set(c, on); }
+  if (on === undefined) { on = Object.values(c.knowledge).some(k => !!k.bonuses?.length) || Object.values(c.buildings).some(b => !!b.bonuses?.length); hasBonuses.set(c, on); }
   return on;
 }
 
@@ -23,6 +25,18 @@ export function treeBonusesOn(state: GameState): boolean {
 export function bonusesOf(state: GameState, p: PlayerState): { from: string; b: KnowledgeBonus }[] {
   const out: { from: string; b: KnowledgeBonus }[] = [];
   for (const kid of p.known) { const k = state.content.knowledge[kid]; for (const b of k?.bonuses ?? []) out.push({ from: k.name, b }); }
+  return out;
+}
+
+/** The bonuses that count for a realm: what it knows, then what the buildings of its cities hold (each kind once, named after it). */
+function heldBonuses(state: GameState, p: PlayerState, cities: City[]): { from: string; b: KnowledgeBonus }[] {
+  const out = bonusesOf(state, p), seen = new Set<string>();
+  for (const c of cities) for (const id of c.buildings) {
+    const d = state.content.buildings[id];
+    if (!d?.bonuses?.length || seen.has(id)) continue;
+    seen.add(id);
+    for (const b of d.bonuses) out.push({ from: d.name, b });
+  }
   return out;
 }
 
@@ -76,7 +90,7 @@ export function times(b: KnowledgeBonus, cities: City[]): number {
 }
 /** A number the bonuses add (ponder power, gold, Food), by the discovery each came from. */
 function each(state: GameState, p: PlayerState, cities: City[], pick: (b: KnowledgeBonus) => number | undefined, add: (label: string, n: number) => void) {
-  for (const { from, b } of bonusesOf(state, p)) { const n = (pick(b) ?? 0) * times(b, cities); if (n) add(from, n); }
+  for (const { from, b } of heldBonuses(state, p, cities)) { const n = (pick(b) ?? 0) * times(b, cities); if (n) add(from, n); }
 }
 const resourceOf = (b: KnowledgeBonus, r: string) => b.resource === r ? b.amount : undefined;
 
@@ -98,11 +112,13 @@ defineMechanic({
     } },
     built: { order: 900, run: (state, c, build) => {
       for (const { b } of bonusesOf(state, state.players[c.owner])) if (b.scope === 'building' && build === `building:${b.building}`) fortify(state, c, b);
+      // what the building itself holds
+      if (build.startsWith('building:')) for (const b of state.content.buildings[build.slice(9)]?.bonuses ?? []) fortify(state, c, b);
     } },
     realmYields: { order: 150, run: (state, p) => {
       // generated resources, once the realm knows them (as anything else that produces them)
       const cities = citiesOf(state, p.id), known = new Set(p.known.map(k => state.content.knowledge[k]?.unlocks.resource).filter(Boolean));
-      for (const { b } of bonusesOf(state, p)) if (b.resource && b.amount && known.has(b.resource)) {
+      for (const { b } of heldBonuses(state, p, cities)) if (b.resource && b.amount && known.has(b.resource)) {
         const n = b.amount * times(b, cities);
         if (n) p.resources[b.resource] = Math.max(0, (p.resources[b.resource] ?? 0) + n);
       }
@@ -116,6 +132,7 @@ defineMechanic({
       for (const { b } of bonusesOf(state, state.players[c.owner])) if (b.production) {
         if (b.scope === 'perCity' || (b.scope === 'building' && c.buildings.includes(b.building!)) || (b.scope === 'realm' && c.capital)) n += b.production;
       }
+      for (const id of c.buildings) for (const b of state.content.buildings[id]?.bonuses ?? []) n += b.production ?? 0;
       return prod + n;
     } },
   },

@@ -819,7 +819,8 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     return {
       id: k, name: d.name, kind: d.kind, text: effects.length || d.kind !== 'bonus' ? d.text : '', tier: d.tier,
       ...(d.repeatableUnit ? { rewardUnitName: c.units[d.repeatableUnit].name } : {}),
-      ...(d.bonuses?.length ? { bonuses: d.bonuses.map(b => b.text) } : {}),
+      // what it brings besides its unlocks, and what the building it unlocks does (held by the building itself)
+      ...(() => { const t = [...(d.unlocks.building ? c.buildings[d.unlocks.building]?.bonuses ?? [] : []), ...(d.bonuses ?? [])].map(b => b.text); return t.length ? { bonuses: t } : {}; })(),
       unlocks: { ...d.unlocks, effects }, from: f.from, fromLabel: topicLabel(state, f.from), turn: f.turn, lane: laneOf(d),
     };
   });
@@ -1053,7 +1054,8 @@ function describeSpell(state: GameState, target: SpellTarget, a: Action, base: s
 }
 /** Shared by the city card and the atlas. Callers supply only the effects their view can reveal. */
 function buildingAbilityText(state: GameState, b: BuildingDef, ids: string[], bonuses: KnowledgeBonus[]): string[] {
-  const lines = bonuses.filter(x => x.scope === 'building' && x.building === b.id).map(x => x.text);
+  // what the building does itself, then what discoveries add to it
+  const lines = [...(b.bonuses ?? []).map(x => x.text), ...bonuses.filter(x => x.scope === 'building' && x.building === b.id).map(x => x.text)];
   const flatScience = civFactsOn(state) ? b.civ?.sci ?? 0 : 0;
   const knowledge = b.ponderPower + flatScience;
   const explainKnowledge = knowledge > 0 && !schoolTreesOn(state);

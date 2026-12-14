@@ -72,20 +72,26 @@ export interface SchoolBuilding {
   power?: Partial<Record<SchoolTree, number>>;
   /** raises the Food limit while it stands */
   food?: number;
+  /** what it improves in its city while it stands (as a discovery's bonus, without target and name) */
+  bonuses?: Omit<SchoolBonus, 'target' | 'name'>[];
 }
 export const SCHOOL_BUILDINGS: SchoolBuilding[] = [
   { id: 'hdnSchoolNature', name: 'School of Nature', cost: 8, basic: true, power: { nature: 2 } },
   { id: 'hdnSchoolDeath', name: 'School of Death', cost: 8, basic: true, power: { death: 2 } },
   { id: 'hdnSchoolHoly', name: 'School of Holy', cost: 8, basic: true, power: { holy: 2 } },
-  { id: 'hdnLivingWall', name: 'Living Wall', cost: 8 },
+  { id: 'hdnLivingWall', name: 'Living Wall', cost: 8, bonuses: [{ raise: 1, text: 'Each city with a Living Wall: +1 on every face of its defence die.' }] },
   { id: 'hdnMoonwell', name: 'Moonwell', cost: 6, power: { nature: 3 } },
-  { id: 'hdnBoneFactory', name: 'Bone Factory', cost: 10 },
+  { id: 'hdnBoneFactory', name: 'Bone Factory', cost: 10, bonuses: [{ production: 2, text: 'Each city with a Bone Factory: +2 production.' }] },
   { id: 'hdnFarm', name: 'Farm', cost: 6, food: 2 },
   { id: 'hdnTemple', name: 'Temple', cost: 8, power: { holy: 3 } },
   { id: 'hdnChurch', name: 'Church', cost: 10, power: { holy: 5 } },
 ];
 
-/** What a discovery improves, by name (units by their name; a building's bonus holds in each city that has it). */
+/**
+ * What a discovery improves, by name (units by their name; a building's bonus holds in each city that has it).
+ * What a building does itself goes on the building (`bonuses` in SCHOOL_BUILDINGS); a discovery's `building` bonus is
+ * for an upgrade a later skill brings to a building (Drink Light: the Moonwell).
+ */
 export interface SchoolBonus {
   target: 'unit' | 'building' | 'perCity';
   name?: string;
@@ -111,7 +117,7 @@ export interface SchoolSkill {
 export const SCHOOL_SKILLS: SchoolSkill[] = [
   // Nature
   { id: 'hdnNatureProvides', name: 'Nature Provides', tree: 'nature', level: 1, row: 0, cost: 30, bonuses: [{ target: 'perCity', food: 1, text: 'Each city: +1 Food.' }], text: '+1 Food from every city.' },
-  { id: 'hdnLivingWallK', name: 'Living Wall', tree: 'nature', level: 1, row: 1, cost: 30, building: 'hdnLivingWall', bonuses: [{ target: 'building', name: 'Living Wall', raise: 1, text: 'Each city with a Living Wall: +1 on every face of its defence die.' }], text: 'Lets your cities build the Living Wall: +1 on every face of the city\'s defence die.' },
+  { id: 'hdnLivingWallK', name: 'Living Wall', tree: 'nature', level: 1, row: 1, cost: 30, building: 'hdnLivingWall', text: 'Lets your cities build the Living Wall: +1 on every face of the city\'s defence die.' },
   { id: 'hdnFaeriesK', name: 'Faeries', tree: 'nature', level: 1, row: 2, cost: 30, unit: 'hdnFaeries', text: 'Lets your cities train Faeries.' },
   { id: 'hdnBoarK', name: 'Boars', tree: 'nature', level: 1, row: 4, cost: 30, unit: 'hdnBoar', text: 'Lets your cities train Wild Boars.' },
   { id: 'hdnWeeds', name: 'Weeds Everywhere', tree: 'nature', level: 2, row: 0, cost: 48, from: ['hdnNatureProvides', 'hdnLivingWallK'], bonuses: [{ target: 'perCity', raise: 1, text: 'Each city: +1 on every face of its defence die.' }], text: '+1 on every face of every city\'s defence die.' },
@@ -126,7 +132,7 @@ export const SCHOOL_SKILLS: SchoolSkill[] = [
   { id: 'hdnSkelArcherK', name: 'Skeleton Archer', tree: 'death', level: 1, row: 1, cost: 18, unit: 'hdnSkelArcher', text: 'Lets your cities train Skeleton Archers, which shoot 2 tiles.' },
   { id: 'hdnNecromancy', name: 'Necromancy', tree: 'death', level: 1, row: 2, cost: 24, bonuses: [{ target: 'perCity', power: { tree: 'death', amount: 1 }, text: 'Each city: +1 Death a turn.' }], text: '+1 Death a turn from every city.' },
   { id: 'hdnGolemK', name: 'Golem', tree: 'death', level: 2, row: 1, cost: 18, unit: 'hdnGolem', from: ['hdnSkeletonK', 'hdnSkelArcherK'], text: 'Lets your cities train Golems.' },
-  { id: 'hdnBoneFactoryK', name: 'Bone Factory', tree: 'death', level: 2, row: 0, cost: 18, from: ['hdnSkeletonK', 'hdnSkelArcherK'], building: 'hdnBoneFactory', bonuses: [{ target: 'building', name: 'Bone Factory', production: 2, text: 'Each city with a Bone Factory: +2 production.' }], text: 'Lets your cities build the Bone Factory: +2 production a turn in its city.' },
+  { id: 'hdnBoneFactoryK', name: 'Bone Factory', tree: 'death', level: 2, row: 0, cost: 18, from: ['hdnSkeletonK', 'hdnSkelArcherK'], building: 'hdnBoneFactory', text: 'Lets your cities build the Bone Factory: +2 production a turn in its city.' },
   { id: 'hdnPlagueK', name: 'Plague Doctor', tree: 'death', level: 2, row: 2, cost: 30, from: ['hdnNecromancy'], unit: 'hdnPlague', text: 'Lets your cities train the Plague Doctor: if it dies in battle, every face of the dice of the foe that killed it drops by 2.' },
   { id: 'hdnCerberosK', name: 'Cerberos', tree: 'death', level: 2, row: 3, cost: 48, from: ['hdnNecromancy'], unit: 'hdnCerberos', text: 'Lets your cities train Cerberos.' },
   { id: 'hdnNecromancerK', name: 'Necromancer', tree: 'death', level: 3, row: 3, cost: 48, from: ['hdnPlagueK'], unit: 'hdnNecromancer', text: 'Lets your cities train Necromancers. Instead of moving, a Necromancer can summon a Skeleton or Skeleton Archer on an empty adjacent land tile.' },
@@ -223,11 +229,6 @@ export function applySchoolTrees(c0: Content): Content {
     };
     c.units[s.id] = def;
   });
-  SCHOOL_BUILDINGS.forEach((s, i) => {
-    const effects = Object.entries(s.power ?? {}).map(([tree, n]) => powerFx(tree as SchoolTree, n!, 'thisCity'));
-    const def: BuildingDef = { id: s.id, name: s.name, cost: s.cost, resources: {}, produces: s.food ? { food: s.food } : {}, ponderPower: 0, effects, tier: s.basic ? 1 : levelOf('building', s.id), glyph: 4400 + i * 41, ...(s.basic ? { basic: true } : {}) };
-    c.buildings[s.id] = def;
-  });
   const unitByName = (n?: string) => SCHOOL_UNITS.find(u => u.name === n)?.id;
   const buildingByName = (n?: string) => SCHOOL_BUILDINGS.find(b => b.name === n)?.id;
   const bonusOf = (b: SchoolBonus): KnowledgeBonus | undefined => {
@@ -240,6 +241,13 @@ export function applySchoolTrees(c0: Content): Content {
       ...(b.food ? { resource: 'food', amount: b.food } : {}), ...(b.power ? { tree: b.power.tree, amount: b.power.amount } : {}), text: b.text,
     };
   };
+  SCHOOL_BUILDINGS.forEach((s, i) => {
+    const effects = Object.entries(s.power ?? {}).map(([tree, n]) => powerFx(tree as SchoolTree, n!, 'thisCity'));
+    // what it does in its city, held by the building itself (the skill that unlocks it only lets cities build it)
+    const bonuses = (s.bonuses ?? []).map(b => bonusOf({ ...b, target: 'building', name: s.name })).filter((b): b is KnowledgeBonus => !!b);
+    const def: BuildingDef = { id: s.id, name: s.name, cost: s.cost, resources: {}, produces: s.food ? { food: s.food } : {}, ponderPower: 0, effects, tier: s.basic ? 1 : levelOf('building', s.id), glyph: 4400 + i * 41, ...(s.basic ? { basic: true } : {}), ...(bonuses.length ? { bonuses } : {}) };
+    c.buildings[s.id] = def;
+  });
   for (const s of SCHOOL_SKILLS) {
     const after = SCHOOL_SKILLS.filter(x => x.from?.includes(s.id)).map(x => x.id);
     const bonuses = (s.bonuses ?? []).map(bonusOf).filter((b): b is KnowledgeBonus => !!b);
