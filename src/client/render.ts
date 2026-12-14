@@ -3,7 +3,7 @@ import { Grid, type Point } from '../core/grid';
 import type { PlayerView, ViewUnit } from '../core/view';
 import type { MapResourceId } from '../core/mech/mapResources';
 import {
-  INK, PAPER_LIGHT, SEPIA, TERRAIN_FILL, LAND_FILL, drawFood, drawResource, drawMapResource, drawSigil, drawTerrainGlyph, makePaper, roughLine, roughPolygon, seeded, sigilSpec,
+  INK, PAPER_LIGHT, SEPIA, TERRAIN_FILL, LAND_FILL, drawFood, drawResource, drawMapResource, drawInkedGlyph, drawSigil, drawTerrainGlyph, makePaper, WATER_INK, roughLine, roughPolygon, seeded, sigilSpec,
 } from './ink';
 import { DISTRICT_MARK, WORK_MARK } from './cards';
 import { turnStops } from './turnplan';
@@ -16,6 +16,10 @@ const CANVAS_OPTS: CanvasRenderingContext2DSettings = { willReadFrequently: true
 export type FogStyle = 'classic' | 'sketch' | 'random';
 /** The fog look a match uses: Random is settled by the match seed, so a match always keeps its look. */
 export const fogLook = (style: FogStyle, seed: number): 'classic' | 'sketch' => (style === 'random' ? (seeded(seed + 0x5ce7).next() < 0.5 ? 'classic' : 'sketch') : style);
+
+export type MapStyle = 'classic' | 'inked' | 'random';
+/** The map look a match uses: Random is settled by the match seed (apart from the fog style's roll). */
+export const mapLook = (style: MapStyle, seed: number): 'classic' | 'inked' => (style === 'random' ? (seeded(seed + 0x1a4d).next() < 0.5 ? 'classic' : 'inked') : style);
 
 export interface Camera { x: number; y: number; scale: number } // screen = (world - cam) * scale
 
@@ -56,6 +60,8 @@ export class MapRenderer {
   private dpr = 1;
   /** How fog of war looks (start menu): Classic (dark veil and hatching) or Sketch (an unfinished drawing); Random picks one from the match seed. */
   fogStyle: FogStyle = 'classic';
+  /** How the map is drawn (start menu): Classic (coloured tiles, each outlined) or Inked (an engraved chart); Random picks one from the match seed. */
+  mapStyle: MapStyle = 'classic';
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -179,7 +185,7 @@ export class MapRenderer {
 
   private buildTerrainLayer() {
     const v = this.view!, g = this.grid!;
-    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',') + '|' + v.foodDeposits.map(f => (f ? (f <= 5 ? 1 : 2) : 0)).join('') + '|' + (v.mapResources?.map(r => `${r.id}:${r.tiles.join(',')}`).join(';') ?? '') + '|' + this.fogStyle;
+    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',') + '|' + v.foodDeposits.map(f => (f ? (f <= 5 ? 1 : 2) : 0)).join('') + '|' + (v.mapResources?.map(r => `${r.id}:${r.tiles.join(',')}`).join(';') ?? '') + '|' + this.fogStyle + '|' + this.mapStyle;
     if (key === this.layerKey && this.terrainLayer) return;
     this.layerKey = key;
     const b = g.bounds();
@@ -192,6 +198,9 @@ export class MapRenderer {
     const sketch = fogLook(this.fogStyle, v.seed) === 'sketch';
     // Sketch: how far each unknown tile lies from explored land; the drawing trails off away from it
     const reach = sketch ? frontierDistance(g, i => !!v.terrain[i]) : null;
+    const inked = mapLook(this.mapStyle, v.seed) === 'inked';
+    // Inked: every known tile's wash, the water's ruling and the inked edges and coastlines, before the glyphs
+    if (inked) inkedBase(ctx, g, v, S);
     const onTile = new Map<number, MapResourceId>();
     for (const r of v.mapResources ?? []) for (const t of r.tiles) onTile.set(t, r.id as MapResourceId);
     for (let i = 0; i < g.size; i++) {
@@ -214,11 +223,14 @@ export class MapRenderer {
         ctx.setLineDash([]); ctx.globalAlpha = 1;
         continue;
       }
-      roughPolygon(ctx, poly, rng, S * 0.035);
-      ctx.fillStyle = (v.land?.[i] && LAND_FILL[v.land[i]!]) || TERRAIN_FILL[t]; ctx.globalAlpha = 0.95; ctx.fill(); ctx.globalAlpha = 1;
-      ctx.strokeStyle = INK; ctx.lineWidth = 1.1; ctx.stroke();
+      if (inked) roughPolygon(ctx, poly, rng, S * 0.035); // keeps the tile's random draws in step with Classic
+      else {
+        roughPolygon(ctx, poly, rng, S * 0.035);
+        ctx.fillStyle = (v.land?.[i] && LAND_FILL[v.land[i]!]) || TERRAIN_FILL[t]; ctx.globalAlpha = 0.95; ctx.fill(); ctx.globalAlpha = 1;
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.1; ctx.stroke();
+      }
       const cc = g.center(i);
-      drawTerrainGlyph(ctx, t, { x: cc.x * S, y: cc.y * S }, ts, rng);
+      (inked ? drawInkedGlyph : drawTerrainGlyph)(ctx, t, { x: cc.x * S, y: cc.y * S }, ts, rng);
       const dep = v.deposits[i];
       if (dep && v.resources[dep]) {
         // a discovered deposit: small emblem toward the tile's upper corner, clear of the terrain glyph
@@ -266,7 +278,7 @@ export class MapRenderer {
       }
     }
     // octagon maps: fill the small gaps once all four tiles around them are known
-    for (const gap of g.gaps()) {
+    for (const gap of inked ? [] : g.gaps()) {
       const ts4 = gap.tiles.map(t => v.terrain[t]);
       if (ts4.some(t => !t)) continue;
       const water = ts4.filter(t => t === 'water').length;
@@ -834,6 +846,95 @@ function pointInPoly(p: Point, poly: Point[]): boolean {
     if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
   }
   return inside;
+}
+
+/** Inked map style, the tiles under their glyphs: a thin wash of the terrain's colour so the parchment shows through,
+ *  ruled lines across water, and ink only where it means something: a heavy coastline with ripples off it, a fine line
+ *  between different lands, a faint dotted line between alike tiles, and a firm edge where the known chart ends. */
+function inkedBase(ctx: CanvasRenderingContext2D, g: Grid, v: PlayerView, S: number) {
+  type Region = { id: number; poly: Point[]; t: string; c: Point };
+  const regions: Region[] = [];
+  for (let i = 0; i < g.size; i++) {
+    const t = v.terrain[i];
+    if (t) regions.push({ id: i, poly: g.polygon(i), t, c: g.center(i) });
+  }
+  // octagon maps: the small diamonds count as tiles once all four tiles around them are known
+  for (const [k, gap] of g.gaps().entries()) {
+    const ts4 = gap.tiles.map(t => v.terrain[t]);
+    if (ts4.some(t => !t)) continue;
+    const t = ts4.filter(x => x === 'water').length >= 2 ? 'water' : ts4.find(x => x !== 'water')!;
+    regions.push({ id: -1 - k, poly: gap.poly, t: t!, c: { x: gap.poly.reduce((a, q) => a + q.x, 0) / gap.poly.length, y: gap.poly.reduce((a, q) => a + q.y, 0) / gap.poly.length } });
+  }
+  const sc = (p: Point) => ({ x: p.x * S, y: p.y * S });
+  // washes and the water's ruling
+  for (const r of regions) {
+    const poly = r.poly.map(sc), rng = seeded(r.id * 53 + v.seed);
+    const fill = (r.id >= 0 && v.land?.[r.id] && LAND_FILL[v.land[r.id]!]) || TERRAIN_FILL[r.t as keyof typeof TERRAIN_FILL];
+    ctx.beginPath(); polyPath(ctx, poly);
+    ctx.fillStyle = fill; ctx.globalAlpha = r.t === 'water' ? 0.7 : 0.5; ctx.fill(); ctx.globalAlpha = 1;
+    if (r.t === 'water') {
+      ctx.save(); ctx.clip();
+      const ys = poly.map(p => p.y), xs = poly.map(p => p.x);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs);
+      ctx.strokeStyle = WATER_INK; ctx.lineWidth = 0.6; ctx.globalAlpha = 0.22;
+      ctx.beginPath();
+      // ruled on one shared spacing across the whole sea, so lines run on from tile to tile
+      const gap = S * 0.1;
+      for (let y = Math.ceil(Math.min(...ys) / gap) * gap; y < Math.max(...ys); y += gap) { ctx.moveTo(x0, y + (rng.next() - 0.5) * 0.6); ctx.lineTo(x1, y + (rng.next() - 0.5) * 0.6); }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  // edges: each one drawn once, by what lies on either side
+  const key = (a: Point, b: Point) => { const ka = `${Math.round(a.x * 100)},${Math.round(a.y * 100)}`, kb = `${Math.round(b.x * 100)},${Math.round(b.y * 100)}`; return ka < kb ? ka + '|' + kb : kb + '|' + ka; };
+  const edges = new Map<string, { a: Point; b: Point; sides: Region[] }>();
+  for (const r of regions) {
+    const n = r.poly.length;
+    for (let k = 0; k < n; k++) {
+      const a = r.poly[k], b = r.poly[(k + 1) % n], kk = key(a, b);
+      const e = edges.get(kk);
+      if (e) e.sides.push(r); else edges.set(kk, { a, b, sides: [r] });
+    }
+  }
+  ctx.save();
+  ctx.lineCap = 'round';
+  const coasts: { a: Point; b: Point; sea: Region }[] = [];
+  for (const [kk, e] of edges) {
+    const a = sc(e.a), b = sc(e.b), rng = seeded(kk.length * 977 + Math.round(e.a.x * 131 + e.a.y * 71 + e.b.x * 37 + e.b.y * 13) + v.seed);
+    const [p, q] = e.sides;
+    ctx.beginPath(); roughLine(ctx, a, b, rng, S * 0.05);
+    if (!q) {
+      // the edge of what is known (or of the world)
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.1; ctx.globalAlpha = 0.85; ctx.setLineDash([]);
+    } else if ((p.t === 'water') !== (q.t === 'water')) {
+      // coastline: heavy ink, with ripples set off on the water side
+      ctx.strokeStyle = INK; ctx.lineWidth = 2.1; ctx.globalAlpha = 0.95; ctx.setLineDash([]);
+      coasts.push({ a: e.a, b: e.b, sea: p.t === 'water' ? p : q });
+    } else if (p.t !== q.t) {
+      ctx.strokeStyle = INK; ctx.lineWidth = 0.9; ctx.globalAlpha = 0.6; ctx.setLineDash([]);
+    } else {
+      ctx.strokeStyle = SEPIA; ctx.lineWidth = 0.7; ctx.globalAlpha = 0.4; ctx.setLineDash([1.5, 4]);
+    }
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  for (const { a, b, sea } of coasts) {
+    const rng = seeded(Math.round(a.x * 97 + a.y * 89 + b.x * 83 + b.y * 79) + v.seed);
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+    let nx = -dy / len, ny = dx / len;
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    if ((sea.c.x - mx) * nx + (sea.c.y - my) * ny < 0) { nx = -nx; ny = -ny; }
+    ctx.save();
+    ctx.beginPath(); polyPath(ctx, sea.poly.map(sc)); ctx.clip();
+    for (let k = 1; k <= 2; k++) {
+      const off = k * 0.085, t0 = 0.1 * k, t1 = 1 - 0.1 * k;
+      ctx.beginPath();
+      roughLine(ctx, sc({ x: a.x + dx * t0 + nx * off, y: a.y + dy * t0 + ny * off }), sc({ x: a.x + dx * t1 + nx * off, y: a.y + dy * t1 + ny * off }), rng, S * 0.03);
+      ctx.strokeStyle = WATER_INK; ctx.lineWidth = 1; ctx.globalAlpha = k === 1 ? 0.6 : 0.35; ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
 /** Diagonal hatching clipped to a tile (cross = both directions). */

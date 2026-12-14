@@ -6,7 +6,7 @@ import type { PlayerView } from '../core/view';
 import { PLAYER_NAMES } from '../gen/game';
 import { CUSTOM_KEY, PREBUILT_KEY, type SeatSetup } from './menu';
 import type { Selection, UILane } from './orders';
-import { type FogStyle, MapRenderer } from './render';
+import { type FogStyle, MapRenderer, type MapStyle } from './render';
 import type { Session } from './session';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -14,6 +14,8 @@ export const canvas = $<HTMLCanvasElement>('map');
 export const renderer = new MapRenderer(canvas);
 export const FOG_STYLE_KEY = 'blackswan.fogStyle';
 renderer.fogStyle = (() => { const s = localStorage.getItem(FOG_STYLE_KEY); return s === 'sketch' || s === 'random' ? s : 'classic'; })() as FogStyle;
+export const MAP_STYLE_KEY = 'blackswan.mapStyle';
+renderer.mapStyle = (() => { const s = localStorage.getItem(MAP_STYLE_KEY); return s === 'inked' || s === 'random' ? s : 'classic'; })() as MapStyle;
 export const panel = $('panel');
 export const overlay = $('overlay');
 export const screen = $('screen');

@@ -485,3 +485,66 @@ export function faceSVG(face: { value: number; effect?: string } | null, effectK
   else inner = `<text x="20" y="27" text-anchor="middle" font-size="19" fill="${INK}" font-family="Georgia,serif">${face.value}</text>`;
   return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">${body}${inner}</svg>`;
 }
+
+// ---------------------------------------------------------------- Inked map style
+
+/** Inked map style: the terrain glyph engraved in ink. Forests and hills get hatched shading; water is left to the ruled
+ *  lines and coastal ripples drawn with the tile; the rest keep their usual marks. */
+export function drawInkedGlyph(ctx: CanvasRenderingContext2D, t: Terrain, c: P, s: number, rng: Rng) {
+  if (t === 'water') return;
+  if (t !== 'forest' && t !== 'hills') { drawTerrainGlyph(ctx, t, c, s, rng); return; }
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = INK;
+  const lw = Math.max(0.7, s * 0.026);
+  if (t === 'forest') {
+    // a small wood: trees on a loose grid, drawn back to front, each crown shaded on its right with hatching
+    const cols = s > 25 ? 3 : 2, rows = s > 25 ? 2 : 2;
+    const trees: P[] = [];
+    for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+      if (rng.next() < 0.15) continue;
+      trees.push({ x: c.x + ((k + 0.5) / cols - 0.5) * s * 0.9 + (r % 2 ? s * 0.1 : -s * 0.05) + (rng.next() - 0.5) * s * 0.1,
+        y: c.y + ((r + 0.5) / rows - 0.5) * s * 0.6 + (rng.next() - 0.5) * s * 0.08 });
+    }
+    if (!trees.length) trees.push({ ...c });
+    trees.sort((a, b) => a.y - b.y);
+    const h = s * (s > 25 ? 0.19 : 0.24);
+    for (const { x, y } of trees) {
+      ctx.beginPath(); ctx.moveTo(x, y + h * 0.95); ctx.lineTo(x, y + h * 0.25);
+      ctx.lineWidth = lw; ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x - h * 0.55, y + h * 0.3);
+      ctx.quadraticCurveTo(x - h * 0.68, y - h * 0.7, x, y - h * 0.92);
+      ctx.quadraticCurveTo(x + h * 0.68, y - h * 0.7, x + h * 0.55, y + h * 0.3);
+      ctx.closePath();
+      ctx.fillStyle = '#b9bb93'; ctx.fill(); ctx.stroke();
+      ctx.save(); ctx.clip();
+      ctx.beginPath();
+      for (let k = 0; k < 4; k++) { const hx = x + h * (0.05 + k * 0.16); ctx.moveTo(hx, y + h * 0.35); ctx.lineTo(hx + h * 0.3, y - h * 0.55); }
+      ctx.lineWidth = lw * 0.55; ctx.globalAlpha = 0.7; ctx.stroke();
+      ctx.restore();
+      // a tuft of ground under the trunk
+      ctx.beginPath(); ctx.moveTo(x - h * 0.3, y + h * 0.97); ctx.lineTo(x + h * 0.3, y + h * 0.97);
+      ctx.lineWidth = lw * 0.6; ctx.globalAlpha = 0.6; ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  } else {
+    // hills: three ridges, each with hachures running down its shaded right flank
+    for (let i = 0; i < 3; i++) {
+      const x = c.x + (i - 1) * s * 0.36 + (rng.next() - 0.5) * s * 0.08, y = c.y + (i === 1 ? -s * 0.1 : s * 0.06) + (rng.next() - 0.5) * s * 0.12;
+      const w = s * 0.22;
+      ctx.beginPath();
+      ctx.moveTo(x - w, y + w * 0.45);
+      ctx.quadraticCurveTo(x, y - w * 0.85, x + w, y + w * 0.45);
+      ctx.lineWidth = lw * 1.15; ctx.stroke();
+      ctx.beginPath();
+      for (let k = 0; k < 5; k++) {
+        const f = 0.15 + k * 0.17; // along the arc, from the crest toward the right foot
+        const px = x + w * f, py = y + w * (-0.2 + 0.65 * f * f); // on the ridge's curve
+        ctx.moveTo(px, py + w * 0.08); ctx.lineTo(px - w * 0.06, py + w * (0.38 - f * 0.18));
+      }
+      ctx.lineWidth = lw * 0.6; ctx.globalAlpha = 0.75; ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  }
+  ctx.restore();
+}

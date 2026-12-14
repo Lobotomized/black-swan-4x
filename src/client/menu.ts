@@ -15,8 +15,8 @@ import { showOverlay } from './overlays';
 import { closeScreen } from './screens';
 import { setTrees, skillTreesSection, treeSetups, wireSkillTrees } from './panels/trees';
 import { LocalSession, RemoteSession } from './session';
-import type { FogStyle } from './render';
-import { $, FOG_STYLE_KEY, overlay, panel, renderer, topbar, ui } from './state';
+import type { FogStyle, MapStyle } from './render';
+import { $, FOG_STYLE_KEY, MAP_STYLE_KEY, overlay, panel, renderer, topbar, ui } from './state';
 import { toast } from './toast';
 
 export const PREBUILT_KEY = 'blackswan.prebuilt';
@@ -61,6 +61,20 @@ export function fogStyleRow(): string {
   return `<div class="setting">
     <div class="setting-head"><span class="setting-title">Fog style</span><span class="setting-help">How unexplored and remembered land is drawn. Only the look changes.</span></div>
     <div class="chips">${FOG_STYLES.map(f => `<button class="chip-opt ${f === cur ? 'on' : ''}" data-fog-style="${f.id}">${f.label}</button>`).join('')}</div>
+    <div class="setting-now">${esc(cur.now)}</div>
+  </div>`;
+}
+/** How the map is drawn: a look only, it changes nothing in play. */
+const MAP_STYLES: { id: MapStyle; label: string; now: string }[] = [
+  { id: 'classic', label: 'Classic', now: 'Coloured tiles, each outlined in ink.' },
+  { id: 'inked', label: 'Inked', now: 'An engraved chart: thin washes on parchment, heavy inked coastlines with ripples, ruled seas, hatched forests and hills. Lines between alike tiles are only faint dots.' },
+  { id: 'random', label: 'Random', now: 'Classic or Inked, decided by the match seed.' },
+];
+export function mapStyleRow(): string {
+  const cur = MAP_STYLES.find(f => f.id === renderer.mapStyle) ?? MAP_STYLES[0];
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">Map style</span><span class="setting-help">How the map is drawn. Only the look changes.</span></div>
+    <div class="chips">${MAP_STYLES.map(f => `<button class="chip-opt ${f === cur ? 'on' : ''}" data-map-style="${f.id}">${f.label}</button>`).join('')}</div>
     <div class="setting-now">${esc(cur.now)}</div>
   </div>`;
 }
@@ -208,6 +222,7 @@ export function showMenu() {
     <section class="menu-sec"><h2>Draft</h2>${toggleRow('draft')}${toggles.draft !== false && !ui.customChoice ? settingRow('draftCards') : ''}</section>
     <section class="menu-sec"><h2>Map</h2>
       <div class="setting"><div class="setting-head"><span class="setting-title">Grid</span><span class="setting-help">The shape of every tile.</span></div><div class="chips">${shapes}</div></div>
+      ${mapStyleRow()}
       <div class="setting"><div class="setting-head"><span class="setting-title">Seed</span><span class="setting-help">Leave empty for a random world. The same seed and settings make the same world.</span></div>
         <input class="ink" id="m-seed" placeholder="random" inputmode="numeric" value="${esc(seedVal)}" /></div>
       ${toggleRow('twoWorlds')}
@@ -261,6 +276,7 @@ export function showMenu() {
   $('m-editor').onclick = () => showEditor(ui.customChoice && ui.customChoice !== 'random' ? ui.customChoice : undefined);
   wireSkillTrees(overlay, showMenu);
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(b => { b.onclick = () => { ui.shape = b.dataset.shape as GridShape | 'random'; showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-map-style]').forEach(b => { b.onclick = () => { renderer.mapStyle = b.dataset.mapStyle as MapStyle; localStorage.setItem(MAP_STYLE_KEY, renderer.mapStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-fog-style]').forEach(b => { b.onclick = () => { renderer.fogStyle = b.dataset.fogStyle as FogStyle; localStorage.setItem(FOG_STYLE_KEY, renderer.fogStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach(b => { b.onclick = () => { const k = b.dataset.set as SettingKey; setup[k] = SETTINGS[k].presets[Number(b.dataset.preset)].value; saveSetup(); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-diplo]').forEach(b => {
