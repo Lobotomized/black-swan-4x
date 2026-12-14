@@ -1,5 +1,5 @@
 // The client: the start menu.
-import type { GridShape } from '../core/grid';
+import { GRID_SHAPES, type GridShape } from '../core/grid';
 import { blockedBy } from '../core/mechanics';
 import { MAP_RESOURCE_IDS } from '../core/mech/mapResources';
 import { type Preset as ModePreset, PRESETS, presetMechanics, presetTree, presetTrees } from '../core/presets';
@@ -80,6 +80,8 @@ export function applyPreset(p: ModePreset) {
   setPrebuilt(presetTree(p));
   setTrees(presetTrees(p));
   if (p.shape) ui.shape = p.shape;
+  else if (p.shapes) ui.shape = 'random';
+  ui.shapePool = p.shapes ? [...p.shapes] : [...GRID_SHAPES];
   localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); saveSetup();
 }
 /** Switches about the players, not the mode: a mode leaves them as they are. */
@@ -158,6 +160,8 @@ export function settingRow(k: SettingKey): string {
     <div class="setting-now">${esc(describeChoice(k))}</div>
   </div>`;
 }
+/** The shapes a Random grid picks from, or undefined for all of them (so the standard game is unchanged). */
+const shapesFor = (): GridShape[] | undefined => ui.shape !== 'random' || GRID_SHAPES.every(s => ui.shapePool.includes(s)) ? undefined : GRID_SHAPES.filter(s => ui.shapePool.includes(s));
 export function defaultServer(): string {
   const saved = localStorage.getItem('blackswan.server');
   if (saved) return saved;
@@ -175,7 +179,12 @@ export function showMenu() {
     <input class="ink" data-seat-name="${i}" value="${esc(s.name)}" maxlength="16" aria-label="Player ${i + 1} name" />
     <span class="chips tight"><button class="chip-opt ${s.isAI ? '' : 'on'}" data-seat-kind="${i}" data-ai="0">Human</button><button class="chip-opt ${s.isAI ? 'on' : ''}" data-seat-kind="${i}" data-ai="1">AI</button></span>
     ${ui.seats.length > 2 ? `<button class="ink-btn small" data-seat-del="${i}" aria-label="Remove player">×</button>` : ''}</div>`).join('');
-  const shapes = (['random', 'hex', 'square', 'tri', 'pent', 'hept', 'oct'] as const).map(sh => `<button class="chip-opt ${ui.shape === sh ? 'on' : ''}" data-shape="${sh}">${({ random: 'Random', hex: 'Hexes', square: 'Squares', tri: 'Triangles', pent: 'Pentagons', hept: 'Heptagons', oct: 'Octagons' } as Record<string, string>)[sh]}</button>`).join('');
+  const SHAPE_NAME: Record<string, string> = { random: 'Random', hex: 'Hexes', square: 'Squares', tri: 'Triangles', pent: 'Pentagons', hept: 'Heptagons', oct: 'Octagons' };
+  const shapes = (['random', 'hex', 'square', 'tri', 'pent', 'hept', 'oct'] as const).map(sh => `<button class="chip-opt ${ui.shape === sh ? 'on' : ''}" data-shape="${sh}">${SHAPE_NAME[sh]}</button>`).join('');
+  const pool = (['hex', 'square', 'tri', 'pent', 'hept', 'oct'] as const).filter(sh => ui.shapePool.includes(sh));
+  const shapePool = ui.shape !== 'random' ? '' : `<div class="setting"><div class="setting-head"><span class="setting-title">Random grid picks from</span><span class="setting-help">Turn a shape off to leave it out of Random. At least one stays on.</span></div>
+    <div class="chips">${(['hex', 'square', 'tri', 'pent', 'hept', 'oct'] as const).map(sh => `<button class="chip-opt ${pool.includes(sh) ? 'on' : ''}" data-shape-pool="${sh}">${SHAPE_NAME[sh]}</button>`).join('')}</div>
+    <div class="setting-now">${pool.length === GRID_SHAPES.length ? 'Any shape, picked when the match starts.' : `${esc(pool.map(sh => SHAPE_NAME[sh]).join(', '))}, picked when the match starts.`}</div></div>`;
   const seedVal = (document.getElementById('m-seed') as HTMLInputElement | null)?.value ?? '';
   showOverlay(`<div class="menu">
     <header class="menu-head"><h1>BLACK SWAN</h1><div class="tag">a chart of what cannot be known</div></header>
@@ -193,6 +202,7 @@ export function showMenu() {
     <section class="menu-sec"><h2>Draft</h2>${toggleRow('draft')}${toggles.draft !== false && !ui.customChoice ? settingRow('draftCards') : ''}</section>
     <section class="menu-sec"><h2>Map</h2>
       <div class="setting"><div class="setting-head"><span class="setting-title">Grid</span><span class="setting-help">The shape of every tile.</span></div><div class="chips">${shapes}</div></div>
+      ${shapePool}
       <div class="setting"><div class="setting-head"><span class="setting-title">Seed</span><span class="setting-help">Leave empty for a random world. The same seed and settings make the same world.</span></div>
         <input class="ink" id="m-seed" placeholder="random" inputmode="numeric" value="${esc(seedVal)}" /></div>
       ${toggleRow('twoWorlds')}
@@ -245,6 +255,12 @@ export function showMenu() {
   $('m-editor').onclick = () => showEditor(ui.customChoice && ui.customChoice !== 'random' ? ui.customChoice : undefined);
   wireSkillTrees(overlay, showMenu);
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(b => { b.onclick = () => { ui.shape = b.dataset.shape as GridShape | 'random'; showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-shape-pool]').forEach(b => { b.onclick = () => {
+    const sh = b.dataset.shapePool as GridShape, has = ui.shapePool.includes(sh);
+    if (has && ui.shapePool.length === 1) return; // at least one shape stays on
+    ui.shapePool = has ? ui.shapePool.filter(s => s !== sh) : [...ui.shapePool, sh];
+    showMenu();
+  }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach(b => { b.onclick = () => { const k = b.dataset.set as SettingKey; setup[k] = SETTINGS[k].presets[Number(b.dataset.preset)].value; saveSetup(); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-diplo]').forEach(b => {
     b.onclick = () => { const v = b.dataset.diplo; for (const id of ['peace', 'trade', 'lore'] as const) toggles[id] = v === 'random' ? 'random' : v === 'true'; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
@@ -277,10 +293,10 @@ export function showMenu() {
     if (!ui.seats.some(s => !s.isAI)) ui.seats[0].isAI = false;
     const seed = seedOf(), cu = customOk(seed);
     if (!cu) return;
-    startSession(new LocalSession({ seed, players: ui.seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: ui.shape === 'random' ? undefined : ui.shape, ...choices(), ...cu }));
+    startSession(new LocalSession({ seed, players: ui.seats.map(s => ({ name: s.name || undefined, isAI: s.isAI })), shape: ui.shape === 'random' ? undefined : ui.shape, shapes: shapesFor(), ...choices(), ...cu }));
   };
   const server = () => { const u = $<HTMLInputElement>('m-server').value.trim(); localStorage.setItem('blackswan.server', u); return u; };
-  $('m-host').onclick = () => { const seed = seedOf(), cu = customOk(seed); if (!cu) return; startSession(new RemoteSession(server(), { t: 'create', seed, shape: ui.shape === 'random' ? undefined : ui.shape, ...choices(), ...cu, players: ui.seats.map(s => ({ name: s.name, isAI: s.isAI })) })); };
+  $('m-host').onclick = () => { const seed = seedOf(), cu = customOk(seed); if (!cu) return; startSession(new RemoteSession(server(), { t: 'create', seed, shape: ui.shape === 'random' ? undefined : ui.shape, shapes: shapesFor(), ...choices(), ...cu, players: ui.seats.map(s => ({ name: s.name, isAI: s.isAI })) })); };
   $('m-join').onclick = () => startSession(new RemoteSession(server(), { t: 'join', code: $<HTMLInputElement>('m-code').value.trim().toUpperCase(), name: $<HTMLInputElement>('m-name').value.trim() || 'Guest' }));
 }
 export function hashStr(s: string) { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) >>> 0; return h; }

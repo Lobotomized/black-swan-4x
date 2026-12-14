@@ -36,7 +36,7 @@ export const PLAYER_COLORS = ['#8c2b1e', '#24406b', '#3d5e2a', '#6b3d74', '#9a6a
 export const PLAYER_NAMES = ['Crimson', 'Indigo', 'Verdant', 'Violet', 'Ochre', 'Teal'];
 
 export interface PlayerSetup { name?: string; isAI: boolean }
-export interface NewGameOptions { seed: number; players: PlayerSetup[]; shape?: GridShape; /** knowledge tree depth and breadth: exact, a range to roll in, or 'random' */ tree?: { depth?: SettingChoice; breadth?: SettingChoice };
+export interface NewGameOptions { seed: number; players: PlayerSetup[]; shape?: GridShape; /** with no fixed shape: the shapes a Random grid picks from (absent: all) */ shapes?: GridShape[]; /** knowledge tree depth and breadth: exact, a range to roll in, or 'random' */ tree?: { depth?: SettingChoice; breadth?: SettingChoice };
   /** Food abundance: 0.5 scarce .. 2 lavish (1 = standard); exact, a range, or 'random' */ food?: SettingChoice;
   /** real time: seconds between turns (5-30); exact, a range, or 'random' */ tick?: SettingChoice;
   /** the numbers of the victory conditions: each exact, a range, or 'random' */ victory?: Partial<Record<keyof VictorySettings, SettingChoice>>;
@@ -530,7 +530,7 @@ export function createGame(opts: NewGameOptions): GameState {
     if (u.flying) u.domain = 'amphibious';
     if (u.icon) u.sigil = Rng.derive(seed, `emblem:${u.id}:${u.sigil}`).state;
   }
-  let map = generateMap(seed, opts.players.length, opts.shape, setup.mapSize);
+  let map = generateMap(seed, opts.players.length, opts.shape, setup.mapSize, opts.shapes);
   // Two worlds: the second world joins the first through portals (from its own seed: the first world is unchanged)
   if (setup.mechanics.twoWorlds) { const w = addSecondWorld(seed, map); map = { ...map, spec: w.spec, terrain: w.terrain, landmass: [...map.landmass, ...w.terrain.slice(map.terrain.length).map(() => -2)] }; }
   const players: PlayerState[] = opts.players.map((p, i) => ({

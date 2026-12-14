@@ -12,7 +12,7 @@ import { randomBytes } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { decideOrders } from '../ai/ai';
 import { activePlayer, awaiting, cleanDiplomacy, moveNow, playTurn, realtimeOn, resolveTurn, sequentialOn } from '../core/engine';
-import type { GridShape } from '../core/grid';
+import { GRID_SHAPES, type GridShape } from '../core/grid';
 import type { GameState, Mechanics, Orders, SkillTreeSetup, SettingChoice, ToggleChoice, VictorySettings, MonsterSettings } from '../core/types';
 import { restoreSchoolPrerequisites } from '../core/mech/schoolTrees';
 import { DEFAULT_VICTORY, DEFAULT_EXPANSION, type ExpansionSettings, RULE_KEYS, type RuleKey, isChoice, isToggle, MECHANIC_IDS, STATE_VERSION } from '../core/types';
@@ -38,6 +38,7 @@ interface Room {
   seats: Seat[];
   seed: number;
   shape?: GridShape;
+  shapes?: GridShape[];
   tree?: { depth?: SettingChoice; breadth?: SettingChoice };
   food?: SettingChoice;
   tick?: SettingChoice;
@@ -159,7 +160,7 @@ function cleanOrders(seat: number, o: Orders): Orders {
 function maybeStart(room: Room) {
   if (room.state) return;
   if (room.seats.some(s => !s.isAI && !s.token)) { broadcastLobby(room); return; }
-  room.state = createGame({ seed: room.seed, shape: room.shape, tree: room.tree, food: room.food, tick: room.tick, victory: room.victory, monsters: room.monsters, expansion: room.expansion, rules: room.rules, seasons: room.seasons, mapSize: room.mapSize, draftCards: room.draftCards, prebuilt: room.prebuilt, trees: room.trees, mechanics: room.mechanics, custom: room.custom, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
+  room.state = createGame({ seed: room.seed, shape: room.shape, shapes: room.shapes, tree: room.tree, food: room.food, tick: room.tick, victory: room.victory, monsters: room.monsters, expansion: room.expansion, rules: room.rules, seasons: room.seasons, mapSize: room.mapSize, draftCards: room.draftCards, prebuilt: room.prebuilt, trees: room.trees, mechanics: room.mechanics, custom: room.custom, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
   // turn by turn: AIs ahead of the first human take their turns now
   if (sequentialOn(room.state) && room.state.players[activePlayer(room.state)].isAI) playTurn(room.state, [], decideOrders);
   saveRoom(room);
@@ -196,7 +197,8 @@ function onMessage(ws: WebSocket, raw: string) {
     if (players.length < 2) return send(ws, { t: 'error', message: 'A match needs at least two players.' });
     const room: Room = {
       code: newCode(), seed: Number(msg.seed) >>> 0 || Math.floor(Math.random() * 2 ** 31),
-      shape: ['hex', 'square', 'tri', 'pent', 'hept', 'oct'].includes(String(msg.shape)) ? (msg.shape as GridShape) : undefined,
+      shape: GRID_SHAPES.includes(msg.shape as GridShape) ? (msg.shape as GridShape) : undefined,
+      shapes: Array.isArray(msg.shapes) ? GRID_SHAPES.filter(s => (msg.shapes as unknown[]).includes(s)) : undefined,
       tree: { depth: choiceOf((msg.tree as Record<string, unknown> | undefined)?.depth), breadth: choiceOf((msg.tree as Record<string, unknown> | undefined)?.breadth) },
       food: choiceOf(msg.food),
       tick: choiceOf(msg.tick),

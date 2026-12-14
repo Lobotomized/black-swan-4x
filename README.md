@@ -176,7 +176,7 @@ At least one way to win is always in play: if every victory condition is off or 
 
 The Diplomacy section also has quick picks: All on, All off, and **Random subset** (each part rolled on its own from the seed).
 
-Grid shape and seed also have a random option. Depth 4 and breadth ×1 generate the original standard tree. In AI-vs-AI tests the extremes (depth 2 and 8, breadth ×0.5 and ×3) all produced valid trees and every match finished.
+Grid shape and seed also have a random option. With a Random grid, "Random grid picks from" turns single shapes on or off (at least one stays on); the Holy, Death and Nature mode leaves triangles out. Depth 4 and breadth ×1 generate the original standard tree. In AI-vs-AI tests the extremes (depth 2 and 8, breadth ×0.5 and ×3) all produced valid trees and every match finished.
 
 
 ## Content editor
