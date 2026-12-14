@@ -301,6 +301,8 @@ export interface BuildingDef {
   district?: string;
   /** Wonders on tiles: where it may stand */
   site?: WonderSite;
+  /** What it improves in its city while it stands (scope 'building', for this building): production, ponder power, resources, Food, a skill tree's power, city defence and radius. The discovery that unlocks it only lets cities build it. */
+  bonuses?: KnowledgeBonus[];
   /** Civ 5 buildings: its numbers (production and percent, science flat, per citizen and percent, gold percent, faith, happiness, defence, Food kept) */
   civ?: { prod?: number; prodPct?: number; sci?: number; sciPerPop?: number; sciPct?: number; goldPct?: number; faith?: number; happy?: number; defense?: number; keep?: number };
 }

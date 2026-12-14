@@ -344,6 +344,16 @@ describe('Holy, Death and Nature', () => {
     expect(v.buildings[wall].abilityText).toEqual([defense, upgrade]);
     expect(v.buildings[factory].abilityText).toEqual(['Each city with a Bone Factory: +2 production.']);
   });
+  it('a building holds what it does; the skill that unlocks it only lets cities build it', async () => {
+    const { knowledgeDoes } = await import('../src/client/cards');
+    const s = game(3), wall = bid(s, 'Living Wall'), factory = bid(s, 'Bone Factory');
+    expect(s.content.buildings[wall].bonuses).toEqual([{ scope: 'building', building: wall, raise: 1, text: 'Each city with a Living Wall: +1 on every face of its defence die.' }]);
+    expect(s.content.buildings[factory].bonuses).toEqual([{ scope: 'building', building: factory, production: 2, text: 'Each city with a Bone Factory: +2 production.' }]);
+    for (const k of [kid(s, 'Living Wall'), kid(s, 'Bone Factory')]) expect(s.content.knowledge[k].bonuses).toBeUndefined();
+    // its research result still says what the building does
+    learn(s, 0, 'Bone Factory');
+    expect(knowledgeDoes(viewFor(s, 0), kid(s, 'Bone Factory')).map(d => d.text)).toContain('Each city with a Bone Factory: +2 production.');
+  });
   it('the buildings and discoveries do what they say', () => {
     const s = game(3), c = citiesOf(s, 0)[0];
     for (const n of ['Temple', 'Church']) build(s, 0, n);
