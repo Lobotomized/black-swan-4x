@@ -130,8 +130,9 @@ export const SCHOOL_SKILLS: SchoolSkill[] = [
   { id: 'hdnPlagueK', name: 'Plague Doctor', tree: 'death', level: 2, row: 2, cost: 30, from: ['hdnNecromancy'], unit: 'hdnPlague', text: 'Lets your cities train the Plague Doctor: if it dies in battle, every face of the dice of the foe that killed it drops by 2.' },
   { id: 'hdnCerberosK', name: 'Cerberos', tree: 'death', level: 2, row: 3, cost: 48, from: ['hdnNecromancy'], unit: 'hdnCerberos', text: 'Lets your cities train Cerberos.' },
   { id: 'hdnNecromancerK', name: 'Necromancer', tree: 'death', level: 3, row: 3, cost: 48, from: ['hdnPlagueK'], unit: 'hdnNecromancer', text: 'Lets your cities train Necromancers. Instead of moving, a Necromancer can summon a Skeleton or Skeleton Archer on an empty adjacent land tile.' },
-
   { id: 'hdnReaperK', name: 'Reaper', tree: 'death', level: 3, row: 0, cost: 90, from: ['hdnBoneFactoryK'], unit: 'hdnReaper', text: 'Lets your cities train the Reaper.' },
+  { id: 'hdnLivingWallK', name: 'Living Wall', tree: 'nature', level: 1, row: 1, cost: 30, building: 'hdnLivingWall', bonuses: [{ target: 'building', name: 'Living Wall', raise: 1, text: 'Each city with a Living Wall: +1 on every face of its defence die.' }], text: 'Lets your cities build the Living Wall: +1 on every face of the city\'s defence die.' },
+
   // Holy
   { id: 'hdnCrusaderK', name: 'Crusader', tree: 'holy', level: 1, row: 0, cost: 18, unit: 'hdnCrusader', text: 'Lets your cities train Crusaders.' },
   { id: 'hdnFarmK', name: 'Farm', tree: 'holy', level: 1, row: 2, cost: 12, building: 'hdnFarm', text: 'Lets your cities build the Farm: +2 Food.' },
