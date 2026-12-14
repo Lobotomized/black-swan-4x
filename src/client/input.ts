@@ -1,7 +1,8 @@
 // The client: pointer and keyboard input on the map.
 import type { ViewUnit } from '../core/view';
 import { attackPreview, isWaiting, wakeUnit } from './fieldNotes';
-import { WORK_MARK, esc, foodSVG, stoneSVG } from './cards';
+import { WORK_MARK, esc, foodSVG, mapResourceSVG } from './cards';
+import type { MapResourceId } from '../core/mech/mapResources';
 import { resourceSVG } from './ink';
 import { acting, canOrder, cityShots, foeOn, found, goals, instant, moveNowAll, paths, shots, workOrder } from './orders';
 import { buyTileAt } from './panels/gold';
@@ -158,7 +159,7 @@ export function showDepositTip(tile: number | null, x: number, y: number) {
   const d = v && tile !== null ? v.deposits[tile] : null;
   const r = v && d ? v.resources[d] : undefined;
   const food = v && tile !== null ? v.foodDeposits[tile] : 0;
-  const stone = !!v && tile !== null && !!v.stones?.includes(tile);
+  const stone = v && tile !== null ? v.mapResources?.find(r => r.tiles.includes(tile)) : undefined;
   if (targetText && !r && !food && !stone) { tipAt(targetText, x, y); return; }
   const nw = v && tile !== null ? v.naturalWonders?.find(x => x.tile === tile) : undefined;
   const work = v && tile !== null ? v.works?.tiles.find(x => x.tile === tile) : undefined;
@@ -178,8 +179,8 @@ export function showDepositTip(tile: number | null, x: number, y: number) {
     html += `${r ? '<hr>' : ''}${foodSVG(16, food <= 5)} <b>Food</b> deposit<br>${prefix}: +${v.foodPerDeposit} Food limit until exhausted.<br><span class="muted">${who}. ${left}.</span>`;
   }
   if (stone) {
-    const held = city?.mine ? `${esc(city.name)} gets it` : city ? `Held by ${esc(v.players[city.owner].name)}` : 'Unclaimed';
-    html += `${html ? '<hr>' : ''}${stoneSVG(16)} <b>Stone</b><br>+${v.stoneProduction ?? 1} production a turn to the city whose territory holds it.<br><span class="muted">${held}.</span>`;
+    const held = city?.mine ? (stone.id === 'stone' ? `${esc(city.name)} gets it` : `In ${esc(city.name)}'s land, so your realm gets it`) : city ? `Held by ${esc(v.players[city.owner].name)}` : 'Unclaimed';
+    html += `${html ? '<hr>' : ''}${mapResourceSVG(stone.id as MapResourceId, 16)} <b>${esc(stone.name)}</b><br>${esc(stone.gives)}.<br><span class="muted">${held}.</span>`;
   }
   if (work) {
     // a work (farm, mine, ...): what it gives here
