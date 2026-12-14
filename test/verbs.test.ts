@@ -68,6 +68,24 @@ describe('dice verbs', () => {
     const { a, d } = assault(s, 'a', 'd');
     expect(alive(s, a)).toBe(true); expect(alive(s, d)).toBe(false);
   });
+  it('trimLowest sets the weakest face aside for that fight only, where its condition holds', () => {
+    const trim: Effect = { ...eff('e', 'combatStart', 'self', { kind: 'trimLowest', amount: 1 }), conditions: [{ kind: 'terrain', terrain: 'forest' }] };
+    let forestWins = 0, plainWins = 0;
+    for (let i = 0; i < 60; i++) {
+      for (const forest of [true, false]) {
+        const s = world([unitDef('a', die(1, 9, 9), die(1), { effects: ['e'] }), unitDef('d', die(1), die(5))], [trim], 2000 + i * 11);
+        if (forest) s.terrain[at(3, 2)] = 'forest';
+        const { a } = assault(s, 'a', 'd');
+        if (alive(s, a)) {
+          if (forest) forestWins++; else plainWins++;
+          // set aside for the fight, not lost
+          expect(s.units[a.id].attack.map(f => f.value)).toEqual([1, 9, 9]);
+        }
+      }
+    }
+    expect(forestWins).toBe(60);
+    expect(plainWins).toBeLessThan(55);
+  });
   it('stealFace takes the foe\'s best face', () => {
     const s = world([unitDef('a', die(9), die(2), { effects: ['e'] }), unitDef('d', die(1), die(1, 7, 8))], [eff('e', 'combatWin', 'self', { kind: 'stealFace', die: 'defense' })]);
     const { a } = assault(s, 'a', 'd');
@@ -273,7 +291,7 @@ describe('the grammar stays honest', () => {
     const n = { resource: () => 'Ore', unit: () => 'Foot', knowledge: () => 'Lore' };
     const samples: [Trigger, Target, Action][] = [
       ['combatStart', 'self', { kind: 'reroll', keep: 'best' }], ['combatStart', 'enemy', { kind: 'reroll', keep: 'worst' }],
-      ['combatStart', 'self', { kind: 'swapDice' }], ['combatLose', 'self', { kind: 'sacrifice' }], ['passive', 'self', { kind: 'ambush' }],
+      ['combatStart', 'self', { kind: 'swapDice' }], ['combatStart', 'self', { kind: 'trimLowest', amount: 1 }], ['combatLose', 'self', { kind: 'sacrifice' }], ['passive', 'self', { kind: 'ambush' }],
       ['turnStart', 'self', { kind: 'plague' }], ['combatWin', 'owner', { kind: 'tribute', amount: 2 }],
     ];
     for (const [t, g, a] of samples) {

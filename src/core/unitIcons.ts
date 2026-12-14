@@ -47,10 +47,27 @@ const skull: Recipe = r => {
   }
   return d + `V16Z` + poly(13-w,brow,10,brow+1,9,14,15-w,13) + poly(11+w,brow,14,brow+1,15,14,9+w,13) + poly(12,13,10,16,14,16);
 };
+const boar: Recipe = r => {
+  const hump = r.range(3, 5), bristles = r.range(4, 6), rump = r.range(9, 11), stride = r.range(0, 2), tusk = r.range(0, 1);
+  const f = (n: number) => +n.toFixed(2);
+  // bristled back rising from the rump to the shoulder hump
+  let d = `M2 ${rump}`;
+  for (let i = 1; i <= bristles; i++) {
+    const t = i / bristles, x = 2 + t * 11, y = rump - t * (rump - hump);
+    d += `L${f(x - 2.2)} ${f(y - 2.6)}L${f(x)} ${f(y)}`;
+  }
+  // ear, long head sloping down to a flat snout, legs, tail
+  d += `L14.5 ${hump - 1.5}L15.8 ${hump + 3}Q19 ${hump + 4.5} 23.6 11.6Q24 14 23.6 16.2H20.5Q18 17.2 16 17` +
+    `L16.5 22.5H${14.5 - stride}L${13.5 - stride} 18Q9.5 18.8 ${6 + stride} 17.6L${5.5 + stride} 22.5H3.5L3 16.6` +
+    `Q0.8 14.6 1.5 12.4L0 14.4L0.4 10.8Z`;
+  // tusk and eye cut out of the head
+  return d + `M18.6 15.4Q21.4 15.6 21 ${12.6 - tusk * .5}Q22.4 15.6 19.2 16.2Z` + ellipse(17.4, hump + 5, .85, .85);
+};
 const emblem = (family: string, name: string, draw: Recipe) => ({ family, name, draw });
 export const UNIT_ICONS = {
   faerie: emblem('Nature', 'Faerie wings', r => wings(r, false) + ellipse(12, r.range(8,10), 1.6, 2) + poly(12,12,14,16,12,r.range(19,23),10,16)),
   ent: emblem('Nature', 'Rooted tree', oak),
+  boar: emblem('Nature', 'Tusked boar', boar),
   elf: emblem('Nature', 'Leaf arrow', r => {
     const base = r.range(8,13), tip = r.range(17,23), flare = r.range(2,7);
     return `M1 21L${base} 12Q${flare} 5 ${tip} 1Q24 ${r.range(10,17)} 14 16L4 23Z` +

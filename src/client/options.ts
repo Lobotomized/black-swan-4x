@@ -1,6 +1,6 @@
 // The client: the start menu's options: every toggle and number, with its words.
 import { MECHANIC_RULES } from '../core/mechanics';
-import { DISASTER_RANGE, BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_STATES_RANGE, CULTURE_BRANCHES_RANGE, DEPTH_RANGE, DIPLO_TURNS_RANGE, DOMINION_RANGE, DRAFT_RANGE, FOOD_RANGE, FREE_UNITS_RANGE, HOLD_RANGE, MAP_SIZE_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type Mechanics, SCIENCE_PCT_RANGE, SCORE_TURNS_RANGE, SEASON_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, STRATEGIC_RANGE, SURPLUS_RANGE, type SettingChoice, TICK_RANGE, type VictorySettings, WIDE_COST_RANGE, RULE_RANGES, DEFAULT_RULES } from '../core/types';
+import { DISASTER_RANGE, STONE_RANGE, BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_STATES_RANGE, CULTURE_BRANCHES_RANGE, DEPTH_RANGE, DIPLO_TURNS_RANGE, DOMINION_RANGE, DRAFT_RANGE, FOOD_RANGE, FREE_UNITS_RANGE, HOLD_RANGE, MAP_SIZE_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type Mechanics, SCIENCE_PCT_RANGE, SCORE_TURNS_RANGE, SEASON_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, STRATEGIC_RANGE, SURPLUS_RANGE, type SettingChoice, TICK_RANGE, type VictorySettings, WIDE_COST_RANGE, RULE_RANGES, DEFAULT_RULES } from '../core/types';
 
 /**
  * Start-screen settings. Each is a preset (a range the match rolls inside: a "soft" choice),
@@ -8,7 +8,7 @@ import { DISASTER_RANGE, BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_
  */
 export interface Preset { label: string; value: SettingChoice; tip: string }
 export interface SettingDef { key: string; title: string; help: string; presets: Preset[]; full: [number, number]; step: number; dflt: SettingChoice; fmt: (n: number) => string; range: (lo: number, hi: number) => string }
-export const SETTINGS: Record<'foodPerCity' | 'foodPerDeposit' | 'freeUnits' | 'disasters' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+export const SETTINGS: Record<'foodPerCity' | 'foodPerDeposit' | 'freeUnits' | 'disasters' | 'stone' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
   draftCards: {
     key: 'draftCards', title: 'Cards dealt', help: 'How many mechanics the deal hands out.',
     presets: [
@@ -48,6 +48,16 @@ export const SETTINGS: Record<'foodPerCity' | 'foodPerDeposit' | 'freeUnits' | '
       { label: 'Lots', value: [5, 6], tip: '5-6' },
     ],
     full: FREE_UNITS_RANGE, step: 1, dflt: 2, fmt: n => `${n} free`, range: (a, b) => `${a}-${b} free`,
+  },
+  stone: {
+    key: 'stone', title: 'Stone amount', help: 'How much stone the map gets. Standard is about one land tile in 12; stones never lie next to each other, so the most a map holds is capped by the room on its land.',
+    presets: [
+      { label: 'Scarce', value: 0.5, tip: '×0.5' },
+      { label: 'Standard', value: 1, tip: '×1' },
+      { label: 'Plentiful', value: 1.6, tip: '×1.6' },
+      { label: 'Abundant', value: 2.5, tip: '×2.5' },
+    ],
+    full: STONE_RANGE, step: 0.1, dflt: 1, fmt: n => `×${n}`, range: (a, b) => `×${a}-${b}`,
   },
   disasters: {
     key: 'disasters', title: 'Disaster intensity', help: 'How often disasters strike, and so how much they wreck (Civ 6\'s disaster intensity): a 3% chance a round for each step.',
@@ -404,6 +414,7 @@ export const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off
   fog: { title: 'Fog of war', help: 'You see only what your units and cities see. Abilities can reveal, hide, blind, scry and veil.', off: 'Off: the whole map, every city and every unit is in plain sight from the first turn.' },
   unitVision: { title: 'Unit vision', help: 'With fog of war: a kind of unit with a Vision of its own (set on the unit, or in the custom content editor) sees that many tiles around it. Units without one see the standard 2 tiles.', off: 'Off: every unit sees the standard 2 tiles around it, whatever its Vision.' },
   schoolTrees: { title: 'Holy, Death and Nature', help: 'The knowledge tree goes, and three hand-made trees take its place, each researched with its own power: Holy (Crusader, Farm; Knighthood, Temple; Horseback Riding, Church, Priest; War Training, Angel), Death (Skeleton, Skeleton Archer, Necromancy; Bone Factory, Plague Doctor, Cerberos; Reaper) and Nature (Nature Provides, Living Wall, Faeries; Weeds Everywhere, Moonwell; Ent, Elf). Cities make none of the three: the Schools of Holy, Death and Nature, which any city can build from the start (each +2 of its own power), make it, with the Temple, Church, Moonwell, Priests and Necromancy. Cities defend with a 3-4-5-6 die.', off: 'Off: the knowledge tree this match has.' },
+  stone: { title: 'Stone', help: 'Stone (a grey cairn on the tile) lies on about one land tile in 12 (set by Stone amount), never next to another and never on a tile with a resource or Food deposit. Each stone in a city\'s territory gives that city +1 production a turn.', off: 'Off: no stone on the map.', on: 'On: stone on the map; each one in a city\'s territory gives it +1 production.' },
   botPersonalities: { title: 'Bot personalities', help: 'Each computer player gets a personality: warlord, builder, expander or scholar, a favourite tree, and tastes of its own, so bots build differently. You are not told which is which.', off: 'Off: every computer player weighs its choices the same way, so they tend to build alike.', on: 'On: every computer player has its own personality.' },
   diceClassBonus: { title: 'Class bonuses with dice', help: 'With the Starter tree\'s army in dice battles (not Strength battles, which count them already): a unit\'s class bonuses scale its rolls. Spearmen roll +100% against mounted units (every face doubled), Catapults +200% when attacking a city, Horsemen −33% when attacking a city. Its card lists them.', off: 'Off: dice battles ignore class bonuses.' },
   starterTree: { title: 'Starter tree', help: 'For new players: the knowledge tree becomes 12 hand-made discoveries in four tiers, each unlocking one thing you can see (Farming: Granary, Bronze Working: Spearmen, Scouting: Scouts, Pottery: Storehouse, Writing: Library, Archery: Archers, Horseback Riding: Horsemen, Masonry: Walls, Currency: Market, Iron Working: Swordsmen, Mathematics: Catapults, Philosophy: the Great Library when the Wonder victory is in play). Mathematics needs both Currency and Iron Working, Philosophy both Writing and Masonry. Researched with Science on the visible tree, no refinements.', off: 'Off: the tree of discoveries this match generates.' },

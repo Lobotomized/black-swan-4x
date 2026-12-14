@@ -2,7 +2,7 @@
 // Built only from the PlayerView, so they can never show what the player doesn't know.
 import type { PlayerView, ViewFace, ViewUnit, ViewUnitType } from '../core/view';
 import { FLYING_DESCRIPTION } from '../core/types';
-import { CLASS_NAME, faceSVG, resourceSVG, sigilSVG, sigilSpec } from './ink';
+import { CLASS_NAME, faceSVG, resourceSVG, sigilSVG, STONE_FILL, STONE_PATH, sigilSpec } from './ink';
 import { incomeLines } from './treeIncome';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -22,6 +22,10 @@ export function diceRow(v: PlayerView, faces: (ViewFace | null)[], base?: ViewFa
 }
 
 /** Food's mark: a sheaf. */
+/** Stone's mark, as in the map's emblem. */
+export function stoneSVG(size = 16): string {
+  return `<svg width="${size}" height="${size}" viewBox="-1.3 -1.3 2.6 2.6"><circle r="1.15" fill="#f3e7c9" stroke="#2a1d12" stroke-width="0.12"/><path d="${STONE_PATH}" fill="${STONE_FILL}" stroke="#2a1d12" stroke-width="0.12" stroke-linejoin="round"/></svg>`;
+}
 export function foodSVG(size = 16, missing = false): string {
   return `<svg width="${size}" height="${size}" viewBox="-1.3 -1.3 2.6 2.6"><circle r="1.15" fill="#f3e7c9" stroke="${missing ? '#b02a1a' : '#2a1d12'}" stroke-width="${missing ? 0.24 : 0.12}"/><path d="M0 0.8 L0 -0.6 M0 0.1 L-0.45 -0.45 M0 0.1 L0.45 -0.45 M0 -0.2 L-0.35 -0.75 M0 -0.2 L0.35 -0.75" stroke="#9a6a12" stroke-width="0.2" stroke-linecap="round" fill="none"/></svg>`;
 }
@@ -245,6 +249,8 @@ export function knowledgeDoes(v: PlayerView, kid: string): { text: string; card?
   if (w) out.push({ text: `Lets your cities raise a ${w.name} on ${w.terrains.join(' or ')} in their land.`, card: `work:${w.id}` });
   if (r) out.push({ text: `${r.name} deposits now show on the map. Your cities gather from the ones in their land.`, card: `res:${r.id}` });
   for (const e of k.unlocks.effects ?? []) if (v.effects[e]) out.push({ text: v.effects[e].text });
+  // tech bonuses (hand-made trees): what it improves besides its unlocks
+  for (const t of k.bonuses ?? []) out.push({ text: t });
   // abilities elsewhere whose text this discovery made readable
   for (const e of Object.values(v.effects)) {
     if (!e.gatedBy.includes(kid)) continue;

@@ -66,22 +66,31 @@ function unitRoll(state: GameState, u: Unit, die: Die, bonus = rollAuraBonus(sta
   r.value += bonus;
   return r;
 }
-/** One combatant's roll with this fight's modifiers: swapped dice, rerolls, exploding top faces. */
+/** The places of the faces a unit rolls this fight: its die without the lowest `n` faces set aside (trimLowest), never fewer than 2. */
+export function fightFaces(die: Die, n = 0): number[] {
+  const all = die.map((_, i) => i);
+  if (n <= 0) return all;
+  const drop = new Set([...all].sort((x, y) => die[x].value - die[y].value || x - y).slice(0, Math.max(0, Math.min(n, die.length - 2))));
+  return all.filter(i => !drop.has(i));
+}
+const fightDie = (die: Die, u: Unit, flags: CombatFlags): Die => fightFaces(die, flags.trim.get(u.id)).map(i => die[i]);
+/** One combatant's roll with this fight's modifiers: swapped dice, set-aside faces, rerolls, exploding top faces. */
 export function combatRoll(state: GameState, u: Unit, kind: DieKind, flags: CombatFlags, own?: Die): Roll & { die: DieKind } {
   const d: DieKind = dieKind(state, flags.swapDice.has(u.id) ? (kind === 'attack' ? 'defense' : 'attack') : kind);
   // (own: a die of its own for this roll, such as a shooter's Ranged die)
-  const die = own ?? dieOfKind(u, d), bonus = rollAuraBonus(state, u);
+  const full = own ?? dieOfKind(u, d), places = fightFaces(full, flags.trim.get(u.id)), die = places.map(i => full[i]), bonus = rollAuraBonus(state, u);
   let r = unitRoll(state, u, die, bonus);
   const keep = flags.reroll.get(u.id);
   if (keep) { const r2 = unitRoll(state, u, die, bonus); if (keep === 'best' ? r2.value > r.value : r2.value < r.value) r = r2; }
   // passive explode: the top face rolls again and adds
   if (passives(state, u.type, 'explode').length && r.face.value >= Math.max(...die.map(f => f.value))) r = { ...r, value: r.value + unitRoll(state, u, die, bonus).value };
-  return { ...r, die: d };
+  // the place of the rolled face on the unit's own die (what the players see)
+  return { ...r, index: places[r.index], die: d };
 }
 /** After face effects: extra rolls and mirrors. */
 export function finishRolls(state: GameState, a: Unit, b: Unit, ra: Roll & { die: DieKind }, rb: Roll & { die: DieKind }, flags: CombatFlags) {
-  if (flags.extraRoll.has(a.id)) ra.value += unitRoll(state, a, dieOfKind(a, ra.die)).value;
-  if (flags.extraRoll.has(b.id)) rb.value += unitRoll(state, b, dieOfKind(b, rb.die)).value;
+  if (flags.extraRoll.has(a.id)) ra.value += unitRoll(state, a, fightDie(dieOfKind(a, ra.die), a, flags)).value;
+  if (flags.extraRoll.has(b.id)) rb.value += unitRoll(state, b, fightDie(dieOfKind(b, rb.die), b, flags)).value;
   const ma = flags.mirror.get(a.id), mb = flags.mirror.get(b.id);
   if (ma !== undefined && mb === undefined) ra.value = Math.max(0, rb.value + ma);
   else if (mb !== undefined && ma === undefined) rb.value = Math.max(0, ra.value + mb);

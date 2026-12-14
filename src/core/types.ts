@@ -102,6 +102,7 @@ export type Action =
   // ---- dice
   | { kind: 'reroll'; keep: 'best' | 'worst' } // self: reroll, keep the better; enemy: the foe rerolls, keeps the worse
   | { kind: 'swapDice' } // this fight it rolls its other die
+  | { kind: 'trimLowest'; amount: number } // this fight only: its lowest faces (this many) are set aside from the die it rolls
   | { kind: 'stealFace'; die: DieKind } // takes the foe's best face onto its own die
   | { kind: 'curseFace'; die: DieKind; turns: number } // adds a 1 face to the target's die (0 turns = for good)
   | { kind: 'explode' } // a top-face roll rolls again and adds
@@ -854,6 +855,8 @@ export interface Mechanics {
   botPersonalities: boolean;
   /** Unit vision (only with fog of war): a unit type with its own `vision` sees that many tiles around it (off = every unit sees the standard radius) */
   unitVision: boolean;
+  /** Stone: stone lies on some land tiles, drawn on the map; each one in a city's territory gives that city +1 production */
+  stone: boolean;
 }
 /** Civ 5 roster: barbarians and cities are on the generated scale; on the roster's scale they are this much stronger. */
 export const CIV_SCALE = 2.5;
@@ -864,7 +867,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
   cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civ6Civics: false, civ6Governments: false, loyalty: false, governors: false, ages: false, envoys: false, grievances: false, alliances: false, emergencies: false, corps: false, traderRoads: false, tileWonders: false, winReligion: false, theology: false, disasters: false, climate: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false, civilians: false, starterTree: false, winWonder: false, diceClassBonus: false, schoolTrees: false,
-  shootAfterMove: false, botPersonalities: true, unitVision: true,
+  shootAfterMove: false, botPersonalities: true, unitVision: true, stone: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -893,8 +896,10 @@ export const CITY_STATES_RANGE: [number, number] = [1, 12]; // how many
 export const FREE_UNITS_RANGE: [number, number] = [0, 6]; // Civ 5 upkeep: units free of gold upkeep
 /** Natural disasters: how fierce (as Civ 6's disaster intensity 1-4) */
 export const DISASTER_RANGE: [number, number] = [1, 4];
-export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number; disasters: number }
-export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2, disasters: 2 };
+/** Stone: how much stone the map gets, as a multiple of the standard (about one land tile in 12) */
+export const STONE_RANGE: [number, number] = [0.2, 3];
+export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number; disasters: number; stone: number }
+export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2, disasters: 2, stone: 1 };
 /**
  * Core rule numbers that each mode (preset) and the start menu may set for a match. A key here is a number in
  * GameSettings; left unset it keeps its standard value (DEFAULT_RULES). To make another core number settable
@@ -1234,6 +1239,8 @@ export interface GameState {
   nextCharacter?: number;
   /** Natural wonders: where each stands, and the realm that found it first */
   naturalWonders?: { tile: number; id: string; foundBy?: number }[];
+  /** Stone: the tiles that hold stone (each +1 production to the city whose land holds it) */
+  stones?: number[];
   /** Hold the centre: the marked tile */
   centreTile?: number;
   /** how the match was won */
@@ -1325,6 +1332,8 @@ export interface GameSettings {
   freeUnits?: number;
   /** Natural disasters: their intensity (1-4) */
   disasters?: number;
+  /** Stone: how much stone the map got (×1 = about one land tile in 12; absent = ×1) */
+  stoneAmount?: number;
   /** roaming monsters, when any are in play */
   monsters?: MonsterSettings;
   /** late-game pressure: from this turn on, every `erosionEvery` turns each city's walls lose their highest face */
