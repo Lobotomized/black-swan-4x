@@ -67,15 +67,18 @@ describe('City planning (Holy, Death and Nature)', () => {
     expect(describeEffect(e, namerOf(s.content))).toMatch(/building slot/);
   });
 
-  it('lets every city of the realm that learns it hold 5 buildings instead of 4', () => {
+  it('lets every city of the realm that learns it hold 5 buildings instead of 4, and grows its radius by 1', () => {
     const s = schools(9);
     const c = citiesOf(s, 0)[0], foe = citiesOf(s, 1)[0];
     c.buildings.push(...others(s).slice(0, 4));
     const next = 'hdnSchoolHoly'; // any city can build it from the start
     expect(buildingSlotsOf(s, c)).toBe(4);
     expect(buildBlocker(s, s.players[0], c, `building:${next}`)).toBe('no free building slot');
+    const radius = c.radius, foeRadius = foe.radius;
     grantKnowledge(s, s.players[0], 'hdnCityPlanning', '');
     expect(buildingSlotsOf(s, c)).toBe(5);
+    expect(c.radius).toBe(Math.min(4, radius + 1));
+    expect(foe.radius).toBe(foeRadius);
     expect(buildBlocker(s, s.players[0], c, `building:${next}`)).not.toBe('no free building slot');
     expect(buildingSlotsOf(s, foe)).toBe(4);
   });

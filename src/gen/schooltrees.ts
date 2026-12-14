@@ -98,6 +98,8 @@ export interface SchoolBonus {
   target: 'unit' | 'building' | 'perCity';
   name?: string;
   removeLowest?: boolean; movement?: number; raise?: number; production?: number; food?: number;
+  /** perCity: the city's radius grows this much */
+  radius?: number;
   power?: { tree: SchoolTree; amount: number };
   text: string;
 }
@@ -145,7 +147,7 @@ export const SCHOOL_SKILLS: SchoolSkill[] = [
   { id: 'hdnCrusaderK', name: 'Crusader', tree: 'holy', level: 1, row: 0, cost: 18, unit: 'hdnCrusader', text: 'Lets your cities train Crusaders.' },
   { id: 'hdnFarmK', name: 'Farm', tree: 'holy', level: 1, row: 2, cost: 12, building: 'hdnFarm', text: 'Lets your cities build the Farm: +2 Food.' },
   { id: 'hdnKnighthood', name: 'Knighthood', tree: 'holy', level: 2, row: 0, cost: 18, from: ['hdnCrusaderK'], bonuses: [{ target: 'unit', name: 'Crusader', removeLowest: true, text: 'Crusaders: the 2 face goes from their Attack and Defense dice.' }], text: 'Crusaders lose the 2 face from both dice.' },
-  { id: 'hdnCityPlanning', name: 'City planning', tree: 'holy', level: 2, row: 1, cost: 18, from: ['hdnFarmK'], slots: 1, text: 'Each of your cities can hold one more building (5 instead of 4 with the standard building slots).' },
+  { id: 'hdnCityPlanning', name: 'City planning', tree: 'holy', level: 2, row: 1, cost: 40, from: ['hdnFarmK'], slots: 1, bonuses: [{ target: 'perCity', radius: 1, text: 'Each city: +1 city radius.' }], text: 'Each of your cities can hold one more building (5 instead of 4 with the standard building slots), and its radius grows by 1.' },
   { id: 'hdnTempleK', name: 'Temple', tree: 'holy', level: 2, row: 2, cost: 18, from: ['hdnFarmK'], building: 'hdnTemple', text: 'Lets your cities build the Temple: +3 Holy a turn.' },
   { id: 'hdnHorseback', name: 'Horseback Riding', tree: 'holy', level: 3, row: 0, cost: 30, from: ['hdnKnighthood'], bonuses: [{ target: 'unit', name: 'Crusader', movement: 2, text: 'Crusaders: +2 speed.' }], text: '+2 speed for Crusaders.' },
   { id: 'hdnChurchK', name: 'Church', tree: 'holy', level: 3, row: 2, cost: 18, from: ['hdnTempleK'], building: 'hdnChurch', text: 'Lets your cities build the Church: +5 Holy a turn.' },
@@ -239,7 +241,7 @@ export function applySchoolTrees(c0: Content): Content {
     const building = b.target === 'building' ? buildingByName(b.name) : undefined;
     if (b.target === 'building' && !building) return undefined;
     return {
-      scope, ...(building ? { building } : {}), ...(b.raise ? { raise: b.raise } : {}), ...(b.production ? { production: b.production } : {}),
+      scope, ...(building ? { building } : {}), ...(b.raise ? { raise: b.raise } : {}), ...(b.radius ? { radius: b.radius } : {}), ...(b.production ? { production: b.production } : {}),
       ...(b.food ? { resource: 'food', amount: b.food } : {}), ...(b.power ? { tree: b.power.tree, amount: b.power.amount } : {}), text: b.text,
     };
   };
