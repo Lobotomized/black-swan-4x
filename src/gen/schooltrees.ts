@@ -82,8 +82,10 @@ export const SCHOOL_BUILDINGS: SchoolBuilding[] = [
   { id: 'hdnLivingWall', name: 'Living Wall', cost: 8, bonuses: [{ raise: 1, text: 'Each city with a Living Wall: +1 on every face of its defence die.' }] },
   { id: 'hdnMoonwell', name: 'Moonwell', cost: 6, power: { nature: 3 } },
   { id: 'hdnBoneFactory', name: 'Bone Factory', cost: 10, bonuses: [{ production: 2, text: 'Each city with a Bone Factory: +2 production.' }] },
+  { id: 'hdnBoneFortress', name: 'Bone Fortress', cost: 30, bonuses: [{ raise: 2, text: 'Each city with a Bone Fortresss: +2 on every face of its defence die.' }] },
+
   { id: 'hdnFarm', name: 'Farm', cost: 6, food: 2 },
-  { id: 'hdnTemple', name: 'Temple', cost: 8, power: { holy: 3 } },
+  { id: 'hdnTemple', name: 'Temple', cost: 8, power: { holy: 3 } }, 
   { id: 'hdnChurch', name: 'Church', cost: 10, power: { holy: 5 } },
 ];
 
@@ -124,9 +126,9 @@ export const SCHOOL_SKILLS: SchoolSkill[] = [
   { id: 'hdnMoonwellK', name: 'Moonwell', tree: 'nature', level: 2, row: 2, cost: 30, from: ['hdnFaeriesK'], building: 'hdnMoonwell', text: 'Lets your cities build the Moonwell: +3 Nature a turn.' },
   { id: 'hdnNatureIsAbundant', name: 'Nature Is Abundant', tree: 'nature', level: 3, row: 2, cost: 30, from: ['hdnMoonwellK'],bonuses: [{ target: 'perCity', food: 1, text: 'Each city: +1 Food.' }], text: '+1 Food from every city.'   },  
   { id: 'hdnDrinkLight', name: 'Drink Light', tree: 'nature', level: 4, row: 2, cost: 45, from: ['hdnNatureIsAbundant'],bonuses: [{ target: 'building', name: 'Moonwell', food: 3, text: 'Each city with moonwell: +3 Food.' }], text: '+3 Food from every city with moonwell.'   },  
-
   { id: 'hdnEntK', name: 'Ent', tree: 'nature', level: 3, row: 1, cost: 60, from: ['hdnMoonwellK', 'hdnWeeds'], unit: 'hdnEnt', text: 'Lets your cities train the Ent.' },
   { id: 'hdnElfK', name: 'Elf', tree: 'nature', level: 2, row: 3, cost: 45, from: ['hdnFaeriesK'], unit: 'hdnElf', text: 'Lets your cities train the Elf, which shoots 3 tiles.' },
+  
   // Death
   { id: 'hdnSkeletonK', name: 'Skeleton', tree: 'death', level: 1, row: 0, cost: 18, unit: 'hdnSkeleton', text: 'Lets your cities train Skeletons.' },
   { id: 'hdnSkelArcherK', name: 'Skeleton Archer', tree: 'death', level: 1, row: 1, cost: 18, unit: 'hdnSkelArcher', text: 'Lets your cities train Skeleton Archers, which shoot 2 tiles.' },
@@ -137,8 +139,8 @@ export const SCHOOL_SKILLS: SchoolSkill[] = [
   { id: 'hdnCerberosK', name: 'Cerberos', tree: 'death', level: 2, row: 3, cost: 48, from: ['hdnNecromancy'], unit: 'hdnCerberos', text: 'Lets your cities train Cerberos.' },
   { id: 'hdnNecromancerK', name: 'Necromancer', tree: 'death', level: 3, row: 3, cost: 48, from: ['hdnPlagueK'], unit: 'hdnNecromancer', text: 'Lets your cities train Necromancers. Instead of moving, a Necromancer can summon a Skeleton or Skeleton Archer on an empty adjacent land tile.' },
   { id: 'hdnReaperK', name: 'Reaper', tree: 'death', level: 3, row: 0, cost: 90, from: ['hdnBoneFactoryK'], unit: 'hdnReaper', text: 'Lets your cities train the Reaper.' },
-  { id: 'hdnLivingWallK', name: 'Living Wall', tree: 'nature', level: 1, row: 1, cost: 30, building: 'hdnLivingWall', bonuses: [{ target: 'building', name: 'Living Wall', raise: 1, text: 'Each city with a Living Wall: +1 on every face of its defence die.' }], text: 'Lets your cities build the Living Wall: +1 on every face of the city\'s defence die.' },
-
+  { id: 'hdnBoneFortressK', name: 'Bone Fortress', tree: 'death', level: 3, row: 1,from: ['hdnBoneFactoryK'], cost: 30, building: 'hdnBoneFortress', text: 'Lets your cities build the Bone Fortress: +2 on every face of the city\'s defence die.' },
+  
   // Holy
   { id: 'hdnCrusaderK', name: 'Crusader', tree: 'holy', level: 1, row: 0, cost: 18, unit: 'hdnCrusader', text: 'Lets your cities train Crusaders.' },
   { id: 'hdnFarmK', name: 'Farm', tree: 'holy', level: 1, row: 2, cost: 12, building: 'hdnFarm', text: 'Lets your cities build the Farm: +2 Food.' },
