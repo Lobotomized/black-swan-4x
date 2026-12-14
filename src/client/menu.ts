@@ -64,11 +64,13 @@ export function toggleRow(id: keyof Mechanics): string {
 export const sameChoice = (a: SettingChoice, b: SettingChoice) => JSON.stringify(a) === JSON.stringify(b);
 /** Preset modes: the numbers a preset sets (the rest back to their defaults, or all Random). */
 export const presetSetting = (p: ModePreset, k: SettingKey): SettingChoice => (p.allRandom ? 'random' : p.settings?.[k] ?? SETTINGS[k].dflt);
+/** Settings a mode does not own: changing them keeps the mode selected (Ivan's choice for map size). */
+const MODE_FREE_SETTINGS: SettingKey[] = ['mapSize'];
 /** The preset the menu matches right now, if any. */
 export function activePreset(): ModePreset | undefined {
   return PRESETS.find(p => {
     const m = presetMechanics(p);
-    return presetTree(p) === ui.prebuilt && sameChoice(presetTrees(p) as never, treeSetups() as never) && MECHANIC_IDS.every(id => m[id] === toggles[id] || TREE_SWITCHES.includes(id) || PLAYER_SWITCHES.includes(id)) && (Object.keys(SETTINGS) as SettingKey[]).every(k => sameChoice(presetSetting(p, k), setup[k]));
+    return presetTree(p) === ui.prebuilt && sameChoice(presetTrees(p) as never, treeSetups() as never) && MECHANIC_IDS.every(id => m[id] === toggles[id] || TREE_SWITCHES.includes(id) || PLAYER_SWITCHES.includes(id)) && (Object.keys(SETTINGS) as SettingKey[]).every(k => MODE_FREE_SETTINGS.includes(k) || sameChoice(presetSetting(p, k), setup[k]));
   });
 }
 export function applyPreset(p: ModePreset) {
