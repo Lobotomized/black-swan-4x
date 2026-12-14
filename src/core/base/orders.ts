@@ -96,7 +96,7 @@ export function buildBlocker(state: GameState, p: PlayerState, c: City, build: s
     if (b.wonder) {
       const holder = wonderCity(state, id);
       if (holder) return `already raised in ${holder.name}`;
-    } else if (slotsUsed(state, c) >= buildingSlotsOf(state)) return 'no free building slot';
+    } else if (slotsUsed(state, c) >= buildingSlotsOf(state, c)) return 'no free building slot';
     if (b.coastal && !isCoastal(state, c)) return 'needs a coastal city';
     // Wonders on tiles: a Civ 6 wonder needs a tile that fits it
     const site = wonderBuildProblem(state, c, id, build);

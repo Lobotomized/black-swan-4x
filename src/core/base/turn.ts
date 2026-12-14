@@ -357,7 +357,7 @@ export function endRound(state: GameState) {
       event(state, 'building', `${c.name} raised a ${state.content.works![id].name} nearby.`, [c.owner], tile);
     } else {
       const def = state.content.buildings[id];
-      if ((!def.wonder && slotsUsed(state, c) >= buildingSlotsOf(state)) || c.buildings.includes(id)) { c.build = null; c.progress = 0; continue; }
+      if ((!def.wonder && slotsUsed(state, c) >= buildingSlotsOf(state, c)) || c.buildings.includes(id)) { c.build = null; c.progress = 0; continue; }
       if (def.wonder && wonderCity(state, id)) { c.build = null; c.progress = 0; continue; }
       for (const [r, n] of Object.entries(res)) p.resources[r] -= n;
       c.buildings.push(id);

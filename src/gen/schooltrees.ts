@@ -103,6 +103,8 @@ export interface SchoolSkill {
   from?: string[];
   repeatableUnit?: KnowledgeDef['repeatableUnit'];
   unit?: string; building?: string;
+  /** this many more building slots in every city of the realm that learns it */
+  slots?: number;
   bonuses?: SchoolBonus[];
   text: string;
 }
@@ -134,6 +136,7 @@ export const SCHOOL_SKILLS: SchoolSkill[] = [
   { id: 'hdnCrusaderK', name: 'Crusader', tree: 'holy', level: 1, row: 0, cost: 18, unit: 'hdnCrusader', text: 'Lets your cities train Crusaders.' },
   { id: 'hdnFarmK', name: 'Farm', tree: 'holy', level: 1, row: 2, cost: 12, building: 'hdnFarm', text: 'Lets your cities build the Farm: +2 Food.' },
   { id: 'hdnKnighthood', name: 'Knighthood', tree: 'holy', level: 2, row: 0, cost: 18, from: ['hdnCrusaderK'], bonuses: [{ target: 'unit', name: 'Crusader', removeLowest: true, text: 'Crusaders: the 2 face goes from their Attack and Defense dice.' }], text: 'Crusaders lose the 2 face from both dice.' },
+  { id: 'hdnCityPlanning', name: 'City planning', tree: 'holy', level: 2, row: 1, cost: 18, from: ['hdnFarmK'], slots: 1, text: 'Each of your cities can hold one more building (5 instead of 4 with the standard building slots).' },
   { id: 'hdnTempleK', name: 'Temple', tree: 'holy', level: 2, row: 2, cost: 18, from: ['hdnFarmK'], building: 'hdnTemple', text: 'Lets your cities build the Temple: +3 Holy a turn.' },
   { id: 'hdnHorseback', name: 'Horseback Riding', tree: 'holy', level: 3, row: 0, cost: 30, from: ['hdnKnighthood'], bonuses: [{ target: 'unit', name: 'Crusader', movement: 2, text: 'Crusaders: +2 speed.' }], text: '+2 speed for Crusaders.' },
   { id: 'hdnChurchK', name: 'Church', tree: 'holy', level: 3, row: 2, cost: 18, from: ['hdnTempleK'], building: 'hdnChurch', text: 'Lets your cities build the Church: +5 Holy a turn.' },
@@ -240,10 +243,11 @@ export function applySchoolTrees(c0: Content): Content {
     const after = SCHOOL_SKILLS.filter(x => x.from?.includes(s.id)).map(x => x.id);
     const bonuses = (s.bonuses ?? []).map(bonusOf).filter((b): b is KnowledgeBonus => !!b);
     const kind: KnowledgeDef['kind'] = s.unit ? 'unit' : s.building ? 'building' : 'bonus';
+    const effects = s.slots ? [fx({ id: `hdnSlots${s.slots}`, name: s.name, trigger: 'passive', target: 'owner', action: { kind: 'buildingSlots', amount: s.slots }, cost: 2.5 * s.slots, text: `+${s.slots} building ${s.slots === 1 ? 'slot' : 'slots'} in every city of yours.` })] : [];
     c.knowledge[s.id] = {
       id: s.id, name: s.name, tier: s.level, kind, tree: s.tree,
       ...(s.repeatableUnit ? { repeatableUnit: s.repeatableUnit } : {}),
-      unlocks: s.unit ? { unit: s.unit } : s.building ? { building: s.building } : { effects: [] },
+      unlocks: s.unit ? { unit: s.unit } : s.building ? { building: s.building } : { effects },
       related: [...(s.from ?? []), ...after], sources: s.from?.length ? s.from.map(f => `knowledge:${f}`) : ['everything'],
       text: s.text, col: s.level - 1, row: s.row,
       // the cost as written: research costs Science's factor more than a ponder, so the stored cost takes it back out

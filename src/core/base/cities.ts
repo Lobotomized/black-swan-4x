@@ -1,4 +1,5 @@
 // The core game: cities. Split from engine.ts; engine.ts re-exports everything.
+import { FOOD_PASSIVE } from '../base/effects';
 import { isWater } from '../base/helpers';
 import { rulerProduction } from '../mech/characters';
 import { civ6BuildingsOn, civB, civBuildingsOn, marvelOf } from '../mech/civBuildings';
@@ -26,9 +27,17 @@ export function cityOutput(state: GameState, c: City, tiles: number[]): number {
   // trade routes, faith, city-states, Civ 5 food, happiness, amenities, the production amplifier: see the hooks at the end
   return applyMods(state, 'cityOutput', cityProduction(state, c, tiles), c);
 }
+/** Building slots a city has: the match's number (a start-menu option), plus what its buildings and its realm's abilities
+ * add (the buildingSlots verb), never below 0. Civ 5/6 buildings: no limit. */
+export function buildingSlotsOf(state: GameState, c: City): number {
+  if (civBuildingsOn(state) || civ6BuildingsOn(state)) return Infinity;
+  let n = state.settings.buildingSlots;
+  for (const b of c.buildings) for (const e of FOOD_PASSIVE(state, state.content.buildings[b]?.effects ?? [], 'buildingSlots')) if (e.action.kind === 'buildingSlots') n += e.action.amount;
+  const p = state.players[c.owner];
+  if (p) for (const e of FOOD_PASSIVE(state, p.globalEffects, 'buildingSlots')) if (e.action.kind === 'buildingSlots') n += e.action.amount;
+  return Math.max(0, n);
+}
 /** Building slots a city has used (wonders take none). */
-/** Building slots a city has (Civ 5 buildings: no limit). */
-export const buildingSlotsOf = (state: GameState) => civBuildingsOn(state) || civ6BuildingsOn(state) ? Infinity : state.settings.buildingSlots;
 export function slotsUsed(state: GameState, c: City): number {
   return c.buildings.filter(b => !state.content.buildings[b]?.wonder).length;
 }

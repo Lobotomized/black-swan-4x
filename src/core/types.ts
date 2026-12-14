@@ -170,6 +170,7 @@ export type Action =
   | { kind: 'delight'; amount: number } // passive: Amenities: this city (or every city of yours) has this many more amenities
   | { kind: 'coin'; amount: number } // passive: Gold: this city (or every city of yours) makes this much more gold each turn
   | { kind: 'plunder'; amount: number } // Gold: you gain this much gold
+  | { kind: 'buildingSlots'; amount: number } // passive: this city (a building, target thisCity) or every city of yours (the realm, target owner) has this many more building slots (none with Civ 5/6 buildings, which have no limit)
   | { kind: 'charter'; amount: number } // passive (building): Governments: this many more wildcard policy slots while the city stands
   | { kind: 'command'; amount: number } // passive: this many more action points each turn (a building, or the whole realm)
   | { kind: 'delve' } // passive: ruins spring no traps on this unit (or your units), and give it more
@@ -913,11 +914,11 @@ export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth:
  * GameSettings; left unset it keeps its standard value (DEFAULT_RULES). To make another core number settable
  * (such as cityBaseProduction), add it to RULE_KEYS, DEFAULT_RULES and RULE_RANGES, and give it a row in SETTINGS.
  */
-export const RULE_KEYS = ['foodPerCity', 'foodPerDeposit'] as const;
+export const RULE_KEYS = ['foodPerCity', 'foodPerDeposit', 'buildingSlots'] as const;
 export type RuleKey = typeof RULE_KEYS[number];
 export type RuleSettings = Pick<GameSettings, RuleKey>;
-export const DEFAULT_RULES: RuleSettings = { foodPerCity: 2, foodPerDeposit: 2 };
-export const RULE_RANGES: Record<RuleKey, [number, number]> = { foodPerCity: [0, 8], foodPerDeposit: [0, 6] };
+export const DEFAULT_RULES: RuleSettings = { foodPerCity: 2, foodPerDeposit: 2, buildingSlots: 4 };
+export const RULE_RANGES: Record<RuleKey, [number, number]> = { foodPerCity: [0, 8], foodPerDeposit: [0, 6], buildingSlots: [1, 10] };
 export interface VictorySettings { dominionPct: number; holdTurns: number; scoreTurns: number; foodSurplus: number; stockpile: number; /** Science victory only */ sciencePct?: number; /** Culture victory only */ cultureBranches?: number; /** Diplomacy victory only */ diploTurns?: number }
 export const DEFAULT_VICTORY: Required<VictorySettings> = { dominionPct: 50, holdTurns: 10, scoreTurns: 150, foodSurplus: 20, stockpile: 500, sciencePct: 90, cultureBranches: 5, diploTurns: 40 };
 /** Real time: seconds between turns. */

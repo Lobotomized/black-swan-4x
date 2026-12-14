@@ -43,14 +43,14 @@ export const COMBOS: Record<Host, Combo[]> = {
   ],
   building: [
     { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce', 'summon', 'heal', 'beckon'] },
-    { trigger: 'passive', target: 'thisCity', actions: ['harvest', 'sight', 'tariff', 'ward', 'culture', 'amplify', 'mana', 'treePower', 'grow', 'command', 'charter', 'coin', 'shelter', 'delight', 'marvel'] },
+    { trigger: 'passive', target: 'thisCity', actions: ['harvest', 'sight', 'tariff', 'ward', 'culture', 'amplify', 'mana', 'treePower', 'grow', 'command', 'charter', 'coin', 'shelter', 'delight', 'marvel', 'buildingSlots'] }, // buildingSlots: never rolled, only hand-made (City planning)
     { trigger: 'turnStart', target: 'adjacentFriendly', actions: ['shield', 'movement'] },
     { trigger: 'buildingBuilt', target: 'thisCity', actions: ['cityRadius', 'cityDefense', 'coastalDefense', 'flood', 'drain', 'fog'] },
     { trigger: 'buildingBuilt', target: 'allCities', actions: ['cityDefense'] },
     { trigger: 'buildingBuilt', target: 'owner', actions: ['reveal', 'predict', 'scry', 'prolong', 'barter', 'acclaim', 'eureka', 'channel', 'zeal', 'hasten', 'rouse', 'sway', 'tutor', 'winMatch'] },
   ],
   global: [
-    { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight', 'tariff', 'scholars', 'bane', 'mentor', 'attune', 'culture', 'amplify', 'mana', 'treePower', 'delve', 'command', 'bounty', 'coin', 'shelter', 'delight'] },
+    { trigger: 'passive', target: 'owner', actions: ['ponderPower', 'echo', 'harvest', 'sight', 'tariff', 'scholars', 'bane', 'mentor', 'attune', 'culture', 'amplify', 'mana', 'treePower', 'delve', 'command', 'bounty', 'coin', 'shelter', 'delight', 'buildingSlots'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'shield'] },
     { trigger: 'turnStart', target: 'thisCity', actions: ['ponderBoost', 'produce'] },
     ...UNIT_COMBAT,
@@ -68,7 +68,7 @@ export const COMBOS: Record<Host, Combo[]> = {
 const UNIT_TRIGGERS: Trigger[] = ['passive', 'turnStart', 'enterTile', 'combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
 const ONE_SHOT: Trigger[] = ['buildingBuilt', 'cityFounded', 'cityCaptured'];
 /** Verbs the generator never rolls at random: only hand-made content (the Great Library, custom sets) carries them. */
-export const NEVER_ROLLED: ActionKind[] = ['winMatch', 'shiftFaces', 'rollAura', 'trimLowest'];
+export const NEVER_ROLLED: ActionKind[] = ['winMatch', 'shiftFaces', 'rollAura', 'trimLowest', 'buildingSlots'];
 /** Verbs that make the unit they touch stronger, and ones that make it weaker: the first never aim at a foe, the second only at one. */
 export const HELPS: ActionKind[] = ['removeLowestFace', 'trimLowest', 'shrinkDie', 'improveFace', 'addFace', 'growDie', 'shield', 'heal', 'movement', 'explode'];
 export const HURTS: ActionKind[] = ['removeHighestFace', 'crushDie', 'curseFace', 'blind'];
@@ -169,6 +169,7 @@ export function actionValue(a: Action): number {
     case 'delve': return 1.5;
     case 'command': return 1.6 * a.amount;
     case 'charter': return 2 * a.amount;
+    case 'buildingSlots': return 2.5 * a.amount;
     case 'coin': return 0.6 * a.amount;
     case 'shelter': return 0.9 * a.amount;
     case 'marvel': return 1.1 * a.amount;
@@ -286,6 +287,7 @@ export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number
     case 'delve': return { kind };
     case 'command': return { kind, amount: rng.range(1, 1 + Math.floor(tier / 2)) };
     case 'charter': return { kind, amount: 1 };
+    case 'buildingSlots': return { kind, amount: 1 };
     case 'coin': return { kind, amount: rng.range(1, 2 + tier) };
     case 'shelter': return { kind, amount: rng.range(1, 1 + tier) };
     case 'marvel': return { kind, amount: rng.range(1, 1 + tier) };
@@ -740,6 +742,7 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'delight': return tgt === 'you' ? `+${a.amount} ${a.amount === 1 ? 'amenity' : 'amenities'} in every city of yours` : `+${a.amount} ${a.amount === 1 ? 'amenity' : 'amenities'} in ${tgt}`;
     case 'coin': return tgt === 'you' ? `+${a.amount} gold each turn` : `+${a.amount} gold each turn in ${tgt}`;
     case 'plunder': return `you gain ${a.amount} gold`;
+    case 'buildingSlots': return `+${a.amount} building ${a.amount === 1 ? 'slot' : 'slots'} in ${tgt === 'you' ? 'every city of yours' : tgt}`;
     case 'charter': return `+${a.amount} wildcard policy ${a.amount === 1 ? 'slot' : 'slots'} for your government`;
     case 'command': return `+${a.amount} ${a.amount === 1 ? 'action point' : 'action points'} each turn`;
     case 'delve': return tgt === 'you' ? 'your units spring no traps in ruins, and find more there' : 'springs no traps in ruins, and finds more there';

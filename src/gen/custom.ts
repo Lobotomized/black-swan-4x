@@ -178,7 +178,7 @@ export const ACTION_TEMPLATES: Action[] = [
   { kind: 'mentor', amount: 4 }, { kind: 'bane', amount: 2 }, { kind: 'tame' }, { kind: 'ward', radius: 2 }, { kind: 'beckon' }, { kind: 'rouse', turns: 3 }, { kind: 'bounty', amount: 5 },
   { kind: 'fortify', amount: 1 }, { kind: 'industry', amount: 2 }, { kind: 'breach', amount: 3 }, { kind: 'tutor', stat: 3, amount: 2 }, { kind: 'winMatch' }, { kind: 'shiftFaces', amount: 1 }, { kind: 'sway', axis: 2, pole: 0, amount: 1 },
   { kind: 'aid', amount: 1 }, { kind: 'marvel', amount: 3 }, { kind: 'shelter', amount: 2 }, { kind: 'delight', amount: 3 }, { kind: 'coin', amount: 7 }, { kind: 'plunder', amount: 20 },
-  { kind: 'charter', amount: 1 }, { kind: 'command', amount: 1 }, { kind: 'delve' }, { kind: 'grow', amount: 2 }, { kind: 'mana', amount: 2 }, { kind: 'amplify', amount: 15 },
+  { kind: 'charter', amount: 1 }, { kind: 'buildingSlots', amount: 1 }, { kind: 'command', amount: 1 }, { kind: 'delve' }, { kind: 'grow', amount: 2 }, { kind: 'mana', amount: 2 }, { kind: 'amplify', amount: 15 },
   { kind: 'hasten', amount: 2 }, { kind: 'perennial' }, { kind: 'culture', amount: 1 }, { kind: 'zeal', amount: 5 }, { kind: 'acclaim', amount: 2 }, { kind: 'split' }, { kind: 'summon', turns: 2 },
   { kind: 'convert', chance: 0.5 }, { kind: 'sacrifice' }, { kind: 'upkeep', amount: 1 }, { kind: 'tribute', amount: 9 }, { kind: 'spoil', amount: 1, turns: 4 }, { kind: 'forage' },
   { kind: 'siege', amount: 1 }, { kind: 'plague' }, { kind: 'ambush' }, { kind: 'predict', turns: 4 }, { kind: 'decoy', turns: 2 },

@@ -36,7 +36,7 @@ function resourceToggle(id: MapResourceId): { title: string; help: string; off: 
   };
 }
 const TREE_NAME: Record<string, string> = Object.fromEntries(SCHOOL_TREES.map(t => [t.id, t.name]));
-export const SETTINGS: Record<'foodPerCity' | 'foodPerDeposit' | 'freeUnits' | 'disasters' | 'stone' | 'altarNature' | 'altarDeath' | 'altarHoly' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+export const SETTINGS: Record<'foodPerCity' | 'foodPerDeposit' | 'buildingSlots' | 'freeUnits' | 'disasters' | 'stone' | 'altarNature' | 'altarDeath' | 'altarHoly' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
   draftCards: {
     key: 'draftCards', title: 'Cards dealt', help: 'How many mechanics the deal hands out.',
     presets: [
@@ -327,6 +327,16 @@ export const SETTINGS: Record<'foodPerCity' | 'foodPerDeposit' | 'freeUnits' | '
     ],
     full: RULE_RANGES.foodPerDeposit, step: 1, dflt: DEFAULT_RULES.foodPerDeposit, fmt: n => `${n} a deposit`, range: (a, b) => `${a}-${b} a deposit`,
   },
+  buildingSlots: {
+    key: 'buildingSlots', title: 'Building slots', help: 'How many buildings each city can hold (wonders take no slot). Some discoveries add more, such as City planning in Holy, Death and Nature. Civ 5 and Civ 6 buildings have no limit.',
+    presets: [
+      { label: 'Few', value: 3, tip: '3' },
+      { label: 'Standard', value: 4, tip: '4' },
+      { label: 'Many', value: 6, tip: '6' },
+      { label: 'Plenty', value: [8, 10], tip: '8-10' },
+    ],
+    full: RULE_RANGES.buildingSlots, step: 1, dflt: DEFAULT_RULES.buildingSlots, fmt: n => `${n} buildings a city`, range: (a, b) => `${a}-${b} buildings`,
+  },
 };
 export type SettingKey = keyof typeof SETTINGS;
 /** Optional mechanics: each one On / Off / Random on the menu. Add new mechanics here (and in Mechanics in core/types). */
@@ -444,7 +454,7 @@ export const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off
   neighbourhood: { title: 'Neighbourhoods', help: 'Every building (and work) gains from what lies next to it: a kind of land, other works, or a city. A city building looks at the tiles around its city; a work at the tiles around itself. Where you found and build starts to matter.', off: 'Off: no bonuses from neighbouring tiles.' },
   fog: { title: 'Fog of war', help: 'You see only what your units and cities see. Abilities can reveal, hide, blind, scry and veil.', off: 'Off: the whole map, every city and every unit is in plain sight from the first turn.' },
   unitVision: { title: 'Unit vision', help: 'With fog of war: a kind of unit with a Vision of its own (set on the unit, or in the custom content editor) sees that many tiles around it. Units without one see the standard 2 tiles.', off: 'Off: every unit sees the standard 2 tiles around it, whatever its Vision.' },
-  schoolTrees: { title: 'Holy, Death and Nature', help: 'The knowledge tree goes, and three hand-made trees take its place, each researched with its own power: Holy (Crusader, Farm; Knighthood, Temple; Horseback Riding, Church, Priest; War Training, Angel), Death (Skeleton, Skeleton Archer, Necromancy; Bone Factory, Plague Doctor, Cerberos; Reaper) and Nature (Nature Provides, Living Wall, Faeries; Weeds Everywhere, Moonwell; Ent, Elf). Cities make none of the three: the Schools of Holy, Death and Nature, which any city can build from the start (each +2 of its own power), make it, with the Temple, Church, Moonwell, Priests and Necromancy. Cities defend with a 3-4-5-6 die.', off: 'Off: the knowledge tree this match has.' },
+  schoolTrees: { title: 'Holy, Death and Nature', help: 'The knowledge tree goes, and three hand-made trees take its place, each researched with its own power: Holy (Crusader, Farm; Knighthood, City planning, Temple; Horseback Riding, Church, Priest; War Training, Angel), Death (Skeleton, Skeleton Archer, Necromancy; Bone Factory, Plague Doctor, Cerberos; Reaper) and Nature (Nature Provides, Living Wall, Faeries; Weeds Everywhere, Moonwell; Ent, Elf). Cities make none of the three: the Schools of Holy, Death and Nature, which any city can build from the start (each +2 of its own power), make it, with the Temple, Church, Moonwell, Priests and Necromancy. Cities defend with a 3-4-5-6 die.', off: 'Off: the knowledge tree this match has.' },
   stone: { title: 'Stone', help: 'Stone (a grey cairn on the tile) lies on about one land tile in 12 (set by Stone amount), never next to another and never on a tile with a resource or Food deposit. Each stone in a city\'s territory gives that city +1 production a turn.', off: 'Off: no stone on the map.', on: 'On: stone on the map; each one in a city\'s territory gives it +1 production.' },
   altarNature: resourceToggle('altarNature'),
   altarDeath: resourceToggle('altarDeath'),
