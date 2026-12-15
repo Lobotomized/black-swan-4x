@@ -10,6 +10,7 @@ import type { CityStyle } from './inkedCities';
 import type { AmbientStyle } from './ambient';
 import { type FogStyle, MapRenderer, type MapStyle } from './render';
 import type { MotionStyle } from './motion';
+import { SURFACE_IDS, SURFACE_KEY } from './surface';
 import type { Session } from './session';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -25,6 +26,7 @@ export const MOTION_KEY = 'blackswan.motion';
 renderer.motion = (() => { const s = localStorage.getItem(MOTION_KEY); return s === 'on' || s === 'random' ? s : 'off'; })() as MotionStyle;
 export const AMBIENT_KEY = 'blackswan.ambient';
 renderer.ambientStyle = (() => { const s = localStorage.getItem(AMBIENT_KEY); return s === 'on' || s === 'random' ? s : 'off'; })() as AmbientStyle;
+for (const id of SURFACE_IDS) { const s = localStorage.getItem(SURFACE_KEY(id)); renderer.surface[id] = s === 'on' || s === 'random' ? s : 'off'; }
 export const panel = $('panel');
 export const overlay = $('overlay');
 export const screen = $('screen');

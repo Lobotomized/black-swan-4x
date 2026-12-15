@@ -15,6 +15,10 @@ import {
   type Puff, puffDone, reducedMotion, routeFor, shakeOffset, type Shot, SHOT_MS, IMPACT_MS, CLAIM_MS, type Walk, walkAt, walkEnd,
 } from './motion';
 import { ambientLook, ambientSites, drawAmbient, type AmbientSites, type AmbientStyle } from './ambient';
+import {
+  blendTerrain, dayLight, drawRipples, drawSchoolMarks, drawScars, drawWeather, drawWornRoads, inkCoasts, offLooks, reflectionWaters, remember,
+  schoolMarks, type SchoolMark, type SurfaceId, type SurfaceMemory, type SurfaceStyle, surfaceLook, tintColor, weatherFronts, type WeatherFront,
+} from './surface';
 
 /** Software (CPU) canvases for the map and its cached layers; see the constructor. */
 const CANVAS_OPTS: CanvasRenderingContext2DSettings = { willReadFrequently: true };
@@ -86,6 +90,18 @@ export class MapRenderer {
   ambientStyle: AmbientStyle = 'off';
   private ambientCache?: { key: string; sites: AmbientSites };
   private stillMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  /** Map surface looks (start menu): terrain blending, school marks, worn roads, weather, reflections, day and season tint, battle scars. Each Off by default. */
+  surface: Record<SurfaceId, SurfaceStyle> = offLooks();
+  /** Whether this match shows a surface look (Random settled by the match seed). */
+  looks(id: SurfaceId, v = this.view): boolean { return !!v && surfaceLook(id, this.surface[id], v.seed); }
+  /** Worn roads and battle scars: what this browser has watched happen in this match, for this seat. */
+  private memory: { key: string; mem: SurfaceMemory } | null = null;
+  private schoolCache?: { key: string; marks: SchoolMark[] };
+  private weatherCache?: { key: string; fronts: WeatherFront[] };
+  /** Day and season tint: the multiply colour drawn now, and the one it eases toward after a new turn. */
+  private tint: { from: [number, number, number]; to: [number, number, number]; start: number } | null = null;
+  /** Water reflections: a scratch canvas a city's mirror image is drawn on before it is laid on the water. */
+  private mirror?: HTMLCanvasElement;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -172,7 +188,30 @@ export class MapRenderer {
       }
     }
     this.seatEvents.set(v.me, v.events);
+    this.rememberSurface(v, prev, animate, freshSession);
     this.view = v;
+  }
+
+  /** Worn roads and battle scars: add the steps and fights this view shows to what this browser remembers of the match. */
+  private rememberSurface(v: PlayerView, prev: PlayerView | null, animate: boolean, freshSession: boolean) {
+    if (!this.looks('roads', v) && !this.looks('scars', v)) return;
+    const key = `blackswan.surfaceMemory.${v.seed}.${v.me}`;
+    if (this.memory?.key !== key) {
+      let mem: SurfaceMemory = { wear: {}, scars: [] };
+      try { const saved = JSON.parse(localStorage.getItem(key) ?? 'null'); if (saved && typeof saved.wear === 'object' && Array.isArray(saved.scars)) mem = saved; } catch { /* start afresh */ }
+      this.memory = { key, mem };
+    }
+    // a new match on a seed played before starts with clean ground
+    if (freshSession && v.turn <= 1) this.memory.mem = { wear: {}, scars: [] };
+    const moves: number[][] = [];
+    if (animate && prev && prev.me === v.me && this.grid) {
+      for (const u of v.units) {
+        const old = prev.units.find(o => o.id === u.id);
+        if (!old || old.tile === u.tile || u.domain === 'water' || v.unitTypes[u.type]?.flying) continue;
+        moves.push([old.tile, ...routeFor(this.grid, old.tile, u.tile, this.plannedPaths.get(u.id))]);
+      }
+    }
+    if (remember(this.memory.mem, v, moves)) { try { localStorage.setItem(key, JSON.stringify(this.memory.mem)); } catch { /* storage full: kept for this page */ } }
   }
 
   /** Animations On: how an attack looks (a lunge, or a shot flying), and when its blow lands. */
@@ -256,7 +295,7 @@ export class MapRenderer {
 
   private buildTerrainLayer() {
     const v = this.view!, g = this.grid!;
-    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',') + '|' + v.foodDeposits.map(f => (f ? (f <= 5 ? 1 : 2) : 0)).join('') + '|' + (v.mapResources?.map(r => `${r.id}:${r.tiles.join(',')}`).join(';') ?? '') + '|' + this.fogStyle + '|' + this.mapStyle;
+    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',') + '|' + v.foodDeposits.map(f => (f ? (f <= 5 ? 1 : 2) : 0)).join('') + '|' + (v.mapResources?.map(r => `${r.id}:${r.tiles.join(',')}`).join(';') ?? '') + '|' + this.fogStyle + '|' + this.mapStyle + (this.looks('blend', v) ? '|blend' : '');
     if (key === this.layerKey && this.terrainLayer) return;
     this.layerKey = key;
     const b = g.bounds();
@@ -270,8 +309,22 @@ export class MapRenderer {
     // Sketch: how far each unknown tile lies from explored land; the drawing trails off away from it
     const reach = sketch ? frontierDistance(g, i => !!v.terrain[i]) : null;
     const inked = mapLook(this.mapStyle, v.seed) === 'inked';
+    // Terrain blending: soft bands of each neighbour's colour (over the fills, under the glyphs)
+    const blend = this.looks('blend', v);
+    const fillOf = (i: number) => (v.land?.[i] && LAND_FILL[v.land[i]!]) || TERRAIN_FILL[v.terrain[i]!];
+    const blendIn = () => blendTerrain(ctx, g, v, S, (i, k) => this.edgeNeighbor(i, k), fillOf, inked ? 0.6 : 1);
     // Inked: every known tile's wash, the water's ruling and the inked edges and coastlines, before the glyphs
-    if (inked) inkedBase(ctx, g, v, S);
+    if (inked) inkedBase(ctx, g, v, S, blend ? blendIn : undefined);
+    else if (blend) {
+      // Classic with blending: every known tile's fill first (the same rough outline as below), then the bands
+      for (let i = 0; i < g.size; i++) {
+        if (!v.terrain[i]) continue;
+        roughPolygon(ctx, g.polygon(i).map(p => ({ x: p.x * S, y: p.y * S })), seeded(i * 31 + v.seed), S * 0.035);
+        ctx.fillStyle = fillOf(i); ctx.globalAlpha = 0.95; ctx.fill(); ctx.globalAlpha = 1;
+      }
+      blendIn();
+      inkCoasts(ctx, g, v, S, (i, k) => this.edgeNeighbor(i, k));
+    }
     const onTile = new Map<number, MapResourceId>();
     for (const r of v.mapResources ?? []) for (const t of r.tiles) onTile.set(t, r.id as MapResourceId);
     for (let i = 0; i < g.size; i++) {
@@ -295,7 +348,11 @@ export class MapRenderer {
         continue;
       }
       if (inked) roughPolygon(ctx, poly, rng, S * 0.035); // keeps the tile's random draws in step with Classic
-      else {
+      else if (blend) {
+        // filled above; only a faint outline, so lands run into each other
+        roughPolygon(ctx, poly, rng, S * 0.035);
+        ctx.strokeStyle = INK; ctx.lineWidth = 0.8; ctx.globalAlpha = 0.18; ctx.stroke(); ctx.globalAlpha = 1;
+      } else {
         roughPolygon(ctx, poly, rng, S * 0.035);
         ctx.fillStyle = (v.land?.[i] && LAND_FILL[v.land[i]!]) || TERRAIN_FILL[t]; ctx.globalAlpha = 0.95; ctx.fill(); ctx.globalAlpha = 1;
         ctx.strokeStyle = INK; ctx.lineWidth = 1.1; ctx.stroke();
@@ -484,6 +541,8 @@ export class MapRenderer {
       this.claims = this.claims.filter(c => now - c.start < CLAIM_MS);
       for (const c of this.claims) drawClaim(ctx, g.polygon(c.tile), g.center(c.tile), c, now, px);
     }
+    // map surface looks on the ground: school marks, worn roads and battle scars, then the light of the turn
+    this.drawSurface(now, px, unitScale);
     const hl = this.highlightCity();
     if (hl !== null) {
       const c = v.cities.find(x => x.id === hl);
@@ -602,12 +661,15 @@ export class MapRenderer {
       ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     }
 
-    // cities
+    // cities (Water reflections: their mirror image in the sea below first)
     const inkedTowns = cityLook(this.cityStyle, v.seed) === 'inked';
+    if (this.looks('reflections', v)) this.drawReflections(now, px, unitScale, inkedTowns);
     for (const c of v.cities) this.drawCity(c, v.players[c.owner].color, unitScale, px, c.id === this.selectedCity, inkedTowns);
 
     // ambient life: birds, waves and smoke on tiles in sight (a look only)
     if (ambientLook(this.ambientStyle, v.seed)) this.drawAmbientLife(now, px, unitScale);
+    // weather: rain, snow and mist drifting over land in sight (a look only)
+    if (this.looks('weather', v)) this.drawWeatherFronts(now, px, unitScale);
 
     // route preview: the whole way to a destination, a ring and the turn number where each turn's march ends
     if (this.preview && this.preview.path.length) {
@@ -907,24 +969,132 @@ export class MapRenderer {
     drawAmbient(this.ctx, this.ambientCache.sites, now, px, unitScale, rect, !!this.stillMotion?.matches, mapLook(this.mapStyle, v.seed) === 'inked');
   }
 
+  /** The part of the world on screen, for culling. */
+  private viewRect() {
+    const s = this.cam.scale * this.dpr;
+    return { x0: this.cam.x, y0: this.cam.y, x1: this.cam.x + this.canvas.width / s, y1: this.cam.y + this.canvas.height / s };
+  }
+
+  /** Map surface looks on the ground (under cities and units): school marks, worn roads, battle scars, and the turn's light. */
+  private drawSurface(now: number, px: number, unitScale: number) {
+    const v = this.view!, g = this.grid!, ctx = this.ctx, rect = this.viewRect();
+    if (this.looks('schoolMarks', v)) {
+      const key = v.owner.join(',') + '|' + v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + '|' + v.cities.map(c => `${c.id}:${c.buildings.join('.')}`).join(',');
+      if (this.schoolCache?.key !== key) this.schoolCache = { key, marks: schoolMarks(g, v, (i, k) => this.edgeNeighbor(i, k)) };
+      drawSchoolMarks(ctx, this.schoolCache.marks, px, unitScale, rect);
+    }
+    const mem = this.memory?.key === `blackswan.surfaceMemory.${v.seed}.${v.me}` ? this.memory.mem : null;
+    if (mem && this.looks('roads', v)) drawWornRoads(ctx, g, v, mem.wear, px, unitScale, rect, mapLook(this.mapStyle, v.seed) === 'inked');
+    if (mem && this.looks('scars', v)) drawScars(ctx, g, v, mem.scars, px, unitScale, rect);
+    if (this.looks('dayTint', v)) {
+      // the turn's light: one "multiply" wash over the whole map, easing from the last turn's light over a second
+      const light = dayLight(v.turn, v.season?.name);
+      const [a, b] = light.tints.map(tintColor);
+      const to: [number, number, number] = [a[0] * b[0] / 255, a[1] * b[1] / 255, a[2] * b[2] / 255];
+      if (!this.tint) this.tint = { from: to, to, start: now };
+      else if (this.tint.to.join() !== to.join()) this.tint = { from: this.tintNow(now), to, start: now };
+      const c = this.tintNow(now);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = `rgb(${c.map(x => Math.round(x)).join(',')})`;
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      ctx.restore();
+    }
+  }
+  private tintNow(now: number): [number, number, number] {
+    const t = this.tint!, k = this.stillMotion?.matches ? 1 : Math.min(1, (now - t.start) / 1200);
+    return [0, 1, 2].map(j => t.from[j] + (t.to[j] - t.from[j]) * k) as [number, number, number];
+  }
+
+  /** Water reflections: each coastal city in sight mirrored in the water in sight below it, and each ship over its own
+   *  reflection, faint and broken by ripples. */
+  private drawReflections(now: number, px: number, unitScale: number, inkedTowns: boolean) {
+    const v = this.view!, g = this.grid!, ctx = this.ctx, rect = this.viewRect(), still = !!this.stillMotion?.matches;
+    const inked = mapLook(this.mapStyle, v.seed) === 'inked';
+    const water = inked ? '#a9bfc4' : '#c9d3c6';
+    const clipTo = (tile: number) => { ctx.beginPath(); polyPath(ctx, g.polygon(tile)); ctx.clip(); };
+    const near = (p: Point) => p.x > rect.x0 - unitScale && p.x < rect.x1 + unitScale && p.y > rect.y0 - unitScale && p.y < rect.y1 + unitScale;
+    for (const c of v.cities) {
+      const p = g.center(c.tile);
+      if (!near(p)) continue;
+      for (const w of reflectionWaters(g, v, c)) {
+        // the image is drawn apart (mirrored at the shore and squashed, as still water does), faded out with depth,
+        // then laid faintly on the water tile under the shore
+        const band = unitScale * 0.8, x0 = p.x - unitScale, sc = this.cam.scale * this.dpr;
+        const off = (this.mirror ??= document.createElement('canvas'));
+        const W = Math.max(1, Math.ceil(unitScale * 2 * sc)), H = Math.max(1, Math.ceil(band * sc));
+        if (off.width < W || off.height < H) { off.width = Math.max(off.width, W); off.height = Math.max(off.height, H); }
+        const octx = off.getContext('2d', CANVAS_OPTS)!;
+        octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, off.width, off.height);
+        octx.setTransform(sc, 0, 0, sc, -x0 * sc, -w.shore * sc);
+        const k = 0.55, mid = w.shore + (w.shore - p.y) * 0.15;
+        octx.translate(0, mid); octx.scale(1, -k); octx.translate(0, -p.y);
+        const main = this.ctx;
+        this.ctx = octx;
+        try { this.drawCityBody(c, v.players[c.owner].color, unitScale, px, inkedTowns); } finally { this.ctx = main; }
+        octx.setTransform(1, 0, 0, 1, 0, 0);
+        octx.globalCompositeOperation = 'destination-in';
+        const fadeOut = octx.createLinearGradient(0, 0, 0, H);
+        fadeOut.addColorStop(0, 'rgba(0,0,0,1)'); fadeOut.addColorStop(1, 'rgba(0,0,0,0)');
+        octx.fillStyle = fadeOut; octx.fillRect(0, 0, W, H);
+        octx.globalCompositeOperation = 'source-over';
+        ctx.save();
+        clipTo(w.tile);
+        ctx.globalAlpha = 0.32;
+        ctx.drawImage(off, 0, 0, W, H, x0, w.shore, W / sc, H / sc);
+        ctx.globalAlpha = 1;
+        drawRipples(ctx, { x: p.x, y: w.shore }, unitScale * 0.9, band * 0.8, now, px, water, still, c.id * 7 + w.tile);
+        ctx.restore();
+      }
+    }
+    for (const u of v.units) {
+      if (u.domain !== 'water' || u.carriedBy !== undefined || !v.visible[u.tile] || v.terrain[u.tile] !== 'water' || this.walks.has(u.id) || this.anims.has(u.id)) continue;
+      const type = v.unitTypes[u.type];
+      if (!type) continue;
+      const at = g.center(u.tile);
+      if (!near(at)) continue;
+      const r = 0.36 * unitScale, base = at.y + r * 0.95;
+      ctx.save();
+      clipTo(u.tile);
+      ctx.translate(0, base); ctx.scale(1, -0.6); ctx.translate(0, -base);
+      drawSigil(ctx, { x: at.x, y: at.y - r * 0.15 }, r, sigilSpec({ ...type, attack: u.attack, defense: u.defense, movement: u.movement }), v.players[u.owner].color, 0.25);
+      ctx.restore();
+      ctx.save(); clipTo(u.tile);
+      drawRipples(ctx, { x: at.x, y: base }, r * 2.4, r * 1.2, now, px, water, still, u.id * 13);
+      ctx.restore();
+    }
+  }
+
+  /** Weather fronts over the land in sight; worked out again only when the turn or what the player sees changes. */
+  private drawWeatherFronts(now: number, px: number, unitScale: number) {
+    const v = this.view!, g = this.grid!;
+    const key = `${v.turn}|${v.season?.name ?? ''}|` + v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('');
+    if (this.weatherCache?.key !== key) this.weatherCache = { key, fronts: weatherFronts(g, v) };
+    drawWeather(this.ctx, this.weatherCache.fronts, now, px, unitScale, this.viewRect(), !!this.stillMotion?.matches);
+  }
+
   get animating(): boolean {
     return this.anims.size > 0 || this.ghosts.length > 0 || this.floats.length > 0 || this.dice.length > 0
       || this.walks.size > 0 || this.lunges.size > 0 || this.shakes.size > 0 || this.shotsFlying.length > 0 || this.impacts.length > 0 || this.puffs.length > 0 || this.claims.length > 0;
   }
 
   private drawCity(c: PlayerView['cities'][number], color: string, sc: number, px: number, selected: boolean, inked = false) {
+    const p = this.grid!.center(c.tile);
+    const r = this.drawCityBody(c, color, sc, px, inked);
+    // Inked: the health bar, selection ring and name scroll as in Classic, placed by the town's size
+    if (inked) this.drawCityLabel(c, p, r, px, selected, r * 1.15, r * 1.45, p.y - r * 1.9, 1.2 * px);
+    else this.drawCityLabel(c, p, r, px, selected, r * 1.25, r * 1.55, p.y - r * (c.capital ? 1.6 : 1.4), 1 * px);
+  }
+
+  /** The city itself (no name or health bar): an inked town, or Classic's walled city. Returns its radius. */
+  private drawCityBody(c: PlayerView['cities'][number], color: string, sc: number, px: number, inked: boolean): number {
     const ctx = this.ctx;
     const g = this.grid!;
     const p = g.center(c.tile);
-    if (inked) {
-      // Inked: a small town that grows with its buildings; the health bar, selection ring and name scroll as in Classic
-      const R = drawInkedTown(ctx, p, sc, px, c, color);
-      this.drawCityLabel(c, p, R, px, selected, R * 1.15, R * 1.45, p.y - R * 1.9, 1.2 * px);
-      return;
-    }
-    // Classic: a round walled city with a few cottages inside
-    const r = drawClassicCity(ctx, p, sc, px, c, color);
-    this.drawCityLabel(c, p, r, px, selected, r * 1.25, r * 1.55, p.y - r * (c.capital ? 1.6 : 1.4), 1 * px);
+    // Inked: a small town that grows with its buildings; Classic: a round walled city with a few cottages inside
+    if (inked) return drawInkedTown(ctx, p, sc, px, c, color);
+    return drawClassicCity(ctx, p, sc, px, c, color);
   }
 
   /** A city's health bar, selection ring and name scroll (below it, at `below`). */
@@ -967,7 +1137,7 @@ function pointInPoly(p: Point, poly: Point[]): boolean {
 /** Inked map style, the tiles under their glyphs: a thin wash of the terrain's colour so the parchment shows through,
  *  ruled lines across water, and ink only where it means something: a heavy coastline with ripples off it, a fine line
  *  between different lands, a faint dotted line between alike tiles, and a firm edge where the known chart ends. */
-function inkedBase(ctx: CanvasRenderingContext2D, g: Grid, v: PlayerView, S: number) {
+function inkedBase(ctx: CanvasRenderingContext2D, g: Grid, v: PlayerView, S: number, blend?: () => void) {
   type Region = { id: number; poly: Point[]; t: string; c: Point };
   const regions: Region[] = [];
   for (let i = 0; i < g.size; i++) {
@@ -1001,6 +1171,8 @@ function inkedBase(ctx: CanvasRenderingContext2D, g: Grid, v: PlayerView, S: num
       ctx.restore();
     }
   }
+  // Terrain blending: the soft bands go over the washes, under the inked edges (the line between lands is then lighter)
+  blend?.();
   // edges: each one drawn once, by what lies on either side
   const key = (a: Point, b: Point) => { const ka = `${Math.round(a.x * 100)},${Math.round(a.y * 100)}`, kb = `${Math.round(b.x * 100)},${Math.round(b.y * 100)}`; return ka < kb ? ka + '|' + kb : kb + '|' + ka; };
   const edges = new Map<string, { a: Point; b: Point; sides: Region[] }>();
@@ -1027,7 +1199,7 @@ function inkedBase(ctx: CanvasRenderingContext2D, g: Grid, v: PlayerView, S: num
       ctx.strokeStyle = INK; ctx.lineWidth = 2.1; ctx.globalAlpha = 0.95; ctx.setLineDash([]);
       coasts.push({ a: e.a, b: e.b, sea: p.t === 'water' ? p : q });
     } else if (p.t !== q.t) {
-      ctx.strokeStyle = INK; ctx.lineWidth = 0.9; ctx.globalAlpha = 0.6; ctx.setLineDash([]);
+      ctx.strokeStyle = INK; ctx.lineWidth = 0.9; ctx.globalAlpha = blend ? 0.25 : 0.6; ctx.setLineDash([]);
     } else {
       ctx.strokeStyle = SEPIA; ctx.lineWidth = 0.7; ctx.globalAlpha = 0.4; ctx.setLineDash([1.5, 4]);
     }
