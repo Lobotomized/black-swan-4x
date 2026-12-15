@@ -627,3 +627,12 @@ body:is(.dice-bone, .dice-wood) .face.aside::after { border-top-width: 3px; bord
 .illum-deeds { font-style: italic; text-align: center; margin: 6px 0 10px; }
 @media (max-width: 760px) { .sheet.illuminated { border-width: 12px; } .illum-body { padding: 18px 14px; } .sheet.illuminated h1 { font-size: 34px; } .dropcap { font-size: 40px; width: 48px; height: 48px; } .illum-tale { font-size: 15.5px; } }
 body.look-panels :is(#panel, .screen-card) > .close { top: 12px; right: 20px; }
+
+/* Name your cities: the name asked when a city is founded */
+.sheet.city-name { max-width: 400px; padding: 20px 22px; }
+.sheet.city-name h3 { margin-top: 0; }
+.city-name-label { display: block; font-style: italic; color: var(--sepia); margin-bottom: 6px; }
+.city-name-row { display: flex; gap: 8px; align-items: center; }
+.city-name-row input.ink { flex: 1; min-width: 0; font-size: 17px; padding: 8px 10px; background: #fffaf0; }
+.city-name-actions { margin-top: 14px; }
+.city-name-actions .ink-btn { flex: 1; }

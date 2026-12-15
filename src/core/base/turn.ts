@@ -6,6 +6,7 @@ import { FOOD_PASSIVE, fire } from '../base/effects';
 import { event, gridOf } from '../base/helpers';
 import { resolveMovement } from '../base/movement';
 import { foundCity, spawnTile, spawnUnit } from '../base/naming';
+import { cityNamesOn, cleanCityName } from '../mech/cityNames';
 import { raiseUndead } from '../mech/schoolTrees';
 import { buildLabel, canFoundAt, isBuildable, validPath } from '../base/orders';
 import { addPonder, canPonder, completePonder, defaultTopic, deliverWaitingDiscoveryUnits, ponderPowerOf, topicLabel } from '../base/pondering';
@@ -172,10 +173,10 @@ export function aiLaneGoal(state: GameState, p: PlayerState) {
   if (open.length) (p.research ??= { target: '', progress: 0 }).target = open[0];
 }
 /** A settler founds a city where it stands (the caller has checked it may), and is used up. */
-export function settle(state: GameState, u: Unit): City {
+export function settle(state: GameState, u: Unit, name?: string): City {
   // Start with a settler: a realm's first city is its capital
   const first = !!state.players[u.owner].settling;
-  const c = foundCity(state, u.owner, u.tile, first);
+  const c = foundCity(state, u.owner, u.tile, first, cityNamesOn(state) ? cleanCityName(name) : undefined);
   if (first) delete state.players[u.owner].settling;
   killUnit(state, u);
   event(state, 'city', `${state.players[c.owner].name} founded ${c.name}.`, [], c.tile, { city: c.id });
@@ -192,6 +193,7 @@ export function act(state: GameState, byPlayer: Map<number, Orders>) {
   // ---- phase 1: standing orders (ponder topic, builds)
   const paths = new Map<number, number[]>();
   const founders: Unit[] = [];
+  const names = new Map<number, string | undefined>();
   const shots: { pid: number; unit?: Unit; city?: City; tile: number }[] = [];
   for (const [pid, o] of byPlayer) {
     const p = state.players[pid];
@@ -249,7 +251,7 @@ export function act(state: GameState, byPlayer: Map<number, Orders>) {
       // Ranged attacks: a shot instead of a move
       if (uo.shoot !== undefined && u.carriedBy === undefined && unitRange(state, u) > 0) { shots.push({ pid, unit: u, tile: uo.shoot }); continue; }
       if (uo.work !== undefined && workersOn(state)) { if (uo.work === '') delete u.working; else if (u.working?.work !== uo.work && !workerProblem(state, u, uo.work)) u.working = { work: uo.work, tile: u.tile, progress: 0 }; }
-      if (uo.found && state.content.units[u.type].canFound && standsFree(state, u)) founders.push(u);
+      if (uo.found && state.content.units[u.type].canFound && standsFree(state, u)) { founders.push(u); names.set(u.id, uo.name); }
       else if (uo.path && uo.path.length) {
         const vp = validPath(state, u, uo.path);
         if (vp.length) paths.set(u.id, vp);
@@ -282,7 +284,7 @@ export function act(state: GameState, byPlayer: Map<number, Orders>) {
   founders.sort((a, b) => a.id - b.id);
   const sites = founders.filter(u => canFoundAt(state, u.tile));
   const okSites = sites.filter(u => !sites.some(v => v !== u && grid.distance(v.tile, u.tile) < 3));
-  for (const u of okSites) settle(state, u);
+  for (const u of okSites) settle(state, u, names.get(u.id));
 
   // ---- phase 3: movement, step by step, all units at once
   resolveMovement(state, paths);

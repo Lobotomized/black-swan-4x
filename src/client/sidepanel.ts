@@ -6,7 +6,7 @@ import { resourceSVG } from './ink';
 import { battleMath, isWaiting, lastBattle, waitUnit, wakeUnit } from './fieldNotes';
 import { clearTargetTip, drawIdle, focusTile, reachableFrom, showRoute } from './input';
 import { discoveryCities, importantEvents, settlementPreview } from './turnHelp';
-import { type Selection, canOrder, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, found, goals, instant, laneV, lanesHere, paths, pendingCivics, promoOrder, joinOrder, faithOrder, setLane, shots, workOrder } from './orders';
+import { type Selection, canOrder, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, found, foundName, goals, instant, laneV, lanesHere, paths, pendingCivics, promoOrder, joinOrder, faithOrder, setLane, shots, workOrder } from './orders';
 import { NECROMANCER_SKILLS } from '../core/mech/schoolTrees';
 import { moodSection } from './panels/amenities';
 import { minorsPanel } from './panels/cityStates';
@@ -23,6 +23,7 @@ import { popSection } from './panels/population';
 import { faithPanel } from './panels/religion';
 import { spellPanel, wireSpells } from './panels/spells';
 import { victoryPanel } from './panels/victory';
+import { askCityName, namingCities } from './cityName';
 import { routeTo, specialStep, turnWord, turnsFor } from './pathing';
 import { goalPath, laneTabs, renderScreen, showScreenCard, wireLaneTabs } from './screens';
 import { $, panel, renderer, ui } from './state';
@@ -215,7 +216,7 @@ export function unitPanel(u: ViewUnit): string {
     h += `<p class="muted">${ui.shooting === u.id ? `<b>Pick a target:</b> tap a foe ringed in red. Tap anywhere else or press Esc to call it off.` : st !== undefined ? `<b>Will shoot at ${esc(targetName(st))}</b> when the turn ends (Hold calls the shot off).` : u.targets?.length ? `Shoots up to ${u.range} tiles. ${u.targets.length} ${u.targets.length === 1 ? 'foe is' : 'foes are'} in range: use Ranged attack to pick one.` : `Shoots up to ${u.range} tiles; no foe in range and in sight now.`}</p>`;
   }
   const busy = !!u.workHere && !p?.length && (workOrder.has(u.id) ? !!workOrder.get(u.id) : !!u.working);
-  if (!shots.has(u.id) && !busy && ui.shooting !== u.id) h += `<p class="muted">${found.has(u.id) ? 'Will found a city here.' : p?.length ? `Moving ${p.length} step${p.length > 1 ? 's' : ''}${what ? ', ' + what : goals.get(u.id) !== last ? ' toward its destination' : ''}.` : u.movesLeft !== undefined ? (u.movesLeft > 0 ? `${+u.movesLeft.toFixed(2)} ${u.movesLeft === 1 ? 'move' : 'moves'} left this turn. Tap a tile to move on.` : 'Done for this turn.') : `Holding. Tap a tile to move${t.carry ? '' : u.domain === 'water' ? ', or an enemy on the shore to strike it' : ''}.`}</p>`;
+  if (!shots.has(u.id) && !busy && ui.shooting !== u.id) h += `<p class="muted">${found.has(u.id) ? (foundName.has(u.id) ? `Will found ${esc(foundName.get(u.id)!)} here.` : 'Will found a city here.') : p?.length ? `Moving ${p.length} step${p.length > 1 ? 's' : ''}${what ? ', ' + what : goals.get(u.id) !== last ? ' toward its destination' : ''}.` : u.movesLeft !== undefined ? (u.movesLeft > 0 ? `${+u.movesLeft.toFixed(2)} ${u.movesLeft === 1 ? 'move' : 'moves'} left this turn. Tap a tile to move on.` : 'Done for this turn.') : `Holding. Tap a tile to move${t.carry ? '' : u.domain === 'water' ? ', or an enemy on the shore to strike it' : ''}.`}</p>`;
   h += `<div class="row">`;
   const gl = goals.get(u.id);
   if (u.mine && gl !== undefined && gl !== u.tile) { const r = routeTo(u, gl); if (r.length) h += `<p class="muted small">Arrives in ${turnWord(turnsFor(u, r))}. The numbered rings on the map show where each turn ends.</p>`; }
@@ -671,18 +672,25 @@ export function wirePanel() {
     ui.aiming = null; ui.placing = null; ui.buyingTile = null; ui.marching = false; ui.pendingMove = null;
     ui.shooting = id; toast('Pick a target ringed in red. Esc to cancel.', 0); renderPanel(); }; }
   const fb = document.getElementById('u-found');
-  if (fb && ui.selection?.kind === 'unit') { const id = ui.selection.id; fb.onclick = () => {
+  if (fb && ui.selection?.kind === 'unit') { const id = ui.selection.id; fb.onclick = async () => {
     if (!canOrder(id, false)) return;
+    // Name your cities: ask the name first (Cancel calls the founding off)
+    let name: string | undefined;
+    if (namingCities()) {
+      const typed = await askCityName(found.has(id) ? foundName.get(id) : undefined);
+      if (typed === null || !ui.view || !canOrder(id, false)) return;
+      name = typed;
+    }
     wakeUnit(ui.view!.me, id);
     // Moves at once: a settler with moves left founds its city now
     const u = ui.view!.units.find(x => x.id === id);
     if (u && instant() && ui.view!.turnOrder?.active === ui.view!.me && !(u.movesLeft !== undefined && u.movesLeft <= 0)) {
-      found.delete(id); shots.delete(id); paths.delete(id); goals.delete(id);
+      found.delete(id); foundName.delete(id); shots.delete(id); paths.delete(id); goals.delete(id);
       ui.selection = { kind: 'tile', tile: u.tile };
-      ui.session!.move!({ player: ui.view!.me, units: [{ unit: id, found: true }], cities: [] });
+      ui.session!.move!({ player: ui.view!.me, units: [{ unit: id, found: true, ...(name ? { name } : {}) }], cities: [] });
       drawTop(); renderPanel(); return;
     }
-    found.add(id); shots.delete(id); paths.delete(id); goals.delete(id); renderPanel(); }; }
+    found.add(id); if (name) foundName.set(id, name); else foundName.delete(id); shots.delete(id); paths.delete(id); goals.delete(id); renderPanel(); }; }
   const back = document.getElementById('pback');
   if (back && ui.selection?.kind === 'card') { const b = ui.selection.back; back.onclick = () => { ui.selection = b; renderPanel(); }; }
   if (ui.selection?.kind === 'city') {

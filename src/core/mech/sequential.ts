@@ -40,7 +40,7 @@ export function resolveStep(state: GameState, allOrders: Orders[]): GameState {
   const cityShot = new Set(state.shotNow ?? []);
   if (o) byPlayer.set(pid, acted.size || cityShot.size ? {
     ...o,
-    units: (o.units ?? []).map(uo => acted.has(uo.unit) ? { unit: uo.unit, found: uo.found, work: uo.work, path: uo.path } : uo),
+    units: (o.units ?? []).map(uo => acted.has(uo.unit) ? { unit: uo.unit, found: uo.found, name: uo.name, work: uo.work, path: uo.path } : uo),
     ...(o.cities ? { cities: o.cities.map(co => cityShot.has(co.city) ? { ...co, shoot: undefined } : co) } : {}),
   } : o);
   act(state, byPlayer);

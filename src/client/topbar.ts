@@ -7,7 +7,7 @@ import { resourceSVG } from './ink';
 import { drawIdle, focusTile } from './input';
 import { battleSummary, lastBattle } from './fieldNotes';
 import { TOGGLES } from './options';
-import { type UILane, acting, choicesOf, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, diploAnswers, found, laneV, lanesHere, paths, pendingCivics, promoOrder, joinOrder, faithOrder, setLane, shots, topicOf, workOrder } from './orders';
+import { type UILane, acting, choicesOf, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, diploAnswers, found, foundName, laneV, lanesHere, paths, pendingCivics, promoOrder, joinOrder, faithOrder, setLane, shots, topicOf, workOrder } from './orders';
 import { goldLeft } from './panels/gold';
 import { fits, freeSlots, govCards, govSlots, slotTotal } from './panels/governments';
 import { closeScreen, renderScreen } from './screens';
@@ -35,7 +35,7 @@ export const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', unitVision: '👁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁', winScience: '⚛', winCulture: '❦', winDiplo: '☮', winReligion: '☼', winWonder: '✵', starterTree: '❀', schoolTrees: '☠', diceClassBonus: '⚂', evenEras: '☰', strategic: '⛓', bundles: '⧉',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', stone: '▲', altarNature: '☘', altarDeath: '☠', altarHoly: '✠', support: '✚', botPersonalities: '♟', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪', religion: '☼', cityStates: '♖', worldCongress: '⚖', civGrowth: '⤴', civTerrain: '▦', civCombat: '⚔', civUnits: '♙', civTech: '⚗', civBuildings: '⌂', civWorks: '⚘', civDomination: '♛', civWonders: '⛩', civPace: '⏳', civFood: '❦', civTree: '⚛', civTechYields: '⊕', civEmbark: '⛵', civRoads: '═', civWorkerActions: '⚒', civPacts: '✍', civUpkeep: '⚖', civDeficit: '⚠', instantMoves: '➔', onePower: '⚀', terrainDefense: '⛰', flanking: '⇶', fortifying: '⛉', promotions: '★', generals: '✠', borderGrowth: '⛶', civ6Tree: '⚛', civ6Units: '♙', civ6Combat: '⚔', civ6Buildings: '⌂', civ6Wonders: '⛩', districts: '▣', builderCharges: '⚒', boosts: '✧', civ6Civics: '✿', civ6Governments: '♔', loyalty: '⚑', governors: '⚜', ages: '⌛', envoys: '✉', grievances: '⚡', alliances: '⚭', emergencies: '⚠', corps: '⚔', traderRoads: '═', tileWonders: '♜', theology: '✝', disasters: '☄', climate: '♨',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', stone: '▲', altarNature: '☘', altarDeath: '☠', altarHoly: '✠', support: '✚', botPersonalities: '♟', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪', religion: '☼', cityStates: '♖', worldCongress: '⚖', civGrowth: '⤴', civTerrain: '▦', civCombat: '⚔', civUnits: '♙', civTech: '⚗', civBuildings: '⌂', civWorks: '⚘', civDomination: '♛', civWonders: '⛩', civPace: '⏳', civFood: '❦', civTree: '⚛', civTechYields: '⊕', civEmbark: '⛵', civRoads: '═', civWorkerActions: '⚒', civPacts: '✍', civUpkeep: '⚖', civDeficit: '⚠', instantMoves: '➔', onePower: '⚀', terrainDefense: '⛰', flanking: '⇶', fortifying: '⛉', promotions: '★', generals: '✠', borderGrowth: '⛶', civ6Tree: '⚛', civ6Units: '♙', civ6Combat: '⚔', civ6Buildings: '⌂', civ6Wonders: '⛩', districts: '▣', builderCharges: '⚒', boosts: '✧', civ6Civics: '✿', civ6Governments: '♔', loyalty: '⚑', governors: '⚜', ages: '⌛', envoys: '✉', grievances: '⚡', alliances: '⚭', emergencies: '⚠', corps: '⚔', traderRoads: '═', tileWonders: '♜', theology: '✝', disasters: '☄', climate: '♨', cityNames: '✎',
 };
 export function drawRules() {
   const el = $('rules');
@@ -269,7 +269,7 @@ export function buildOrders(): Orders {
     if (promoOrder.has(u.id)) o.promote = promoOrder.get(u.id);
     if (joinOrder.has(u.id)) o.join = joinOrder.get(u.id);
     if (faithOrder.has(u.id)) Object.assign(o, faithOrder.get(u.id));
-    if (found.has(u.id)) o.found = true;
+    if (found.has(u.id)) { o.found = true; if (foundName.has(u.id)) o.name = foundName.get(u.id); }
     else if (ui.raises.has(u.id)) o.raise = ui.raises.get(u.id);
     else if (shots.has(u.id)) o.shoot = shots.get(u.id);
     else if (paths.get(u.id)?.length) o.path = paths.get(u.id);

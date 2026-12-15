@@ -18,10 +18,12 @@ export const CITY_C = ['vel', 'nor', 'heim', 'grad', 'mere', 'ost', 'ra', 'dun',
 export function cityName(state: GameState): string {
   return withRng(state, r => r.pick(CITY_A) + r.pick(CITY_B) + r.pick(CITY_C));
 }
-export function foundCity(state: GameState, owner: number, tile: number, capital: boolean): City {
+/** `name`: Name your cities, the player's own name for it (the rolled one is still drawn, so the dice stay where they were). */
+export function foundCity(state: GameState, owner: number, tile: number, capital: boolean, name?: string): City {
   const id = state.nextId++;
+  const rolled = cityName(state);
   const city: City = {
-    id, owner, tile, name: cityName(state), capital, radius: 1, buildings: [], build: null, progress: 0,
+    id, owner, tile, name: name || rolled, capital, radius: 1, buildings: [], build: null, progress: 0,
     defense: cloneDie(state.content.cityDefense), founded: state.turn, coastalDefense: 0,
   };
   if (capital) city.defense.push({ value: 6 });

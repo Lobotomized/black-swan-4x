@@ -9,6 +9,8 @@ export const goals = new Map<number, number>();
  // unit → destination tile (kept across turns)
 export const paths = new Map<number, number[]>();
 export const found = new Set<number>();
+/** Name your cities: the name each founding settler gives its city */
+export const foundName = new Map<number, string>();
 /** Workers: the work each Worker is told to raise where it stands ('' stops it) */
 export const workOrder = new Map<number, string>();
 /** Promotions: the promotion picked for a unit (sent with the orders, or at once with moves at once) */

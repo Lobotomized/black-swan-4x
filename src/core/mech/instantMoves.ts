@@ -61,7 +61,7 @@ export function moveNow(state: GameState, o: Orders): boolean {
     const step = state.step;
     state.step = (step ?? 0) + 1;
     delete state.spentNow?.[u.id];
-    const c = settle(state, u);
+    const c = settle(state, u, uo.name);
     ((state.foundedNow ??= {})[pid] ??= []).push(c.id);
     state.step = step;
     founded = true;

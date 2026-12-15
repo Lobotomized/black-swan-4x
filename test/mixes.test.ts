@@ -46,6 +46,8 @@ const QUIET = new Set<MechanicId>([
   'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'civDeficit', 'builderCharges', 'grievances', 'emergencies', 'corps', 'diceClassBonus',
   // Unit vision only matters for unit types that set a vision of their own; the generated roster sets none
   'unitVision',
+  // Name your cities only changes the names a human player types; AI matches play and name their cities the same
+  'cityNames',
 ]);
 
 describe('every option on its own', () => {
