@@ -8,28 +8,100 @@ export type CityStyle = 'classic' | 'inked' | 'random';
 /** The city look a match uses: Random is settled by the match seed, so a match always keeps its look. */
 export const cityLook = (style: CityStyle, seed: number): 'classic' | 'inked' => (style === 'random' ? (seeded(seed + 0xc17e).next() < 0.5 ? 'classic' : 'inked') : style);
 
-export interface House { x: number; y: number; w: number; h: number; tower: boolean }
+export interface House { x: number; y: number; w: number; h: number; tower: boolean; /** roof shade: -1 darker .. 1 lighter */ shade: number; chimney: boolean }
 /** How a town looks at its size: 0 hamlet (no buildings), 1 village (1), 2 town with a palisade (2-3), 3 walled city (4 or more, the standard building slots). */
-export interface TownPlan { tier: 0 | 1 | 2 | 3; radius: number; houses: House[]; spire: boolean }
+export interface TownPlan { tier: 0 | 1 | 2 | 3; radius: number; houses: House[]; spire: boolean; trees: { x: number; y: number; r: number }[]; gate: number }
 
 /** The town's layout, in tiles (relative to the tile centre, before scaling): more buildings, more houses and a wider town. */
 export function townPlan(buildings: number, capital: boolean, id: number): TownPlan {
   const b = Math.max(0, buildings);
   const tier = (b >= 4 ? 3 : b >= 2 ? 2 : b >= 1 ? 1 : 0) as TownPlan['tier'];
-  const radius = 0.33 + 0.06 * tier + (capital ? 0.03 : 0);
+  const radius = 0.33 + 0.06 * tier + (capital ? 0.07 : 0);
   const count = Math.min(16, 3 + Math.round(b * 1.5) + (capital ? 1 : 0));
+  const spire = capital || tier >= 2;
   const rng = seeded(id * 131 + 17);
   const houses: House[] = [];
   const turn = rng.next() * Math.PI * 2;
-  // a loose spiral from the centre out (golden angle), so every new house lands on the town's edge
+  // a loose spiral from the square out (golden angle), so every new house lands on the town's edge;
+  // the middle is kept for the church or keep when there is one
+  const inner = capital ? 0.6 : spire ? 0.45 : 0.12;
   for (let i = 0; i < count; i++) {
-    const a = turn + i * 2.39996 + (rng.next() - 0.5) * 0.5;
-    const d = radius * 0.72 * Math.sqrt((i + 0.6) / (count + 0.6)) + (rng.next() - 0.5) * 0.02;
-    const tower = tier >= 2 && i % 5 === 3;
-    houses.push({ x: Math.cos(a) * d, y: Math.sin(a) * d * 0.82, w: 0.09 + rng.next() * 0.03, h: 0.065 + rng.next() * 0.02, tower });
+    const a = turn + i * 2.39996 + (rng.next() - 0.5) * 0.4;
+    const d = radius * (inner + (0.8 - inner) * Math.sqrt((i + 0.5) / count)) + (rng.next() - 0.5) * 0.02;
+    const tower = tier >= 3 && i % 7 === 5;
+    const w = (0.1 + rng.next() * 0.035) * (tier >= 2 ? 0.92 : 1);
+    houses.push({ x: Math.cos(a) * d, y: Math.sin(a) * d * 0.8, w, h: w * (0.6 + rng.next() * 0.15), tower, shade: rng.next() * 2 - 1, chimney: rng.next() < 0.4 });
   }
   houses.sort((p, q) => p.y - q.y); // back rows first
-  return { tier, radius, houses, spire: capital || tier >= 2 };
+  // a few trees in the gardens around a small town
+  const trees: TownPlan['trees'] = [];
+  const nTrees = tier <= 1 ? 4 : tier === 2 ? 3 : 0;
+  for (let i = 0; i < nTrees; i++) {
+    const a = turn + 1.3 + i * 1.9 + rng.next() * 0.6, d = radius * (0.95 + rng.next() * 0.25);
+    trees.push({ x: Math.cos(a) * d, y: Math.sin(a) * d * 0.8, r: 0.035 + rng.next() * 0.015 });
+  }
+  return { tier, radius, houses, spire, trees, gate: Math.PI / 2 + (rng.next() - 0.5) * 0.6 };
+}
+
+/** A colour mixed toward another (t 0..1); '#rrggbb' only, anything else is returned as it was. */
+function mix(c: string, to: string, t: number): string {
+  if (!/^#[0-9a-f]{6}$/i.test(c) || !/^#[0-9a-f]{6}$/i.test(to)) return c;
+  const n = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  return '#' + [0, 1, 2].map(i => Math.round(n(c, i) + (n(to, i) - n(c, i)) * t).toString(16).padStart(2, '0')).join('');
+}
+const WALL = '#f2e8cc', WALL_SHADE = '#d9c8a0', STONE = '#ddcca2';
+
+/** A cottage seen from above and the front: back roof slope, gable end in shade, front wall with door and window, front roof slope. */
+function cottage(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, roof: string, px: number, chimney: boolean) {
+  const dx = w * 0.26, dy = -h * 0.42, rh = h * 0.75; // depth (up and to the right) and roof height
+  const L = x - w / 2, Rr = x + w / 2, top = y - h;
+  const r1 = { x: L + dx / 2, y: top + dy / 2 - rh }, r2 = { x: Rr + dx / 2, y: top + dy / 2 - rh };
+  ctx.lineWidth = 0.7 * px; ctx.strokeStyle = INK;
+  // a soft shadow on the ground
+  ctx.beginPath(); ctx.ellipse(x + w * 0.22, y + h * 0.04, w * 0.72, h * 0.22, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(70, 48, 24, 0.16)'; ctx.fill();
+  // back roof slope
+  const back = [r1, r2, { x: Rr + dx, y: top + dy }, { x: L + dx, y: top + dy }];
+  ctx.beginPath(); ctx.moveTo(back[0].x, back[0].y); for (const q of back.slice(1)) ctx.lineTo(q.x, q.y); ctx.closePath();
+  ctx.fillStyle = mix(roof, '#2a1d12', 0.35); ctx.fill(); ctx.stroke();
+  if (chimney) {
+    const cx = L + w * 0.3 + dx * 0.7, cy = top + dy * 0.7 - rh * 0.5;
+    ctx.fillStyle = WALL_SHADE; ctx.fillRect(cx - w * 0.05, cy - h * 0.38, w * 0.1, h * 0.38); ctx.strokeRect(cx - w * 0.05, cy - h * 0.38, w * 0.1, h * 0.38);
+  }
+  // gable end, in shade
+  ctx.beginPath(); ctx.moveTo(Rr, y); ctx.lineTo(Rr, top); ctx.lineTo(r2.x, r2.y); ctx.lineTo(Rr + dx, top + dy); ctx.lineTo(Rr + dx, y + dy); ctx.closePath();
+  ctx.fillStyle = WALL_SHADE; ctx.fill(); ctx.stroke();
+  // front wall, door and window
+  ctx.fillStyle = WALL; ctx.fillRect(L, top, w, h); ctx.strokeRect(L, top, w, h);
+  ctx.fillStyle = INK;
+  ctx.fillRect(x - w * 0.3, y - h * 0.55, w * 0.14, h * 0.55);
+  ctx.globalAlpha = 0.75; ctx.fillRect(x + w * 0.12, top + h * 0.28, w * 0.16, h * 0.22); ctx.globalAlpha = 1;
+  // front roof slope, with a hatched ridge shadow
+  ctx.beginPath(); ctx.moveTo(L - w * 0.06, top); ctx.lineTo(Rr + w * 0.04, top); ctx.lineTo(r2.x, r2.y); ctx.lineTo(r1.x, r1.y); ctx.closePath();
+  ctx.fillStyle = roof; ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  for (let k = 1; k <= 4; k++) { const f = k / 5, bx = L + (Rr - L) * f, rx = r1.x + (r2.x - r1.x) * f; ctx.moveTo(bx, top - rh * 0.08); ctx.lineTo(bx + (rx - bx) * 0.45, top + (r1.y - top) * 0.45); }
+  ctx.globalAlpha = 0.35; ctx.lineWidth = 0.5 * px; ctx.stroke(); ctx.globalAlpha = 1;
+}
+
+/** A round tower: a shaded drum, a coloured cone roof. */
+function roundTower(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, hgt: number, roof: string, px: number) {
+  ctx.lineWidth = 0.8 * px; ctx.strokeStyle = INK;
+  ctx.beginPath(); ctx.ellipse(x + r * 0.3, y + r * 0.1, r * 1.2, r * 0.4, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(70, 48, 24, 0.16)'; ctx.fill();
+  const g = ctx.createLinearGradient(x - r, 0, x + r, 0); g.addColorStop(0, WALL); g.addColorStop(0.55, WALL); g.addColorStop(1, WALL_SHADE);
+  ctx.beginPath(); ctx.moveTo(x - r, y - hgt); ctx.lineTo(x - r, y); ctx.ellipse(x, y, r, r * 0.35, 0, Math.PI, 0, true); ctx.lineTo(x + r, y - hgt); ctx.closePath();
+  ctx.fillStyle = g; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = INK; ctx.fillRect(x - r * 0.12, y - hgt * 0.62, r * 0.24, hgt * 0.22);
+  ctx.beginPath(); ctx.moveTo(x - r * 1.18, y - hgt); ctx.lineTo(x, y - hgt - r * 1.8); ctx.lineTo(x + r * 1.18, y - hgt); ctx.ellipse(x, y - hgt, r * 1.18, r * 0.38, 0, 0, Math.PI); ctx.closePath();
+  ctx.fillStyle = roof; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x, y - hgt - r * 1.8); ctx.lineTo(x + r * 0.7, y - hgt + r * 0.2); ctx.globalAlpha = 0.4; ctx.lineWidth = 0.5 * px; ctx.stroke(); ctx.globalAlpha = 1;
+}
+
+function tree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, px: number) {
+  ctx.lineWidth = 0.7 * px; ctx.strokeStyle = INK;
+  ctx.beginPath(); ctx.ellipse(x + r * 0.4, y + r * 0.1, r * 1.1, r * 0.35, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(70, 48, 24, 0.15)'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - r * 0.9); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y - r * 1.5, r, 0, Math.PI * 2); ctx.fillStyle = '#a9b08a'; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x + r * 0.25, y - r * 1.35, r * 0.6, -0.3, Math.PI * 0.8); ctx.fillStyle = '#8f9870'; ctx.fill();
 }
 
 /** A city as a small inked town. Returns its drawn radius (world units), for the name scroll and health bar. */
@@ -37,80 +109,140 @@ export function drawInkedTown(ctx: CanvasRenderingContext2D, p: Point, sc: numbe
   const plan = townPlan(c.buildings.length, c.capital, c.id);
   const R = plan.radius * sc;
   const rng = seeded(c.id * 977 + 3);
+  const ry = 0.8; // the town is seen a little from above: its circle is squashed
   ctx.save();
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  // the town's ground: a pale plot of paper, its edge left loose
+  // the road out through the gate, toward the edge of the tile
+  const gx = Math.cos(plan.gate), gy = Math.sin(plan.gate);
+  ctx.beginPath(); ctx.moveTo(p.x + gx * R * 0.3, p.y + gy * R * 0.3 * ry);
+  ctx.quadraticCurveTo(p.x + gx * R * 1.35, p.y + gy * R * 1.35 * ry, p.x + gx * R * 1.75 + R * 0.18, p.y + gy * R * 1.65 * ry);
+  ctx.strokeStyle = '#c9b48a'; ctx.lineWidth = R * 0.13; ctx.stroke();
+  ctx.setLineDash([1 * px, 2.5 * px]); ctx.strokeStyle = INK; ctx.globalAlpha = 0.45; ctx.lineWidth = 0.7 * px; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  // a hamlet's and a village's fields: ploughed plots beside it, furrows drawn in ink
+  if (plan.tier <= 1) {
+    const plots = plan.tier === 0 ? 1 : 2;
+    for (let f = 0; f < plots; f++) {
+      const fa = (rng.next() - 0.5) * 0.5, side = f === 0 ? (rng.next() < 0.5 ? -1 : 1) : -1;
+      const fx = p.x + side * R * (1.2 + f * 0.1), fy = p.y + R * (f ? -0.35 : 0.5), fw = R * 0.6, fh = R * 0.42;
+      ctx.save(); ctx.translate(fx, fy); ctx.rotate(fa);
+      ctx.strokeStyle = INK; ctx.lineWidth = 0.7 * px; ctx.globalAlpha = 0.6;
+      // strips of crop in two greens and gold
+      const crops = f ? ['#cfd39a', '#bfc88c'] : ['#e2cf8e', '#d4c27f'];
+      ctx.globalAlpha = 0.9;
+      for (let k = 0; k < 5; k++) { ctx.fillStyle = crops[k % 2]; ctx.fillRect(-fw / 2, -fh / 2 + (fh * k) / 5, fw, fh / 5); }
+      ctx.globalAlpha = 0.6; ctx.strokeRect(-fw / 2, -fh / 2, fw, fh);
+      ctx.beginPath();
+      for (let k = 1; k < 5; k++) { const yy = -fh / 2 + (fh * k) / 5; ctx.moveTo(-fw / 2 + fw * 0.06, yy); ctx.lineTo(fw / 2 - fw * 0.06, yy); }
+      ctx.lineWidth = 0.5 * px; ctx.stroke(); ctx.restore();
+    }
+  }
+  // the town's ground: a pale plot with a soft sepia rim
   const ground: Point[] = [];
-  for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2, rr = R * (1.06 + (rng.next() - 0.5) * 0.1); ground.push({ x: p.x + Math.cos(a) * rr, y: p.y + Math.sin(a) * rr * 0.86 }); }
-  roughPolygon(ctx, ground, rng, R * 0.06);
-  ctx.fillStyle = PAPER_LIGHT; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
-  if (plan.tier <= 1) { ctx.setLineDash([1.5 * px, 3 * px]); ctx.strokeStyle = INK; ctx.globalAlpha = 0.45; ctx.lineWidth = 0.9 * px; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
-  // a hamlet's fields: a small ploughed plot beside it, furrows drawn in ink
-  if (plan.tier === 0) {
-    const fa = (rng.next() - 0.5) * 0.6, side = rng.next() < 0.5 ? -1 : 1;
-    const fx = p.x + side * R * 1.25, fy = p.y + R * 0.55, fw = R * 0.55, fh = R * 0.4;
-    ctx.save(); ctx.translate(fx, fy); ctx.rotate(fa);
-    ctx.strokeStyle = INK; ctx.lineWidth = 0.7 * px; ctx.globalAlpha = 0.55;
-    ctx.fillStyle = '#e8dbb0'; ctx.fillRect(-fw / 2, -fh / 2, fw, fh); ctx.strokeRect(-fw / 2, -fh / 2, fw, fh);
-    ctx.beginPath();
-    for (let k = 1; k < 5; k++) { const y = -fh / 2 + (fh * k) / 5; ctx.moveTo(-fw / 2 + fw * 0.06, y); ctx.lineTo(fw / 2 - fw * 0.06, y); }
-    ctx.stroke(); ctx.restore();
+  for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2, rr = R * (1.08 + (rng.next() - 0.5) * 0.1); ground.push({ x: p.x + Math.cos(a) * rr, y: p.y + Math.sin(a) * rr * ry }); }
+  roughPolygon(ctx, ground, rng, R * 0.05);
+  const gg = ctx.createRadialGradient(p.x, p.y, R * 0.2, p.x, p.y, R * 1.15);
+  gg.addColorStop(0, 'rgba(246, 238, 214, 0.95)'); gg.addColorStop(0.75, 'rgba(240, 228, 196, 0.9)'); gg.addColorStop(1, 'rgba(214, 192, 148, 0.75)');
+  ctx.fillStyle = gg; ctx.fill();
+  if (plan.tier <= 1) { ctx.setLineDash([1.5 * px, 3 * px]); ctx.strokeStyle = INK; ctx.globalAlpha = 0.4; ctx.lineWidth = 0.8 * px; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
+  // streets: a few lanes from the square out (pencil)
+  ctx.strokeStyle = '#b9a47c'; ctx.lineWidth = R * 0.05; ctx.globalAlpha = 0.7;
+  for (let k = 0; k < 2 + plan.tier; k++) {
+    const a = plan.gate + (k * Math.PI * 2) / (2 + plan.tier);
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.quadraticCurveTo(p.x + Math.cos(a + 0.4) * R * 0.5, p.y + Math.sin(a + 0.4) * R * 0.5 * ry, p.x + Math.cos(a) * R, p.y + Math.sin(a) * R * ry); ctx.stroke();
   }
-  const ring = (rr: number) => { ctx.beginPath(); ctx.ellipse(p.x, p.y, rr, rr * 0.86, 0, 0, Math.PI * 2); };
-  // a town keeps a palisade of stakes; a city has stone walls with towers
-  if (plan.tier === 2) {
-    ring(R * 1.02); ctx.strokeStyle = INK; ctx.lineWidth = 1.1 * px; ctx.stroke();
-    ctx.lineWidth = 0.9 * px;
-    for (let k = 0; k < 28; k++) {
-      const a = (k / 28) * Math.PI * 2, x = p.x + Math.cos(a) * R * 1.02, y = p.y + Math.sin(a) * R * 1.02 * 0.86;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - R * 0.12); ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // walls: drawn in two halves (back before the houses, front after), with the towers sorted the same way
+  const wallR = R * 1.04;
+  const towers: number[] = plan.tier === 3 ? [1, 2, 3, 4, 5].map(k => plan.gate + (k / 6) * Math.PI * 2) : []; // the sixth place is the gate
+  const wallArc = (from: number, to: number) => {
+    if (plan.tier === 3) {
+      // the wall's face (in shade), then its walk on top, then battlements along the outer edge
+      const band = (dy: number, w: number, fill: string) => {
+        ctx.beginPath(); ctx.ellipse(p.x, p.y + dy, wallR, wallR * ry, 0, from, to);
+        ctx.strokeStyle = INK; ctx.lineWidth = w; ctx.stroke();
+        ctx.strokeStyle = fill; ctx.lineWidth = w - 1.6 * px; ctx.stroke();
+      };
+      band(R * 0.07, R * 0.12, '#c4ad80');
+      band(0, R * 0.1, '#ece1c2');
+      ctx.strokeStyle = INK; ctx.lineWidth = 0.6 * px;
+      for (let a = from + 0.04; a < to; a += 0.15) {
+        const x = p.x + Math.cos(a) * (wallR + R * 0.04), y = p.y + Math.sin(a) * (wallR + R * 0.04) * ry;
+        ctx.fillStyle = '#ece1c2'; ctx.fillRect(x - R * 0.03, y - R * 0.05, R * 0.06, R * 0.05); ctx.strokeRect(x - R * 0.03, y - R * 0.05, R * 0.06, R * 0.05);
+      }
+      // a few courses of stone on the face, hinted
+      ctx.globalAlpha = 0.4; ctx.lineWidth = 0.5 * px;
+      for (let a = from + 0.08; a < to; a += 0.2) { const x = p.x + Math.cos(a) * wallR, y = p.y + R * 0.07 + Math.sin(a) * wallR * ry; ctx.beginPath(); ctx.moveTo(x, y - R * 0.04); ctx.lineTo(x, y + R * 0.04); ctx.stroke(); }
+      ctx.globalAlpha = 1;
+    } else if (plan.tier === 2) {
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, wallR, wallR * ry, 0, from, to); ctx.strokeStyle = '#8a6a42'; ctx.lineWidth = R * 0.05; ctx.stroke();
+      ctx.strokeStyle = INK; ctx.lineWidth = 0.8 * px;
+      for (let a = from; a < to; a += 0.13) {
+        const x = p.x + Math.cos(a) * wallR, y = p.y + Math.sin(a) * wallR * ry, hgt = R * (0.13 + 0.03 * Math.sin(a * 7));
+        ctx.beginPath(); ctx.moveTo(x - R * 0.02, y); ctx.lineTo(x - R * 0.02, y - hgt); ctx.lineTo(x, y - hgt - R * 0.04); ctx.lineTo(x + R * 0.02, y - hgt); ctx.lineTo(x + R * 0.02, y); ctx.closePath();
+        ctx.fillStyle = '#c9a874'; ctx.fill(); ctx.stroke();
+      }
     }
-  } else if (plan.tier === 3) {
-    ring(R * 1.04); ctx.strokeStyle = INK; ctx.lineWidth = R * 0.12; ctx.stroke();
-    ctx.strokeStyle = '#efe4c6'; ctx.lineWidth = R * 0.07; ctx.stroke();
-    ctx.strokeStyle = INK; ctx.lineWidth = 0.8 * px;
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2 + 0.3, x = p.x + Math.cos(a) * R * 1.04, y = p.y + Math.sin(a) * R * 1.04 * 0.86, t = R * 0.11;
-      ctx.fillStyle = '#efe4c6'; ctx.fillRect(x - t, y - t * 1.6, t * 2, t * 2.2); ctx.strokeRect(x - t, y - t * 1.6, t * 2, t * 2.2);
-      ctx.beginPath(); ctx.moveTo(x - t, y - t * 1.6); ctx.lineTo(x - t, y - t * 2.1); ctx.lineTo(x - t * 0.3, y - t * 2.1); ctx.lineTo(x - t * 0.3, y - t * 1.6);
-      ctx.moveTo(x + t * 0.3, y - t * 1.6); ctx.lineTo(x + t * 0.3, y - t * 2.1); ctx.lineTo(x + t, y - t * 2.1); ctx.lineTo(x + t, y - t * 1.6); ctx.stroke();
-    }
+  };
+  const isFront = (a: number) => Math.sin(a) > 0;
+  const gateHalf = 0.28; // the gap in the wall where the road runs
+  const norm = (a: number) => ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  const g0 = norm(plan.gate);
+  if (plan.tier >= 2) {
+    wallArc(Math.PI, Math.PI * 2);
+    for (const a of towers) if (!isFront(a)) roundTower(ctx, p.x + Math.cos(a) * wallR, p.y + Math.sin(a) * wallR * ry, R * 0.1, R * 0.22, color, px);
   }
-  // the houses: ink outlines, walls left as paper, roofs washed in the realm's colour with a hatched shaded side
-  for (const hs of plan.houses) {
-    const x = p.x + hs.x * sc, y = p.y + hs.y * sc, w = hs.w * sc, h = hs.h * sc;
-    if (hs.tower) {
-      const tw = w * 0.7, th = h * 2;
-      ctx.fillStyle = '#efe4c6'; ctx.fillRect(x - tw / 2, y - th, tw, th);
-      ctx.strokeStyle = INK; ctx.lineWidth = 0.8 * px; ctx.strokeRect(x - tw / 2, y - th, tw, th);
-      ctx.beginPath(); ctx.moveTo(x - tw * 0.65, y - th); ctx.lineTo(x, y - th - h * 1.3); ctx.lineTo(x + tw * 0.65, y - th); ctx.closePath();
-      ctx.fillStyle = color; ctx.fill(); ctx.stroke();
-      continue;
-    }
-    ctx.fillStyle = '#efe4c6'; ctx.fillRect(x - w / 2, y - h, w, h);
-    ctx.strokeStyle = INK; ctx.lineWidth = 0.8 * px; ctx.strokeRect(x - w / 2, y - h, w, h);
-    // a door
-    ctx.beginPath(); ctx.moveTo(x - w * 0.08, y); ctx.lineTo(x - w * 0.08, y - h * 0.45); ctx.lineTo(x + w * 0.12, y - h * 0.45); ctx.lineTo(x + w * 0.12, y); ctx.lineWidth = 0.6 * px; ctx.stroke();
-    // the roof
-    const rh = h * 0.95;
-    ctx.beginPath(); ctx.moveTo(x - w * 0.62, y - h); ctx.lineTo(x, y - h - rh); ctx.lineTo(x + w * 0.62, y - h); ctx.closePath();
-    ctx.fillStyle = color; ctx.globalAlpha = 0.9; ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = 0.8 * px; ctx.stroke();
-    ctx.beginPath();
-    for (let k = 1; k <= 2; k++) { const f = k / 3; ctx.moveTo(x + w * 0.62 * f, y - h - rh * (1 - f)); ctx.lineTo(x + w * 0.62 * f - w * 0.1, y - h); }
-    ctx.lineWidth = 0.6 * px; ctx.globalAlpha = 0.7; ctx.stroke(); ctx.globalAlpha = 1;
-  }
-  // a church spire (towns and capitals); the capital flies the realm's banner from it
-  if (plan.spire) {
-    const sx = p.x, sy = p.y + R * 0.1, sw = R * 0.16, sh = R * 0.5;
-    ctx.fillStyle = '#efe4c6'; ctx.fillRect(sx - sw / 2, sy - sh, sw, sh);
-    ctx.strokeStyle = INK; ctx.lineWidth = 0.9 * px; ctx.strokeRect(sx - sw / 2, sy - sh, sw, sh);
-    ctx.beginPath(); ctx.moveTo(sx - sw * 0.7, sy - sh); ctx.lineTo(sx, sy - sh - R * 0.55); ctx.lineTo(sx + sw * 0.7, sy - sh); ctx.closePath();
-    ctx.fillStyle = c.capital ? color : '#b9a983'; ctx.fill(); ctx.stroke();
+  for (const t of plan.trees) if (t.y < 0) tree(ctx, p.x + t.x * sc, p.y + t.y * sc, t.r * sc, px);
+
+  // the houses, and the church (or the capital's keep) on the square
+  const roofs = (shade: number) => (shade < 0 ? mix(color, '#2a1d12', -shade * 0.3) : mix(color, '#f3e9cf', shade * 0.3));
+  const landmark = () => {
+    if (!plan.spire) return;
     if (c.capital) {
-      const top = sy - sh - R * 0.55;
-      ctx.beginPath(); ctx.moveTo(sx, top); ctx.lineTo(sx, top - R * 0.5); ctx.lineWidth = 1.2 * px; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(sx, top - R * 0.5); ctx.quadraticCurveTo(sx + R * 0.3, top - R * 0.55, sx + R * 0.55, top - R * 0.38); ctx.quadraticCurveTo(sx + R * 0.3, top - R * 0.3, sx, top - R * 0.22); ctx.closePath();
-      ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 0.9 * px; ctx.stroke();
+      // the keep: a square hall between two round towers, flying the realm's banner
+      const kw = R * 0.5, kh = R * 0.36, ky = p.y + R * 0.14;
+      cottage(ctx, p.x, ky, kw, kh, mix(color, '#2a1d12', 0.15), px, false);
+      roundTower(ctx, p.x - kw * 0.62, ky + R * 0.04, R * 0.13, R * 0.5, color, px);
+      roundTower(ctx, p.x + kw * 0.62, ky + R * 0.04, R * 0.13, R * 0.5, color, px);
+      const top = ky - R * 0.5 - R * 0.13 * 1.8 + R * 0.02;
+      const fx = p.x + kw * 0.62;
+      ctx.beginPath(); ctx.moveTo(fx, top + R * 0.04); ctx.lineTo(fx, top - R * 0.45); ctx.strokeStyle = INK; ctx.lineWidth = 1.1 * px; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(fx, top - R * 0.45);
+      ctx.bezierCurveTo(fx + R * 0.14, top - R * 0.52, fx + R * 0.22, top - R * 0.36, fx + R * 0.38, top - R * 0.42);
+      ctx.lineTo(fx + R * 0.32, top - R * 0.33); ctx.lineTo(fx + R * 0.38, top - R * 0.25);
+      ctx.bezierCurveTo(fx + R * 0.22, top - R * 0.18, fx + R * 0.14, top - R * 0.34, fx, top - R * 0.25); ctx.closePath();
+      ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 0.8 * px; ctx.stroke();
+    } else {
+      // the church: a long nave and a bell tower with a spire
+      const ky = p.y + R * 0.1;
+      cottage(ctx, p.x + R * 0.08, ky, R * 0.4, R * 0.2, '#9c8a66', px, false);
+      const tx = p.x - R * 0.17, tw = R * 0.15, th = R * 0.42;
+      ctx.fillStyle = WALL; ctx.strokeStyle = INK; ctx.lineWidth = 0.8 * px;
+      ctx.fillRect(tx - tw / 2, ky - th, tw, th); ctx.strokeRect(tx - tw / 2, ky - th, tw, th);
+      ctx.fillStyle = WALL_SHADE; ctx.fillRect(tx + tw / 2, ky - th - tw * 0.2, tw * 0.25, th); ctx.strokeRect(tx + tw / 2, ky - th - tw * 0.2, tw * 0.25, th);
+      ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(tx, ky - th * 0.72, tw * 0.18, Math.PI, 0); ctx.lineTo(tx + tw * 0.18, ky - th * 0.58); ctx.lineTo(tx - tw * 0.18, ky - th * 0.58); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(tx - tw * 0.62, ky - th); ctx.lineTo(tx, ky - th - R * 0.48); ctx.lineTo(tx + tw * 0.75, ky - th - tw * 0.1); ctx.closePath();
+      ctx.fillStyle = '#7d6a48'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(tx, ky - th - R * 0.48); ctx.lineTo(tx, ky - th - R * 0.6); ctx.moveTo(tx - R * 0.035, ky - th - R * 0.555); ctx.lineTo(tx + R * 0.035, ky - th - R * 0.555); ctx.stroke();
+    }
+  };
+  let drewLandmark = false;
+  for (const hs of plan.houses) {
+    if (!drewLandmark && hs.y > 0.02) { landmark(); drewLandmark = true; }
+    const x = p.x + hs.x * sc, y = p.y + hs.y * sc, w = hs.w * sc, h = hs.h * sc;
+    if (hs.tower) roundTower(ctx, x, y, w * 0.34, h * 1.5, roofs(hs.shade), px);
+    else cottage(ctx, x, y, w, h, roofs(hs.shade), px, hs.chimney);
+  }
+  if (!drewLandmark) landmark();
+  for (const t of plan.trees) if (t.y >= 0) tree(ctx, p.x + t.x * sc, p.y + t.y * sc, t.r * sc, px);
+
+  if (plan.tier >= 2) {
+    // the front of the wall, left open at the gate
+    if (Math.sin(g0) > 0) { wallArc(0, g0 - gateHalf); wallArc(g0 + gateHalf, Math.PI); } else wallArc(0, Math.PI);
+    for (const a of towers) if (isFront(a)) roundTower(ctx, p.x + Math.cos(a) * wallR, p.y + Math.sin(a) * wallR * ry, R * 0.1, R * 0.22, color, px);
+    if (plan.tier === 3 && Math.sin(g0) > 0) {
+      // the gatehouse: two squat towers either side of the road
+      for (const s of [-1, 1]) { const a = g0 + s * gateHalf; roundTower(ctx, p.x + Math.cos(a) * wallR, p.y + Math.sin(a) * wallR * ry, R * 0.09, R * 0.18, color, px); }
     }
   }
   ctx.restore();
@@ -203,4 +335,61 @@ function polyPath(ctx: CanvasRenderingContext2D, pts: Point[]) {
   ctx.moveTo(pts[0].x, pts[0].y);
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
   ctx.closePath();
+}
+
+/** Classic city: a round walled city seen from above, a few cottages inside and, for a capital, the realm's banner. Returns its radius. */
+export function drawClassicCity(ctx: CanvasRenderingContext2D, p: Point, sc: number, px: number, c: PlayerView['cities'][number], color: string): number {
+  const r = 0.42 * sc;
+  const rng = seeded(c.id * 13);
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // shadow on the ground
+  ctx.beginPath(); ctx.ellipse(p.x + r * 0.12, p.y + r * 0.16, r * 1.08, r * 1.02, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(60, 40, 20, 0.18)'; ctx.fill();
+  // the ground inside the walls
+  const gg = ctx.createRadialGradient(p.x - r * 0.2, p.y - r * 0.25, r * 0.1, p.x, p.y, r);
+  gg.addColorStop(0, '#f7efd8'); gg.addColorStop(1, '#e4d3a8');
+  ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fillStyle = gg; ctx.fill();
+  // the wall: a stone band with ink edges, and a thin ring of the realm's colour inside it
+  ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.93, 0, Math.PI * 2);
+  ctx.strokeStyle = INK; ctx.lineWidth = r * 0.17; ctx.stroke();
+  ctx.strokeStyle = '#e6d6ae'; ctx.lineWidth = r * 0.17 - 2.2 * px; ctx.stroke();
+  ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.93, Math.PI * 0.75, Math.PI * 1.75); ctx.strokeStyle = 'rgba(255, 250, 235, 0.6)'; ctx.lineWidth = r * 0.05; ctx.stroke();
+  ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.8, 0, Math.PI * 2); ctx.strokeStyle = color; ctx.globalAlpha = 0.7; ctx.lineWidth = 1.4 * px; ctx.stroke(); ctx.globalAlpha = 1;
+  // battlements between the towers
+  ctx.lineWidth = 0.7 * px; ctx.strokeStyle = INK;
+  for (let i = 0; i < 24; i++) {
+    if (i % 4 === 0) continue;
+    const a = (i / 24) * Math.PI * 2;
+    ctx.save(); ctx.translate(p.x + Math.cos(a) * r * 1.02, p.y + Math.sin(a) * r * 1.02); ctx.rotate(a);
+    ctx.fillStyle = '#e6d6ae'; ctx.fillRect(-r * 0.05, -r * 0.07, r * 0.1, r * 0.14); ctx.strokeRect(-r * 0.05, -r * 0.07, r * 0.1, r * 0.14);
+    ctx.restore();
+  }
+  // six round towers on the wall, capped in the realm's colour
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2, x = p.x + Math.cos(a) * r * 0.95, y = p.y + Math.sin(a) * r * 0.95, tr = r * 0.17;
+    ctx.beginPath(); ctx.arc(x + tr * 0.25, y + tr * 0.3, tr, 0, Math.PI * 2); ctx.fillStyle = 'rgba(60, 40, 20, 0.2)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, tr, 0, Math.PI * 2); ctx.fillStyle = '#e6d6ae'; ctx.fill(); ctx.lineWidth = 0.9 * px; ctx.stroke();
+    const cg = ctx.createRadialGradient(x - tr * 0.3, y - tr * 0.35, tr * 0.05, x, y, tr * 0.75);
+    cg.addColorStop(0, mix(color, '#ffffff', 0.45)); cg.addColorStop(1, color);
+    ctx.beginPath(); ctx.arc(x, y, tr * 0.7, 0, Math.PI * 2); ctx.fillStyle = cg; ctx.fill(); ctx.lineWidth = 0.7 * px; ctx.stroke();
+  }
+  // the cottages inside, back rows first
+  const n = 3 + Math.min(3, c.buildings.length);
+  const spots: Point[] = [];
+  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + rng.next() * 0.8, d = r * (0.2 + rng.next() * 0.28); spots.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d * 0.85 + r * 0.14 }); }
+  spots.sort((a, b) => a.y - b.y);
+  spots.forEach((q, i) => { const w = r * (0.24 + (i % 3) * 0.03); cottage(ctx, q.x, q.y, w, w * 0.62, i % 2 ? mix(color, '#2a1d12', 0.15) : color, px, i % 3 === 1); });
+  if (c.capital) {
+    // the realm's banner over the city
+    const fx = p.x, top = p.y - r * 1.3;
+    ctx.beginPath(); ctx.moveTo(fx, p.y - r * 0.15); ctx.lineTo(fx, top); ctx.strokeStyle = INK; ctx.lineWidth = 1.4 * px; ctx.stroke();
+    ctx.beginPath(); ctx.arc(fx, top, 1.6 * px, 0, Math.PI * 2); ctx.fillStyle = '#b08a2e'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(fx, top + r * 0.04);
+    ctx.bezierCurveTo(fx + r * 0.18, top - r * 0.06, fx + r * 0.32, top + r * 0.1, fx + r * 0.55, top + r * 0.03);
+    ctx.lineTo(fx + r * 0.46, top + r * 0.15); ctx.lineTo(fx + r * 0.55, top + r * 0.28);
+    ctx.bezierCurveTo(fx + r * 0.32, top + r * 0.35, fx + r * 0.18, top + r * 0.19, fx, top + r * 0.28); ctx.closePath();
+    ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 1 * px; ctx.stroke();
+  }
+  ctx.restore();
+  return r;
 }

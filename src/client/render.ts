@@ -9,7 +9,7 @@ import { DISTRICT_MARK, WORK_MARK } from './cards';
 import { turnStops } from './turnplan';
 import { auraPreview, type AuraMark } from './auraPreview';
 import { battleBadges, DICE_MS, drawBattleDie, freshMapEvents, type BattleDice } from './battleDice';
-import { cityLook, drawInkedTown, paintBorders, type CityStyle } from './inkedCities';
+import { cityLook, drawClassicCity, drawInkedTown, paintBorders, type CityStyle } from './inkedCities';
 import {
   type Claim, drawClaim, drawImpact, drawPuff, drawShot, type Impact, LUNGE_MS, type Lunge, lungeOffset, makeWalk, motionLook, type MotionStyle,
   type Puff, puffDone, reducedMotion, routeFor, shakeOffset, type Shot, SHOT_MS, IMPACT_MS, CLAIM_MS, type Walk, walkAt, walkEnd,
@@ -922,36 +922,9 @@ export class MapRenderer {
       this.drawCityLabel(c, p, R, px, selected, R * 1.15, R * 1.45, p.y - R * 1.9, 1.2 * px);
       return;
     }
-    const r = 0.42 * sc;
-    const rng = seeded(c.id * 13);
-    ctx.save();
-    ctx.lineWidth = 1.6 * px; ctx.strokeStyle = INK;
-    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fillStyle = '#efe4c6'; ctx.fill(); ctx.stroke();
-    // crenellations
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      ctx.save(); ctx.translate(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r); ctx.rotate(a);
-      ctx.fillStyle = '#efe4c6'; ctx.fillRect(-r * 0.12, -r * 0.12, r * 0.24, r * 0.24);
-      ctx.lineWidth = 1 * px; ctx.strokeRect(-r * 0.12, -r * 0.12, r * 0.24, r * 0.24);
-      ctx.restore();
-    }
-    // roofs
-    const n = 3 + Math.min(3, c.buildings.length);
-    for (let i = 0; i < n; i++) {
-      const a = rng.next() * Math.PI * 2, d = rng.next() * r * 0.45;
-      const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d, w = r * 0.18;
-      ctx.fillStyle = '#e3d3aa'; ctx.fillRect(x - w, y - w * 0.4, w * 2, w * 1.5);
-      ctx.lineWidth = 0.8 * px; ctx.strokeRect(x - w, y - w * 0.4, w * 2, w * 1.5);
-      ctx.beginPath(); ctx.moveTo(x - w * 1.2, y - w * 0.4); ctx.lineTo(x, y - w * 1.6); ctx.lineTo(x + w * 1.2, y - w * 0.4); ctx.closePath();
-      ctx.fillStyle = color; ctx.fill(); ctx.stroke();
-    }
-    if (c.capital) {
-      ctx.beginPath(); ctx.moveTo(p.x, p.y - r * 0.3); ctx.lineTo(p.x, p.y - r * 1.6); ctx.lineWidth = 1.4 * px; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(p.x, p.y - r * 1.6); ctx.lineTo(p.x + r * 0.7, p.y - r * 1.38); ctx.lineTo(p.x, p.y - r * 1.15); ctx.closePath();
-      ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 1 * px; ctx.stroke();
-    }
-    ctx.restore();
-    this.drawCityLabel(c, p, r, px, selected, r * 1.25, r * 1.55, p.y - r * 1.75, (c.capital ? 1 : 0.8) * px);
+    // Classic: a round walled city with a few cottages inside
+    const r = drawClassicCity(ctx, p, sc, px, c, color);
+    this.drawCityLabel(c, p, r, px, selected, r * 1.25, r * 1.55, p.y - r * (c.capital ? 1.6 : 1.4), 1 * px);
   }
 
   /** A city's health bar, selection ring and name scroll (below it, at `below`). */
