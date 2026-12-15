@@ -5,6 +5,7 @@ import { decideOrders } from '../src/ai/ai';
 import type { Mechanics, Orders } from '../src/core/types';
 import { DEFAULT_MECHANICS } from '../src/core/types';
 import { createGame, resolveSetup } from '../src/gen/game';
+import { PRESETS } from '../src/core/presets';
 import { viewFor } from '../src/core/view';
 
 const at = (x: number, y: number) => y * 10 + x;
@@ -85,5 +86,8 @@ describe('name your cities', () => {
   it('the first Chronicle entry says so only when it is on', () => {
     expect(createGame({ seed: 4, players: [{ isAI: false }, { isAI: true }], mechanics: { cityNames: true } }).events[0].text).toContain('players name the cities they found');
     expect(createGame({ seed: 4, players: [{ isAI: false }, { isAI: true }] }).events[0].text).not.toContain('name the cities');
+  });
+  it('the Holy, Death and Nature mode turns it on; the other modes leave it off', () => {
+    for (const p of PRESETS) expect(!!p.mechanics.cityNames, p.id).toBe(p.id === 'schools');
   });
 });
