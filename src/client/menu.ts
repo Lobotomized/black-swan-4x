@@ -17,7 +17,8 @@ import { setTrees, skillTreesSection, treeSetups, wireSkillTrees } from './panel
 import { LocalSession, RemoteSession } from './session';
 import type { FogStyle, MapStyle } from './render';
 import type { CityStyle } from './inkedCities';
-import { $, CITY_STYLE_KEY, FOG_STYLE_KEY, MAP_STYLE_KEY, overlay, panel, renderer, topbar, ui } from './state';
+import type { AmbientStyle } from './ambient';
+import { $, AMBIENT_KEY, CITY_STYLE_KEY, FOG_STYLE_KEY, MAP_STYLE_KEY, overlay, panel, renderer, topbar, ui } from './state';
 import { toast } from './toast';
 
 export const PREBUILT_KEY = 'blackswan.prebuilt';
@@ -90,6 +91,20 @@ export function cityStyleRow(): string {
   return `<div class="setting">
     <div class="setting-head"><span class="setting-title">Cities and borders</span><span class="setting-help">How cities and the land they hold are drawn. Only the look changes.</span></div>
     <div class="chips">${CITY_STYLES.map(f => `<button class="chip-opt ${f === cur ? 'on' : ''}" data-city-style="${f.id}">${f.label}</button>`).join('')}</div>
+    <div class="setting-now">${esc(cur.now)}</div>
+  </div>`;
+}
+/** Ambient life on the map: a look only, it changes nothing in play. */
+const AMBIENT_STYLES: { id: AmbientStyle; label: string; now: string }[] = [
+  { id: 'off', label: 'Off', now: 'The map stays still, as before.' },
+  { id: 'on', label: 'On', now: 'Birds wheel over forests, waves lap along coasts and smoke rises from capitals and cities with 2 or more buildings, only on tiles you can see. With reduce motion set on your device, they hold still.' },
+  { id: 'random', label: 'Random', now: 'On or Off, decided by the match seed.' },
+];
+export function ambientRow(): string {
+  const cur = AMBIENT_STYLES.find(f => f.id === renderer.ambientStyle) ?? AMBIENT_STYLES[0];
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">Ambient life</span><span class="setting-help">Small moving touches on the map. Only the look changes.</span></div>
+    <div class="chips">${AMBIENT_STYLES.map(f => `<button class="chip-opt ${f === cur ? 'on' : ''}" data-ambient="${f.id}">${f.label}</button>`).join('')}</div>
     <div class="setting-now">${esc(cur.now)}</div>
   </div>`;
 }
@@ -254,6 +269,7 @@ export function showMenu() {
       ${toggleRow('fog')}
       ${toggles.fog !== false ? fogStyleRow() : ''}
       ${cityStyleRow()}
+      ${ambientRow()}
       ${toggleRow('unitVision')}
     </section>
     ${skillTreesSection()}
@@ -304,6 +320,7 @@ export function showMenu() {
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(b => { b.onclick = () => { ui.shape = b.dataset.shape as GridShape | 'random'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-map-style]').forEach(b => { b.onclick = () => { renderer.mapStyle = b.dataset.mapStyle as MapStyle; localStorage.setItem(MAP_STYLE_KEY, renderer.mapStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-city-style]').forEach(b => { b.onclick = () => { renderer.cityStyle = b.dataset.cityStyle as CityStyle; localStorage.setItem(CITY_STYLE_KEY, renderer.cityStyle); showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-ambient]').forEach(b => { b.onclick = () => { renderer.ambientStyle = b.dataset.ambient as AmbientStyle; localStorage.setItem(AMBIENT_KEY, renderer.ambientStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-fog-style]').forEach(b => { b.onclick = () => { renderer.fogStyle = b.dataset.fogStyle as FogStyle; localStorage.setItem(FOG_STYLE_KEY, renderer.fogStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape-pool]').forEach(b => { b.onclick = () => {
     const sh = b.dataset.shapePool as GridShape, has = ui.shapePool.includes(sh);
