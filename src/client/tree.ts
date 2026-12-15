@@ -5,6 +5,25 @@ import type { Lane } from '../core/types';
 import { treeName } from '../core/treeDefs';
 import { esc } from './cards';
 import { resourceSVG } from './ink';
+import { ILLUM_DEFS, roundel } from './parchment';
+
+/** Knowledge and school trees, Inked: branches and illuminated roundels; `grow` holds what was learned last turn, whose branch grows into place. */
+export interface TreeInk { inked: boolean; grow?: Set<string> }
+/** A point on a cubic curve, and the curve's direction there. */
+function onCurve(p: number[], t: number) {
+  const u = 1 - t, b = (i: number) => u * u * u * p[i] + 3 * u * u * t * p[i + 2] + 3 * u * t * t * p[i + 4] + t * t * t * p[i + 6];
+  const d = (i: number) => 3 * u * u * (p[i + 2] - p[i]) + 6 * u * t * (p[i + 4] - p[i + 2]) + 3 * t * t * (p[i + 6] - p[i + 4]);
+  return { x: b(0), y: b(1), a: Math.atan2(d(1), d(0)) * 180 / Math.PI };
+}
+/** Leaves along a known branch: one or two small inked leaves, alternating sides. */
+function leaves(p: number[], n: number, salt: number): string {
+  let out = '';
+  for (let i = 0; i < n; i++) {
+    const t = 0.35 + i * 0.3, c = onCurve(p, t), side = (i + salt) % 2 ? 1 : -1;
+    out += `<path class="leaf" d="M0 0 C3 ${-4 * side} 8 ${-4 * side} 10 0 C8 ${2 * side} 3 ${2 * side} 0 0 Z" transform="translate(${c.x.toFixed(1)} ${c.y.toFixed(1)}) rotate(${(c.a + side * 38).toFixed(0)})"/>`;
+  }
+  return out;
+}
 
 export interface TreeNode {
   id: string; label: string; sub?: string;
@@ -98,24 +117,34 @@ export function layoutTree(nodes: TreeNode[]) {
   return { pos, width: (maxDepth + 1) * W, height: Math.max(1, leaf) * H };
 }
 
-export function treeSVG(v: PlayerView, nodes: TreeNode[]): string {
+export function treeSVG(v: PlayerView, nodes: TreeNode[], ink: TreeInk = { inked: false }): string {
   const { pos, width, height } = layoutTree(nodes);
   const BW = 176, BH = 34;
-  const out: string[] = [`<svg class="tree" xmlns="http://www.w3.org/2000/svg" viewBox="-20 -30 ${width + 40} ${height + 40}" width="${width + 40}" height="${height + 40}"><g class="tree-g">`];
+  const out: string[] = [`<svg class="tree${ink.inked ? ' inked' : ''}" xmlns="http://www.w3.org/2000/svg" viewBox="-20 -30 ${width + 40} ${height + 40}" width="${width + 40}" height="${height + 40}">${ink.inked ? ILLUM_DEFS : ''}<g class="tree-g">`];
   for (const n of nodes) {
     if (!n.parent) continue;
     const a = pos.get(n.parent), b = pos.get(n.id);
     if (!a || !b) continue;
     const x1 = a.x + BW, y1 = a.y, x2 = b.x, y2 = b.y, mx = (x1 + x2) / 2;
+    if (ink.inked) {
+      // a branch: thick near the root, thinner as it reaches out; a twig (dashed) for abilities and upgrades
+      const twig = n.kind === 'ability' || n.kind === 'tech', grow = ink.grow?.has(n.id);
+      const w = twig ? 1.3 : Math.max(1.6, 4.6 - a.depth * 0.9);
+      const d = `M${x1},${y1} C${mx},${y1 + (y2 - y1) * 0.08} ${mx},${y2} ${x2},${y2}`;
+      out.push(`<g class="branch${twig ? ' twig' : ''}${grow ? ' grow' : ''}"><path class="bark" d="${d}" style="stroke-width:${w.toFixed(1)}px"${grow ? ' pathLength="1"' : ''}/>${twig ? '' : leaves([x1, y1, mx, y1 + (y2 - y1) * 0.08, mx, y2, x2, y2], Math.abs(y2 - y1) > 30 ? 2 : 1, b.depth)}</g>`);
+      continue;
+    }
     out.push(`<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" fill="none" stroke="#6b4a2b" stroke-width="1.2" ${n.kind === 'ability' || n.kind === 'tech' ? 'stroke-dasharray="3 3"' : ''}/>`);
   }
   for (const n of nodes) {
     const p = pos.get(n.id);
     if (!p) continue;
     const col = KIND_COLOR[n.kind];
-    const mark = n.kind === 'resource' && n.glyph !== undefined ? `<g transform="translate(${p.x + 15},${p.y - 7})">${resourceSVG(n.glyph, 14)}</g>` : `<text x="${p.x + 22}" y="${p.y + 5}" text-anchor="middle" font-size="14" fill="${col}">${KIND_MARK[n.kind]}</text>`;
+    const mark = ink.inked
+      ? (n.kind === 'resource' && n.glyph !== undefined ? `${roundel(p.x + 17, p.y, col, '', true)}<g transform="translate(${p.x + 10},${p.y - 7})">${resourceSVG(n.glyph, 14)}</g>` : roundel(p.x + 17, p.y, col, KIND_MARK[n.kind], n.kind !== 'group'))
+      : n.kind === 'resource' && n.glyph !== undefined ? `<g transform="translate(${p.x + 15},${p.y - 7})">${resourceSVG(n.glyph, 14)}</g>` : `<text x="${p.x + 22}" y="${p.y + 5}" text-anchor="middle" font-size="14" fill="${col}">${KIND_MARK[n.kind]}</text>`;
     const label = n.label.length > 22 ? n.label.slice(0, 21) + '…' : n.label;
-    out.push(`<g class="tnode ${n.card ? 'click' : ''}" data-card="${esc(n.card ?? '')}">
+    out.push(`<g class="tnode ${n.card ? 'click' : ''}${ink.grow?.has(n.id) ? ' fresh' : ''}" data-card="${esc(n.card ?? '')}">
       <rect x="${p.x}" y="${p.y - BH / 2}" width="${BW}" height="${BH}" rx="${n.kind === 'group' || n.kind === 'root' ? 17 : 4}" fill="#faf3e0" stroke="${col}" stroke-width="${n.kind === 'root' ? 2 : 1.3}" ${n.kind === 'group' ? 'stroke-dasharray="4 3"' : ''}/>
       ${mark}
       <text x="${p.x + 34}" y="${p.y + (n.sub ? -1 : 5)}" font-size="13" fill="#2a1d12" font-family="Georgia,serif">${esc(label)}</text>
@@ -179,7 +208,7 @@ export function enablePanZoom(box: HTMLElement, svg: SVGSVGElement) {
  * discovery that can lead to it. Known ones are solid, ones open now are bold, the rest faint.
  * `goal` and `path` (Science) are drawn in gold.
  */
-export function atlasSVG(v: PlayerView, goal = '', path: string[] = []): string {
+export function atlasSVG(v: PlayerView, goal = '', path: string[] = [], ink: TreeInk = { inked: false }): string {
   const nodes = v.atlas ?? [];
   const BW = 200, BH = 40, COL = 270, ROW = 54;
   const kindOrder: Record<string, number> = { resource: 0, unit: 1, building: 2, bonus: 3 };
@@ -217,7 +246,7 @@ export function atlasSVG(v: PlayerView, goal = '', path: string[] = []): string 
   const width = nCols * COL, height = 30 + maxRows * ROW;
   const headX = (t: number, ci: number) => placed ? Math.min(...nodes.filter(n => n.tier === t).map(n => n.col!)) * COL : ci * COL;
   const onPath = new Set(path);
-  const out: string[] = [`<svg class="tree atlas" xmlns="http://www.w3.org/2000/svg" viewBox="-60 -30 ${width + 80} ${height + 40}" width="${width + 80}" height="${height + 40}"><g class="tree-g">`];
+  const out: string[] = [`<svg class="tree atlas${ink.inked ? ' inked' : ''}" xmlns="http://www.w3.org/2000/svg" viewBox="-60 -30 ${width + 80} ${height + 40}" width="${width + 80}" height="${height + 40}">${ink.inked ? ILLUM_DEFS : ''}<g class="tree-g">`];
   tiers.forEach((t, ci) => out.push(`<text x="${headX(t, ci) + BW / 2}" y="-6" text-anchor="middle" font-size="13" fill="#6b4a2b" font-family="Georgia,serif" letter-spacing="2">${v.eras?.[t - 1] ? esc(v.eras[t - 1].toUpperCase()) : `TIER ${t}`}</text>`));
   // links: faint by default (stronger into what you know or can reach); a link inside one tier or back to an
   // earlier one is drawn only when its node is in focus; the way to your goal is gold
@@ -231,8 +260,11 @@ export function atlasSVG(v: PlayerView, goal = '', path: string[] = []): string 
       ? `M${a.x},${a.y} C${a.x - 50},${a.y} ${b.x - 50},${b.y} ${b.x},${b.y}`
       : back ? `M${a.x},${a.y} C${(a.x + b.x + BW) / 2},${a.y} ${(a.x + b.x + BW) / 2},${b.y} ${b.x + BW},${b.y}`
       : `M${a.x + BW},${a.y} C${(a.x + BW + b.x) / 2},${a.y} ${(a.x + BW + b.x) / 2},${b.y} ${b.x},${b.y}`;
-    const cls = `edge${back ? ' side' : ''}${n.known || n.open ? ' near' : ''}`;
-    const el = `<path class="${cls}${isGold ? ' gold' : ''}" data-a="${esc(ia)}" data-b="${esc(ib)}" d="${d}" fill="none"/>`;
+    const both = ink.inked && n.known && byId.get(ia)!.known, grow = both && !back && ink.grow?.has(ib);
+    const cls = `edge${back ? ' side' : ''}${n.known || n.open ? ' near' : ''}${both ? ' known' : ''}${grow ? ' grow' : ''}`;
+    // Inked: a branch between two things you know sprouts a leaf (drawn under the edge, so focus still dims the edge)
+    const leaf = both && !back && !isGold ? `<g class="edge-leaves">${leaves([a.x + BW, a.y, (a.x + BW + b.x) / 2, a.y, (a.x + BW + b.x) / 2, b.y, b.x, b.y], 1, a.y > b.y ? 1 : 0)}</g>` : '';
+    const el = `${leaf}<path class="${cls}${isGold ? ' gold' : ''}" data-a="${esc(ia)}" data-b="${esc(ib)}" d="${d}" fill="none"${grow ? ' pathLength="1"' : ''}/>`;
     if (isGold) gold.push(el); else out.push(el);
   }
   out.push(...gold);
@@ -251,9 +283,9 @@ export function atlasSVG(v: PlayerView, goal = '', path: string[] = []): string 
       ? `${n.name} · ponder to find it: ${n.odds.map(o => `${o.label} ${pct(o.chance)}`).join(', ')}`
       : `${n.name}${n.sources.length ? ` · comes from ${n.sources.map(s => s.label).join(', ')}` : ''}${ponderable.length ? ` · ponder one of: ${ponderable.join(', ')}` : ''}${n.boost ? ` · ${n.boost.name}: ${n.boost.text} (${n.boost.done ? 'done' : `${n.boost.have}/${n.boost.need}`})` : ''}`;
     const label = n.name.length > 24 ? n.name.slice(0, 23) + '…' : n.name;
-    out.push(`<g class="tnode click ${n.known ? 'known' : n.open ? 'open' : 'far'}${inPath || isGoal ? ' path' : ''}" data-atlas="${esc(n.id)}" data-tip="${esc(tip)}">
+    out.push(`<g class="tnode click ${n.known ? 'known' : n.open ? 'open' : 'far'}${inPath || isGoal ? ' path' : ''}${ink.grow?.has(n.id) ? ' fresh' : ''}" data-atlas="${esc(n.id)}" data-tip="${esc(tip)}">
       <rect x="${p.x}" y="${p.y - BH / 2}" width="${BW}" height="${BH}" rx="5" fill="${n.known ? '#efe2c4' : '#faf3e0'}" stroke="${isGoal || inPath ? '#b08428' : col}" stroke-width="${isGoal ? 3.5 : inPath ? 2.4 : n.open ? 2 : 1}" ${n.known || n.open || isGoal ? '' : 'stroke-dasharray="4 3"'}/>
-      ${glyph ? `<text x="${p.x + 18}" y="${p.y + 5}" text-anchor="middle" font-size="14" fill="${col}">${glyph}</text>` : `<g transform="translate(${p.x + 11},${p.y - 7})">${resourceSVG(0, 14)}</g>`}
+      ${ink.inked ? (glyph ? roundel(p.x + 15, p.y, col, glyph, n.known) : `${roundel(p.x + 15, p.y, col, '', n.known)}<g transform="translate(${p.x + 8},${p.y - 7})">${resourceSVG(0, 14)}</g>`) : glyph ? `<text x="${p.x + 18}" y="${p.y + 5}" text-anchor="middle" font-size="14" fill="${col}">${glyph}</text>` : `<g transform="translate(${p.x + 11},${p.y - 7})">${resourceSVG(0, 14)}</g>`}
       <text x="${p.x + 32}" y="${p.y - 2}" font-size="13" fill="#2a1d12" font-family="Georgia,serif">${esc(label)}${isGoal ? ' ★' : ''}</text>
       <text x="${p.x + 32}" y="${p.y + 13}" font-size="10" fill="#6b4a2b" font-style="italic" font-family="Georgia,serif">${esc(sub.length > 34 ? sub.slice(0, 33) + '…' : sub)}</text>
     </g>`);

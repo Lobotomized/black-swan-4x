@@ -3,9 +3,11 @@ import type { Topic } from '../core/types';
 import { diceRow, esc, rewardOutcome } from './cards';
 import { type UILane, diploAnswers, laneV, lanesHere, setLane, topicOf } from './orders';
 import { cardHTML, incomeNotice, renderPanel, wireCards, wireIncomeNotice } from './sidepanel';
-import { $, screen, ui } from './state';
+import { $, renderer, screen, ui } from './state';
 import { currentTopic, drawTop } from './topbar';
-import { atlasSVG, buildTree, enablePanZoom, focusAtlas, treeSVG } from './tree';
+import { type TreeInk, atlasSVG, buildTree, enablePanZoom, focusAtlas, treeSVG } from './tree';
+import { lookOn } from './looks';
+import { brokenSealShape, sealIcon, sealShape } from './parchment';
 
 // ---------------------------------------------------------------- full screens: knowledge tree, tech
 export function toggleScreen(which: 'tree' | 'tech' | 'diplo') { if (ui.openScreen === which) closeScreen(); else { ui.openScreen = which; renderScreen(); } }
@@ -35,7 +37,7 @@ export function renderScreen() {
   if (ui.openScreen === 'tree' && L.atlas && ui.treeTab === 'atlas') {
     const goal = L.research ? currentTopic() : '';
     const path = L.research ? goalPath(goal) : [];
-    main.innerHTML = `${treeTabs()}<div class="tree-box" id="tree-box">${atlasSVG({ ...v, atlas: L.atlas, research: L.research, ponder: L.ponder }, goal, path)}</div>`;
+    main.innerHTML = `${treeTabs()}<div class="tree-box" id="tree-box">${atlasSVG({ ...v, atlas: L.atlas, research: L.research, ponder: L.ponder }, goal, path, treeInk(false))}</div>`;
     wireTreeTabs();
     const box = $('tree-box');
     const pz = enablePanZoom(box, box.querySelector('svg')!);
@@ -58,7 +60,7 @@ export function renderScreen() {
   } else if (ui.openScreen === 'tree') {
     const empty = `<p class="muted pad">Nothing in this tree yet. ${ui.uiLane === 'knowledge' ? 'Choose something to ponder from the ∴ chip at the top.' : `Choose what this tree works on from its ${L.mark} chip at the top.`}</p>`;
     if (!laneKnown.length && !laneUps.length) { main.innerHTML = `${L.atlas ? treeTabs() : ''}${empty}`; if (L.atlas) wireTreeTabs(); return; }
-    main.innerHTML = `${L.atlas ? treeTabs() : ''}<div class="tree-box" id="tree-box">${treeSVG(v, buildTree(v, ui.uiLane))}</div>`;
+    main.innerHTML = `${L.atlas ? treeTabs() : ''}<div class="tree-box" id="tree-box">${treeSVG(v, buildTree(v, ui.uiLane), treeInk(true))}</div>`;
     if (L.atlas) wireTreeTabs();
     const box = $('tree-box');
     const pz = enablePanZoom(box, box.querySelector('svg')!);
@@ -80,8 +82,29 @@ export function renderDiploScreen() {
   // you sit at the bottom; the others around the table
   const pos = new Map(seats.map((id, i) => { const a = Math.PI / 2 + (2 * Math.PI * i) / seats.length; return [id, { x: C + R * Math.cos(a), y: C + R * Math.sin(a) }]; }));
   const left = (until: number) => until - v.turn;
-  let svg = `<svg class="council" viewBox="-30 -20 460 450" role="img" aria-label="Realms and the peaces between them"><circle cx="${C}" cy="${C}" r="${R - 62}" class="table" />`;
-  for (const rel of d.relations) {
+  // Diplomacy, Wax seals: every realm a seal, a peace a ribbon with a small seal of its turns, a war a broken seal
+  const waxed = lookOn('diploSeals', v);
+  let svg = `<svg class="council${waxed ? ' waxed' : ''}" viewBox="-30 -20 460 450" role="img" aria-label="Realms and the peaces between them"><circle cx="${C}" cy="${C}" r="${R - 62}" class="table" />`;
+  if (waxed) {
+    const peace = (x: number, y: number) => d.relations.some(r => (r.a === x && r.b === y) || (r.a === y && r.b === x));
+    for (let i = 0; i < seats.length; i++) for (let j = i + 1; j < seats.length; j++) {
+      const x = seats[i], y = seats[j];
+      const a = pos.get(x)!, b = pos.get(y)!, lit = ui.diploFocus === null || x === ui.diploFocus || y === ui.diploFocus;
+      if (!v.players[x] || !v.players[y]) continue;
+      if (peace(x, y)) {
+        const rel = d.relations.find(r => (r.a === x && r.b === y) || (r.a === y && r.b === x))!;
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, nx = -(b.y - a.y) * 0.06, ny = (b.x - a.x) * 0.06;
+        svg += `<g class="treaty ${lit ? '' : 'dim'}"><path d="M${a.x},${a.y} Q${mx + nx},${my + ny} ${b.x},${b.y}" class="ribbon"/><path d="M${a.x},${a.y} Q${mx + nx},${my + ny} ${b.x},${b.y}" class="ribbon-edge"/>
+          ${sealShape(mx + nx / 2, my + ny / 2, 15, '#9a6b14', '')}<text x="${mx + nx / 2}" y="${my + ny / 2 + 4}" class="treaty-turns">${left(rel.until)}</text><text x="${mx + nx / 2}" y="${my + ny / 2 + 27}" class="treaty-word">${left(rel.until) === 1 ? 'turn' : 'turns'}</text></g>`;
+      } else {
+        // two wars across the middle of the table would meet in its centre: those seals sit off the centre
+        const mid = Math.hypot((a.x + b.x) / 2 - C, (a.y + b.y) / 2 - C) < 24, t = mid ? ((i + j) % 2 ? 0.36 : 0.64) : 0.5;
+        const mx = a.x + (b.x - a.x) * t, my = a.y + (b.y - a.y) * t;
+        svg += `<g class="war ${lit ? '' : 'dim'}"><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="war-line"/>${brokenSealShape(mx, my, 12, '#6a1e14', i + j)}</g>`;
+      }
+    }
+  }
+  if (!waxed) for (const rel of d.relations) {
     const a = pos.get(rel.a), b = pos.get(rel.b);
     if (!a || !b) continue; // only realms seated at the table get a line
     const lit = ui.diploFocus === null || rel.a === ui.diploFocus || rel.b === ui.diploFocus;
@@ -92,6 +115,12 @@ export function renderDiploScreen() {
   for (const id of seats) {
     const p = pos.get(id)!, pl = v.players[id];
     if (!pl) continue;
+    if (waxed) {
+      svg += `<g class="wseat ${id === v.me ? 'me' : 'click'} ${ui.diploFocus === id ? 'on' : ''}" ${id === v.me ? '' : `data-realm="${id}" tabindex="0" role="button" aria-label="${esc(pl.name)}"`}>
+        <circle cx="${p.x}" cy="${p.y}" r="38" class="wseat-ring"/>${sealShape(p.x, p.y, 31, pl.color, pl.name.slice(0, 1).toUpperCase(), id)}
+        <path d="M${p.x - 46},${p.y + 40} h92 l-6 8 l6 8 h-92 l6 -8 Z" class="name-ribbon"/><text x="${p.x}" y="${p.y + 52}" class="seal-name">${esc(pl.name)}${id === v.me ? ' (you)' : ''}</text></g>`;
+      continue;
+    }
     svg += `<g class="seal ${id === v.me ? 'me' : 'click'} ${ui.diploFocus === id ? 'on' : ''}" ${id === v.me ? '' : `data-realm="${id}" tabindex="0" role="button"`}>
       <circle cx="${p.x}" cy="${p.y}" r="30" style="fill:${pl.color}" /><text x="${p.x}" y="${p.y + 6}" class="initial">${esc(pl.name.slice(0, 1))}</text>
       <text x="${p.x}" y="${p.y + 48}" class="seal-name">${esc(pl.name)}${id === v.me ? ' (you)' : ''}</text></g>`;
@@ -102,16 +131,17 @@ export function renderDiploScreen() {
   let side = '';
   if (ui.diploFocus !== null) {
     const ps = peaceWith(ui.diploFocus), mine = ps.find(x => x.other === v.me), others = ps.filter(x => x.other !== v.me);
-    side += `<div class="realm-card"><h2>${name(ui.diploFocus)}</h2>
+    const pf = v.players[ui.diploFocus];
+    side += `<div class="realm-card"><h2>${waxed ? sealIcon(pf.color, pf.name.slice(0, 1).toUpperCase(), false, 30) : ''}${name(ui.diploFocus)}</h2>
       <p>${mine ? `At peace with you until turn ${mine.until} (${left(mine.until)} turns left).` : 'At war with you.'}</p>
       <p>${others.length ? `Also at peace with ${others.map(x => `${name(x.other)} (until turn ${x.until})`).join(', ')}.` : 'At peace with no other realm you know.'}</p>
       <div class="chips tight"><button class="ink-btn small primary" id="ds-offer" data-to="${ui.diploFocus}">Make an offer…</button><button class="ink-btn small" id="ds-all">Show all deals</button></div></div>`;
   } else side += `<p class="muted">Pick a realm on the table to see only your deals with it.</p>`;
   const deals = d.history.filter(x => x.outcome === 'accepted' && (ui.diploFocus === null || x.from === ui.diploFocus || x.to === ui.diploFocus));
   side += `<h3>Your deals${ui.diploFocus !== null ? ` with ${name(ui.diploFocus)}` : ''}</h3>`;
-  side += deals.length ? `<ul class="deal-log">${deals.map(x => `<li><span class="when">T${x.closed}</span> ${x.from === v.me ? `You → ${name(x.to)}` : `${name(x.from)} → you`}: ${esc(x.text)}</li>`).join('')}</ul>` : `<p class="muted">No deals agreed yet.</p>`;
+  side += deals.length ? `<ul class="deal-log">${deals.map(x => `<li>${waxed ? '<span class="deal-seal" aria-hidden="true"></span>' : ''}<span class="when">T${x.closed}</span> ${x.from === v.me ? `You → ${name(x.to)}` : `${name(x.from)} → you`}: ${esc(x.text)}</li>`).join('')}</ul>` : `<p class="muted">No deals agreed yet.</p>`;
   const waiting = d.incoming.filter(x => !diploAnswers.has(x.id)).length;
-  screen.innerHTML = `<div class="screen-head"><h1>Diplomacy</h1><span class="muted">${met.length ? `${met.length} ${met.length === 1 ? 'realm' : 'realms'} met` : 'You have met no one yet'}${unmet ? `, ${unmet} not yet met` : ''}. A line is a peace, with the turns it has left; no line means war.</span>
+  screen.innerHTML = `<div class="screen-head"><h1>Diplomacy</h1><span class="muted">${met.length ? `${met.length} ${met.length === 1 ? 'realm' : 'realms'} met` : 'You have met no one yet'}${unmet ? `, ${unmet} not yet met` : ''}. ${waxed ? 'A ribbon is a peace, with a seal of the turns it has left; a broken seal is a war.' : 'A line is a peace, with the turns it has left; no line means war.'}</span>
     <button class="ink-btn small ${waiting ? 'must-ponder' : ''}" id="ds-offers">Offers${waiting ? ` (${waiting})` : ''}</button><button class="ink-btn small" id="s-close">Close</button></div>
     <div class="screen-body diplo-screen"><div class="screen-main council-box">${svg}</div><aside class="diplo-side">${side}</aside></div>`;
   $('s-close').onclick = closeScreen;
@@ -125,6 +155,17 @@ export function renderDiploScreen() {
   if (all) all.onclick = () => { ui.diploFocus = null; renderDiploScreen(); };
   const off = document.getElementById('ds-offer');
   if (off) off.onclick = () => { ui.offerTo = Number(off.dataset.to); closeScreen(); ui.selection = { kind: 'diplo' }; renderPanel(); };
+}
+/** Knowledge and school trees, Inked: what was learned last turn grows into place, once per turn and tree (and only with Animations on). */
+const grown = new Set<string>();
+function treeInk(history: boolean): TreeInk {
+  const v = ui.view!;
+  if (!lookOn('treeInk', v)) return { inked: false };
+  const key = `${v.seed}:${v.me}:${v.turn}:${ui.uiLane}:${history ? 'h' : 'a'}`;
+  if (!renderer.lively(v) || grown.has(key)) return { inked: true };
+  grown.add(key);
+  const fresh = v.knowledge.filter(k => (k.lane ?? 'knowledge') === ui.uiLane && k.turn >= v.turn - 1);
+  return { inked: true, grow: new Set(fresh.map(k => history ? `k:${k.id}` : k.id)) };
 }
 /** Science: the steps to a goal, in order: the server's plan for the goal in play, the atlas's plan for a new one. */
 export function goalPath(goal: string): string[] {

@@ -5,7 +5,7 @@ import { esc } from './cards';
 import { seeded } from './ink';
 import { reducedMotion } from './motion';
 
-export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter';
+export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips';
 interface LookChoice { id: string; label: string; now: string }
 interface LookDef { title: string; help: string; salt: number; choices: LookChoice[] }
 
@@ -60,6 +60,54 @@ export const LOOKS: Record<LookId, LookDef> = {
       { id: 'random', label: 'Random', now: 'Plain or Charter, decided by the match seed.' },
     ],
   },
+  menuCharter: {
+    title: 'Start menu', help: 'How this start menu is dressed. Only the look changes.', salt: 0x3e4c,
+    choices: [
+      { id: 'off', label: 'Classic', now: 'A plain paper sheet with boxed sections.' },
+      { id: 'on', label: 'Charter', now: 'A charter on parchment between two rods: each section a parchment leaf under a ribbon heading, the title inked in letter by letter with a swan flourish, and a sea chart drawing itself behind the menu (coasts, rhumb lines and a compass rose). With Animations off, or reduce motion set on your device, it is all drawn at once.' },
+      { id: 'random', label: 'Random', now: 'Classic or Charter, picked each time the game loads.' },
+    ],
+  },
+  treeInk: {
+    title: 'Knowledge and school trees', help: 'How the lines and marks of every tree screen are drawn. Only the look changes.', salt: 0x7ee1,
+    choices: [
+      { id: 'off', label: 'Classic', now: 'Thin lines between boxes, with a small sign for each kind of discovery.' },
+      { id: 'on', label: 'Inked', now: 'Inked branches that thicken and sprout leaves as you learn: what you know is joined by dark ink, what you can reach by a lighter stroke, the rest by faint pencil. Each discovery has an illuminated roundel (gold leaf and its kind\'s colour) once known. A branch to something learned last turn grows into place when the tree opens (not with Animations off or reduce motion).' },
+      { id: 'random', label: 'Random', now: 'Classic or Inked, decided by the match seed.' },
+    ],
+  },
+  citySheet: {
+    title: 'City panel', help: 'How a city\'s panel is laid out. Only the look changes.', salt: 0xc175,
+    choices: [
+      { id: 'off', label: 'Classic', now: 'Lists of buildings and of what the city can make.' },
+      { id: 'on', label: 'City sheet', now: 'A parchment city sheet: the name on a ribbon in its realm\'s colour, the walls\' dice in a framed box, each building as a small drawn card, and each thing it can make as a card with its own inked picture.' },
+      { id: 'random', label: 'Random', now: 'Classic or City sheet, decided by the match seed.' },
+    ],
+  },
+  diploSeals: {
+    title: 'Diplomacy', help: 'How the diplomacy screen and panel draw peace and war. Only the look changes.', salt: 0xd1b5,
+    choices: [
+      { id: 'off', label: 'Classic', now: 'Coloured discs round a table, a green line for each peace.' },
+      { id: 'on', label: 'Wax seals', now: 'Every realm is a wax seal in its colour. A peace is a ribbon between two seals with a small seal telling the turns it has left; a war is a broken seal between them. The realms in the diplomacy panel carry the same seals.' },
+      { id: 'random', label: 'Random', now: 'Classic or Wax seals, decided by the match seed.' },
+    ],
+  },
+  battleScene: {
+    title: 'Battle results', help: 'A small picture when one of your units or cities fights. Only the look changes.', salt: 0xb47e,
+    choices: [
+      { id: 'off', label: 'Off', now: 'Battles are told in a note and the Last battle panel, as before.' },
+      { id: 'on', label: 'Woodcut', now: 'A small woodcut-style scene of the two sides with their dice pops up at the bottom of the screen for a few seconds (tap it to close; it never blocks the map), and the Last battle panel shows the same scene. With Animations off, or reduce motion set on your device, the dice are drawn still.' },
+      { id: 'random', label: 'Random', now: 'Off or Woodcut, decided by the match seed.' },
+    ],
+  },
+  slips: {
+    title: 'Tooltips and End turn', help: 'How tooltips and the End turn button look. Only the look changes.', salt: 0x5119,
+    choices: [
+      { id: 'off', label: 'Classic', now: 'Plain boxes for tooltips, and a plain End turn button.' },
+      { id: 'on', label: 'Slips and seal', now: 'Tooltips are small torn parchment slips. End turn is a parchment button pressed with a wax seal in your realm\'s colour, which stamps down when you end the turn (with Animations off, or reduce motion set on your device, it does not move).' },
+      { id: 'random', label: 'Random', now: 'Classic or Slips and seal, decided by the match seed.' },
+    ],
+  },
 };
 export const LOOK_IDS = Object.keys(LOOKS) as LookId[];
 export const LOOKS_KEY = 'blackswan.looks';
@@ -83,10 +131,23 @@ export function lookOf(id: LookId, seed: number, choice = looks[id]): string {
   return opts[Math.floor(seeded(seed + LOOKS[id].salt).next() * opts.length)].id;
 }
 
+/** Is this look on in the match being played? (false with no match) */
+export function lookOn(id: LookId, v: { seed: number } | null | undefined): boolean { return !!v && lookOf(id, v.seed) !== 'off'; }
+/** The start menu has no match seed: its Random is settled once each time the game loads. */
+export const menuRoll = Math.floor(Math.random() * 2 ** 31);
+export const menuLookOn = (): boolean => lookOf('menuCharter', menuRoll) === 'on';
+
 /** The page wears the match's panel and dice looks (body classes the stylesheet reads); the menu takes them off. */
 export function applyLooks(seed: number | null) {
   const b = document.body.classList;
   b.toggle('look-panels', seed !== null && lookOf('panels', seed) === 'on');
+  // the parchment screens: the trees, city panel, diplomacy and battle results read lookOn() as they are drawn
+  b.toggle('look-slips', seed !== null && lookOf('slips', seed) === 'on');
+  b.toggle('look-city-sheet', seed !== null && lookOf('citySheet', seed) === 'on');
+  b.toggle('look-diplo-seals', seed !== null && lookOf('diploSeals', seed) === 'on');
+  b.toggle('look-tree-ink', seed !== null && lookOf('treeInk', seed) === 'on');
+  // the menu's sea chart goes when a match is on the screen
+  if (seed !== null) document.getElementById('menu-chart')?.remove();
   const dice = seed === null ? 'off' : lookOf('dice', seed);
   b.toggle('dice-bone', dice === 'bone');
   b.toggle('dice-wood', dice === 'wood');

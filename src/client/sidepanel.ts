@@ -27,6 +27,8 @@ import { askCityName, namingCities } from './cityName';
 import { routeTo, specialStep, turnWord, turnsFor } from './pathing';
 import { goalPath, laneTabs, renderScreen, showScreenCard, wireLaneTabs } from './screens';
 import { $, panel, renderer, ui } from './state';
+import { lookOn } from './looks';
+import { battleSides, buildIcon, buildingKind, woodcutScene } from './parchment';
 import { hideToast, toast } from './toast';
 import { currentTopic, drawTop, goalLabel, laneNeedingPick, needsPonder, targetName } from './topbar';
 import { incomeGuide, incomeLines, optionIncome } from './treeIncome';
@@ -111,7 +113,8 @@ export function renderPanel() {
   else if (ui.selection.kind === 'log') html += logPanel();
   else if (ui.selection.kind === 'battle') {
     const e = lastBattle(ui.view.me);
-    html += e ? `<h2>Last battle</h2><div class="meta">Turn ${e.turn}</div><p><b>${esc(battleMath(e, !!ui.view.mechanics.civCombat))}</b></p><p>${esc(e.text)}</p>` : '<p>No battle reported yet.</p>';
+    const scene = e && lookOn('battleScene', ui.view) ? battleSides(e, ui.view) : null;
+    html += e ? `<h2>Last battle</h2><div class="meta">Turn ${e.turn}</div>${scene ? `<div class="battle-plate">${woodcutScene(scene.a, scene.b, scene.out)}</div>` : ''}<p><b>${esc(battleMath(e, !!ui.view.mechanics.civCombat))}</b></p><p>${esc(e.text)}</p>` : '<p>No battle reported yet.</p>';
   }
   else if (ui.selection.kind === 'ponder') html += ponderPanel();
   else if (ui.selection.kind === 'diplo') html += diploPanel();
@@ -128,6 +131,7 @@ export function renderPanel() {
   else if (ui.selection.kind === 'deal') html += dealPanel();
   else if (ui.selection.kind === 'card') html += cardPanel(ui.selection.key, ui.selection.back);
   panel.innerHTML = html;
+  panel.classList.toggle('city-sheet', ui.selection.kind === 'city' && lookOn('citySheet', ui.view));
   $('pclose').onclick = () => { ui.selection = null; renderPanel(); };
   wirePanel();
   keepSelectionVisible();
@@ -279,14 +283,19 @@ export function hpBar(hp: number, max: number): string {
 export function cityPanel(c: ViewCity): string {
   const v = ui.view!;
   const owner = v.players[c.owner];
-  let h = `<h2 style="color:${owner.color}">${esc(c.name)}</h2><div class="meta">${c.capital ? 'capital · ' : ''}${c.mine ? 'yours' : esc(owner.name)} · reach ${c.radius} (highlighted)${c.coastal ? ' · coastal' : ''}</div>`;
+  // City panel, City sheet: the name on a ribbon, the walls in a framed box, drawn cards for buildings and for what it can make
+  const sheet = lookOn('citySheet', v);
+  const meta = `<div class="meta">${c.capital ? 'capital · ' : ''}${c.mine ? 'yours' : esc(owner.name)} · reach ${c.radius} (highlighted)${c.coastal ? ' · coastal' : ''}</div>`;
+  let h = sheet ? `<div class="cs-head" style="--realm:${owner.color}"><div class="cs-ribbon"><h2>${esc(c.name)}</h2></div>${meta}</div>` : `<h2 style="color:${owner.color}">${esc(c.name)}</h2>${meta}`;
   if (c.maxHp) h += hpBar(c.hp ?? c.maxHp, c.maxHp);
-  h += `<h3>Walls</h3>${diceRow(v, c.defense)}${c.coastalDefense ? `<p class="muted">+${c.coastalDefense} against attacks from the water.</p>` : ''}`;
+  h += sheet ? `<div class="cs-box"><h3>Walls</h3>${diceRow(v, c.defense)}</div>` : `<h3>Walls</h3>${diceRow(v, c.defense)}`;
+  h += c.coastalDefense ? `<p class="muted">+${c.coastalDefense} against attacks from the water.</p>` : '';
   if (c.range) {
     const st = cityShots.get(c.id);
     h += `<p class="muted">${!c.mine ? `Its walls shoot at foes up to ${c.range} tiles away.` : st !== undefined ? `<b>Will shoot at ${esc(targetName(st))}</b> when the turn ends (tap it again to call the shot off).` : c.targets?.length ? `The walls shoot up to ${c.range} tiles with the wall die. ${c.targets.length} ${c.targets.length === 1 ? 'foe is' : 'foes are'} in range (ringed in red): tap one to shoot.` : `The walls shoot up to ${c.range} tiles; no foe in range and in sight now.`}</p>`;
   }
-  if (c.buildings.length) h += `<h3>Buildings</h3><div class="opts">${c.buildings.map(b => `<button class="opt" data-card="building:${esc(b)}"><span>${v.buildings[b]?.natural ? '✺' : v.buildings[b]?.wonder ? '★' : '⌂'} ${esc(v.buildings[b]?.name ?? b)}</span><span class="info">ⓘ</span></button>`).join('')}</div>`;
+  if (c.buildings.length && sheet) h += `<h3>Buildings</h3><div class="cs-cards">${c.buildings.map(b => { const bd = v.buildings[b]; return `<button class="cs-card" data-card="building:${esc(b)}" title="${esc(bd?.name ?? b)}">${buildIcon(buildingKind(bd?.name ?? b, bd?.wonder, bd?.natural))}<span>${esc(bd?.name ?? b)}</span></button>`; }).join('')}</div>`;
+  else if (c.buildings.length) h += `<h3>Buildings</h3><div class="opts">${c.buildings.map(b => `<button class="opt" data-card="building:${esc(b)}"><span>${v.buildings[b]?.natural ? '✺' : v.buildings[b]?.wonder ? '★' : '⌂'} ${esc(v.buildings[b]?.name ?? b)}</span><span class="info">ⓘ</span></button>`).join('')}</div>`;
   if (!c.mine) {
     const ponders = v.players[c.owner]?.ponders;
     if (c.foreseen || ponders) h += `<h3>Foresight</h3><p>${c.foreseen ? `Building <b>${esc(c.foreseen)}</b>. ` : 'Building nothing. '}${ponders ? `${esc(v.players[c.owner].name)} ponders <b>${esc(ponders)}</b>.` : ''}</p><p class="muted">You see this until turn ${v.foresight}.</p>`;
@@ -318,7 +327,7 @@ export function cityPanel(c: ViewCity): string {
     const yields = [o.yields, ...incomeLines(v, optionIncome(v, o)).map(l => o.kind === 'building' ? l.description : l.yield)].filter(Boolean).join(' ');
     const here = (o.kind === 'work' || !!o.sites) && !!build && build.startsWith(o.id + ':');
     const cls = `opt ${o.id === build || here ? 'sel' : ''} ${o.blocked ? 'blocked' : ''}`;
-    const mark = o.kind === 'route' ? '⇄ ' : o.kind === 'building' ? (v.buildings[o.id.slice(9)]?.wonder ? '★ ' : '⌂ ') : o.kind === 'work' ? `${WORK_MARK[v.works?.types[o.id.slice(5)]?.kind ?? ''] ?? '⚒'} ` : o.kind === 'district' ? `${DISTRICT_MARK[o.id.slice(9)] ?? '▣'} ` : '';
+    const mark = sheet ? buildIcon(o.kind === 'building' ? buildingKind(v.buildings[o.id.slice(9)]?.name ?? o.label, v.buildings[o.id.slice(9)]?.wonder, v.buildings[o.id.slice(9)]?.natural) : o.kind === 'unit' || o.kind === 'route' || o.kind === 'work' || o.kind === 'district' ? o.kind : 'hall') : o.kind === 'route' ? '⇄ ' : o.kind === 'building' ? (v.buildings[o.id.slice(9)]?.wonder ? '★ ' : '⌂ ') : o.kind === 'work' ? `${WORK_MARK[v.works?.types[o.id.slice(5)]?.kind ?? ''] ?? '⚒'} ` : o.kind === 'district' ? `${DISTRICT_MARK[o.id.slice(9)] ?? '▣'} ` : '';
     const duplicate = o.kind === 'building' && [build, ...queue].some(b => b === o.id || b?.startsWith(o.id + ':'));
     const sameSiteProject = c.build?.startsWith(o.id + ':') && o.sites;
     const loss = !o.blocked && c.progress && o.id !== c.build

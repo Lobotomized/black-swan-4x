@@ -24,7 +24,9 @@ import { SURFACE_IDS, SURFACE_KEY, SURFACE_LOOKS, type SurfaceId, type SurfaceSt
 import { MAP_LOOK_IDS, MAP_LOOKS, mapLookChoices, setMapLook, type MapLookChoice, type MapLookId } from './mapLooks';
 import { $, AMBIENT_KEY, CITY_PLACEMENT_KEY, CITY_STYLE_KEY, FOG_STYLE_KEY, MAP_STYLE_KEY, MOTION_KEY, overlay, panel, renderer, topbar, ui } from './state';
 import { toast } from './toast';
-import { LOOK_IDS, type LookId, applyLooks as wearLooks, lookRow, setLooks, wireLookRows } from './looks';
+import { LOOK_IDS, type LookId, applyLooks as wearLooks, lookRow, menuLookOn, menuRoll, setLooks, wireLookRows } from './looks';
+import { menuChartSVG, menuTitle } from './parchment';
+import { motionLook, reducedMotion } from './motion';
 
 export const PREBUILT_KEY = 'blackswan.prebuilt';
 export const CUSTOM_KEY = 'blackswan.custom';
@@ -297,6 +299,18 @@ export function defaultServer(): string {
   // in development the client runs on Vite and the server on 8787; in production the server serves the client
   return import.meta.env.DEV || !location.host ? `${proto}://${location.hostname || 'localhost'}:8787` : `${proto}://${location.host}`;
 }
+/** Start menu, Charter: the sea chart behind the menu (kept while the menu is redrawn; gone once a match is shown). */
+let menuDrawn = false;
+function menuChart(on: boolean, drawing: boolean) {
+  let el = document.getElementById('menu-chart');
+  if (!on) { el?.remove(); return; }
+  if (el) { el.classList.remove('drawing'); return; }
+  el = document.createElement('div');
+  el.id = 'menu-chart';
+  el.className = drawing ? 'drawing' : '';
+  el.innerHTML = menuChartSVG(menuRoll);
+  overlay.before(el);
+}
 /** Each time the game loads, the menu opens on the Starter mode; the player can change any choice from there. */
 let firstOpen = true;
 export function showMenu() {
@@ -315,8 +329,14 @@ export function showMenu() {
     <div class="chips">${(['hex', 'square', 'tri', 'pent', 'hept', 'oct'] as const).map(sh => `<button class="chip-opt ${pool.includes(sh) ? 'on' : ''}" data-shape-pool="${sh}">${SHAPE_NAME[sh]}</button>`).join('')}</div>
     <div class="setting-now">${pool.length === GRID_SHAPES.length ? 'Any shape, picked when the match starts.' : `${esc(pool.map(sh => SHAPE_NAME[sh]).join(', '))}, picked when the match starts.`}</div></div>`;
   const seedVal = (document.getElementById('m-seed') as HTMLInputElement | null)?.value ?? '';
+  // Start menu, Charter: a charter between two rods, a sea chart drawn behind it; it draws itself once each load
+  const charter = menuLookOn();
+  const drawing = charter && !menuDrawn && motionLook(renderer.motion, menuRoll) === 'on' && !reducedMotion();
+  if (charter) menuDrawn = true;
+  menuChart(charter, drawing);
   showOverlay(`<div class="menu">
-    <header class="menu-head"><h1>BLACK SWAN</h1><div class="tag">a chart of what cannot be known</div></header>
+    ${charter ? '<div class="mc-rod top" aria-hidden="true"></div>' : ''}
+    <header class="menu-head">${charter ? menuTitle('BLACK SWAN') : '<h1>BLACK SWAN</h1>'}<div class="tag">a chart of what cannot be known</div></header>
     ${saved && saved.winner === null ? `<div class="center"><button class="ink-btn primary" id="m-continue">Continue saved match (turn ${saved.turn})</button></div>` : ''}
     <section class="menu-sec"><h2>Mode</h2>${mainModeRow()}</section>
     <section class="menu-sec"><h2>Players</h2>${seatHtml}
@@ -385,7 +405,9 @@ export function showMenu() {
       <div class="row"><button class="ink-btn" id="m-host">Host these seats online</button></div>
       <div class="row"><input class="ink" id="m-code" placeholder="code" style="width:96px;text-transform:uppercase" aria-label="Match code" /><input class="ink" id="m-name" placeholder="your name" style="width:140px" aria-label="Your name" /><button class="ink-btn" id="m-join">Join</button></div>
     </details>
-  </div>`, 'wide', true);
+    ${charter ? '<div class="mc-rod bottom" aria-hidden="true"></div>' : ''}
+  </div>`, `wide${charter ? ` menu-charter${drawing ? ' drawing' : ''}` : ''}`, true);
+  overlay.classList.toggle('menu-veil', charter);
   overlay.querySelectorAll<HTMLInputElement>('[data-seat-name]').forEach(inp => { inp.oninput = () => { ui.seats[Number(inp.dataset.seatName)].name = inp.value; }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-kind]').forEach(b => { b.onclick = () => { ui.seats[Number(b.dataset.seatKind)].isAI = b.dataset.ai === '1'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-del]').forEach(b => { b.onclick = () => { ui.seats.splice(Number(b.dataset.seatDel), 1); showMenu(); }; });

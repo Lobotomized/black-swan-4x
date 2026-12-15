@@ -113,6 +113,7 @@ export function drawTop() {
   const pickLane = laneNeedingPick(), mustPick = pickLane !== undefined, idle = idleCities().length, adopt = ui.selection?.kind !== 'policies' && needsPolicy(), pray = ui.selection?.kind !== 'faith' && needsFaith();
   end.textContent = notMine ? `${ui.view.players[ui.view.turnOrder!.active].name}'s turn` : ui.submitted ? 'Waiting…' : foundPending() ? 'See what you found' : mustPick ? (laneV(pickLane).research ? 'Pick a research goal' : 'Pick what to ponder') : idle ? `Choose production (${idle})` : adopt ? 'Adopt a policy' : pray === 'pantheon' ? 'Choose a pantheon' : pray ? 'Found a religion' : 'End turn';
   end.title = !ui.submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : !ui.submitted && !mustPick && adopt ? 'You can adopt a policy' : !ui.submitted && !mustPick && pray ? faithReadyText(pray) : '';
+  end.classList.toggle('sealed', ui.submitted && !notMine);
   end.classList.toggle('must-ponder', (mustPick || !!idle || adopt || !!pray || foundPending()) && !ui.submitted);
   $('btn-victory').classList.toggle('must-ponder', !ui.victorySeen && ui.view.turn <= 1);
   const sb = $<HTMLButtonElement>('btn-spells');

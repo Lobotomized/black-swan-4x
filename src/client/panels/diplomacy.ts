@@ -1,6 +1,8 @@
 // The client: the diplomacy panel.
 import type { DealTerms, DiploOrder, PactKind } from '../../core/types';
 import { esc } from '../cards';
+import { lookOn } from '../looks';
+import { sealIcon } from '../parchment';
 import { diploAnswers } from '../orders';
 import { renderPanel } from '../sidepanel';
 import { panel, ui } from '../state';
@@ -51,9 +53,10 @@ export function diploPanel(): string {
     ui.draftOffers.forEach((o, i) => { h += `<p>To ${name(o.to)}: ${esc(draftText(o))} <button class="ink-btn small" data-undraft="${i}">Remove</button></p>`; });
   }
   h += `<h3>Realms</h3>`;
+  const waxed = lookOn('diploSeals', v);
   for (const r of d.rivals) {
     const held = (r.pacts ?? []).filter(x => x.until);
-    h += `<div class="deal"><p>${name(r.id)} · ${r.atPeace ? `at peace until turn ${r.atPeace}` : 'at war'}${held.length ? ` · ${held.map(x => `${esc(x.name.replace(/^An? /, ''))} until turn ${x.until}`).join(', ')}` : ''}</p>`;
+    h += `<div class="deal"><p>${waxed ? sealIcon(v.players[r.id].color, v.players[r.id].name.slice(0, 1).toUpperCase(), !r.atPeace, 24) : ''}${name(r.id)} · ${r.atPeace ? `at peace until turn ${r.atPeace}` : 'at war'}${held.length ? ` · ${held.map(x => `${esc(x.name.replace(/^An? /, ''))} until turn ${x.until}`).join(', ')}` : ''}</p>`;
     if (ui.offerTo !== r.id) { h += `<button class="ink-btn small" data-offer-to="${r.id}">Make an offer…</button></div>`; continue; }
     const opt = (xs: { id: string; name: string }[]) => `<option value="">nothing</option>${xs.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}`;
     h += `<div class="offer-form">`;
