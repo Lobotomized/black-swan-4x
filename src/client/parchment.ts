@@ -70,14 +70,6 @@ export function buildIcon(kind: 'house' | 'tower' | 'hall' | 'mill' | 'wonder' |
   };
   return `<svg class="build-icon" viewBox="0 0 24 24" aria-hidden="true">${P[kind]}</svg>`;
 }
-/** Which picture a building gets: a wonder, a natural one, or one of four plain kinds picked by its name. */
-export function buildingKind(name: string, wonder?: boolean, natural?: boolean): Parameters<typeof buildIcon>[0] {
-  if (wonder) return 'wonder';
-  if (natural) return 'nature';
-  const kinds = ['house', 'tower', 'hall', 'mill'] as const;
-  let h = 0; for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  return kinds[h % kinds.length];
-}
 
 // ---------------------------------------------------------------- the woodcut scene of a battle
 const PIPS: Record<number, [number, number][]> = {
