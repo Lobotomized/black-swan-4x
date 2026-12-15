@@ -15,6 +15,12 @@ import {
   type Claim, drawClaim, drawImpact, drawPuff, drawShot, type Impact, LUNGE_MS, type Lunge, lungeOffset, makeWalk, motionLook, type MotionStyle,
   type Puff, puffDone, reducedMotion, routeFor, shakeOffset, type Shot, SHOT_MS, IMPACT_MS, CLAIM_MS, type Walk, walkAt, walkEnd,
 } from './motion';
+import { mapLookOn } from './mapLooks';
+import { withToken } from './tokens';
+import { drawPencilTrace, QUILL_CURSOR } from './quill';
+import { atlasAmount, buildAtlas, drawPencilDetail, sketchAmount } from './zoomDetail';
+import { drawBorder, drawCartouche, drawRose, drawSerpents, frameSites, FRAME_BOTTOM, type FrameSites } from './mapFrame';
+import { drawInkedFarm, drawInkedFood, drawInkedMapResource } from './inkedPieces';
 import { ambientLook, ambientSites, drawAmbient, type AmbientSites, type AmbientStyle } from './ambient';
 import {
   blendTerrain, dayLight, drawRipples, drawSchoolMarks, drawScars, drawWeather, drawWornRoads, inkCoasts, offLooks, reflectionWaters, remember,
@@ -90,6 +96,10 @@ export class MapRenderer {
   /** Ambient life (start menu): birds over forests, waves along coasts, smoke from big cities; Off by default, Random settled by the match seed. */
   ambientStyle: AmbientStyle = 'off';
   private ambientCache?: { key: string; sites: AmbientSites };
+  private frameCache?: { key: string; sites: FrameSites };
+  private atlasLayer: HTMLCanvasElement | null = null;
+  private atlasKey = '';
+  private traced: { tile: number; since: number } | null = null;
   private stillMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   /** Map surface looks (start menu): terrain blending, school marks, worn roads, weather, reflections, day and season tint, battle scars. Each Off by default. */
   surface: Record<SurfaceId, SurfaceStyle> = offLooks();
@@ -129,7 +139,7 @@ export class MapRenderer {
     if (!this.grid || this.grid.shape !== v.grid.shape || this.grid.width !== v.grid.width || this.grid.height !== v.grid.height || this.grid.planes !== (v.grid.planes ?? 1)) {
       this.grid = new Grid(v.grid);
       this.edgeCache.clear();
-      this.fit();
+      this.fit(v);
     }
     const now = performance.now();
     const lively = this.lively(v);
@@ -239,12 +249,14 @@ export class MapRenderer {
     return hit;
   }
 
-  fit() {
+  fit(v = this.view) {
     if (!this.grid) return;
     const b = this.grid.planeBounds(); // Two worlds: the first world fills the view; the second is beside it
     const w = this.canvas.width / this.dpr, h = this.canvas.height / this.dpr;
-    const scale = Math.min(w / (b.w + 1), h / (b.h + 1));
-    this.cam = { scale, x: -(w / scale - b.w) / 2, y: -(h / scale - b.h) / 2 };
+    // Map frame: room under the map for the cartouche
+    const below = v && mapLookOn('mapFrame', v.seed) ? FRAME_BOTTOM : 0;
+    const scale = Math.min(w / (b.w + 1), h / (b.h + 1 + below));
+    this.cam = { scale, x: -(w / scale - b.w) / 2, y: -(h / scale - b.h - below) / 2 };
   }
 
   toWorld(sx: number, sy: number): Point { return { x: sx / this.cam.scale + this.cam.x, y: sy / this.cam.scale + this.cam.y }; }
@@ -296,7 +308,7 @@ export class MapRenderer {
 
   private buildTerrainLayer() {
     const v = this.view!, g = this.grid!;
-    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',') + '|' + v.foodDeposits.map(f => (f ? (f <= 5 ? 1 : 2) : 0)).join('') + '|' + (v.mapResources?.map(r => `${r.id}:${r.tiles.join(',')}`).join(';') ?? '') + '|' + this.fogStyle + '|' + this.mapStyle + (this.looks('blend', v) ? '|blend' : '');
+    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',') + '|' + v.foodDeposits.map(f => (f ? (f <= 5 ? 1 : 2) : 0)).join('') + '|' + (v.mapResources?.map(r => `${r.id}:${r.tiles.join(',')}`).join(';') ?? '') + '|' + this.fogStyle + '|' + this.mapStyle + (this.looks('blend', v) ? '|blend' : '') + (mapLookOn('inkedPieces', v.seed) ? '|pieces' : '');
     if (key === this.layerKey && this.terrainLayer) return;
     this.layerKey = key;
     const b = g.bounds();
@@ -314,6 +326,7 @@ export class MapRenderer {
     const blend = this.looks('blend', v);
     const fillOf = (i: number) => (v.land?.[i] && LAND_FILL[v.land[i]!]) || TERRAIN_FILL[v.terrain[i]!];
     const blendIn = () => blendTerrain(ctx, g, v, S, (i, k) => this.edgeNeighbor(i, k), fillOf, inked ? 0.6 : 1);
+    const pieces = mapLookOn('inkedPieces', v.seed);
     // Inked: every known tile's wash, the water's ruling and the inked edges and coastlines, before the glyphs
     if (inked) inkedBase(ctx, g, v, S, blend ? blendIn : undefined);
     else if (blend) {
@@ -374,7 +387,7 @@ export class MapRenderer {
         const corner = poly.reduce((best, q) => (q.y + q.x * 0.3 > best.y + best.x * 0.3 ? q : best), poly[0]);
         const k = g.shape === 'tri' ? 0.5 : 0.45;
         const at = { x: cc.x * S + (corner.x - cc.x * S) * k - S * 0.06, y: cc.y * S + (corner.y - cc.y * S) * k - S * 0.04 };
-        drawFood(ctx, at, ts * 0.15, fd <= 5);
+        if (!pieces) drawFood(ctx, at, ts * 0.15, fd <= 5); // Inked pieces: drawn each frame instead, crisp at any zoom
       }
       const mr = onTile.get(i);
       if (mr) {
@@ -382,7 +395,7 @@ export class MapRenderer {
         const corner = poly.reduce((best, q) => (q.y - q.x > best.y - best.x ? q : best), poly[0]);
         const k = g.shape === 'tri' ? 0.5 : 0.45;
         const at = { x: cc.x * S + (corner.x - cc.x * S) * k + S * 0.06, y: cc.y * S + (corner.y - cc.y * S) * k - S * 0.04 };
-        drawMapResource(ctx, at, ts * 0.19, mr);
+        if (!pieces) drawMapResource(ctx, at, ts * 0.19, mr);
       }
       if (g.plane(i) > 0) {
         // the second world: a violet cast over its land and water
@@ -534,6 +547,24 @@ export class MapRenderer {
     // world units → px: lineWidth in world units
     const px = 1 / this.cam.scale;
     const lively = this.lively(v);
+    const tokens = mapLookOn('unitTokens', v.seed);
+
+    // Zoom detail: zoomed out, a clean atlas over the drawn tiles; zoomed in, pencil work on them
+    if (mapLookOn('zoomDetail', v.seed)) {
+      const atlas = atlasAmount(this.cam.scale);
+      if (atlas > 0) {
+        if (this.atlasKey !== this.layerKey || !this.atlasLayer) {
+          this.atlasLayer ??= document.createElement('canvas');
+          buildAtlas(this.atlasLayer, g, v, S, (i, k) => this.edgeNeighbor(i, k), fogLook(this.fogStyle, v.seed) === 'sketch');
+          this.atlasKey = this.layerKey;
+        }
+        ctx.globalAlpha = atlas; ctx.drawImage(this.atlasLayer, 0, 0, this.atlasLayer.width / S, this.atlasLayer.height / S); ctx.globalAlpha = 1;
+      }
+      const sk = sketchAmount(this.cam.scale);
+      if (sk > 0) drawPencilDetail(ctx, g, v, { x0: this.cam.x, y0: this.cam.y, x1: this.cam.x + W / s, y1: this.cam.y + H / s }, px, sk);
+    }
+    // Inked pieces: altars, stone and Food as small drawings, drawn each frame so they stay crisp when zoomed in
+    if (mapLookOn('inkedPieces', v.seed)) this.drawInkedPieces({ x0: this.cam.x, y0: this.cam.y, x1: this.cam.x + W / s, y1: this.cam.y + H / s });
 
     // territory: a cached wash and borders, plus a highlight for the selected/hovered city
     this.buildTerritoryLayer();
@@ -544,6 +575,13 @@ export class MapRenderer {
     }
     // map surface looks on the ground: school marks, worn roads and battle scars, then the light of the turn
     this.drawSurface(now, px, unitScale);
+    // Map frame: the border, sea serpents, the compass rose and the cartouche, under the cities and units
+    if (mapLookOn('mapFrame', v.seed)) {
+      const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.cities.map(c => c.tile).join(',');
+      if (this.frameCache?.key !== key) this.frameCache = { key, sites: frameSites(g, v) };
+      const f = this.frameCache.sites;
+      drawBorder(ctx, f, px); drawSerpents(ctx, f, v); drawRose(ctx, f, px); drawCartouche(ctx, f, v.turn, px);
+    }
     const hl = this.highlightCity();
     if (hl !== null) {
       const c = v.cities.find(x => x.id === hl);
@@ -579,7 +617,14 @@ export class MapRenderer {
       for (const t of this.sites) { ctx.beginPath(); polyPath(ctx, g.polygon(t)); ctx.fill(); ctx.stroke(); }
       ctx.restore();
     }
-    if (this.hoverTile !== null) {
+    // Quill cursor: a quill over the map, and the tile under it traced in pencil
+    const quill = mapLookOn('quill', v.seed);
+    const cursor = quill ? QUILL_CURSOR : '';
+    if (this.canvas.style.cursor !== cursor) this.canvas.style.cursor = cursor;
+    if (this.hoverTile !== this.traced?.tile) this.traced = this.hoverTile === null ? null : { tile: this.hoverTile, since: now };
+    if (this.hoverTile !== null && quill) {
+      drawPencilTrace(ctx, g.polygon(this.hoverTile), this.hoverTile, this.traced!.since, now, px, !!this.stillMotion?.matches);
+    } else if (this.hoverTile !== null) {
       ctx.beginPath(); polyPath(ctx, g.polygon(this.hoverTile));
       ctx.strokeStyle = INK; ctx.lineWidth = 2 * px; ctx.globalAlpha = 0.5; ctx.stroke(); ctx.globalAlpha = 1;
     }
@@ -801,7 +846,7 @@ export class MapRenderer {
         for (let k = 0; k <= n * 2; k++) { const ang = (Math.PI * k) / n, rr = k % 2 ? r * 1.02 : r * 1.32; const x = at.x + Math.cos(ang) * rr, y = cy + Math.sin(ang) * rr; if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
         ctx.closePath(); ctx.fillStyle = '#7a2e1c'; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
       }
-      drawSigil(ctx, { x: at.x, y: at.y - r * 0.15 }, r, sigilSpec({ ...type, attack: u.attack, defense: u.defense, movement: u.movement }), v.players[u.owner].color);
+      drawSigil(ctx, { x: at.x, y: at.y - r * 0.15 }, r, withToken(sigilSpec({ ...type, attack: u.attack, defense: u.defense, movement: u.movement }), type, tokens), v.players[u.owner].color);
       if (!u.mine && (u.attack.some(f => !f) || u.defense.some(f => !f))) {
         ctx.font = `bold ${r * 0.9}px Georgia, serif`; ctx.fillStyle = v.players[u.owner].color;
         ctx.fillText('?', at.x + r * 1.05, at.y - r * 0.9);
@@ -877,10 +922,13 @@ export class MapRenderer {
     if (v.works) {
       const r = 0.36 * unitScale;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const pieces = mapLookOn('inkedPieces', v.seed);
       for (const w of v.works.tiles) {
         const c = g.center(w.tile);
         const x = c.x + unitScale * 0.32, y = c.y + unitScale * 0.3;
         const col = w.owner >= 0 ? v.players[w.owner].color : '#6b4a2b';
+        // Inked pieces: a farm is drawn as a ploughed patch
+        if (pieces && v.works.types[w.id]?.kind === 'harvest') { drawInkedFarm(ctx, { x, y }, r * 0.85, col, w.tile); continue; }
         ctx.beginPath(); ctx.arc(x, y, r * 0.82, 0, Math.PI * 2);
         ctx.fillStyle = '#faf3e0'; ctx.fill(); ctx.lineWidth = 2 * px; ctx.strokeStyle = col; ctx.stroke();
         ctx.font = `bold ${r * 1.15}px Georgia, serif`; ctx.fillStyle = col;
@@ -905,9 +953,9 @@ export class MapRenderer {
       if (type && lively) {
         // Animations On: the fallen seal topples over and sinks as it fades
         ctx.save(); ctx.translate(gh.at.x, gh.at.y + t * 0.18 * unitScale); ctx.rotate(Math.min(1, t * 1.6) * 0.9);
-        drawSigil(ctx, { x: 0, y: 0 }, 0.36 * unitScale * (1 - t * 0.25), sigilSpec({ ...type, attack: gh.unit.attack, defense: gh.unit.defense, movement: gh.unit.movement }), gh.color, 1 - t);
+        drawSigil(ctx, { x: 0, y: 0 }, 0.36 * unitScale * (1 - t * 0.25), withToken(sigilSpec({ ...type, attack: gh.unit.attack, defense: gh.unit.defense, movement: gh.unit.movement }), type, tokens), gh.color, 1 - t);
         ctx.restore();
-      } else if (type) drawSigil(ctx, gh.at, 0.36 * unitScale, sigilSpec({ ...type, attack: gh.unit.attack, defense: gh.unit.defense, movement: gh.unit.movement }), gh.color, 1 - t);
+      } else if (type) drawSigil(ctx, gh.at, 0.36 * unitScale, withToken(sigilSpec({ ...type, attack: gh.unit.attack, defense: gh.unit.defense, movement: gh.unit.movement }), type, tokens), gh.color, 1 - t);
       const r = 0.4 * unitScale;
       ctx.beginPath(); ctx.moveTo(gh.at.x - r, gh.at.y - r); ctx.lineTo(gh.at.x + r, gh.at.y + r); ctx.moveTo(gh.at.x + r, gh.at.y - r); ctx.lineTo(gh.at.x - r, gh.at.y + r);
       ctx.strokeStyle = '#8c2b1e'; ctx.lineWidth = 3 * px; ctx.globalAlpha = 1 - t; ctx.stroke(); ctx.globalAlpha = 1;
@@ -959,6 +1007,31 @@ export class MapRenderer {
     }
     this.edgeCache.set(key, nb);
     return nb;
+  }
+
+  /** Inked pieces: the Food sheaves and map resources on screen, at the spots the flat marks use (toward the lower corners). */
+  private drawInkedPieces(rect: { x0: number; y0: number; x1: number; y1: number }) {
+    const v = this.view!, g = this.grid!, ctx = this.ctx;
+    const ts = g.tileScale(), k = g.shape === 'tri' ? 0.5 : 0.45;
+    const onTile = new Map<number, MapResourceId>();
+    for (const r of v.mapResources ?? []) for (const t of r.tiles) onTile.set(t, r.id as MapResourceId);
+    for (let i = 0; i < g.size; i++) {
+      const fd = v.foodDeposits[i], mr = onTile.get(i);
+      if (!(fd > 0) && !mr) continue;
+      const cc = g.center(i);
+      if (cc.x < rect.x0 - 1 || cc.x > rect.x1 + 1 || cc.y < rect.y0 - 1 || cc.y > rect.y1 + 1) continue;
+      const poly = g.polygon(i);
+      ctx.globalAlpha = v.visible[i] ? 1 : 0.55;
+      if (fd > 0) {
+        const corner = poly.reduce((best, q) => (q.y + q.x * 0.3 > best.y + best.x * 0.3 ? q : best), poly[0]);
+        drawInkedFood(ctx, { x: cc.x + (corner.x - cc.x) * k - 0.06, y: cc.y + (corner.y - cc.y) * k - 0.04 }, ts * 0.19, fd <= 5, i);
+      }
+      if (mr) {
+        const corner = poly.reduce((best, q) => (q.y - q.x > best.y - best.x ? q : best), poly[0]);
+        drawInkedMapResource(ctx, { x: cc.x + (corner.x - cc.x) * k + 0.06, y: cc.y + (corner.y - cc.y) * k - 0.04 }, ts * 0.23, mr, i);
+      }
+    }
+    ctx.globalAlpha = 1;
   }
 
   /** Ambient life over the map; where it goes is worked out again only when what the player sees changes. */

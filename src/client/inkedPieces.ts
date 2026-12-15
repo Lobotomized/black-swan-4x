@@ -1,0 +1,156 @@
+// Inked altars and resources (start menu look): small pen drawings for the altars, stone, Food and farms, in place of
+// the flat marks on pale discs. A look only. Every stroke is seeded by the tile, so the drawings never flicker.
+import type { MapResourceId } from '../core/mech/mapResources';
+import type { Rng } from '../core/rng';
+import { INK, PAPER_LIGHT, seeded } from './ink';
+
+type P = { x: number; y: number };
+const STONE_WASH = '#b9b3a6', STONE_DARK = '#8d877b';
+const SIGN: Record<string, { fill: string; draw: (ctx: CanvasRenderingContext2D) => void }> = {
+  altarNature: { fill: '#4f8f45', draw: ctx => { ctx.moveTo(0, 0); ctx.quadraticCurveTo(-0.5, -0.42, 0, -0.95); ctx.quadraticCurveTo(0.5, -0.42, 0, 0); ctx.moveTo(0, -0.08); ctx.lineTo(0, -0.7); } },
+  altarDeath: { fill: '#6c5878', draw: ctx => { ctx.moveTo(-0.2, -0.12); ctx.lineTo(-0.28, -0.4); ctx.arc(0, -0.5, 0.3, Math.PI * 0.85, Math.PI * 0.15); ctx.lineTo(0.2, -0.12); ctx.closePath(); } },
+  altarHoly: { fill: '#d2a52a', draw: ctx => { ctx.rect(-0.08, -0.98, 0.16, 0.92); ctx.rect(-0.3, -0.76, 0.6, 0.15); } },
+};
+
+/** A few short pen strokes across a shape: the shading of an engraving. */
+function hatchLines(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, n: number, slant: number, rng: Rng) {
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n, x = x0 + (x1 - x0) * t + (rng.next() - 0.5) * 0.03;
+    ctx.moveTo(x, y0); ctx.lineTo(x + slant, y1);
+  }
+  ctx.stroke();
+}
+
+/** A soft ground shadow under a drawing. */
+function groundShadow(ctx: CanvasRenderingContext2D, y: number, w: number) {
+  ctx.beginPath(); ctx.ellipse(0, y, w, w * 0.22, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(60, 42, 24, 0.18)'; ctx.fill();
+}
+
+/** Stone: a cairn of three rough blocks with hatched shadow sides. */
+function drawCairn(ctx: CanvasRenderingContext2D, rng: Rng) {
+  groundShadow(ctx, 0.78, 0.85);
+  const block = (x: number, y: number, w: number, h: number) => {
+    const j = () => (rng.next() - 0.5) * 0.08;
+    ctx.beginPath();
+    ctx.moveTo(x - w + j(), y + h); ctx.lineTo(x - w * 0.92 + j(), y - h * 0.7); ctx.quadraticCurveTo(x, y - h * 1.15 + j(), x + w * 0.9 + j(), y - h * 0.75);
+    ctx.lineTo(x + w + j(), y + h); ctx.closePath();
+    ctx.fillStyle = STONE_WASH; ctx.fill();
+    ctx.save(); ctx.clip();
+    ctx.strokeStyle = STONE_DARK; ctx.lineWidth = 0.05; hatchLines(ctx, x + w * 0.25, y - h, x + w, y + h, 4, -0.12, rng);
+    ctx.restore();
+    ctx.strokeStyle = INK; ctx.lineWidth = 0.09; ctx.lineJoin = 'round'; ctx.stroke();
+  };
+  block(-0.38, 0.45, 0.4, 0.3);
+  block(0.42, 0.47, 0.38, 0.28);
+  block(0.02, -0.12, 0.38, 0.3);
+  // a pebble at the foot
+  ctx.beginPath(); ctx.ellipse(0.88, 0.74, 0.1, 0.07, 0, 0, Math.PI * 2); ctx.fillStyle = STONE_WASH; ctx.fill(); ctx.lineWidth = 0.06; ctx.strokeStyle = INK; ctx.stroke();
+}
+
+/** An altar: a slab on a stepped plinth, seen a little from above, with its school's sign floating over it in a few rays. */
+function drawAltar(ctx: CanvasRenderingContext2D, id: string, rng: Rng) {
+  groundShadow(ctx, 0.86, 0.9);
+  ctx.lineJoin = 'round';
+  // plinth step
+  ctx.beginPath(); ctx.moveTo(-0.62, 0.86); ctx.lineTo(-0.56, 0.6); ctx.lineTo(0.56, 0.6); ctx.lineTo(0.62, 0.86); ctx.closePath();
+  ctx.fillStyle = STONE_DARK; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 0.08; ctx.stroke();
+  // body
+  ctx.beginPath(); ctx.moveTo(-0.42, 0.6); ctx.lineTo(-0.42, 0.18); ctx.lineTo(0.42, 0.18); ctx.lineTo(0.42, 0.6); ctx.closePath();
+  ctx.fillStyle = STONE_WASH; ctx.fill();
+  ctx.save(); ctx.clip(); ctx.strokeStyle = STONE_DARK; ctx.lineWidth = 0.045; hatchLines(ctx, 0.08, 0.18, 0.42, 0.6, 4, 0, rng); ctx.restore();
+  ctx.strokeStyle = INK; ctx.lineWidth = 0.08; ctx.stroke();
+  // slab: its top face lighter
+  ctx.beginPath(); ctx.moveTo(-0.72, 0.18); ctx.lineTo(-0.58, -0.02); ctx.lineTo(0.58, -0.02); ctx.lineTo(0.72, 0.18); ctx.closePath();
+  ctx.fillStyle = PAPER_LIGHT; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.rect(-0.72, 0.18, 1.44, 0.12); ctx.fillStyle = STONE_WASH; ctx.fill(); ctx.stroke();
+  // the sign, and rays around it
+  const sign = SIGN[id];
+  if (!sign) return;
+  ctx.save(); ctx.translate(0, -0.08); ctx.scale(0.82, 0.82);
+  ctx.beginPath(); sign.draw(ctx);
+  ctx.fillStyle = sign.fill; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 0.08; ctx.stroke();
+  if (id === 'altarDeath') { ctx.beginPath(); ctx.arc(-0.11, -0.5, 0.07, 0, Math.PI * 2); ctx.arc(0.11, -0.5, 0.07, 0, Math.PI * 2); ctx.fillStyle = PAPER_LIGHT; ctx.fill(); }
+  ctx.strokeStyle = sign.fill; ctx.lineWidth = 0.05; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let k = 0; k < 7; k++) {
+    const a = Math.PI * (1.08 + (k / 6) * 0.84);
+    ctx.moveTo(Math.cos(a) * 0.62, -0.48 + Math.sin(a) * 0.62); ctx.lineTo(Math.cos(a) * 0.8, -0.48 + Math.sin(a) * 0.8);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** A map resource (stone, an altar) as a small pen drawing. */
+export function drawInkedMapResource(ctx: CanvasRenderingContext2D, c: P, r: number, id: MapResourceId, tile: number) {
+  ctx.save(); ctx.translate(c.x, c.y); ctx.scale(r * 1.15, r * 1.15);
+  const rng = seeded(tile * 97 + 11);
+  if (id === 'stone') drawCairn(ctx, rng); else drawAltar(ctx, id, rng);
+  ctx.restore();
+}
+
+/** Food: a sheaf of wheat bound with a band, standing on a strip of ploughed field. A red band when nearly spent. */
+export function drawInkedFood(ctx: CanvasRenderingContext2D, c: P, r: number, low: boolean, tile: number) {
+  const rng = seeded(tile * 53 + 5);
+  ctx.save(); ctx.translate(c.x, c.y); ctx.scale(r * 1.15, r * 1.15);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // the field strip
+  ctx.beginPath(); ctx.moveTo(-0.95, 0.9); ctx.lineTo(-0.7, 0.5); ctx.lineTo(0.95, 0.5); ctx.lineTo(0.75, 0.9); ctx.closePath();
+  ctx.fillStyle = '#d9c17a'; ctx.globalAlpha = 0.7; ctx.fill(); ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#7a5a2a'; ctx.lineWidth = 0.04;
+  ctx.beginPath(); for (let k = 1; k < 4; k++) { const y = 0.5 + k * 0.1; ctx.moveTo(-0.7 - k * 0.06, y); ctx.lineTo(0.95 - k * 0.05, y); } ctx.stroke();
+  // stalks, fanned out
+  ctx.strokeStyle = '#9a6a12'; ctx.lineWidth = 0.07;
+  ctx.beginPath();
+  const n = 7;
+  for (let k = 0; k < n; k++) {
+    const t = k / (n - 1) - 0.5, top = { x: t * 0.95 + (rng.next() - 0.5) * 0.05, y: -0.55 + Math.abs(t) * 0.35 };
+    ctx.moveTo(t * 0.35, 0.62); ctx.quadraticCurveTo(t * 0.1, 0.05, top.x, top.y);
+  }
+  ctx.stroke();
+  // ears
+  for (let k = 0; k < n; k++) {
+    const t = k / (n - 1) - 0.5, x = t * 0.95, y = -0.55 + Math.abs(t) * 0.35;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(t * 1.1);
+    ctx.beginPath(); ctx.ellipse(0, -0.12, 0.07, 0.17, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#d4a835'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 0.035; ctx.stroke();
+    ctx.restore();
+  }
+  // the band
+  ctx.beginPath(); ctx.moveTo(-0.17, 0.18); ctx.quadraticCurveTo(0, 0.28, 0.17, 0.18);
+  ctx.strokeStyle = low ? '#b02a1a' : INK; ctx.lineWidth = low ? 0.12 : 0.08; ctx.stroke();
+  ctx.restore();
+}
+
+/** A farm (a work that gives Food): a patch of ploughed furrows with a fence post, edged in its owner's colour. */
+export function drawInkedFarm(ctx: CanvasRenderingContext2D, c: P, r: number, color: string, tile: number) {
+  const rng = seeded(tile * 71 + 3);
+  ctx.save(); ctx.translate(c.x, c.y); ctx.scale(r, r);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const pts: P[] = [{ x: -1.05, y: 0.55 }, { x: -0.55, y: -0.55 }, { x: 1.0, y: -0.5 }, { x: 0.75, y: 0.62 }];
+  ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
+  ctx.fillStyle = '#c9a866'; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
+  ctx.save(); ctx.clip();
+  // furrows, converging a little like a field seen in perspective
+  ctx.strokeStyle = '#6b4a22'; ctx.lineWidth = 0.07;
+  ctx.beginPath();
+  for (let k = 0; k <= 6; k++) {
+    const t = k / 6, x0 = -1.05 + t * 1.8, x1 = -0.55 + t * 1.55;
+    ctx.moveTo(x0 + (rng.next() - 0.5) * 0.04, 0.6); ctx.lineTo(x1, -0.6);
+  }
+  ctx.stroke();
+  // a few green shoots
+  ctx.strokeStyle = '#4f7a35'; ctx.lineWidth = 0.06; ctx.beginPath();
+  for (let k = 0; k < 6; k++) { const x = -0.6 + rng.next() * 1.3, y = -0.3 + rng.next() * 0.7; ctx.moveTo(x, y); ctx.lineTo(x - 0.05, y - 0.14); ctx.moveTo(x, y); ctx.lineTo(x + 0.06, y - 0.12); }
+  ctx.stroke();
+  ctx.restore();
+  ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
+  ctx.strokeStyle = color; ctx.lineWidth = 0.16; ctx.stroke();
+  ctx.strokeStyle = INK; ctx.lineWidth = 0.05; ctx.stroke();
+  // fence post and rail at a corner
+  ctx.strokeStyle = INK; ctx.lineWidth = 0.08; ctx.beginPath();
+  ctx.moveTo(0.78, 0.62); ctx.lineTo(0.78, 0.18); ctx.moveTo(1.02, -0.48); ctx.lineTo(1.02, -0.86); ctx.moveTo(0.78, 0.3); ctx.lineTo(1.02, -0.72);
+  ctx.stroke();
+  ctx.restore();
+}

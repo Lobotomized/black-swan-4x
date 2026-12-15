@@ -20,6 +20,7 @@ import type { CityStyle } from './inkedCities';
 import type { MotionStyle } from './motion';
 import type { AmbientStyle } from './ambient';
 import { SURFACE_IDS, SURFACE_KEY, SURFACE_LOOKS, type SurfaceId, type SurfaceStyle } from './surface';
+import { MAP_LOOK_IDS, MAP_LOOKS, mapLookChoices, setMapLook, type MapLookChoice, type MapLookId } from './mapLooks';
 import { $, AMBIENT_KEY, CITY_STYLE_KEY, FOG_STYLE_KEY, MAP_STYLE_KEY, MOTION_KEY, overlay, panel, renderer, topbar, ui } from './state';
 import { toast } from './toast';
 import { LOOK_IDS, type LookId, applyLooks as wearLooks, lookRow, setLooks, wireLookRows } from './looks';
@@ -135,6 +136,16 @@ export function surfaceRow(id: SurfaceId): string {
     <div class="setting-now">${esc(opts.find(o => o[0] === cur)![2])}</div>
   </div>`;
 }
+/** Map pieces and frame: one On / Off / Random row per look (unit tokens, inked pieces, frame, zoom detail, quill). */
+export function mapLookRow(id: MapLookId): string {
+  const def = MAP_LOOKS.find(l => l.id === id)!, cur = mapLookChoices[id];
+  const chips = (['off', 'on', 'random'] as const).map(c => `<button class="chip-opt ${c === cur ? 'on' : ''}" data-map-look="${id}" data-look-choice="${c}">${c === 'off' ? 'Off' : c === 'on' ? 'On' : 'Random'}</button>`).join('');
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">${esc(def.title)}</span><span class="setting-help">${esc(def.help)}</span></div>
+    <div class="chips">${chips}</div>
+    <div class="setting-now">${esc(def.now[cur])}</div>
+  </div>`;
+}
 /** A number that belongs to an option: greyed out with it. */
 export const dependent = (id: keyof Mechanics, html: string) => (blockedBy(toggles, id) ? `<div class="disabled-setting">${html}</div>` : html);
 export function toggleRow(id: keyof Mechanics): string {
@@ -171,7 +182,7 @@ export function applyPreset(p: ModePreset) {
   applyLooks(p);
   localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); saveSetup();
 }
-/** A mode's looks (Holy, Death and Nature: Sketch fog, Inked map and cities, Animations, Ambient life), saved like a click on each.
+/** A mode's looks (Holy, Death and Nature: Sketch fog, Inked map and cities, Animations, Ambient life, and the map pieces and frame), saved like a click on each.
  *  Looks are not part of a mode's match, so changing one afterwards keeps the mode selected. */
 function applyLooks(p: ModePreset) {
   const l = p.looks; if (!l) return;
@@ -182,6 +193,8 @@ function applyLooks(p: ModePreset) {
   if (l.ambient) { renderer.ambientStyle = l.ambient; localStorage.setItem(AMBIENT_KEY, l.ambient); }
   for (const id of SURFACE_IDS) { const s = l.surface?.[id]; if (s) { renderer.surface[id] = s; localStorage.setItem(SURFACE_KEY(id), s); } }
   if (l.screens) setLooks(l.screens as Partial<Record<LookId, string>>);
+  // map pieces and frame: unit tokens, inked pieces, the frame, zoom detail, the quill
+  for (const id of MAP_LOOK_IDS) { const c = l[id]; if (c) setMapLook(id, c); }
 }
 /** Switches about the players, not the mode: a mode leaves them as they are. */
 const PLAYER_SWITCHES: (keyof Mechanics)[] = ['botPersonalities'];
@@ -313,6 +326,7 @@ export function showMenu() {
       ${cityStyleRow()}
       ${ambientRow()}
       ${SURFACE_IDS.map(surfaceRow).join('')}
+      ${MAP_LOOK_IDS.map(mapLookRow).join('')}
       ${toggleRow('unitVision')}
     </section>
     <section class="menu-sec"><h2>Screens and effects</h2>${LOOK_IDS.map(lookRow).join('')}</section>
@@ -366,6 +380,7 @@ export function showMenu() {
   overlay.querySelectorAll<HTMLButtonElement>('[data-city-style]').forEach(b => { b.onclick = () => { renderer.cityStyle = b.dataset.cityStyle as CityStyle; localStorage.setItem(CITY_STYLE_KEY, renderer.cityStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-motion]').forEach(b => { b.onclick = () => { renderer.motion = b.dataset.motion as MotionStyle; localStorage.setItem(MOTION_KEY, renderer.motion); showMenu(); }; });
   wireLookRows(overlay, showMenu);
+  overlay.querySelectorAll<HTMLButtonElement>('[data-map-look]').forEach(b => { b.onclick = () => { setMapLook(b.dataset.mapLook as MapLookId, b.dataset.lookChoice as MapLookChoice); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-ambient]').forEach(b => { b.onclick = () => { renderer.ambientStyle = b.dataset.ambient as AmbientStyle; localStorage.setItem(AMBIENT_KEY, renderer.ambientStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-surface]').forEach(b => { b.onclick = () => { const id = b.dataset.surface as SurfaceId; renderer.surface[id] = b.dataset.v as SurfaceStyle; localStorage.setItem(SURFACE_KEY(id), renderer.surface[id]); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-fog-style]').forEach(b => { b.onclick = () => { renderer.fogStyle = b.dataset.fogStyle as FogStyle; localStorage.setItem(FOG_STYLE_KEY, renderer.fogStyle); showMenu(); }; });

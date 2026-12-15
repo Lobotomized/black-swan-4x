@@ -12,6 +12,7 @@ import { type FogStyle, MapRenderer, type MapStyle } from './render';
 import type { MotionStyle } from './motion';
 import { SURFACE_IDS, SURFACE_KEY } from './surface';
 import type { Session } from './session';
+import { loadMapLooks } from './mapLooks';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const canvas = $<HTMLCanvasElement>('map');
@@ -27,6 +28,7 @@ renderer.motion = (() => { const s = localStorage.getItem(MOTION_KEY); return s 
 export const AMBIENT_KEY = 'blackswan.ambient';
 renderer.ambientStyle = (() => { const s = localStorage.getItem(AMBIENT_KEY); return s === 'on' || s === 'random' ? s : 'off'; })() as AmbientStyle;
 for (const id of SURFACE_IDS) { const s = localStorage.getItem(SURFACE_KEY(id)); renderer.surface[id] = s === 'on' || s === 'random' ? s : 'off'; }
+loadMapLooks();
 export const panel = $('panel');
 export const overlay = $('overlay');
 export const screen = $('screen');

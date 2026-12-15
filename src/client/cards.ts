@@ -2,6 +2,8 @@
 // Built only from the PlayerView, so they can never show what the player doesn't know.
 import type { PlayerView, ViewFace, ViewUnit, ViewUnitType } from '../core/view';
 import { FLYING_DESCRIPTION } from '../core/types';
+import { mapLookOn } from './mapLooks';
+import { withToken } from './tokens';
 import { CLASS_NAME, MAP_RESOURCE_LOOKS, faceSVG, resourceSVG, sigilSVG, sigilSpec } from './ink';
 import type { MapResourceId } from '../core/mech/mapResources';
 import { incomeLines } from './treeIncome';
@@ -140,7 +142,7 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
   const attack = unit ? unit.attack : t.attack;
   const defense = unit ? unit.defense : t.defense;
   const movement = unit ? unit.movement : t.movement;
-  const spec = sigilSpec({ ...t, attack, defense, movement });
+  const spec = withToken(sigilSpec({ ...t, attack, defense, movement }), t, mapLookOn('unitTokens', v.seed));
   const ups = mine ? t.upgrades ?? [] : [];
   const lastUp = ups.length ? ups[ups.length - 1].name : undefined;
   const ownerText = unit ? (unit.mine ? 'yours' : esc(owner.name)) : 'unit type';

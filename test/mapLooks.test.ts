@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { MAP_LOOK_IDS, MAP_LOOKS, mapLookOn } from '../src/client/mapLooks';
+import { frameSites, mapName } from '../src/client/mapFrame';
+import { SCHOOL_RING, TOKEN_FIGURES, tokenFigureId, unitToken } from '../src/client/tokens';
+import { atlasAmount, sketchAmount } from '../src/client/zoomDetail';
+import { Grid, GRID_SHAPES } from '../src/core/grid';
+import { PRESETS } from '../src/core/presets';
+import { UNIT_ICONS } from '../src/core/unitIcons';
+import { viewFor } from '../src/core/view';
+import { createGame } from '../src/gen/game';
+
+describe('Map pieces and frame looks', () => {
+  it('Off and On stay as chosen; Random is fixed by the match seed, gives both, and rolls each look on its own', () => {
+    for (const id of MAP_LOOK_IDS) {
+      expect(mapLookOn(id, 5, 'off')).toBe(false);
+      expect(mapLookOn(id, 5, 'on')).toBe(true);
+      const seen = new Set<boolean>();
+      for (let seed = 0; seed < 40; seed++) { expect(mapLookOn(id, seed, 'random')).toBe(mapLookOn(id, seed, 'random')); seen.add(mapLookOn(id, seed, 'random')); }
+      expect(seen).toEqual(new Set([true, false]));
+    }
+    const rolls = MAP_LOOK_IDS.map(id => Array.from({ length: 40 }, (_, s) => mapLookOn(id, s, 'random')).join());
+    expect(new Set(rolls).size).toBe(MAP_LOOK_IDS.length);
+    expect(new Set(MAP_LOOKS.map(l => l.salt)).size).toBe(MAP_LOOKS.length);
+  });
+
+  it('the Holy, Death and Nature mode turns every one of these looks on; no other mode names one', () => {
+    for (const p of PRESETS) for (const id of MAP_LOOK_IDS) expect(p.looks?.[id], `${p.id} ${id}`).toBe(p.id === 'schools' ? 'on' : undefined);
+  });
+
+  it('every unit gets a token: school units keep their emblem and get their school ring, the rest a figure', () => {
+    for (const mech of [{}, { schoolTrees: true, openTree: true, science: true }, { monstersLand: true, monstersWater: true, civUnits: true, openTree: true, science: true }]) {
+      const s = createGame({ seed: 4, players: [{ isAI: true }, { isAI: true }], mechanics: mech });
+      const v = viewFor(s, 0);
+      for (const t of Object.values(v.unitTypes)) {
+        const id = tokenFigureId(t);
+        expect(id in TOKEN_FIGURES || id in UNIT_ICONS, `${t.name} -> ${id}`).toBe(true);
+        const tok = unitToken(t);
+        expect(tok.layers.length).toBeGreaterThan(0);
+        if (t.icon) { expect(id).toBe(t.icon); expect(tok.school).toBe(SCHOOL_RING[UNIT_ICONS[t.icon].family]); }
+        else expect(tok.school).toBeUndefined();
+        if (t.canFound) expect(id).toBe('house');
+      }
+    }
+    expect(tokenFigureId({ name: 'Recurve Archers', cls: 'ranged', canFound: false, sigil: 1 })).toBe('bow');
+    expect(tokenFigureId({ name: 'Mailed Riders', cls: 'mounted', canFound: false, sigil: 1 })).toBe('horse');
+    expect(tokenFigureId({ name: 'Oar Galleys', cls: 'naval', canFound: false, sigil: 1 })).toBe('ship');
+    expect(tokenFigureId({ name: 'Ashen Warden', cls: 'melee', canFound: false, sigil: 1 })).toBe('sword');
+  });
+
+  it('the frame fits every tile shape: the rose and the cartouche in the first world, serpents only in open water seen, the same each time', () => {
+    for (const shape of GRID_SHAPES) {
+      for (const fog of [false, true]) {
+        const s = createGame({ seed: 12, shape, players: [{ isAI: false }, { isAI: true }], mechanics: { fog } });
+        const v = viewFor(s, 0), g = new Grid(v.grid), f = frameSites(g, v), b = g.planeBounds();
+        expect(f.box.x0).toBeLessThan(0); expect(f.box.y0).toBeLessThan(0);
+        expect(f.rose.at.x - f.rose.r).toBeGreaterThanOrEqual(0); expect(f.rose.at.x + f.rose.r).toBeLessThanOrEqual(b.w);
+        expect(f.cartouche.at.y).toBeGreaterThan(b.h);
+        for (const sp of f.serpents) {
+          expect(v.terrain[sp.tile]).toBe('water');
+          for (const n of g.within(sp.tile, 2)) expect(v.terrain[n] === 'water' || v.terrain[n] === null).toBe(true);
+        }
+        expect(frameSites(g, v)).toEqual(f);
+      }
+    }
+    expect(mapName(3)).toBe(mapName(3));
+    expect(new Set(Array.from({ length: 20 }, (_, i) => mapName(i))).size).toBeGreaterThan(10);
+  });
+
+  it('zoom detail: atlas only zoomed out, pencil only zoomed in, never both', () => {
+    for (let sc = 12; sc <= 160; sc += 2) {
+      expect(atlasAmount(sc) * sketchAmount(sc)).toBe(0);
+      expect(atlasAmount(sc)).toBeGreaterThanOrEqual(0); expect(sketchAmount(sc)).toBeLessThanOrEqual(1);
+    }
+    expect(atlasAmount(12)).toBe(1); expect(atlasAmount(40)).toBe(0);
+    expect(sketchAmount(40)).toBe(0); expect(sketchAmount(160)).toBe(1);
+  });
+});

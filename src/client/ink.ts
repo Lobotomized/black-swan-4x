@@ -3,6 +3,7 @@
 import { Rng } from '../core/rng';
 import type { Terrain } from '../core/types';
 import type { MapResourceId } from '../core/mech/mapResources';
+import type { TokenFig } from './tokens';
 
 export const INK = '#2a1d12';
 export const SEPIA = '#6b4a2b';
@@ -181,7 +182,11 @@ import type { UnitClass } from '../core/view';
 import { lookupUnitIcon, type UnitIcon } from '../core/unitIcons';
 export type { UnitClass };
 
-export interface SigilSpec { blades: number; rings: number; chevrons: number; core: number; icon?: UnitIcon; ponder: boolean; settler: boolean; naval: boolean; cls: UnitClass }
+export interface SigilSpec { blades: number; rings: number; chevrons: number; core: number; icon?: UnitIcon; ponder: boolean; settler: boolean; naval: boolean; cls: UnitClass;
+  /** Unit tokens (start menu look): a drawn figure in place of the core mark, and its school's ring */
+  token?: TokenFig }
+/** The seal's paper: token figures cut their details out in it. */
+const SEAL_PAPER = '#f4ead0';
 
 export function sigilSpec(t: { attack: ({ value: number } | null)[]; defense: ({ value: number } | null)[]; movement: number; sigil: number; icon?: UnitIcon; ponderPower: number; canFound: boolean; canWork?: boolean; domain?: string; cls?: UnitClass }): SigilSpec {
   const mean = (d: ({ value: number } | null)[]) => { const k = d.filter(Boolean) as { value: number }[]; return k.length ? k.reduce((s, f) => s + f.value, 0) / k.length : 3; };
@@ -289,13 +294,20 @@ export function drawSigil(ctx: CanvasRenderingContext2D, c: P, r: number, spec: 
   for (let i = 0; i < spec.rings; i++) {
     ctx.globalAlpha = alpha * 0.8; shape(0.8 - i * 0.16, null, color, r * 0.05); ctx.globalAlpha = alpha;
   }
+  // Unit tokens: the school's ring just inside the edge
+  if (spec.token?.school) shape(0.9, null, spec.token.school, r * 0.14);
   // core
   ctx.save();
   const k = r * 0.48;
   ctx.scale(k, k);
   ctx.strokeStyle = INK; ctx.lineWidth = 0.22; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const icon = emblemPath(spec);
-  if (icon) {
+  if (spec.token) {
+    // Unit tokens: the figure, a little larger than an emblem, its details cut out in the seal's paper
+    ctx.save(); ctx.scale(0.112, 0.112); ctx.translate(-12, -12.4);
+    for (const l of spec.token.layers) { ctx.fillStyle = l.paper ? SEAL_PAPER : INK; ctx.fill(path2d(l.d), l.evenodd ? 'evenodd' : 'nonzero'); }
+    ctx.restore();
+  } else if (icon) {
     ctx.save(); ctx.scale(0.1, 0.1); ctx.translate(-12, -12);
     ctx.fillStyle = INK; ctx.fill(path2d(icon), 'evenodd'); ctx.restore();
   } else if (spec.settler) {
@@ -339,9 +351,11 @@ export function sigilSVG(spec: SigilSpec, color: string, size = 56): string {
   if (outline) out.push(shape(1, `fill="none" stroke="${INK}" stroke-width="2.6"`));
   out.push(shape(1, `fill="#f4ead0" stroke="${color}" stroke-width="1.6"`));
   for (let i = 0; i < spec.rings; i++) out.push(shape(0.8 - i * 0.16, `fill="none" stroke="${color}" stroke-width="0.7" opacity="0.8"`));
+  if (spec.token?.school) out.push(shape(0.9, `fill="none" stroke="${spec.token.school}" stroke-width="1.7"`));
   const d = spec.settler ? 'M-0.6,0.5 L-0.6,-0.1 L0,-0.6 L0.6,-0.1 L0.6,0.5 Z M-0.15,0.5 L-0.15,0.1 L0.15,0.1 L0.15,0.5' : corePath(spec.core);
   const icon = emblemPath(spec);
-  const core = icon ? `<path transform="scale(.1) translate(-12 -12)" d="${icon}" fill="${INK}" fill-rule="evenodd"/>`
+  const core = spec.token ? `<g transform="scale(.112) translate(-12 -12.4)">${spec.token.layers.map(l => `<path d="${l.d}" fill="${l.paper ? SEAL_PAPER : INK}"${l.evenodd ? ' fill-rule="evenodd"' : ''}/>`).join('')}</g>`
+    : icon ? `<path transform="scale(.1) translate(-12 -12)" d="${icon}" fill="${INK}" fill-rule="evenodd"/>`
     : `<path d="${d}" fill="none" stroke="${INK}" stroke-width="0.32" stroke-linecap="round" stroke-linejoin="round"/>`;
   out.push(`<g transform="translate(${cx},${cy}) scale(${r * 0.48})">${core}${spec.ponder ? '<circle cx="0.62" cy="-0.62" r="0.16" fill="' + INK + '"/>' : ''}</g>`);
   if (spec.naval) for (let w = 0; w < 2; w++) { const y = cy + r * (0.98 + w * 0.2); let d = `M${cx - r * 1.1},${y}`; for (let k = 0; k < 4; k++) d += ` Q${cx - r * 1.1 + (k + 0.5) * r * 0.55},${y - r * 0.16 * (k % 2 ? -1 : 1)} ${cx - r * 1.1 + (k + 1) * r * 0.55},${y}`; out.push(`<path d="${d}" fill="none" stroke="${WATER_INK}" stroke-width="1"/>`); }
