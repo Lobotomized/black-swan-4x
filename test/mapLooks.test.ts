@@ -47,13 +47,16 @@ describe('Map pieces and frame looks', () => {
     expect(tokenFigureId({ name: 'Ashen Warden', cls: 'melee', canFound: false, sigil: 1 })).toBe('sword');
   });
 
-  it('the frame fits every tile shape: the rose and the cartouche in the first world, serpents only in open water seen, the same each time', () => {
+  it('the frame fits every tile shape: the rose and the cartouche under the map, serpents only in open water seen, the same each time', () => {
     for (const shape of GRID_SHAPES) {
       for (const fog of [false, true]) {
         const s = createGame({ seed: 12, shape, players: [{ isAI: false }, { isAI: true }], mechanics: { fog } });
         const v = viewFor(s, 0), g = new Grid(v.grid), f = frameSites(g, v), b = g.planeBounds();
         expect(f.box.x0).toBeLessThan(0); expect(f.box.y0).toBeLessThan(0);
-        expect(f.rose.at.x - f.rose.r).toBeGreaterThanOrEqual(0); expect(f.rose.at.x + f.rose.r).toBeLessThanOrEqual(b.w);
+        // the rose (with its N) and the cartouche sit below every tile, so they never hide the map
+        const tilesEnd = Math.max(...Array.from({ length: g.size }, (_, i) => Math.max(...g.polygon(i).map(p => p.y))));
+        expect(f.rose.at.y - f.rose.r * 1.25).toBeGreaterThan(tilesEnd); expect(f.rose.at.x - f.rose.r).toBeGreaterThan(f.cartouche.at.x + f.cartouche.w / 2);
+        expect(f.cartouche.at.y - f.cartouche.h / 2).toBeGreaterThan(tilesEnd);
         expect(f.cartouche.at.y).toBeGreaterThan(b.h);
         for (const sp of f.serpents) {
           expect(v.terrain[sp.tile]).toBe('water');

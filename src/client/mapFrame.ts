@@ -1,6 +1,6 @@
 // Map frame (start menu look): an old-map border around the world, a compass rose, a cartouche with the map's name and
-// the turn, and sea serpents in open water the player has seen. A look only. The rose and the cartouche sit in the
-// bottom corner with the least land in it and under the bottom border, beneath the cities and units, so nothing in play is hidden.
+// the turn, and sea serpents in open water the player has seen. A look only. The rose and the cartouche sit under the
+// bottom border, outside the map, so they never cover a tile.
 import type { Grid, Point } from '../core/grid';
 import type { PlayerView } from '../core/view';
 import { root } from '../gen/names';
@@ -9,8 +9,8 @@ import { TOKEN_FIGURES } from './tokens';
 
 /** How far outside the tiles the border runs, in tile widths (the camera's fit leaves about half a tile). */
 export const FRAME_MARGIN = 0.32;
-/** Room the camera leaves under the map for the cartouche, in tile widths. */
-export const FRAME_BOTTOM = 1.25;
+/** Room the camera leaves under the map for the compass rose and the cartouche, in tile widths. */
+export const FRAME_BOTTOM = 1.7;
 
 export interface FrameSites {
   /** the world's box, inside the border */
@@ -35,25 +35,11 @@ export function frameSites(g: Grid, v: PlayerView): FrameSites {
   const box = { x0: -m, y0: -m, x1: all.w + m, y1: all.h + m };
   // Two worlds: the border runs round both; the rose and the cartouche belong to the first, which the camera fits
   const b = g.planeBounds();
-  const scale = Math.min(b.w, b.h);
-  const roseR = Math.max(0.9, Math.min(2.2, scale * 0.09));
-  const cartW = Math.max(3.2, Math.min(6.5, b.w * 0.3)), cartH = Math.min(FRAME_BOTTOM * 1.05, cartW * 0.3);
-  // how much known land lies under a box: the corner with the least of it gets the piece
-  const landUnder = (x0: number, y0: number, x1: number, y1: number) => {
-    let n = 0;
-    for (let i = 0; i < g.size; i++) {
-      const t = v.terrain[i];
-      if (!t || t === 'water') continue;
-      const c = g.center(i);
-      if (c.x >= x0 && c.x <= x1 && c.y >= y0 && c.y <= y1) n += 1 + (v.cities.some(k => k.tile === i) ? 6 : 0);
-    }
-    return n;
-  };
-  const pad = 0.25;
-  // the rose in the bottom corner with less land under it (the top corners are under the game's bars)
-  const roseAt = [{ x: roseR + pad, y: b.h - roseR - pad }, { x: b.w - roseR - pad, y: b.h - roseR - pad }]
-    .map(p => ({ p, n: landUnder(p.x - roseR, p.y - roseR, p.x + roseR, p.y + roseR) }))
-    .sort((a, z) => a.n - z.n)[0].p;
+  const roseR = 0.72;
+  const cartW = Math.max(3.2, Math.min(6.5, b.w * 0.3)), cartH = Math.min(1.3, cartW * 0.3);
+  // the rose sits under the bottom border at its right end (the left one is under the Rules bar), outside the map,
+  // so it never covers a tile
+  const roseAt = { x: b.w + FRAME_MARGIN - 0.2 - roseR, y: box.y1 + 0.32 + roseR };
   // the cartouche hangs from the middle of the bottom border, mostly outside the map
   const cartAt = { x: b.w / 2, y: box.y1 + cartH * 0.38 };
   // serpents: open water seen, two tiles from any land, well apart from each other and from the rose and cartouche
@@ -72,7 +58,6 @@ export function frameSites(g: Grid, v: PlayerView): FrameSites {
     const i = open[Math.floor(rng.next() * open.length)];
     const c = g.center(i);
     if (serpents.some(s => g.distance(s.tile, i) < 6)) continue;
-    if (Math.hypot(c.x - rose.x, c.y - rose.y) < roseR + 1.2) continue;
     if (Math.abs(c.x - cart.x) < cartW / 2 + 1 && Math.abs(c.y - cart.y) < cartH / 2 + 1) continue;
     serpents.push({ tile: i, at: c, size: g.tileScale() * 1.25, flip: rng.next() < 0.5, tilt: (rng.next() - 0.5) * 0.4 });
   }
