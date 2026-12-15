@@ -425,13 +425,23 @@ export function resourcePath(glyph: number): string {
 const RES_COLORS = ['#7a3b16', '#3e5a2a', '#2c4a6e', '#6b3d74', '#8a6a12', '#2f6e6a'];
 export const resourceColor = (glyph: number) => RES_COLORS[(glyph >> 3) % RES_COLORS.length];
 
-/** Food deposit mark: a sheaf on a pale disc (spent ones are not drawn). */
-export function drawFood(ctx: CanvasRenderingContext2D, c: P, r: number, low: boolean) {
+/** A fish, swimming right, in -1..1 coords: body, tail and fins as one shape (SVG path data). */
+export const FISH_PATH = 'M-0.62 0 Q-0.2 -0.42 0.32 -0.3 Q0.66 -0.2 0.86 0 Q0.66 0.2 0.32 0.3 Q-0.2 0.42 -0.62 0 Z M-0.56 0 L-0.95 -0.36 L-0.86 0 L-0.95 0.36 Z M0 -0.34 L0.14 -0.56 L0.3 -0.3 Z';
+export const FISH_FILL = '#5f8fa3';
+/** Food deposit mark: a sheaf on a pale disc, or a fish when the deposit lies in water (spent ones are not drawn). */
+export function drawFood(ctx: CanvasRenderingContext2D, c: P, r: number, low: boolean, water = false) {
   ctx.save();
   ctx.translate(c.x, c.y);
   ctx.beginPath(); ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2); ctx.fillStyle = PAPER_LIGHT; ctx.fill();
   ctx.lineWidth = r * 0.12; ctx.strokeStyle = low ? '#b02a1a' : INK; ctx.stroke();
   ctx.scale(r, r);
+  if (water) {
+    const p = path2d(FISH_PATH);
+    ctx.fillStyle = FISH_FILL; ctx.fill(p); ctx.lineWidth = 0.1; ctx.strokeStyle = INK; ctx.lineJoin = 'round'; ctx.stroke(p);
+    ctx.beginPath(); ctx.arc(0.52, -0.06, 0.07, 0, Math.PI * 2); ctx.fillStyle = INK; ctx.fill();
+    ctx.restore();
+    return;
+  }
   ctx.strokeStyle = '#9a6a12'; ctx.lineWidth = 0.2; ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(0, 0.8); ctx.lineTo(0, -0.6);

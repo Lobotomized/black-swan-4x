@@ -389,11 +389,11 @@ export class MapRenderer {
       }
       const fd = v.foodDeposits[i];
       if (fd > 0) {
-        // a Food deposit: sheaf toward the opposite (lower) corner; red rim when nearly spent
+        // a Food deposit: a sheaf (a fish in water) toward the opposite (lower) corner; red rim when nearly spent
         const corner = poly.reduce((best, q) => (q.y + q.x * 0.3 > best.y + best.x * 0.3 ? q : best), poly[0]);
         const k = g.shape === 'tri' ? 0.5 : 0.45;
         const at = { x: cc.x * S + (corner.x - cc.x * S) * k - S * 0.06, y: cc.y * S + (corner.y - cc.y * S) * k - S * 0.04 };
-        if (!pieces) drawFood(ctx, at, ts * 0.15, fd <= 5); // Inked pieces: drawn each frame instead, crisp at any zoom
+        if (!pieces) drawFood(ctx, at, ts * 0.15, fd <= 5, t === 'water'); // Inked pieces: drawn each frame instead, crisp at any zoom
       }
       const mr = onTile.get(i);
       if (mr) {
@@ -1030,7 +1030,7 @@ export class MapRenderer {
       ctx.globalAlpha = v.visible[i] ? 1 : 0.55;
       if (fd > 0) {
         const corner = poly.reduce((best, q) => (q.y + q.x * 0.3 > best.y + best.x * 0.3 ? q : best), poly[0]);
-        drawInkedFood(ctx, { x: cc.x + (corner.x - cc.x) * k - 0.06, y: cc.y + (corner.y - cc.y) * k - 0.04 }, ts * 0.19, fd <= 5, i);
+        drawInkedFood(ctx, { x: cc.x + (corner.x - cc.x) * k - 0.06, y: cc.y + (corner.y - cc.y) * k - 0.04 }, ts * 0.19, fd <= 5, i, v.terrain[i] === 'water');
       }
       if (mr) {
         const corner = poly.reduce((best, q) => (q.y - q.x > best.y - best.x ? q : best), poly[0]);

@@ -90,11 +90,40 @@ export function drawInkedMapResource(ctx: CanvasRenderingContext2D, c: P, r: num
   ctx.restore();
 }
 
-/** Food: a sheaf of wheat bound with a band, standing on a strip of ploughed field. A red band when nearly spent. */
-export function drawInkedFood(ctx: CanvasRenderingContext2D, c: P, r: number, low: boolean, tile: number) {
+/** Food in water: two fish, one leaping over the other, with ripples where it broke the surface. A red ripple when nearly spent. */
+function drawInkedFish(ctx: CanvasRenderingContext2D, low: boolean, rng: Rng) {
+  const fish = (x: number, y: number, k: number, a: number, flip: boolean) => {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(flip ? -k : k, k);
+    ctx.beginPath();
+    ctx.moveTo(-0.62, 0); ctx.quadraticCurveTo(-0.2, -0.42, 0.32, -0.3); ctx.quadraticCurveTo(0.66, -0.2, 0.86, 0);
+    ctx.quadraticCurveTo(0.66, 0.2, 0.32, 0.3); ctx.quadraticCurveTo(-0.2, 0.42, -0.62, 0); ctx.closePath();
+    ctx.moveTo(-0.56, 0); ctx.lineTo(-0.95, -0.36); ctx.lineTo(-0.86, 0); ctx.lineTo(-0.95, 0.36); ctx.closePath();
+    ctx.moveTo(0, -0.34); ctx.lineTo(0.14, -0.56); ctx.lineTo(0.3, -0.3); ctx.closePath();
+    ctx.fillStyle = '#7fa6b4'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 0.07 / k; ctx.stroke();
+    // scales and gill: a few pen strokes
+    ctx.lineWidth = 0.04 / k; ctx.beginPath();
+    ctx.moveTo(0.42, -0.22); ctx.quadraticCurveTo(0.34, 0, 0.42, 0.22);
+    for (let j = 0; j < 3; j++) { const sx = 0.2 - j * 0.2; ctx.moveTo(sx, -0.14); ctx.quadraticCurveTo(sx - 0.08, 0, sx, 0.14); }
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(0.6, -0.06, 0.06, 0, Math.PI * 2); ctx.fillStyle = INK; ctx.fill();
+    ctx.restore();
+  };
+  // ripples on the water line
+  ctx.strokeStyle = low ? '#b02a1a' : '#24406b'; ctx.lineWidth = low ? 0.09 : 0.06;
+  ctx.beginPath();
+  for (let k = 0; k < 2; k++) { const y = 0.62 + k * 0.16, w = 0.75 - k * 0.15; ctx.moveTo(-w, y); ctx.quadraticCurveTo(-w / 2, y - 0.08, 0, y); ctx.quadraticCurveTo(w / 2, y + 0.08, w, y); }
+  ctx.stroke();
+  const flip = rng.next() < 0.5;
+  fish(flip ? 0.12 : -0.12, 0.3, 0.62, 0.15 * (flip ? 1 : -1), flip);
+  fish(flip ? -0.1 : 0.1, -0.32, 0.78, -0.5 * (flip ? -1 : 1), !flip);
+}
+
+/** Food: a sheaf of wheat bound with a band, standing on a strip of ploughed field (fish when it lies in water). A red band when nearly spent. */
+export function drawInkedFood(ctx: CanvasRenderingContext2D, c: P, r: number, low: boolean, tile: number, water = false) {
   const rng = seeded(tile * 53 + 5);
   ctx.save(); ctx.translate(c.x, c.y); ctx.scale(r * 1.15, r * 1.15);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (water) { drawInkedFish(ctx, low, rng); ctx.restore(); return; }
   // the field strip
   ctx.beginPath(); ctx.moveTo(-0.95, 0.9); ctx.lineTo(-0.7, 0.5); ctx.lineTo(0.95, 0.5); ctx.lineTo(0.75, 0.9); ctx.closePath();
   ctx.fillStyle = '#d9c17a'; ctx.globalAlpha = 0.7; ctx.fill(); ctx.globalAlpha = 1;
