@@ -14,6 +14,7 @@ import {
   type Claim, drawClaim, drawImpact, drawPuff, drawShot, type Impact, LUNGE_MS, type Lunge, lungeOffset, makeWalk, motionLook, type MotionStyle,
   type Puff, puffDone, reducedMotion, routeFor, shakeOffset, type Shot, SHOT_MS, IMPACT_MS, CLAIM_MS, type Walk, walkAt, walkEnd,
 } from './motion';
+import { ambientLook, ambientSites, drawAmbient, type AmbientSites, type AmbientStyle } from './ambient';
 
 /** Software (CPU) canvases for the map and its cached layers; see the constructor. */
 const CANVAS_OPTS: CanvasRenderingContext2DSettings = { willReadFrequently: true };
@@ -81,6 +82,10 @@ export class MapRenderer {
   motion: MotionStyle = 'off';
   /** Whether this match gets the new animations: On (or a Random that rolled On), and the system doesn't ask for less motion. */
   lively(v = this.view): boolean { return !!v && motionLook(this.motion, v.seed) === 'on' && !reducedMotion(); }
+  /** Ambient life (start menu): birds over forests, waves along coasts, smoke from big cities; Off by default, Random settled by the match seed. */
+  ambientStyle: AmbientStyle = 'off';
+  private ambientCache?: { key: string; sites: AmbientSites };
+  private stillMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -601,6 +606,9 @@ export class MapRenderer {
     const inkedTowns = cityLook(this.cityStyle, v.seed) === 'inked';
     for (const c of v.cities) this.drawCity(c, v.players[c.owner].color, unitScale, px, c.id === this.selectedCity, inkedTowns);
 
+    // ambient life: birds, waves and smoke on tiles in sight (a look only)
+    if (ambientLook(this.ambientStyle, v.seed)) this.drawAmbientLife(now, px, unitScale);
+
     // route preview: the whole way to a destination, a ring and the turn number where each turn's march ends
     if (this.preview && this.preview.path.length) {
       const pv = this.preview, u = v.units.find(x => x.id === pv.unit);
@@ -887,6 +895,16 @@ export class MapRenderer {
     }
     this.edgeCache.set(key, nb);
     return nb;
+  }
+
+  /** Ambient life over the map; where it goes is worked out again only when what the player sees changes. */
+  private drawAmbientLife(now: number, px: number, unitScale: number) {
+    const v = this.view!, g = this.grid!;
+    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + '|' + v.cities.map(c => `${c.id}:${c.tile}:${c.capital ? 1 : 0}:${c.buildings.length}`).join(',');
+    if (this.ambientCache?.key !== key) this.ambientCache = { key, sites: ambientSites(g, v, (i, k) => this.edgeNeighbor(i, k)) };
+    const s = this.cam.scale * this.dpr;
+    const rect = { x0: this.cam.x, y0: this.cam.y, x1: this.cam.x + this.canvas.width / s, y1: this.cam.y + this.canvas.height / s };
+    drawAmbient(this.ctx, this.ambientCache.sites, now, px, unitScale, rect, !!this.stillMotion?.matches, mapLook(this.mapStyle, v.seed) === 'inked');
   }
 
   get animating(): boolean {
