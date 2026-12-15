@@ -51,6 +51,39 @@ function mix(c: string, to: string, t: number): string {
 }
 const WALL = '#f2e8cc', WALL_SHADE = '#d9c8a0', STONE = '#ddcca2';
 
+/** Blended cities: the tile the city stands on, so the town is drawn into its terrain instead of on a cream plot. */
+export interface Blend { terrain: string; /** the tile's inner radius, in the same units as the town */ tileR: number; /** Inked map style (hatched trees) or Classic */ inkedMap: boolean }
+type Spot = { x: number; y: number; r: number };
+
+/** A forest tree as the map draws it, so the town's trees match the woods around it. */
+function forestTree(ctx: CanvasRenderingContext2D, x: number, y: number, h: number, inked: boolean, px: number) {
+  const lw = Math.max(0.7 * px, h * (inked ? 0.13 : 0.12));
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = INK;
+  ctx.beginPath(); ctx.moveTo(x, y + h * 0.95); ctx.lineTo(x, y + h * 0.25); ctx.lineWidth = lw; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - h * 0.55, y + h * 0.3);
+  ctx.quadraticCurveTo(x - h * 0.68, y - h * 0.7, x, y - h * 0.92);
+  ctx.quadraticCurveTo(x + h * 0.68, y - h * 0.7, x + h * 0.55, y + h * 0.3); ctx.closePath();
+  ctx.fillStyle = inked ? '#b9bb93' : '#a9b08a'; ctx.fill(); ctx.stroke();
+  if (inked) {
+    ctx.save(); ctx.clip(); ctx.beginPath();
+    for (let k = 0; k < 4; k++) { const hx = x + h * (0.05 + k * 0.16); ctx.moveTo(hx, y + h * 0.35); ctx.lineTo(hx + h * 0.3, y - h * 0.55); }
+    ctx.lineWidth = lw * 0.55; ctx.globalAlpha = 0.7; ctx.stroke(); ctx.restore();
+  }
+  ctx.restore();
+}
+
+/** Where the tile's trees stand around a town: a loose grid over the tile, skipping anything a house, wall or road needs. */
+function woodsAround(p: Point, tileR: number, h: number, seed: number, clear: (x: number, y: number) => boolean, gap = 1.75): Point[] {
+  const rng = seeded(seed), out: Point[] = [], d = h * gap;
+  for (let j = -6; j <= 6; j++) for (let i = -7; i <= 7; i++) {
+    const x = p.x + (i + (j & 1) * 0.5) * d + (rng.next() - 0.5) * d * 0.35, y = p.y + j * d * 0.78 + (rng.next() - 0.5) * d * 0.25;
+    if (Math.hypot(x - p.x, (y - p.y) * 1.05) > tileR * 0.9 - h * 0.4) continue;
+    if (rng.next() < 0.2 || !clear(x, y)) continue;
+    out.push({ x, y });
+  }
+  return out;
+}
+
 /** A cottage seen from above and the front: back roof slope, gable end in shade, front wall with door and window, front roof slope. */
 function cottage(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, roof: string, px: number, chimney: boolean) {
   const dx = w * 0.26, dy = -h * 0.42, rh = h * 0.75; // depth (up and to the right) and roof height
@@ -105,9 +138,11 @@ function tree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, px
 }
 
 /** A city as a small inked town. Returns its drawn radius (world units), for the name scroll and health bar. */
-export function drawInkedTown(ctx: CanvasRenderingContext2D, p: Point, sc: number, px: number, c: PlayerView['cities'][number], color: string): number {
+export function drawInkedTown(ctx: CanvasRenderingContext2D, p: Point, sc: number, px: number, c: PlayerView['cities'][number], color: string, blend?: Blend): number {
   const plan = townPlan(c.buildings.length, c.capital, c.id);
-  const R = plan.radius * sc;
+  const woods = blend?.terrain === 'forest';
+  const spread = woods ? 1.3 : 1; // in a wood the houses stand apart, with trees between them
+  const R = plan.radius * sc * spread;
   const rng = seeded(c.id * 977 + 3);
   const ry = 0.8; // the town is seen a little from above: its circle is squashed
   ctx.save();
@@ -119,7 +154,7 @@ export function drawInkedTown(ctx: CanvasRenderingContext2D, p: Point, sc: numbe
   ctx.strokeStyle = '#c9b48a'; ctx.lineWidth = R * 0.13; ctx.stroke();
   ctx.setLineDash([1 * px, 2.5 * px]); ctx.strokeStyle = INK; ctx.globalAlpha = 0.45; ctx.lineWidth = 0.7 * px; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
   // a hamlet's and a village's fields: ploughed plots beside it, furrows drawn in ink
-  if (plan.tier <= 1) {
+  if (plan.tier <= 1 && !woods) {
     const plots = plan.tier === 0 ? 1 : 2;
     for (let f = 0; f < plots; f++) {
       const fa = (rng.next() - 0.5) * 0.5, side = f === 0 ? (rng.next() < 0.5 ? -1 : 1) : -1;
@@ -136,16 +171,23 @@ export function drawInkedTown(ctx: CanvasRenderingContext2D, p: Point, sc: numbe
       ctx.lineWidth = 0.5 * px; ctx.stroke(); ctx.restore();
     }
   }
-  // the town's ground: a pale plot with a soft sepia rim
-  const ground: Point[] = [];
-  for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2, rr = R * (1.08 + (rng.next() - 0.5) * 0.1); ground.push({ x: p.x + Math.cos(a) * rr, y: p.y + Math.sin(a) * rr * ry }); }
-  roughPolygon(ctx, ground, rng, R * 0.05);
-  const gg = ctx.createRadialGradient(p.x, p.y, R * 0.2, p.x, p.y, R * 1.15);
-  gg.addColorStop(0, 'rgba(246, 238, 214, 0.95)'); gg.addColorStop(0.75, 'rgba(240, 228, 196, 0.9)'); gg.addColorStop(1, 'rgba(214, 192, 148, 0.75)');
-  ctx.fillStyle = gg; ctx.fill();
-  if (plan.tier <= 1) { ctx.setLineDash([1.5 * px, 3 * px]); ctx.strokeStyle = INK; ctx.globalAlpha = 0.4; ctx.lineWidth = 0.8 * px; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
+  if (blend) {
+    // Blended: no plot of its own, only a little trodden earth round the square; the tile shows through
+    const tg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R * 0.75);
+    tg.addColorStop(0, 'rgba(176, 146, 98, 0.30)'); tg.addColorStop(1, 'rgba(176, 146, 98, 0)');
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, R * 0.75, R * 0.75 * ry, 0, 0, Math.PI * 2); ctx.fillStyle = tg; ctx.fill();
+  } else {
+    // the town's ground: a pale plot with a soft sepia rim
+    const ground: Point[] = [];
+    for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2, rr = R * (1.08 + (rng.next() - 0.5) * 0.1); ground.push({ x: p.x + Math.cos(a) * rr, y: p.y + Math.sin(a) * rr * ry }); }
+    roughPolygon(ctx, ground, rng, R * 0.05);
+    const gg = ctx.createRadialGradient(p.x, p.y, R * 0.2, p.x, p.y, R * 1.15);
+    gg.addColorStop(0, 'rgba(246, 238, 214, 0.95)'); gg.addColorStop(0.75, 'rgba(240, 228, 196, 0.9)'); gg.addColorStop(1, 'rgba(214, 192, 148, 0.75)');
+    ctx.fillStyle = gg; ctx.fill();
+    if (plan.tier <= 1) { ctx.setLineDash([1.5 * px, 3 * px]); ctx.strokeStyle = INK; ctx.globalAlpha = 0.4; ctx.lineWidth = 0.8 * px; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
+  }
   // streets: a few lanes from the square out (pencil)
-  ctx.strokeStyle = '#b9a47c'; ctx.lineWidth = R * 0.05; ctx.globalAlpha = 0.7;
+  ctx.strokeStyle = '#b9a47c'; ctx.lineWidth = R * 0.05 / spread; ctx.globalAlpha = 0.7;
   for (let k = 0; k < 2 + plan.tier; k++) {
     const a = plan.gate + (k * Math.PI * 2) / (2 + plan.tier);
     ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.quadraticCurveTo(p.x + Math.cos(a + 0.4) * R * 0.5, p.y + Math.sin(a + 0.4) * R * 0.5 * ry, p.x + Math.cos(a) * R, p.y + Math.sin(a) * R * ry); ctx.stroke();
@@ -153,6 +195,7 @@ export function drawInkedTown(ctx: CanvasRenderingContext2D, p: Point, sc: numbe
   ctx.globalAlpha = 1;
 
   // walls: drawn in two halves (back before the houses, front after), with the towers sorted the same way
+  const Rs = R / spread; // sizes stay as they were; only the town's spread grows
   const wallR = R * 1.04;
   const towers: number[] = plan.tier === 3 ? [1, 2, 3, 4, 5].map(k => plan.gate + (k / 6) * Math.PI * 2) : []; // the sixth place is the gate
   const wallArc = (from: number, to: number) => {
@@ -163,23 +206,23 @@ export function drawInkedTown(ctx: CanvasRenderingContext2D, p: Point, sc: numbe
         ctx.strokeStyle = INK; ctx.lineWidth = w; ctx.stroke();
         ctx.strokeStyle = fill; ctx.lineWidth = w - 1.6 * px; ctx.stroke();
       };
-      band(R * 0.07, R * 0.12, '#c4ad80');
-      band(0, R * 0.1, '#ece1c2');
+      band(Rs * 0.07, Rs * 0.12, '#c4ad80');
+      band(0, Rs * 0.1, '#ece1c2');
       ctx.strokeStyle = INK; ctx.lineWidth = 0.6 * px;
       for (let a = from + 0.04; a < to; a += 0.15) {
-        const x = p.x + Math.cos(a) * (wallR + R * 0.04), y = p.y + Math.sin(a) * (wallR + R * 0.04) * ry;
-        ctx.fillStyle = '#ece1c2'; ctx.fillRect(x - R * 0.03, y - R * 0.05, R * 0.06, R * 0.05); ctx.strokeRect(x - R * 0.03, y - R * 0.05, R * 0.06, R * 0.05);
+        const x = p.x + Math.cos(a) * (wallR + Rs * 0.04), y = p.y + Math.sin(a) * (wallR + Rs * 0.04) * ry;
+        ctx.fillStyle = '#ece1c2'; ctx.fillRect(x - Rs * 0.03, y - Rs * 0.05, Rs * 0.06, Rs * 0.05); ctx.strokeRect(x - Rs * 0.03, y - Rs * 0.05, Rs * 0.06, Rs * 0.05);
       }
       // a few courses of stone on the face, hinted
       ctx.globalAlpha = 0.4; ctx.lineWidth = 0.5 * px;
-      for (let a = from + 0.08; a < to; a += 0.2) { const x = p.x + Math.cos(a) * wallR, y = p.y + R * 0.07 + Math.sin(a) * wallR * ry; ctx.beginPath(); ctx.moveTo(x, y - R * 0.04); ctx.lineTo(x, y + R * 0.04); ctx.stroke(); }
+      for (let a = from + 0.08; a < to; a += 0.2) { const x = p.x + Math.cos(a) * wallR, y = p.y + Rs * 0.07 + Math.sin(a) * wallR * ry; ctx.beginPath(); ctx.moveTo(x, y - Rs * 0.04); ctx.lineTo(x, y + Rs * 0.04); ctx.stroke(); }
       ctx.globalAlpha = 1;
     } else if (plan.tier === 2) {
-      ctx.beginPath(); ctx.ellipse(p.x, p.y, wallR, wallR * ry, 0, from, to); ctx.strokeStyle = '#8a6a42'; ctx.lineWidth = R * 0.05; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, wallR, wallR * ry, 0, from, to); ctx.strokeStyle = '#8a6a42'; ctx.lineWidth = Rs * 0.05; ctx.stroke();
       ctx.strokeStyle = INK; ctx.lineWidth = 0.8 * px;
       for (let a = from; a < to; a += 0.13) {
-        const x = p.x + Math.cos(a) * wallR, y = p.y + Math.sin(a) * wallR * ry, hgt = R * (0.13 + 0.03 * Math.sin(a * 7));
-        ctx.beginPath(); ctx.moveTo(x - R * 0.02, y); ctx.lineTo(x - R * 0.02, y - hgt); ctx.lineTo(x, y - hgt - R * 0.04); ctx.lineTo(x + R * 0.02, y - hgt); ctx.lineTo(x + R * 0.02, y); ctx.closePath();
+        const x = p.x + Math.cos(a) * wallR, y = p.y + Math.sin(a) * wallR * ry, hgt = Rs * (0.13 + 0.03 * Math.sin(a * 7));
+        ctx.beginPath(); ctx.moveTo(x - Rs * 0.02, y); ctx.lineTo(x - Rs * 0.02, y - hgt); ctx.lineTo(x, y - hgt - Rs * 0.04); ctx.lineTo(x + Rs * 0.02, y - hgt); ctx.lineTo(x + Rs * 0.02, y); ctx.closePath();
         ctx.fillStyle = '#c9a874'; ctx.fill(); ctx.stroke();
       }
     }
@@ -190,9 +233,24 @@ export function drawInkedTown(ctx: CanvasRenderingContext2D, p: Point, sc: numbe
   const g0 = norm(plan.gate);
   if (plan.tier >= 2) {
     wallArc(Math.PI, Math.PI * 2);
-    for (const a of towers) if (!isFront(a)) roundTower(ctx, p.x + Math.cos(a) * wallR, p.y + Math.sin(a) * wallR * ry, R * 0.1, R * 0.22, color, px);
+    for (const a of towers) if (!isFront(a)) roundTower(ctx, p.x + Math.cos(a) * wallR, p.y + Math.sin(a) * wallR * ry, Rs * 0.1, Rs * 0.22, color, px);
   }
-  for (const t of plan.trees) if (t.y < 0) tree(ctx, p.x + t.x * sc, p.y + t.y * sc, t.r * sc, px);
+  // Blended in a wood: the tile's trees stand round and between the houses (outside the wall, behind it first)
+  const th = sc * (blend?.inkedMap ? 0.19 : 0.21);
+  const homes: Spot[] = plan.houses.map(hs => ({ x: p.x + hs.x * sc * spread, y: p.y + hs.y * sc * spread, r: hs.w * sc }));
+  const gx2 = Math.cos(plan.gate), gy2 = Math.sin(plan.gate);
+  const ringD = (x: number, y: number) => Math.hypot(x - p.x, (y - p.y) / ry);
+  const woodTrees = woods ? woodsAround(p, blend!.tileR, th, c.id * 41 + 5, (x, y) => {
+    if (ringD(x, y) < Rs * (c.capital ? 0.75 : plan.spire ? 0.55 : 0.25)) return false; // the square and its church or keep
+    if (homes.some(h => Math.hypot(x - h.x, (y - h.y) * 1.3) < h.r * 0.75 + th * 0.55)) return false;
+    if (plan.tier >= 2 && Math.abs(ringD(x, y) - R * 1.04) < th * 0.75) return false; // the wall
+    for (let k = 0.3; k <= 1.8; k += 0.15) if (Math.hypot(x - (p.x + gx2 * R * k), y - (p.y + gy2 * R * k * ry)) < th * 0.8) return false; // the road
+    return true;
+  }, 1.3) : [];
+  const walled = plan.tier >= 2;
+  const outside = (q: Point) => walled && ringD(q.x, q.y) > R * 1.04;
+  for (const q of woodTrees) if (outside(q) && q.y < p.y) forestTree(ctx, q.x, q.y, th, blend!.inkedMap, px);
+  if (!woods) for (const t of plan.trees) if (t.y < 0) tree(ctx, p.x + t.x * sc, p.y + t.y * sc, t.r * sc, px);
 
   // the houses, and the church (or the capital's keep) on the square
   const roofs = (shade: number) => (shade < 0 ? mix(color, '#2a1d12', -shade * 0.3) : mix(color, '#f3e9cf', shade * 0.3));
@@ -200,51 +258,53 @@ export function drawInkedTown(ctx: CanvasRenderingContext2D, p: Point, sc: numbe
     if (!plan.spire) return;
     if (c.capital) {
       // the keep: a square hall between two round towers, flying the realm's banner
-      const kw = R * 0.5, kh = R * 0.36, ky = p.y + R * 0.14;
+      const kw = Rs * 0.5, kh = Rs * 0.36, ky = p.y + Rs * 0.14;
       cottage(ctx, p.x, ky, kw, kh, mix(color, '#2a1d12', 0.15), px, false);
-      roundTower(ctx, p.x - kw * 0.62, ky + R * 0.04, R * 0.13, R * 0.5, color, px);
-      roundTower(ctx, p.x + kw * 0.62, ky + R * 0.04, R * 0.13, R * 0.5, color, px);
-      const top = ky - R * 0.5 - R * 0.13 * 1.8 + R * 0.02;
+      roundTower(ctx, p.x - kw * 0.62, ky + Rs * 0.04, Rs * 0.13, Rs * 0.5, color, px);
+      roundTower(ctx, p.x + kw * 0.62, ky + Rs * 0.04, Rs * 0.13, Rs * 0.5, color, px);
+      const top = ky - Rs * 0.5 - Rs * 0.13 * 1.8 + Rs * 0.02;
       const fx = p.x + kw * 0.62;
-      ctx.beginPath(); ctx.moveTo(fx, top + R * 0.04); ctx.lineTo(fx, top - R * 0.45); ctx.strokeStyle = INK; ctx.lineWidth = 1.1 * px; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(fx, top - R * 0.45);
-      ctx.bezierCurveTo(fx + R * 0.14, top - R * 0.52, fx + R * 0.22, top - R * 0.36, fx + R * 0.38, top - R * 0.42);
-      ctx.lineTo(fx + R * 0.32, top - R * 0.33); ctx.lineTo(fx + R * 0.38, top - R * 0.25);
-      ctx.bezierCurveTo(fx + R * 0.22, top - R * 0.18, fx + R * 0.14, top - R * 0.34, fx, top - R * 0.25); ctx.closePath();
+      ctx.beginPath(); ctx.moveTo(fx, top + Rs * 0.04); ctx.lineTo(fx, top - Rs * 0.45); ctx.strokeStyle = INK; ctx.lineWidth = 1.1 * px; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(fx, top - Rs * 0.45);
+      ctx.bezierCurveTo(fx + Rs * 0.14, top - Rs * 0.52, fx + Rs * 0.22, top - Rs * 0.36, fx + Rs * 0.38, top - Rs * 0.42);
+      ctx.lineTo(fx + Rs * 0.32, top - Rs * 0.33); ctx.lineTo(fx + Rs * 0.38, top - Rs * 0.25);
+      ctx.bezierCurveTo(fx + Rs * 0.22, top - Rs * 0.18, fx + Rs * 0.14, top - Rs * 0.34, fx, top - Rs * 0.25); ctx.closePath();
       ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 0.8 * px; ctx.stroke();
     } else {
       // the church: a long nave and a bell tower with a spire
-      const ky = p.y + R * 0.1;
-      cottage(ctx, p.x + R * 0.08, ky, R * 0.4, R * 0.2, '#9c8a66', px, false);
-      const tx = p.x - R * 0.17, tw = R * 0.15, th = R * 0.42;
+      const ky = p.y + Rs * 0.1;
+      cottage(ctx, p.x + Rs * 0.08, ky, Rs * 0.4, Rs * 0.2, '#9c8a66', px, false);
+      const tx = p.x - Rs * 0.17, tw = Rs * 0.15, th = Rs * 0.42;
       ctx.fillStyle = WALL; ctx.strokeStyle = INK; ctx.lineWidth = 0.8 * px;
       ctx.fillRect(tx - tw / 2, ky - th, tw, th); ctx.strokeRect(tx - tw / 2, ky - th, tw, th);
       ctx.fillStyle = WALL_SHADE; ctx.fillRect(tx + tw / 2, ky - th - tw * 0.2, tw * 0.25, th); ctx.strokeRect(tx + tw / 2, ky - th - tw * 0.2, tw * 0.25, th);
       ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(tx, ky - th * 0.72, tw * 0.18, Math.PI, 0); ctx.lineTo(tx + tw * 0.18, ky - th * 0.58); ctx.lineTo(tx - tw * 0.18, ky - th * 0.58); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(tx - tw * 0.62, ky - th); ctx.lineTo(tx, ky - th - R * 0.48); ctx.lineTo(tx + tw * 0.75, ky - th - tw * 0.1); ctx.closePath();
+      ctx.beginPath(); ctx.moveTo(tx - tw * 0.62, ky - th); ctx.lineTo(tx, ky - th - Rs * 0.48); ctx.lineTo(tx + tw * 0.75, ky - th - tw * 0.1); ctx.closePath();
       ctx.fillStyle = '#7d6a48'; ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(tx, ky - th - R * 0.48); ctx.lineTo(tx, ky - th - R * 0.6); ctx.moveTo(tx - R * 0.035, ky - th - R * 0.555); ctx.lineTo(tx + R * 0.035, ky - th - R * 0.555); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(tx, ky - th - Rs * 0.48); ctx.lineTo(tx, ky - th - Rs * 0.6); ctx.moveTo(tx - Rs * 0.035, ky - th - Rs * 0.555); ctx.lineTo(tx + Rs * 0.035, ky - th - Rs * 0.555); ctx.stroke();
     }
   };
-  let drewLandmark = false;
+  // houses, the landmark and any trees inside the town, back rows first
+  const items: { y: number; draw: () => void }[] = [{ y: p.y + 0.02 * sc, draw: landmark }];
   for (const hs of plan.houses) {
-    if (!drewLandmark && hs.y > 0.02) { landmark(); drewLandmark = true; }
-    const x = p.x + hs.x * sc, y = p.y + hs.y * sc, w = hs.w * sc, h = hs.h * sc;
-    if (hs.tower) roundTower(ctx, x, y, w * 0.34, h * 1.5, roofs(hs.shade), px);
-    else cottage(ctx, x, y, w, h, roofs(hs.shade), px, hs.chimney);
+    const x = p.x + hs.x * sc * spread, y = p.y + hs.y * sc * spread, w = hs.w * sc, h = hs.h * sc;
+    items.push({ y, draw: () => (hs.tower ? roundTower(ctx, x, y, w * 0.34, h * 1.5, roofs(hs.shade), px) : cottage(ctx, x, y, w, h, roofs(hs.shade), px, hs.chimney)) });
   }
-  if (!drewLandmark) landmark();
-  for (const t of plan.trees) if (t.y >= 0) tree(ctx, p.x + t.x * sc, p.y + t.y * sc, t.r * sc, px);
+  for (const q of woodTrees) if (!outside(q)) items.push({ y: q.y + th * 0.95, draw: () => forestTree(ctx, q.x, q.y, th, blend!.inkedMap, px) });
+  items.sort((u, v) => u.y - v.y);
+  for (const it of items) it.draw();
+  if (!woods) for (const t of plan.trees) if (t.y >= 0) tree(ctx, p.x + t.x * sc, p.y + t.y * sc, t.r * sc, px);
 
   if (plan.tier >= 2) {
     // the front of the wall, left open at the gate
     if (Math.sin(g0) > 0) { wallArc(0, g0 - gateHalf); wallArc(g0 + gateHalf, Math.PI); } else wallArc(0, Math.PI);
-    for (const a of towers) if (isFront(a)) roundTower(ctx, p.x + Math.cos(a) * wallR, p.y + Math.sin(a) * wallR * ry, R * 0.1, R * 0.22, color, px);
+    for (const a of towers) if (isFront(a)) roundTower(ctx, p.x + Math.cos(a) * wallR, p.y + Math.sin(a) * wallR * ry, Rs * 0.1, Rs * 0.22, color, px);
     if (plan.tier === 3 && Math.sin(g0) > 0) {
       // the gatehouse: two squat towers either side of the road
-      for (const s of [-1, 1]) { const a = g0 + s * gateHalf; roundTower(ctx, p.x + Math.cos(a) * wallR, p.y + Math.sin(a) * wallR * ry, R * 0.09, R * 0.18, color, px); }
+      for (const s of [-1, 1]) { const a = g0 + s * gateHalf; roundTower(ctx, p.x + Math.cos(a) * wallR, p.y + Math.sin(a) * wallR * ry, Rs * 0.09, Rs * 0.18, color, px); }
     }
   }
+  for (const q of woodTrees) if (outside(q) && q.y >= p.y) forestTree(ctx, q.x, q.y, th, blend!.inkedMap, px);
   ctx.restore();
   return R;
 }
@@ -338,17 +398,27 @@ function polyPath(ctx: CanvasRenderingContext2D, pts: Point[]) {
 }
 
 /** Classic city: a round walled city seen from above, a few cottages inside and, for a capital, the realm's banner. Returns its radius. */
-export function drawClassicCity(ctx: CanvasRenderingContext2D, p: Point, sc: number, px: number, c: PlayerView['cities'][number], color: string): number {
+export function drawClassicCity(ctx: CanvasRenderingContext2D, p: Point, sc: number, px: number, c: PlayerView['cities'][number], color: string, blend?: Blend): number {
+  const woods = blend?.terrain === 'forest';
   const r = 0.42 * sc;
   const rng = seeded(c.id * 13);
   ctx.save();
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  // shadow on the ground
-  ctx.beginPath(); ctx.ellipse(p.x + r * 0.12, p.y + r * 0.16, r * 1.08, r * 1.02, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(60, 40, 20, 0.18)'; ctx.fill();
-  // the ground inside the walls
-  const gg = ctx.createRadialGradient(p.x - r * 0.2, p.y - r * 0.25, r * 0.1, p.x, p.y, r);
-  gg.addColorStop(0, '#f7efd8'); gg.addColorStop(1, '#e4d3a8');
-  ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fillStyle = gg; ctx.fill();
+  // Blended in a wood: the tile's trees crowd up to the walls (those behind the city now, those in front at the end)
+  const th = sc * (blend?.inkedMap ? 0.19 : 0.21);
+  const woodTrees = woods ? woodsAround(p, blend!.tileR, th, c.id * 41 + 5, (x, y) => Math.hypot(x - p.x, y + th * 0.3 - p.y) > r * 1.12 + th * 0.35) : [];
+  for (const q of woodTrees) if (q.y < p.y) forestTree(ctx, q.x, q.y, th, blend!.inkedMap, px);
+  if (blend) {
+    // Blended: no cream disc; inside the walls the tile's own ground, a little trodden
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fillStyle = 'rgba(176, 146, 98, 0.28)'; ctx.fill();
+  } else {
+    // shadow on the ground
+    ctx.beginPath(); ctx.ellipse(p.x + r * 0.12, p.y + r * 0.16, r * 1.08, r * 1.02, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(60, 40, 20, 0.18)'; ctx.fill();
+    // the ground inside the walls
+    const gg = ctx.createRadialGradient(p.x - r * 0.2, p.y - r * 0.25, r * 0.1, p.x, p.y, r);
+    gg.addColorStop(0, '#f7efd8'); gg.addColorStop(1, '#e4d3a8');
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fillStyle = gg; ctx.fill();
+  }
   // the wall: a stone band with ink edges, and a thin ring of the realm's colour inside it
   ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.93, 0, Math.PI * 2);
   ctx.strokeStyle = INK; ctx.lineWidth = r * 0.17; ctx.stroke();
@@ -378,7 +448,17 @@ export function drawClassicCity(ctx: CanvasRenderingContext2D, p: Point, sc: num
   const spots: Point[] = [];
   for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + rng.next() * 0.8, d = r * (0.2 + rng.next() * 0.28); spots.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d * 0.85 + r * 0.14 }); }
   spots.sort((a, b) => a.y - b.y);
-  spots.forEach((q, i) => { const w = r * (0.24 + (i % 3) * 0.03); cottage(ctx, q.x, q.y, w, w * 0.62, i % 2 ? mix(color, '#2a1d12', 0.15) : color, px, i % 3 === 1); });
+  const inner: { y: number; draw: () => void }[] = spots.map((q, i) => ({ y: q.y, draw: () => { const w = r * (0.24 + (i % 3) * 0.03); cottage(ctx, q.x, q.y, w, w * 0.62, i % 2 ? mix(color, '#2a1d12', 0.15) : color, px, i % 3 === 1); } }));
+  if (woods) {
+    // a couple of trees left standing between the cottages
+    const th2 = th * 0.8;
+    for (let k = 0; k < 14 && inner.length < spots.length + 2; k++) {
+      const a = rng.next() * Math.PI * 2, d = r * (0.25 + rng.next() * 0.4), x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d * 0.85;
+      if (spots.some(q => Math.hypot(x - q.x, (y - q.y) * 1.4) < r * 0.3) || Math.hypot(x - p.x, y - p.y) > r * 0.65) continue;
+      inner.push({ y: y + th2 * 0.95, draw: () => forestTree(ctx, x, y, th2, blend!.inkedMap, px) });
+    }
+  }
+  inner.sort((a, b) => a.y - b.y).forEach(it => it.draw());
   if (c.capital) {
     // the realm's banner over the city
     const fx = p.x, top = p.y - r * 1.3;
@@ -390,6 +470,7 @@ export function drawClassicCity(ctx: CanvasRenderingContext2D, p: Point, sc: num
     ctx.bezierCurveTo(fx + r * 0.32, top + r * 0.35, fx + r * 0.18, top + r * 0.19, fx, top + r * 0.28); ctx.closePath();
     ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 1 * px; ctx.stroke();
   }
+  for (const q of woodTrees) if (q.y >= p.y) forestTree(ctx, q.x, q.y, th, blend!.inkedMap, px);
   ctx.restore();
   return r;
 }
