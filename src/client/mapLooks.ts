@@ -4,7 +4,7 @@
 import { seeded } from './ink';
 
 export type MapLookChoice = 'off' | 'on' | 'random';
-export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode' | 'unitWear' | 'livingBorders' | 'cityLights' | 'inkSplatter' | 'spellFx';
+export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'mapLegend' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode' | 'unitWear' | 'livingBorders' | 'cityLights' | 'inkSplatter' | 'spellFx';
 
 export interface MapLookDef {
   id: MapLookId;
@@ -31,7 +31,7 @@ export const MAP_LOOKS: MapLookDef[] = [
     help: 'Small drawings for altars, stone and farms instead of flat icons. Only the look changes.',
     now: {
       off: 'Altars, stone, Food and farms are flat marks on pale discs.',
-      on: 'Altars are drawn as small stone altars with a leaf, a skull or a cross over them, stone as a cairn of blocks, Food as a sheaf of wheat on a strip of field and farms as ploughed furrows, all in ink with a light wash.',
+      on: 'Altars are drawn as small stone altars with a leaf, a skull or a cross over them, stone as cracked boulders, Food as a sheaf of wheat on a strip of field (fish in water) and farms as ploughed furrows, all in ink with a light wash.',
       random: 'Off or On, decided by the match seed.',
     },
   },
@@ -41,6 +41,15 @@ export const MAP_LOOKS: MapLookDef[] = [
     now: {
       off: 'The map has no border.',
       on: 'A ruled border with corner pieces runs around the world, a compass rose sits in one corner, a cartouche gives the map\'s name and the turn, and sea serpents coil in open water you have seen.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'mapLegend', title: 'Map legend', salt: 0x1e6d,
+    help: 'A parchment key to the map\'s terrain and resource marks. Only the look changes.',
+    now: {
+      off: 'No legend: the marks are explained only in tooltips, as before.',
+      on: 'A parchment legend beside the map (or under it, whichever leaves the map bigger) shows each terrain and each mark this match has, such as Food, Food in water, stone, the altars and the resources you have found, drawn in the map\'s own style with its name. It sits outside the tiles, so it never covers one, and the camera leaves room for it.',
       random: 'Off or On, decided by the match seed.',
     },
   },

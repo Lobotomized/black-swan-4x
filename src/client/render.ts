@@ -23,6 +23,7 @@ import { drawPencilTrace, QUILL_CURSOR } from './quill';
 import { atlasAmount, buildAtlas, drawPencilDetail, sketchAmount } from './zoomDetail';
 import { drawBorder, drawCartouche, drawRose, drawSerpents, frameSites, FRAME_BOTTOM, type FrameSites } from './mapFrame';
 import { drawInkedFarm, drawInkedFood, drawInkedMapResource } from './inkedPieces';
+import { drawLegend, legendEntries, legendRoom, legendSides, legendSites, type LegendSide, type LegendSites } from './mapLegend';
 import { ambientLook, ambientSites, drawAmbient, type AmbientSites, type AmbientStyle } from './ambient';
 import {
   blendTerrain, dayLight, drawRipples, drawSchoolMarks, drawScars, drawWeather, drawWornRoads, inkCoasts, offLooks, reflectionWaters, remember,
@@ -111,6 +112,8 @@ export class MapRenderer {
   ambientStyle: AmbientStyle = 'off';
   private ambientCache?: { key: string; sites: AmbientSites };
   private frameCache?: { key: string; sites: FrameSites };
+  private legendCache?: { key: string; sites: LegendSites };
+  private legendSide: LegendSide = 'right';
   private atlasLayer: HTMLCanvasElement | null = null;
   private atlasKey = '';
   private traced: { tile: number; since: number } | null = null;
@@ -373,8 +376,18 @@ export class MapRenderer {
     // Minimap: the map is fitted beside it (a computer) or below it (a phone), so it never sits over a tile
     const room = v ? minimapRoom(v.seed, w, h) : { left: 0, top: 0 };
     const fw = w - room.left, fh = h - room.top;
-    const scale = Math.min(fw / (b.w + 1), fh / (b.h + 1 + below));
-    this.cam = { scale, x: -(fw / scale - b.w) / 2 - room.left / scale, y: -(fh / scale - b.h - below) / 2 - room.top / scale };
+    // Map legend: beside the map or under it, whichever leaves the map bigger
+    let extra = { right: 0, below: 0 };
+    if (v && mapLookOn('mapLegend', v.seed)) {
+      let best = -1;
+      for (const side of legendSides(this.grid)) {
+        const r = legendRoom(this.grid, v, side);
+        const sc = Math.min(fw / (b.w + 1 + r.right), fh / (b.h + 1 + below + r.below));
+        if (sc > best) { best = sc; extra = r; this.legendSide = side; }
+      }
+    }
+    const scale = Math.min(fw / (b.w + 1 + extra.right), fh / (b.h + 1 + below + extra.below));
+    this.cam = { scale, x: -(fw / scale - b.w - extra.right) / 2 - room.left / scale, y: -(fh / scale - b.h - below - extra.below) / 2 - room.top / scale };
   }
 
   toWorld(sx: number, sy: number): Point { return { x: sx / this.cam.scale + this.cam.x, y: sy / this.cam.scale + this.cam.y }; }
@@ -724,6 +737,12 @@ export class MapRenderer {
       if (this.frameCache?.key !== key) this.frameCache = { key, sites: frameSites(g, v) };
       const f = this.frameCache.sites;
       drawBorder(ctx, f, px); drawSerpents(ctx, f, v); drawRose(ctx, f, px); drawCartouche(ctx, f, v.turn, px);
+    }
+    // Map legend: the key to the terrain and resource marks, outside the tiles
+    if (mapLookOn('mapLegend', v.seed)) {
+      const key = this.legendSide + '|' + (mapLookOn('mapFrame', v.seed) ? 1 : 0) + '|' + legendEntries(v).map(e => e.label).join(',');
+      if (this.legendCache?.key !== key) this.legendCache = { key, sites: legendSites(g, v, this.legendSide, mapLookOn('mapFrame', v.seed) ? FRAME_BOTTOM : 0) };
+      drawLegend(ctx, this.legendCache.sites, px, mapLook(this.mapStyle, v.seed) === 'inked', mapLookOn('inkedPieces', v.seed));
     }
     const hl = this.highlightCity();
     if (hl !== null) {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAP_LOOK_IDS, MAP_LOOKS, mapLookOn } from '../src/client/mapLooks';
-import { frameSites, mapName } from '../src/client/mapFrame';
+import { frameSites, FRAME_BOTTOM, mapName } from '../src/client/mapFrame';
+import { legendEntries, legendSides, legendSites } from '../src/client/mapLegend';
 import { SCHOOL_RING, TOKEN_FIGURES, tokenFigureId, unitToken } from '../src/client/tokens';
 import { atlasAmount, sketchAmount } from '../src/client/zoomDetail';
 import { Grid, GRID_SHAPES } from '../src/core/grid';
@@ -67,6 +68,28 @@ describe('Map pieces and frame looks', () => {
     }
     expect(mapName(3)).toBe(mapName(3));
     expect(new Set(Array.from({ length: 20 }, (_, i) => mapName(i))).size).toBeGreaterThan(10);
+  });
+
+  it('the legend sits outside every tile, clear of the rose and cartouche, and lists what the match has', () => {
+    for (const shape of GRID_SHAPES) {
+      for (const mechanics of [{}, { food: true, schoolTrees: true, openTree: true, science: true }, { twoWorlds: true }]) {
+        const s = createGame({ seed: 12, shape, players: [{ isAI: false }, { isAI: true }], mechanics });
+        const v = viewFor(s, 0), g = new Grid(v.grid), f = frameSites(g, v);
+        const tiles = Array.from({ length: g.size }, (_, i) => g.polygon(i)).flat();
+        for (const side of legendSides(g)) {
+          for (const bottom of [0, FRAME_BOTTOM]) {
+            const L = legendSites(g, v, side, bottom);
+            for (const p of tiles) expect(p.x > L.x && p.x < L.x + L.w && p.y > L.y && p.y < L.y + L.h, `${shape} ${side}`).toBe(false);
+            if (bottom) for (const piece of [{ x: f.rose.at.x, y: f.rose.at.y + f.rose.r }, { x: f.cartouche.at.x, y: f.cartouche.at.y + f.cartouche.h / 2 }])
+              expect(side === 'right' ? L.x > f.box.x1 : L.y > piece.y, `${shape} ${side}`).toBe(true);
+          }
+        }
+        if (g.planes > 1) expect(legendSides(g)).toEqual(['below']);
+        const labels = legendEntries(v).map(e => e.label);
+        expect(labels.slice(0, 6)).toEqual(['Plains', 'Forest', 'Hills', 'Mountains', 'Desert', 'Water']);
+        expect(labels.includes('Food (in water)')).toBe(!!v.mechanics.food);
+      }
+    }
   });
 
   it('zoom detail: atlas only zoomed out, pencil only zoomed in, never both', () => {
