@@ -49,11 +49,13 @@ function mix(c: string, to: string, t: number): string {
   const n = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
   return '#' + [0, 1, 2].map(i => Math.round(n(c, i) + (n(to, i) - n(c, i)) * t).toString(16).padStart(2, '0')).join('');
 }
+/** '#rrggbb' at an alpha, as rgba(). */
+const rgba = (c: string, a: number) => (/^#[0-9a-f]{6}$/i.test(c) ? `rgba(${parseInt(c.slice(1, 3), 16)}, ${parseInt(c.slice(3, 5), 16)}, ${parseInt(c.slice(5, 7), 16)}, ${a})` : c);
 const WALL = '#f2e8cc', WALL_SHADE = '#d9c8a0', STONE = '#ddcca2';
 
 /** Blended cities: the tile the city stands on, so the town is drawn into its terrain instead of on a cream plot. */
 export interface Blend { terrain: string; /** the tile's inner radius, in the same units as the town */ tileR: number; /** Inked map style (hatched trees) or Classic */ inkedMap: boolean }
-type Spot = { x: number; y: number; r: number };
+type Spot = { x: number; y: number; r: number; h: number };
 
 /** A forest tree as the map draws it, so the town's trees match the woods around it. */
 function forestTree(ctx: CanvasRenderingContext2D, x: number, y: number, h: number, inked: boolean, px: number) {
@@ -141,7 +143,8 @@ function tree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, px
 export function drawInkedTown(ctx: CanvasRenderingContext2D, p: Point, sc: number, px: number, c: PlayerView['cities'][number], color: string, blend?: Blend): number {
   const plan = townPlan(c.buildings.length, c.capital, c.id);
   const woods = blend?.terrain === 'forest';
-  const spread = woods ? 1.3 : 1; // in a wood the houses stand apart, with trees between them
+  const spread = woods ? 1.3 : 1;
+  const big = blend ? 1.35 : 1; // blended houses are drawn larger, so the town stands out from the trees // in a wood the houses stand apart, with trees between them
   const R = plan.radius * sc * spread;
   const rng = seeded(c.id * 977 + 3);
   const ry = 0.8; // the town is seen a little from above: its circle is squashed
@@ -173,9 +176,14 @@ export function drawInkedTown(ctx: CanvasRenderingContext2D, p: Point, sc: numbe
   }
   if (blend) {
     // Blended: no plot of its own, only a little trodden earth round the square; the tile shows through
-    const tg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R * 0.75);
-    tg.addColorStop(0, 'rgba(176, 146, 98, 0.30)'); tg.addColorStop(1, 'rgba(176, 146, 98, 0)');
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, R * 0.75, R * 0.75 * ry, 0, 0, Math.PI * 2); ctx.fillStyle = tg; ctx.fill();
+    // a clearing of trodden earth (the tile still shows through), ringed by a loose brush line in the realm's colour, so the town reads at a glance
+    const cl: Point[] = [];
+    for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, rr = R * (1.12 + (rng.next() - 0.5) * 0.12); cl.push({ x: p.x + Math.cos(a) * rr, y: p.y + Math.sin(a) * rr * ry }); }
+    roughPolygon(ctx, cl, rng, R * 0.06);
+    const tg = ctx.createRadialGradient(p.x, p.y, R * 0.1, p.x, p.y, R * 1.15);
+    tg.addColorStop(0, 'rgba(214, 186, 132, 0.55)'); tg.addColorStop(0.75, 'rgba(206, 176, 120, 0.45)'); tg.addColorStop(1, 'rgba(196, 164, 108, 0.25)');
+    ctx.fillStyle = tg; ctx.fill();
+    ctx.strokeStyle = color; ctx.globalAlpha = 0.75; ctx.lineWidth = R * 0.045; ctx.stroke(); ctx.globalAlpha = 1;
   } else {
     // the town's ground: a pale plot with a soft sepia rim
     const ground: Point[] = [];
@@ -237,12 +245,12 @@ export function drawInkedTown(ctx: CanvasRenderingContext2D, p: Point, sc: numbe
   }
   // Blended in a wood: the tile's trees stand round and between the houses (outside the wall, behind it first)
   const th = sc * (blend?.inkedMap ? 0.19 : 0.21);
-  const homes: Spot[] = plan.houses.map(hs => ({ x: p.x + hs.x * sc * spread, y: p.y + hs.y * sc * spread, r: hs.w * sc }));
+  const homes: Spot[] = plan.houses.map(hs => ({ x: p.x + hs.x * sc * spread, y: p.y + hs.y * sc * spread, r: hs.w * sc * big, h: hs.h * sc * big }));
   const gx2 = Math.cos(plan.gate), gy2 = Math.sin(plan.gate);
   const ringD = (x: number, y: number) => Math.hypot(x - p.x, (y - p.y) / ry);
   const woodTrees = woods ? woodsAround(p, blend!.tileR, th, c.id * 41 + 5, (x, y) => {
     if (ringD(x, y) < Rs * (c.capital ? 0.75 : plan.spire ? 0.55 : 0.25)) return false; // the square and its church or keep
-    if (homes.some(h => Math.hypot(x - h.x, (y - h.y) * 1.3) < h.r * 0.75 + th * 0.55)) return false;
+    if (homes.some(h => Math.abs(x - h.x) < h.r * 0.8 + th * 0.62 && y - th * 0.95 < h.y + h.h * 0.3 && y + th * 0.95 > h.y - h.h * 2.3)) return false;
     if (plan.tier >= 2 && Math.abs(ringD(x, y) - R * 1.04) < th * 0.75) return false; // the wall
     for (let k = 0.3; k <= 1.8; k += 0.15) if (Math.hypot(x - (p.x + gx2 * R * k), y - (p.y + gy2 * R * k * ry)) < th * 0.8) return false; // the road
     return true;
@@ -287,7 +295,7 @@ export function drawInkedTown(ctx: CanvasRenderingContext2D, p: Point, sc: numbe
   // houses, the landmark and any trees inside the town, back rows first
   const items: { y: number; draw: () => void }[] = [{ y: p.y + 0.02 * sc, draw: landmark }];
   for (const hs of plan.houses) {
-    const x = p.x + hs.x * sc * spread, y = p.y + hs.y * sc * spread, w = hs.w * sc, h = hs.h * sc;
+    const x = p.x + hs.x * sc * spread, y = p.y + hs.y * sc * spread, w = hs.w * sc * big, h = hs.h * sc * big;
     items.push({ y, draw: () => (hs.tower ? roundTower(ctx, x, y, w * 0.34, h * 1.5, roofs(hs.shade), px) : cottage(ctx, x, y, w, h, roofs(hs.shade), px, hs.chimney)) });
   }
   for (const q of woodTrees) if (!outside(q)) items.push({ y: q.y + th * 0.95, draw: () => forestTree(ctx, q.x, q.y, th, blend!.inkedMap, px) });
@@ -406,11 +414,12 @@ export function drawClassicCity(ctx: CanvasRenderingContext2D, p: Point, sc: num
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   // Blended in a wood: the tile's trees crowd up to the walls (those behind the city now, those in front at the end)
   const th = sc * (blend?.inkedMap ? 0.19 : 0.21);
-  const woodTrees = woods ? woodsAround(p, blend!.tileR, th, c.id * 41 + 5, (x, y) => Math.hypot(x - p.x, y + th * 0.3 - p.y) > r * 1.12 + th * 0.35) : [];
+  const woodTrees = woods ? woodsAround(p, blend!.tileR, th, c.id * 41 + 5, (x, y) => Math.hypot(x - p.x, y + th * 0.3 - p.y) > r * 1.2 + th * 0.7) : [];
   for (const q of woodTrees) if (q.y < p.y) forestTree(ctx, q.x, q.y, th, blend!.inkedMap, px);
   if (blend) {
     // Blended: no cream disc; inside the walls the tile's own ground, a little trodden
-    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fillStyle = 'rgba(176, 146, 98, 0.28)'; ctx.fill();
+    ctx.beginPath(); ctx.ellipse(p.x + r * 0.12, p.y + r * 0.16, r * 1.08, r * 1.02, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(60, 40, 20, 0.16)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fillStyle = 'rgba(206, 176, 120, 0.5)'; ctx.fill();
   } else {
     // shadow on the ground
     ctx.beginPath(); ctx.ellipse(p.x + r * 0.12, p.y + r * 0.16, r * 1.08, r * 1.02, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(60, 40, 20, 0.18)'; ctx.fill();
@@ -452,7 +461,7 @@ export function drawClassicCity(ctx: CanvasRenderingContext2D, p: Point, sc: num
   if (woods) {
     // a couple of trees left standing between the cottages
     const th2 = th * 0.8;
-    for (let k = 0; k < 14 && inner.length < spots.length + 2; k++) {
+    for (let k = 0; k < 14 && inner.length < spots.length + 1; k++) {
       const a = rng.next() * Math.PI * 2, d = r * (0.25 + rng.next() * 0.4), x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d * 0.85;
       if (spots.some(q => Math.hypot(x - q.x, (y - q.y) * 1.4) < r * 0.3) || Math.hypot(x - p.x, y - p.y) > r * 0.65) continue;
       inner.push({ y: y + th2 * 0.95, draw: () => forestTree(ctx, x, y, th2, blend!.inkedMap, px) });
