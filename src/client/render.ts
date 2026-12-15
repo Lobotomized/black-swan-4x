@@ -1,5 +1,6 @@
 // Map renderer: a cached terrain layer plus per-frame overlays (borders, cities, units, orders).
 import { Grid, type Point } from '../core/grid';
+import { mistOn } from './mist';
 import type { PlayerView, ViewUnit } from '../core/view';
 import type { MapResourceId } from '../core/mech/mapResources';
 import {
@@ -65,6 +66,7 @@ export class MapRenderer {
   private territoryKey = '';
   private readonly LAYER_SCALE = 44; // px per grid unit in cached layer
   private paper: HTMLCanvasElement | null = null;
+  private paperMist = false;
   private anims = new Map<number, Anim>();
   private ghosts: Ghost[] = [];
   private floats: FloatText[] = [];
@@ -151,7 +153,8 @@ export class MapRenderer {
     const r = this.canvas.getBoundingClientRect();
     this.canvas.width = Math.round(r.width * this.dpr);
     this.canvas.height = Math.round(r.height * this.dpr);
-    this.paper = makePaper(Math.min(2048, this.canvas.width), Math.min(2048, this.canvas.height));
+    this.paperMist = mistOn();
+    this.paper = makePaper(Math.min(2048, this.canvas.width), Math.min(2048, this.canvas.height), this.paperMist);
   }
 
   setView(v: PlayerView, animate: boolean, freshSession = false) {
@@ -458,7 +461,7 @@ export class MapRenderer {
   private buildTerrainLayer() {
     const v = this.view!, g = this.grid!;
     const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',') + '|' + v.foodDeposits.map(f => (f ? (f <= 5 ? 1 : 2) : 0)).join('') + '|' + (v.mapResources?.map(r => `${r.id}:${r.tiles.join(',')}`).join(';') ?? '') + '|' + this.fogStyle + '|' + this.mapStyle + (this.looks('blend', v) ? '|blend' : '') + (mapLookOn('inkedPieces', v.seed) ? '|pieces' : '')
-      + (placementLook(this.cityPlacement, v.seed) ? '|towns:' + v.cities.map(c => c.tile).join(',') : '');
+      + (placementLook(this.cityPlacement, v.seed) ? '|towns:' + v.cities.map(c => c.tile).join(',') : '') + (mistOn() ? '|mist' : '');
     if (key === this.layerKey && this.terrainLayer) return;
     this.layerKey = key;
     const b = g.bounds();
@@ -686,6 +689,7 @@ export class MapRenderer {
     const ctx = this.ctx;
     const W = this.canvas.width, H = this.canvas.height;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (this.paper && this.paperMist !== mistOn()) { this.paperMist = mistOn(); this.paper = makePaper(this.paper.width, this.paper.height, this.paperMist); }
     if (this.paper) ctx.drawImage(this.paper, 0, 0, W, H); else { ctx.fillStyle = '#eadcb8'; ctx.fillRect(0, 0, W, H); }
     if (!this.view || !this.grid) return;
     this.buildTerrainLayer();
