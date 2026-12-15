@@ -2,7 +2,8 @@
 // Granary, Pier, Kiln, Temple ...) picks the drawing; the rest of its name (Ember, Moth, Salt ...) picks the emblem on its
 // banner, the banner's colour and what its walls are built of. No two buildings in a match share a picture: a clash moves to the next emblem or colour.
 // A building whose name matches no kind (an editor-made one) gets one of the plain drawings, picked by its name.
-// A look only: nothing here changes play.
+// The buildings of the Schools (Holy, Death and Nature) get their school's style on top: its emblems, colours and walls,
+// and a layer (ivy and grass; cracks, bones and a crow; a halo of rays and gilt). A look only: nothing here changes play.
 import type { PlayerView } from '../core/view';
 
 type Base = keyof typeof BASES;
@@ -92,6 +93,62 @@ const BODIES = ['#efe0bd', '#d5d0c4', '#e2bfa0', '#d9bd85'] as const;
 
 const words = (s: string) => s.toLowerCase().replace(/^the\s+/, '').trim();
 function hash(s: string) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h; }
+// ---------------------------------------------------------------- styles: the Schools of Holy, Death and Nature
+/** A style dresses the generated picture for a school: its own emblems, banner colours and walls, and a layer drawn over it. */
+type StyleId = 'nature' | 'death' | 'holy';
+interface Style { emblems: string[]; tints: string[]; bodies: string[]; over: string; under?: string }
+const STYLES: Record<StyleId, Style> = {
+  // Nature: timber and moss, a leaf or a moon on a green banner, ivy over the walls and grass at its foot
+  nature: {
+    emblems: [
+      'M-2.4 2.4 C-2.6 -1.4 0 -2.8 2.6 -2.6 C2.6 0.2 1 2.6 -2.4 2.4 Z', // leaf
+      'M1.2 -2.4 A2.6 2.6 0 1 0 1.2 2.4 A2 2 0 1 1 1.2 -2.4 Z', // moon
+      'M0 -2.6 C1.6 -2.6 2.4 -1.4 2.2 0 H-2.2 C-2.4 -1.4 -1.6 -2.6 0 -2.6 Z M-1.6 0.2 H1.6 C1.6 1.8 0.8 2.8 0 2.8 C-0.8 2.8 -1.6 1.8 -1.6 0.2 Z', // acorn
+      'M0 2.8 V-0.4 M0 -0.4 C-2.6 -0.2 -2.8 -2.6 -1 -2.8 C-0.2 -2.8 0 -1.6 0 -0.4 C0 -1.6 0.2 -2.8 1 -2.8 C2.8 -2.6 2.6 -0.2 0 -0.4 Z', // sprout
+    ],
+    tints: ['#3e5a2a', '#55702e', '#2f4a3a', '#6b7a2e'], bodies: ['#d9bd85', '#cdb98a', '#c9c29a'],
+    over: '<path class="st-vine" d="M2.5 29 C4 25 2 22 4 18 C5.5 15 4 12 6 10 M29.5 29 C28 26 30 23 28.5 20"/><path class="st-leaf" d="M4 18 c-2.4 -0.4 -2.6 -2.4 -0.6 -2.8 c0.8 1 1 2 0.6 2.8 Z M5.6 12.4 c2.2 -1 3.6 0.4 2.2 1.8 c-1 -0.2 -1.8 -0.8 -2.2 -1.8 Z M3 24 c2.2 -0.6 3.2 1 1.6 2 c-0.8 -0.4 -1.4 -1 -1.6 -2 Z M28.6 21 c2.2 -0.8 3.2 0.8 1.6 2 c-0.8 -0.4 -1.4 -1.2 -1.6 -2 Z"/><path class="st-grass" d="M8 29.5 l1 -3 M9.5 29.5 l-0.5 -2.4 M22 29.5 l1 -2.8 M23.6 29.5 l-0.4 -2.2 M15 29.5 l0.6 -1.8"/>',
+  },
+  // Death: grey stone gone dark, a skull or a bone on a black banner, cracks, crossed bones at its foot and a crow
+  death: {
+    emblems: [
+      'M0 -2.8 C-2 -2.8 -2.6 -1.4 -2.4 0 C-2.2 0.8 -1.6 1 -1.4 1.6 V2.6 H1.4 V1.6 C1.6 1 2.2 0.8 2.4 0 C2.6 -1.4 2 -2.8 0 -2.8 Z M-1.4 -0.8 A0.7 0.7 0 1 0 -1.39 -0.8 Z M1.4 -0.8 A0.7 0.7 0 1 0 1.41 -0.8 Z', // skull
+      'M-1.6 -0.6 H1.6 A1 1 0 1 1 1.6 0.6 H-1.6 A1 1 0 1 1 -1.6 -0.6 Z', // bone
+      'M-0.35 -2.8 H0.35 V2.8 H-0.35 Z M-1.8 -1.2 H1.8 V-0.5 H-1.8 Z', // grave cross
+      'M0 -2.6 A2.6 2.6 0 1 1 -0.01 -2.6 Z M0 -1.2 A1.2 1.2 0 1 0 0.01 -1.2 Z', // hollow ring
+    ],
+    tints: ['#1c1814', '#3a2a3a', '#4a1e1a', '#2e3a36'], bodies: ['#bdb4a4', '#c4b9a6', '#b2ab9c'],
+    over: '<path class="st-crack" d="M10 16 l2 3 l-1 2.5 l2 2.5 M22 20 l-1.6 2 l1 2"/><path class="st-bone" d="M5 28.4 L13 25.6 M5 25.6 L13 28.4"/><circle class="st-bone-end" cx="5" cy="28.4" r=".9"/><circle class="st-bone-end" cx="13" cy="25.6" r=".9"/><circle class="st-bone-end" cx="5" cy="25.6" r=".9"/><circle class="st-bone-end" cx="13" cy="28.4" r=".9"/><path class="st-crow" d="M2.5 6 c1.5 -1.6 3 -1.2 3.6 0 c0.6 -1.2 2.1 -1.6 3.6 0 c-1.4 -0.6 -2.6 0 -3.6 1.2 c-1 -1.2 -2.2 -1.8 -3.6 -1.2 Z"/>',
+  },
+  // Holy: whitewash and gold, a sun or a cross on a gold banner, a halo of rays behind it and a gilt ridge
+  holy: {
+    emblems: [
+      'M0 -1.4 A1.4 1.4 0 1 1 -0.01 -1.4 Z M-0.3 -2.8 H0.3 V-1.9 H-0.3 Z M-0.3 1.9 H0.3 V2.8 H-0.3 Z M-2.8 -0.3 V0.3 H-1.9 V-0.3 Z M1.9 -0.3 V0.3 H2.8 V-0.3 Z', // sun
+      'M-0.7 -2.6 H0.7 V-0.7 H2.6 V0.7 H0.7 V2.6 H-0.7 V0.7 H-2.6 V-0.7 H-0.7 Z', // cross
+      'M0 -2.6 L0.8 -0.8 L2.6 -0.6 L1.2 0.6 L1.6 2.5 L0 1.5 L-1.6 2.5 L-1.2 0.6 L-2.6 -0.6 L-0.8 -0.8 Z', // star
+      'M0 -2.8 C1.4 -1.4 1.4 1.4 0 2.8 C-1.4 1.4 -1.4 -1.4 0 -2.8 Z M-2.6 0 H2.6', // flame of the lamp
+    ],
+    tints: ['#9a6b14', '#b08428', '#7a5a14', '#a07a2a'], bodies: ['#f4ead6', '#efe4cc', '#f6efe0'],
+    under: `<g class="st-halo">${Array.from({ length: 13 }, (_, i) => { const a = Math.PI + (i / 12) * Math.PI; return `<path d="M${(16 + Math.cos(a) * 11).toFixed(1)} ${(15 + Math.sin(a) * 11).toFixed(1)} L${(16 + Math.cos(a) * 15.5).toFixed(1)} ${(15 + Math.sin(a) * 15.5).toFixed(1)}"/>`; }).join('')}</g>`,
+    over: '<path class="st-gilt" d="M2 29.4 H30"/><circle class="st-spark" cx="6" cy="6" r=".8"/><circle class="st-spark" cx="9" cy="2.5" r=".6"/>',
+  },
+};
+/** The school a building belongs to in the Holy, Death and Nature mode (its own buildings), or by the words in its name. */
+const SCHOOL_OF: Record<string, StyleId> = {
+  hdnSchoolNature: 'nature', hdnLivingWall: 'nature', hdnMoonwell: 'nature', hdnFarm: 'nature',
+  hdnSchoolDeath: 'death', hdnBoneFactory: 'death', hdnBoneFortress: 'death',
+  hdnSchoolHoly: 'holy', hdnTemple: 'holy', hdnChurch: 'holy',
+};
+function styleOf(id: string, name: string, schools: boolean): StyleId | null {
+  if (SCHOOL_OF[id]) return SCHOOL_OF[id];
+  if (!schools) return null;
+  const n = words(name);
+  if (/\b(nature|living|grove|moon\w*|willow|briar|bramble|thorn|farm|orchard)\b/.test(n)) return 'nature';
+  if (/\b(death|bone|marrow|necro\w*|grave|tomb\w*|crypt|ashen|cinder)\b/.test(n)) return 'death';
+  if (/\b(holy|temple|church|chapel|shrine|cathedral|dawn|cloister|sun)\b/.test(n)) return 'holy';
+  return null;
+}
+
 /** Which drawing a building's name asks for: the longest kind its name ends with, else one it names anywhere, else a plain one. */
 export function baseOf(name: string): Base {
   const n = words(name);
@@ -102,7 +159,7 @@ export function baseOf(name: string): Base {
   return PLAIN[hash(n) % PLAIN.length];
 }
 
-interface Look { base: Base; emblem: number; tint: number; body: number }
+interface Look { base: Base; emblem: number; tint: number; body: number; style?: StyleId }
 /** Each building of the match gets its own drawing, emblem and colour: worked out once per set of buildings. */
 const cache = new Map<string, Map<string, Look>>();
 function looksFor(v: PlayerView): Map<string, Look> {
@@ -111,7 +168,7 @@ function looksFor(v: PlayerView): Map<string, Look> {
   const hit = cache.get(key);
   if (hit) return hit;
   const out = new Map<string, Look>(), used = new Set<string>();
-  const combos = EMBLEMS.length * TINTS.length * BODIES.length;
+  const schools = !!v.mechanics?.schoolTrees;
   // buildings of the same name share a picture; different names never do
   const byName = new Map<string, Look>();
   for (const id of ids) {
@@ -119,10 +176,14 @@ function looksFor(v: PlayerView): Map<string, Look> {
     const same = byName.get(words(name));
     if (same) { out.set(id, same); continue; }
     const base: Base = b?.natural ? 'nature' : baseOf(name);
-    let k = hash(words(name).replace(/\s*\S+$/, '') || name) % combos;
-    for (let i = 0; i < combos && used.has(`${base}:${k}`); i++) k = (k + 7) % combos;
-    used.add(`${base}:${k}`);
-    const look = { base, emblem: k % EMBLEMS.length, tint: Math.floor(k / EMBLEMS.length) % TINTS.length, body: Math.floor(k / (EMBLEMS.length * TINTS.length)) % BODIES.length };
+    // a school's building is generated the same way, from its school's own emblems, colours and walls
+    const style = b?.natural ? null : styleOf(id, name, schools);
+    const st = style ? STYLES[style] : null;
+    const ne = st ? st.emblems.length : EMBLEMS.length, nt = st ? st.tints.length : TINTS.length, nb = st ? st.bodies.length : BODIES.length, all = ne * nt * nb;
+    let k = hash(words(name).replace(/\s*\S+$/, '') || name) % all;
+    for (let i = 0; i < all && used.has(`${style ?? ''}:${base}:${k}`); i++) k = (k + 7) % all;
+    used.add(`${style ?? ''}:${base}:${k}`);
+    const look: Look = { base, emblem: k % ne, tint: Math.floor(k / ne) % nt, body: Math.floor(k / (ne * nt)) % nb, ...(style ? { style } : {}) };
     out.set(id, look); byName.set(words(name), look);
   }
   if (cache.size > 8) cache.clear();
@@ -133,9 +194,10 @@ function looksFor(v: PlayerView): Map<string, Look> {
 /** A building's own picture (32 × 32): its drawing, a banner with its emblem and colour, and a gold star for a wonder. */
 export function buildingPicture(v: PlayerView, id: string): string {
   const b = v.buildings[id];
-  const look = looksFor(v).get(id) ?? { base: baseOf(b?.name ?? id), emblem: 0, tint: 0, body: 0 };
-  const tint = TINTS[look.tint];
-  const banner = `<g transform="translate(26.5 4.5)"><path class="bp-banner" d="M-3.6 -4 H3.6 V3.2 L0 5.4 L-3.6 3.2 Z" fill="${tint}"/><path class="bp-emblem" d="${EMBLEMS[look.emblem]}" transform="scale(.95)"/></g>`;
+  const look = looksFor(v).get(id) ?? { base: baseOf(b?.name ?? id), emblem: 0, tint: 0, body: 0 } as Look;
+  const st = look.style ? STYLES[look.style] : null;
+  const tint = st ? st.tints[look.tint] : TINTS[look.tint], body = st ? st.bodies[look.body] : BODIES[look.body];
+  const banner = `<g transform="translate(26.5 4.5)"><path class="bp-banner" d="M-3.6 -4 H3.6 V3.2 L0 5.4 L-3.6 3.2 Z" fill="${tint}"/><path class="bp-emblem" d="${st ? st.emblems[look.emblem] : EMBLEMS[look.emblem]}" transform="scale(.95)"/></g>`;
   const star = b?.wonder ? '<path class="bp-star" d="M5 0.5 L6.1 3 L8.8 3.2 L6.7 4.9 L7.4 7.5 L5 6.1 L2.6 7.5 L3.3 4.9 L1.2 3.2 L3.9 3 Z"/>' : '';
-  return `<svg class="build-icon building-art bp-${look.base}" viewBox="-1 -2 34 34" style="--bp-tint:${tint};--bp-body:${BODIES[look.body]}" aria-hidden="true">${BASES[look.base]}<path class="bp-ground" d="M0 29.5 H32"/>${banner}${star}</svg>`;
+  return `<svg class="build-icon building-art bp-${look.base}${look.style ? ` st-${look.style}` : ''}" viewBox="-1 -2 34 34" style="--bp-tint:${tint};--bp-body:${body}" aria-hidden="true">${st?.under ?? ''}${BASES[look.base]}<path class="bp-ground" d="M0 29.5 H32"/>${st?.over ?? ''}${banner}${star}</svg>`;
 }

@@ -945,3 +945,14 @@ body.photo-mode #found-note, body.photo-mode .map-tip, body.photo-mode .minimap,
 .building-art .bp-emblem { fill: #fbf1da; fill-rule: evenodd; }
 .building-art .bp-star { fill: #d6a93a; stroke: var(--ink); stroke-width: .6; }
 .cs-card .building-art { width: 40px; height: 40px; }
+/* the Schools' styles over a building's picture: Nature (ivy, grass), Death (cracks, bones, a crow), Holy (a halo, gilt) */
+.building-art .st-vine { fill: none; stroke: #3e5a2a; stroke-width: 1.1; stroke-linecap: round; }
+.building-art .st-leaf { fill: #6f8a35; stroke: #2a3a1a; stroke-width: .4; }
+.building-art .st-grass { stroke: #4f6a2a; stroke-width: .9; stroke-linecap: round; }
+.building-art .st-crack { fill: none; stroke: #3a2e26; stroke-width: .7; stroke-linejoin: round; }
+.building-art .st-bone { stroke: #efe8d4; stroke-width: 1.6; stroke-linecap: round; }
+.building-art .st-bone-end { fill: #efe8d4; stroke: #2a1d12; stroke-width: .4; }
+.building-art .st-crow { fill: #1c1814; }
+.building-art .st-halo path { stroke: #c9962a; stroke-width: 1.1; stroke-linecap: round; opacity: .85; }
+.building-art .st-gilt { stroke: #c9962a; stroke-width: 1.4; }
+.building-art .st-spark { fill: #e0b445; }
