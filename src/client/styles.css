@@ -933,3 +933,15 @@ body.photo-mode #found-note, body.photo-mode .map-tip, body.photo-mode .minimap,
 .photo-bar { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; background: var(--paper-light); border: 1.5px solid var(--ink); box-shadow: 2px 3px 0 rgba(42,29,18,.3); white-space: nowrap; }
 .photo-hint { font-style: italic; color: var(--sepia); font-size: 13px; }
 @media (max-width: 760px) { .photo-hint { display: none; } }
+/* City sheet: every building's own picture (src/client/buildingArt.ts) */
+.building-art .f { fill: var(--bp-body, #efe0bd); stroke: var(--ink); stroke-width: 1.1; stroke-linejoin: round; }
+.building-art .l { fill: none; stroke: var(--ink); stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+.building-art .h { fill: none; stroke: var(--sepia); stroke-width: .75; stroke-linecap: round; }
+.building-art .w { fill: none; stroke: #2f5577; stroke-width: 1.1; stroke-linecap: round; }
+.building-art .g { fill: #d6a93a; stroke: var(--ink); stroke-width: .7; }
+.building-art .a { fill: var(--bp-tint); stroke: var(--ink); stroke-width: .9; stroke-linejoin: round; }
+.building-art .bp-ground { stroke: var(--sepia); stroke-width: .9; opacity: .6; }
+.building-art .bp-banner { stroke: var(--ink); stroke-width: .7; }
+.building-art .bp-emblem { fill: #fbf1da; fill-rule: evenodd; }
+.building-art .bp-star { fill: #d6a93a; stroke: var(--ink); stroke-width: .6; }
+.cs-card .building-art { width: 40px; height: 40px; }
