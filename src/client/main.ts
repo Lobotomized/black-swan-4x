@@ -4,7 +4,7 @@
 // topbar.ts, screens.ts, input.ts, orders.ts, game.ts (the session).
 import { effectText, wireFaceTips } from './cards';
 import { frame, resize, startSession } from './game';
-import { clearTargetTip, depositTip, focusTile, nextIdleUnit, pointers, previewTo, showDepositTip, showRoute, up } from './input';
+import { clearTargetTip, depositTip, focusTile, nextIdleUnit, pointers, previewTo, showDepositTip, showLegendTip, showRoute, up } from './input';
 import { lastBattle } from './fieldNotes';
 import { showMenu } from './menu';
 import { closeScreen, toggleScreen } from './screens';
@@ -68,7 +68,7 @@ canvas.addEventListener('pointermove', e => {
     const r = canvas.getBoundingClientRect();
     renderer.hoverTile = e.pointerType === 'mouse' ? renderer.tileAt(e.clientX - r.left, e.clientY - r.top) : null;
     if (e.pointerType === 'mouse') { if (renderer.hoverTile !== null) previewTo(renderer.hoverTile); else showRoute(); }
-    showDepositTip(renderer.hoverTile, e.clientX, e.clientY);
+    if (renderer.hoverTile !== null || e.pointerType !== 'mouse' || !showLegendTip(e.clientX, e.clientY)) showDepositTip(renderer.hoverTile, e.clientX, e.clientY);
     return;
   }
   const cur = { x: e.clientX, y: e.clientY };

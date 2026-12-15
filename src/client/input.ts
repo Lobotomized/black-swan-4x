@@ -4,6 +4,7 @@ import { attackPreview, isWaiting, wakeUnit } from './fieldNotes';
 import { WORK_MARK, esc, foodSVG, mapResourceSVG } from './cards';
 import type { MapResourceId } from '../core/mech/mapResources';
 import { resourceSVG } from './ink';
+import { legendNote } from './mapLegend';
 import { acting, canOrder, cityShots, foeOn, found, goals, instant, moveNowAll, paths, shots, workOrder } from './orders';
 import { buyTileAt } from './panels/gold';
 import { aimAt } from './panels/spells';
@@ -151,6 +152,22 @@ function confirmTarget(tile: number, info: NonNullable<ReturnType<typeof targetI
   tileTip(tile, `${info.preview}\nTap this target again to attack.`);
   return false;
 }
+/** Map legend: over (or, on a touch screen, tapping) an entry, a tip says what it does in this match. */
+export function showLegendTip(x: number, y: number, touch = false): boolean {
+  const v = ui.view, r = canvas.getBoundingClientRect();
+  const e = v && renderer.legendAt(x - r.left, y - r.top);
+  if (!v || !e) return false;
+  const lines = legendNote(v, e);
+  depositTip.style.whiteSpace = '';
+  depositTip.innerHTML = `<b>${esc(e.label)}</b>${lines.map(l => `<br>${esc(l)}`).join('')}`;
+  depositTip.hidden = false;
+  const w = depositTip.offsetWidth, ht = depositTip.offsetHeight;
+  depositTip.style.left = `${Math.max(4, Math.min(x + 14, window.innerWidth - w - 8))}px`;
+  depositTip.style.top = `${Math.max(4, Math.min(touch ? y - ht - 16 : y + 14, window.innerHeight - ht - 8))}px`;
+  window.clearTimeout(tipTimer);
+  if (touch) tipTimer = window.setTimeout(() => { depositTip.hidden = true; }, 6000);
+  return true;
+}
 export function showDepositTip(tile: number | null, x: number, y: number) {
   const v = ui.view;
   const info = tile !== null && targetInfo(tile);
@@ -203,6 +220,7 @@ export const up = (e: PointerEvent) => {
     const t = renderer.tileAt(e.clientX - r.left, e.clientY - r.top);
     ui.lastPointer = e.pointerType;
     if (t !== null) onTap(t);
+    else showLegendTip(e.clientX, e.clientY, e.pointerType !== 'mouse');
   }
 };
 /** Quick order: every unit of yours (settlers too, but not a unit told to found a city) heads for this tile, and keeps going on the turns after. */

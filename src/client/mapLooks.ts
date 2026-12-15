@@ -49,7 +49,7 @@ export const MAP_LOOKS: MapLookDef[] = [
     help: 'A parchment key to the map\'s terrain and resource marks. Only the look changes.',
     now: {
       off: 'No legend: the marks are explained only in tooltips, as before.',
-      on: 'A parchment legend beside the map (or under it, whichever leaves the map bigger) shows each terrain and each mark this match has, such as Food, Food in water, stone, the altars and the resources you have found, drawn in the map\'s own style with its name. It sits outside the tiles, so it never covers one, and the camera leaves room for it.',
+      on: 'A parchment legend beside the map (or under it, whichever leaves the map bigger) shows each terrain and each mark this match has, such as Food, Food in water, stone, the altars and the resources you have found, drawn in the map\'s own style with its name. Hover over an entry (or tap it on a phone) to see what it does in this match. It sits outside the tiles, so it never covers one, and the camera leaves room for it.',
       random: 'Off or On, decided by the match seed.',
     },
   },

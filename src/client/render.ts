@@ -23,7 +23,7 @@ import { drawPencilTrace, QUILL_CURSOR } from './quill';
 import { atlasAmount, buildAtlas, drawPencilDetail, sketchAmount } from './zoomDetail';
 import { drawBorder, drawCartouche, drawRose, drawSerpents, frameSites, FRAME_BOTTOM, type FrameSites } from './mapFrame';
 import { drawInkedFarm, drawInkedFood, drawInkedMapResource } from './inkedPieces';
-import { drawLegend, legendEntries, legendRoom, legendSides, legendSites, type LegendSide, type LegendSites } from './mapLegend';
+import { drawLegend, legendEntries, legendEntryAt, type LegendEntry, legendRoom, legendSides, legendSites, type LegendSide, type LegendSites } from './mapLegend';
 import { ambientLook, ambientSites, drawAmbient, type AmbientSites, type AmbientStyle } from './ambient';
 import {
   blendTerrain, dayLight, drawRipples, drawSchoolMarks, drawScars, drawWeather, drawWornRoads, inkCoasts, offLooks, reflectionWaters, remember,
@@ -392,6 +392,13 @@ export class MapRenderer {
 
   toWorld(sx: number, sy: number): Point { return { x: sx / this.cam.scale + this.cam.x, y: sy / this.cam.scale + this.cam.y }; }
   toScreen(p: Point): Point { return { x: (p.x - this.cam.x) * this.cam.scale, y: (p.y - this.cam.y) * this.cam.scale }; }
+
+  /** Map legend: the entry under a point on the screen, if the legend is shown. */
+  legendAt(sx: number, sy: number): LegendEntry | null {
+    const v = this.view;
+    if (!v || !this.legendCache || !mapLookOn('mapLegend', v.seed)) return null;
+    return legendEntryAt(this.legendCache.sites, this.toWorld(sx, sy));
+  }
 
   tileAt(sx: number, sy: number): number | null {
     if (!this.grid) return null;

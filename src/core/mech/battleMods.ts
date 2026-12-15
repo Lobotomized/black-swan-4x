@@ -12,6 +12,8 @@ import type { GameState, Unit } from '../types';
 export const terrainDefenseOn = (state: GameState) => mechanicOn(state, 'terrainDefense');
 export const flankingOn = (state: GameState) => mechanicOn(state, 'flanking');
 export const fortifyingOn = (state: GameState) => mechanicOn(state, 'fortifying');
+/** Terrain defence: how much stronger a unit defending on rough ground is */
+export const ROUGH_GROUND_PCT = 0.25;
 /** Terrain defence: hills, forest and jungle (not a city: its walls are its own) */
 export function roughGround(state: GameState, t: number): boolean {
   const k = state.land?.[t];
@@ -40,7 +42,7 @@ defineMechanic({
   battle: { order: 400, mod: (state, u, ctx) => { const f = ctx.role === 'defense' ? Math.min(2, u.fortified ?? 0) : 0; return f ? { pct: 0.25 * f, why: [`fortified +${25 * f}%`] } : undefined; } },
 });
 // +25% defending on rough ground (not in a city: its walls are its own)
-defineMechanic({ id: 'terrainDefense', on: terrainDefenseOn, battle: { order: 300, mod: (state, u, ctx) => (ctx.role === 'defense' && u.domain !== 'water' && u.carriedBy === undefined && !cityAt(state, u.tile) && roughGround(state, u.tile) ? { pct: 0.25, why: ['rough ground +25%'] } : undefined) } });
+defineMechanic({ id: 'terrainDefense', on: terrainDefenseOn, battle: { order: 300, mod: (state, u, ctx) => (ctx.role === 'defense' && u.domain !== 'water' && u.carriedBy === undefined && !cityAt(state, u.tile) && roughGround(state, u.tile) ? { pct: ROUGH_GROUND_PCT, why: [`rough ground +${ROUGH_GROUND_PCT * 100}%`] } : undefined) } });
 // +10% attacking face to face for each other friendly fighter beside the target
 defineMechanic({
   id: 'flanking', on: flankingOn,

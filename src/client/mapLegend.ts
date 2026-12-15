@@ -7,6 +7,8 @@ import { TERRAINS, type Terrain } from '../core/types';
 import type { PlayerView } from '../core/view';
 import { drawFood, drawInkedGlyph, drawMapResource, drawResource, drawTerrainGlyph, INK, PAPER_LIGHT, SEPIA, seeded, TERRAIN_FILL, WATER_INK } from './ink';
 import { drawInkedFood, drawInkedMapResource } from './inkedPieces';
+import { ROUGH_GROUND_PCT } from '../core/mech/battleMods';
+import { TILE_YIELD } from '../core/mech/population';
 
 export type LegendSide = 'right' | 'below';
 export type LegendEntry =
@@ -140,4 +142,58 @@ export function drawLegend(ctx: CanvasRenderingContext2D, f: LegendSites, px: nu
     ctx.fillText(label, x + ROW * 0.98, y + 0.01);
   });
   ctx.restore();
+}
+
+/** Which entry lies under a point of the world, if any. */
+export function legendEntryAt(f: LegendSites, p: { x: number; y: number }): LegendEntry | null {
+  const x = p.x - f.x - PAD, y = p.y - f.y - PAD - HEAD;
+  if (x < 0 || y < 0 || p.x > f.x + f.w || p.y > f.y + f.h) return null;
+  const rows = Math.ceil(f.entries.length / f.cols), col = Math.floor(x / COL), row = Math.floor(y / ROW);
+  if (col >= f.cols || row >= rows) return null;
+  return f.entries[col * rows + row] ?? null;
+}
+
+const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+const wordFor = (t: Terrain) => new RegExp(`\\b${t === 'mountains' ? 'mountains?' : t === 'hills' ? 'hills?' : t === 'forest' ? 'forests?' : t === 'water' ? '(water|sea|seas|ocean)' : t}\\b`, 'i');
+
+/**
+ * What an entry does in this match, line by line, from the rules in play and the match's own content: who can
+ * cross a terrain, what a worked tile gives, how it helps a defender, and the deposits, works and unit abilities
+ * that name it; what Food, the map resources and the deposits give.
+ */
+export function legendNote(v: PlayerView, e: LegendEntry): string[] {
+  const out: string[] = [];
+  if (e.kind === 'terrain') {
+    const t = e.terrain, types = Object.values(v.unitTypes);
+    if (t === 'water') out.push(`Only ships${types.some(u => u.domain === 'amphibious') ? ' and amphibious units' : ''} can enter it${types.some(u => u.carry) ? '; land units cross it aboard a ship' : ''}.`);
+    else out.push(`Land units can enter it; ships cannot${types.some(u => u.domain === 'amphibious') ? ' (amphibious units go anywhere)' : ''}.`);
+    if (v.mechanics.population && TILE_YIELD[t]) { const [f, p] = TILE_YIELD[t]; out.push(`A citizen working it gets ${f} Food and ${p} production.`); }
+    if (v.mechanics.terrainDefense && (t === 'hills' || t === 'forest')) out.push(`A unit defending here (outside a city) is ${ROUGH_GROUND_PCT * 100}% stronger.`);
+    if (v.mechanics.districts && t === 'mountains') out.push('No districts can be built on it.');
+    const res = Object.values(v.resources).filter(r => r.terrains.includes(t)).map(r => r.name);
+    if (res.length) out.push(`Deposits found here: ${list(res)}.`);
+    const works = Object.values(v.works?.types ?? {}).filter(w => w.known && w.terrains.includes(t) && w.kind !== 'road').map(w => w.name);
+    if (works.length) out.push(`Can be worked with: ${list(works)}.`);
+    const re = wordFor(t);
+    const abil = types.filter(u => u.known).flatMap(u => u.effects.filter(x => re.test(x)).map(x => `${u.name}: ${x}`));
+    if (abil.length) out.push(...abil.slice(0, 4), ...(abil.length > 4 ? [`and ${abil.length - 4} more abilities.`] : []));
+    return out;
+  }
+  if (e.kind === 'food') {
+    out.push(`${e.water ? 'Fish: Food in the water. ' : ''}A city whose land holds it gets +${v.foodPerDeposit} to its Food limit until it runs out.`);
+    out.push('It runs down only while a city works it.');
+    return out;
+  }
+  if (e.kind === 'mapResource') {
+    const r = v.mapResources?.find(x => x.id === e.id);
+    if (r) out.push(`${r.gives}.`, e.id === 'stone' ? 'The city whose land holds it gets it.' : 'Your realm gets it while it lies in one of your cities\' land.');
+    return out;
+  }
+  const r = Object.values(v.resources).find(x => x.glyph === e.glyph && x.name === e.label);
+  if (r) {
+    out.push(`In your territory: +${v.resourcePerDeposit} ${r.name} per turn.`);
+    if (r.neededBy.length) out.push(`Needed by ${list(r.neededBy.map(n => n.name))}.`);
+    out.push(`Found in ${list(r.terrains)} land.`);
+  }
+  return out;
 }

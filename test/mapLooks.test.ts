@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAP_LOOK_IDS, MAP_LOOKS, mapLookOn } from '../src/client/mapLooks';
 import { frameSites, FRAME_BOTTOM, mapName } from '../src/client/mapFrame';
-import { legendEntries, legendSides, legendSites } from '../src/client/mapLegend';
+import { legendEntries, legendEntryAt, legendNote, legendSides, legendSites } from '../src/client/mapLegend';
 import { SCHOOL_RING, TOKEN_FIGURES, tokenFigureId, unitToken } from '../src/client/tokens';
 import { atlasAmount, sketchAmount } from '../src/client/zoomDetail';
 import { Grid, GRID_SHAPES } from '../src/core/grid';
@@ -89,6 +89,23 @@ describe('Map pieces and frame looks', () => {
         expect(labels.slice(0, 6)).toEqual(['Plains', 'Forest', 'Hills', 'Mountains', 'Desert', 'Water']);
         expect(labels.includes('Food (in water)')).toBe(!!v.mechanics.food);
       }
+    }
+  });
+
+  it('the legend says what each entry does, from the rules in play, and finds the entry under a point', () => {
+    for (const terrainDefense of [false, true]) {
+      const s = createGame({ seed: 12, players: [{ isAI: false }, { isAI: true }], mechanics: { food: true, terrainDefense, population: true } });
+      const v = viewFor(s, 0), g = new Grid(v.grid), L = legendSites(g, v, 'right', 0);
+      for (const e of L.entries) expect(legendNote(v, e).length, e.label).toBeGreaterThan(0);
+      const hills = L.entries.find(e => e.label === 'Hills')!, water = L.entries.find(e => e.label === 'Water')!;
+      expect(legendNote(v, hills).some(l => l.includes('25% stronger'))).toBe(terrainDefense);
+      expect(legendNote(v, water).join(' ')).toContain('Only ships');
+      expect(legendNote(v, L.entries.find(e => e.label === 'Food (in water)')!).join(' ')).toContain(`+${v.foodPerDeposit}`);
+      // the middle of each entry's row finds that entry; the head and the outside find none
+      const rows = Math.ceil(L.entries.length / L.cols);
+      L.entries.forEach((e, k) => expect(legendEntryAt(L, { x: L.x + 0.22 + Math.floor(k / rows) * 2.7 + 1, y: L.y + 0.22 + 0.66 + (k % rows) * 0.7 + 0.35 })).toBe(e));
+      expect(legendEntryAt(L, { x: L.x + 1, y: L.y + 0.3 })).toBeNull();
+      expect(legendEntryAt(L, { x: L.x - 1, y: L.y + 2 })).toBeNull();
     }
   });
 
