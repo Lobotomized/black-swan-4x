@@ -63,10 +63,10 @@ function drawAltar(ctx: CanvasRenderingContext2D, id: string, rng: Rng) {
   ctx.beginPath(); ctx.moveTo(-0.62, 0.86); ctx.lineTo(-0.56, 0.6); ctx.lineTo(0.56, 0.6); ctx.lineTo(0.62, 0.86); ctx.closePath();
   ctx.fillStyle = STONE_DARK; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 0.08; ctx.stroke();
   // body
-  ctx.beginPath(); ctx.moveTo(-0.42, 0.6); ctx.lineTo(-0.42, 0.18); ctx.lineTo(0.42, 0.18); ctx.lineTo(0.42, 0.6); ctx.closePath();
-  ctx.fillStyle = STONE_WASH; ctx.fill();
-  ctx.save(); ctx.clip(); ctx.strokeStyle = STONE_DARK; ctx.lineWidth = 0.045; hatchLines(ctx, 0.08, 0.18, 0.42, 0.6, 4, 0, rng); ctx.restore();
-  ctx.strokeStyle = INK; ctx.lineWidth = 0.08; ctx.stroke();
+  const body = new Path2D(); body.rect(-0.42, 0.18, 0.84, 0.42);
+  ctx.fillStyle = STONE_WASH; ctx.fill(body);
+  ctx.save(); ctx.clip(body); ctx.strokeStyle = STONE_DARK; ctx.lineWidth = 0.045; hatchLines(ctx, 0.08, 0.18, 0.42, 0.6, 4, 0, rng); ctx.restore();
+  ctx.strokeStyle = INK; ctx.lineWidth = 0.08; ctx.stroke(body);
   // slab: its top face lighter
   ctx.beginPath(); ctx.moveTo(-0.72, 0.18); ctx.lineTo(-0.58, -0.02); ctx.lineTo(0.58, -0.02); ctx.lineTo(0.72, 0.18); ctx.closePath();
   ctx.fillStyle = PAPER_LIGHT; ctx.fill(); ctx.stroke();
