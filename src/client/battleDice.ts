@@ -41,7 +41,35 @@ export function battleBadges(e: GameEvent, v: PlayerView, prev?: PlayerView): Ba
 export interface DieThrow { from: -1 | 1; won: boolean }
 const THROW_MS = 650;
 
-export function drawBattleDie(ctx: CanvasRenderingContext2D, x: number, y: number, badge: Badge, age: number, showTotal: boolean, thrown?: DieThrow) {
+/** Dice (start menu): Classic paper, or carved bone or wood. */
+export type DieMaterial = 'off' | 'bone' | 'wood';
+/** The die's body: plain paper, or a carved bone or wood block with its grain (a look only). */
+function dieBody(ctx: CanvasRenderingContext2D, material: DieMaterial, edge: string) {
+  ctx.beginPath(); ctx.roundRect(-18, -16, 36, 32, material === 'off' ? 5 : 7);
+  if (material === 'off') { ctx.fillStyle = '#fff6df'; ctx.fill(); ctx.strokeStyle = edge; ctx.lineWidth = 2; ctx.stroke(); return; }
+  const g = ctx.createLinearGradient(-18, -16, 18, 16);
+  if (material === 'bone') { g.addColorStop(0, '#fffaf0'); g.addColorStop(0.55, '#efe2c2'); g.addColorStop(1, '#cdb88a'); }
+  else { g.addColorStop(0, '#e2bb84'); g.addColorStop(0.5, '#cf9e62'); g.addColorStop(1, '#a8743c'); }
+  ctx.fillStyle = g; ctx.fill();
+  ctx.save(); ctx.clip();
+  ctx.lineWidth = material === 'wood' ? 0.8 : 0.5;
+  ctx.strokeStyle = material === 'wood' ? 'rgba(95,55,20,.26)' : 'rgba(120,95,55,.22)';
+  for (let k = -3; k <= 3; k++) {
+    // wood: long wavy grain; bone: a few short pores
+    ctx.beginPath();
+    if (material === 'wood') { ctx.moveTo(-20, k * 5); ctx.bezierCurveTo(-6, k * 5 - 3, 4, k * 5 + 4, 20, k * 5 + 1); }
+    else { ctx.moveTo(-12 + k * 3, -9 + (k * 7) % 15); ctx.lineTo(-9 + k * 3, -8 + (k * 7) % 15); }
+    ctx.stroke();
+  }
+  ctx.restore();
+  // a carved bevel: light on the top left, shade on the bottom right
+  ctx.beginPath(); ctx.roundRect(-16.5, -14.5, 33, 29, 6);
+  ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(-18, -16, 36, 32, 7);
+  ctx.strokeStyle = edge; ctx.lineWidth = 2; ctx.stroke();
+}
+
+export function drawBattleDie(ctx: CanvasRenderingContext2D, x: number, y: number, badge: Badge, age: number, showTotal: boolean, thrown?: DieThrow, material: DieMaterial = 'off') {
   const spin = Math.max(0, 1 - age / 650);
   ctx.save();
   if (thrown) {
@@ -70,12 +98,10 @@ export function drawBattleDie(ctx: CanvasRenderingContext2D, x: number, y: numbe
     ctx.rotate(spin * Math.sin(spin * 13) * 0.45);
     ctx.globalAlpha = Math.min(1, (DICE_MS - age) / 200);
   }
-  ctx.fillStyle = '#fff6df';
-  ctx.strokeStyle = badge.role === 'ATK' ? '#883b27' : '#305471';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.roundRect(-18, -16, 36, 32, 5); ctx.fill(); ctx.stroke();
+  const edge = badge.role === 'ATK' ? '#883b27' : '#305471';
+  dieBody(ctx, material, edge);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = ctx.strokeStyle;
+  ctx.fillStyle = material === 'wood' ? (badge.role === 'ATK' ? '#5a1d10' : '#152c40') : edge;
   ctx.font = 'bold 9px sans-serif'; ctx.fillText(badge.role, 0, -9);
   ctx.font = 'bold 16px Georgia, serif';
   const rollingFaces = ['\u2680', '\u2683', '\u2681', '\u2684', '\u2682', '\u2685'];

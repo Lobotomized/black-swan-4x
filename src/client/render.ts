@@ -8,7 +8,8 @@ import {
 import { DISTRICT_MARK, WORK_MARK } from './cards';
 import { turnStops } from './turnplan';
 import { auraPreview, type AuraMark } from './auraPreview';
-import { battleBadges, DICE_MS, drawBattleDie, freshMapEvents, type BattleDice } from './battleDice';
+import { battleBadges, DICE_MS, drawBattleDie, freshMapEvents, type BattleDice, type DieMaterial } from './battleDice';
+import { lookOf } from './looks';
 import { cityLook, drawInkedTown, paintBorders, type CityStyle } from './inkedCities';
 import {
   type Claim, drawClaim, drawImpact, drawPuff, drawShot, type Impact, LUNGE_MS, type Lunge, lungeOffset, makeWalk, motionLook, type MotionStyle,
@@ -863,6 +864,7 @@ export class MapRenderer {
     }
     this.dice = this.dice.filter(b => now - b.start < DICE_MS);
     ctx.save(); ctx.scale(px, px);
+    const material = lookOf('dice', v.seed) as DieMaterial;
     for (const { sides, start } of this.dice) {
       if (start > now) continue;
       const points = sides.map(s => {
@@ -873,7 +875,7 @@ export class MapRenderer {
         const mid = (points[0].x + points[1].x) / 2, dir = points[0].x <= points[1].x ? 1 : -1;
         points[0].x = mid - dir * 25; points[1].x = mid + dir * 25;
       }
-      sides.forEach((s, i) => drawBattleDie(ctx, points[i].x, points[i].y, s, now - start, !v.mechanics.civCombat, lively ? { from: i ? 1 : -1, won: s.total > sides[1 - i].total } : undefined));
+      sides.forEach((s, i) => drawBattleDie(ctx, points[i].x, points[i].y, s, now - start, !v.mechanics.civCombat, lively ? { from: i ? 1 : -1, won: s.total > sides[1 - i].total } : undefined, material));
     }
     ctx.restore();
   }
