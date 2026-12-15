@@ -11,6 +11,7 @@ import { auraPreview, type AuraMark } from './auraPreview';
 import { battleBadges, DICE_MS, drawBattleDie, freshMapEvents, type BattleDice, type DieMaterial } from './battleDice';
 import { lookOf } from './looks';
 import { cityLook, drawClassicCity, drawInkedTown, paintBorders, type CityStyle } from './inkedCities';
+import { placementLook, type Blend, type CityPlacement } from './blendedCities';
 import {
   type Claim, drawClaim, drawImpact, drawPuff, drawShot, type Impact, LUNGE_MS, type Lunge, lungeOffset, makeWalk, motionLook, type MotionStyle,
   type Puff, puffDone, reducedMotion, routeFor, shakeOffset, type Shot, SHOT_MS, IMPACT_MS, CLAIM_MS, type Walk, walkAt, walkEnd,
@@ -89,6 +90,8 @@ export class MapRenderer {
   mapStyle: MapStyle = 'classic';
   /** How cities and borders are drawn (start menu): Classic (walled rings, flat borders) or Inked (towns that grow with their buildings, painted borders); Random picks one from the match seed. */
   cityStyle: CityStyle = 'classic';
+  /** City placement (start menu): On top (cities on their own plot, as before) or Blended (drawn into their tile's terrain); Random picks one from the match seed. */
+  cityPlacement: CityPlacement = 'top';
   /** Animations (start menu): Off keeps the old quiet motion; On adds walks, thrown dice, blows and claimed land; Random picks from the match seed. */
   motion: MotionStyle = 'off';
   /** Whether this match gets the new animations: On (or a Random that rolled On), and the system doesn't ask for less motion. */
@@ -308,7 +311,8 @@ export class MapRenderer {
 
   private buildTerrainLayer() {
     const v = this.view!, g = this.grid!;
-    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',') + '|' + v.foodDeposits.map(f => (f ? (f <= 5 ? 1 : 2) : 0)).join('') + '|' + (v.mapResources?.map(r => `${r.id}:${r.tiles.join(',')}`).join(';') ?? '') + '|' + this.fogStyle + '|' + this.mapStyle + (this.looks('blend', v) ? '|blend' : '') + (mapLookOn('inkedPieces', v.seed) ? '|pieces' : '');
+    const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',') + '|' + v.foodDeposits.map(f => (f ? (f <= 5 ? 1 : 2) : 0)).join('') + '|' + (v.mapResources?.map(r => `${r.id}:${r.tiles.join(',')}`).join(';') ?? '') + '|' + this.fogStyle + '|' + this.mapStyle + (this.looks('blend', v) ? '|blend' : '') + (mapLookOn('inkedPieces', v.seed) ? '|pieces' : '')
+      + (placementLook(this.cityPlacement, v.seed) ? '|towns:' + v.cities.map(c => c.tile).join(',') : '');
     if (key === this.layerKey && this.terrainLayer) return;
     this.layerKey = key;
     const b = g.bounds();
@@ -322,6 +326,7 @@ export class MapRenderer {
     // Sketch: how far each unknown tile lies from explored land; the drawing trails off away from it
     const reach = sketch ? frontierDistance(g, i => !!v.terrain[i]) : null;
     const inked = mapLook(this.mapStyle, v.seed) === 'inked';
+    const townTiles = new Set(placementLook(this.cityPlacement, v.seed) ? v.cities.map(c => c.tile) : []);
     // Terrain blending: soft bands of each neighbour's colour (over the fills, under the glyphs)
     const blend = this.looks('blend', v);
     const fillOf = (i: number) => (v.land?.[i] && LAND_FILL[v.land[i]!]) || TERRAIN_FILL[v.terrain[i]!];
@@ -372,7 +377,8 @@ export class MapRenderer {
         ctx.strokeStyle = INK; ctx.lineWidth = 1.1; ctx.stroke();
       }
       const cc = g.center(i);
-      (inked ? drawInkedGlyph : drawTerrainGlyph)(ctx, t, { x: cc.x * S, y: cc.y * S }, ts, rng);
+      // Blended cities draw their tile's terrain round themselves, so their tile has no glyph of its own
+      if (!townTiles.has(i)) (inked ? drawInkedGlyph : drawTerrainGlyph)(ctx, t, { x: cc.x * S, y: cc.y * S }, ts, rng);
       const dep = v.deposits[i];
       if (dep && v.resources[dep]) {
         // a discovered deposit: small emblem toward the tile's upper corner, clear of the terrain glyph
@@ -1156,20 +1162,29 @@ export class MapRenderer {
 
   private drawCity(c: PlayerView['cities'][number], color: string, sc: number, px: number, selected: boolean, inked = false) {
     const p = this.grid!.center(c.tile);
-    const r = this.drawCityBody(c, color, sc, px, inked);
+    const r = this.drawCityBody(c, color, sc, px, inked, this.cityBlend(c.tile));
     // Inked: the health bar, selection ring and name scroll as in Classic, placed by the town's size
     if (inked) this.drawCityLabel(c, p, r, px, selected, r * 1.15, r * 1.45, p.y - r * 1.9, 1.2 * px);
     else this.drawCityLabel(c, p, r, px, selected, r * 1.25, r * 1.55, p.y - r * (c.capital ? 1.6 : 1.4), 1 * px);
   }
 
   /** The city itself (no name or health bar): an inked town, or Classic's walled city. Returns its radius. */
-  private drawCityBody(c: PlayerView['cities'][number], color: string, sc: number, px: number, inked: boolean): number {
+  private drawCityBody(c: PlayerView['cities'][number], color: string, sc: number, px: number, inked: boolean, blend?: Blend): number {
     const ctx = this.ctx;
     const g = this.grid!;
     const p = g.center(c.tile);
     // Inked: a small town that grows with its buildings; Classic: a round walled city with a few cottages inside
-    if (inked) return drawInkedTown(ctx, p, sc, px, c, color);
-    return drawClassicCity(ctx, p, sc, px, c, color);
+    if (inked) return drawInkedTown(ctx, p, sc, px, c, color, blend);
+    return drawClassicCity(ctx, p, sc, px, c, color, blend);
+  }
+
+  /** Blended cities: the tile a city stands on (its kind of land, its size, the map style); undefined when cities sit on top. */
+  private cityBlend(tile: number): Blend | undefined {
+    const v = this.view!, g = this.grid!;
+    if (!placementLook(this.cityPlacement, v.seed)) return undefined;
+    const p = g.center(tile), poly = g.polygon(tile);
+    const tileR = Math.min(...poly.map((a, k) => { const b = poly[(k + 1) % poly.length]; return Math.hypot((a.x + b.x) / 2 - p.x, (a.y + b.y) / 2 - p.y); }));
+    return { terrain: v.land?.[tile] ?? v.terrain[tile] ?? 'plains', tileR, inkedMap: mapLook(this.mapStyle, v.seed) === 'inked' };
   }
 
   /** A city's health bar, selection ring and name scroll (below it, at `below`). */
