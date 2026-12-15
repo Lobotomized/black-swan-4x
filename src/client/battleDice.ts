@@ -37,13 +37,39 @@ export function battleBadges(e: GameEvent, v: PlayerView, prev?: PlayerView): Ba
   ];
 }
 
-export function drawBattleDie(ctx: CanvasRenderingContext2D, x: number, y: number, badge: Badge, age: number, showTotal: boolean) {
+/** Animations On: the die is thrown in from its own side, bounces twice and settles; then the higher roll swells and the lower dims. */
+export interface DieThrow { from: -1 | 1; won: boolean }
+const THROW_MS = 650;
+
+export function drawBattleDie(ctx: CanvasRenderingContext2D, x: number, y: number, badge: Badge, age: number, showTotal: boolean, thrown?: DieThrow) {
   const spin = Math.max(0, 1 - age / 650);
   ctx.save();
-  ctx.translate(x, y - 8 * Math.sin(spin * Math.PI));
-  ctx.scale(1.25, 1.25);
-  ctx.rotate(spin * Math.sin(spin * 13) * 0.45);
-  ctx.globalAlpha = Math.min(1, (DICE_MS - age) / 200);
+  if (thrown) {
+    const t = Math.min(1, age / THROW_MS);
+    // three arcs, each lower than the last: in from the side, then two bounces
+    const arcs = [[0, 0.5, 26], [0.5, 0.8, 9], [0.8, 1, 3]] as const;
+    const arc = arcs.find(([a, b]) => t >= a && t < b);
+    const hop = arc ? Math.sin(Math.PI * ((t - arc[0]) / (arc[1] - arc[0]))) * arc[2] : 0;
+    const slide = (1 - (1 - t) ** 2) - 1; // from -1 (off to the side) to 0
+    const land = arcs.slice(1).map(([a]) => Math.abs(t - a)).reduce((m, d) => Math.min(m, d), 1);
+    const squash = land < 0.05 ? (0.05 - land) * 3 : 0; // a short squash where it hits the table
+    const settled = Math.max(0, age - THROW_MS);
+    const swell = thrown.won ? 1 + 0.14 * Math.sin(Math.min(1, settled / 320) * Math.PI) : 1;
+    ctx.translate(x + slide * 46 * thrown.from, y - hop);
+    ctx.scale(1.25 * swell * (1 + squash), 1.25 * swell * (1 - squash));
+    ctx.rotate((1 - t) ** 2 * Math.PI * 3 * -thrown.from);
+    ctx.globalAlpha = Math.min(1, (DICE_MS - age) / 200, age / 80) * (!thrown.won && settled > 320 ? 0.72 : 1);
+    if (thrown.won && settled > 0 && settled < 700) {
+      ctx.beginPath(); ctx.roundRect(-21, -19, 42, 38, 7);
+      ctx.strokeStyle = badge.role === 'ATK' ? '#883b27' : '#305471'; ctx.lineWidth = 1.5;
+      ctx.globalAlpha *= 1 - settled / 700; ctx.stroke(); ctx.globalAlpha = Math.min(1, (DICE_MS - age) / 200);
+    }
+  } else {
+    ctx.translate(x, y - 8 * Math.sin(spin * Math.PI));
+    ctx.scale(1.25, 1.25);
+    ctx.rotate(spin * Math.sin(spin * 13) * 0.45);
+    ctx.globalAlpha = Math.min(1, (DICE_MS - age) / 200);
+  }
   ctx.fillStyle = '#fff6df';
   ctx.strokeStyle = badge.role === 'ATK' ? '#883b27' : '#305471';
   ctx.lineWidth = 2;

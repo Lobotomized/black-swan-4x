@@ -10,6 +10,10 @@ import { turnStops } from './turnplan';
 import { auraPreview, type AuraMark } from './auraPreview';
 import { battleBadges, DICE_MS, drawBattleDie, freshMapEvents, type BattleDice } from './battleDice';
 import { cityLook, drawInkedTown, paintBorders, type CityStyle } from './inkedCities';
+import {
+  type Claim, drawClaim, drawImpact, drawPuff, drawShot, type Impact, LUNGE_MS, type Lunge, lungeOffset, makeWalk, motionLook, type MotionStyle,
+  type Puff, puffDone, reducedMotion, routeFor, shakeOffset, type Shot, SHOT_MS, IMPACT_MS, CLAIM_MS, type Walk, walkAt, walkEnd,
+} from './motion';
 
 /** Software (CPU) canvases for the map and its cached layers; see the constructor. */
 const CANVAS_OPTS: CanvasRenderingContext2DSettings = { willReadFrequently: true };
@@ -45,6 +49,14 @@ export class MapRenderer {
   private floats: FloatText[] = [];
   private dice: BattleDice[] = [];
   private seatEvents = new Map<number, PlayerView['events']>();
+  // Animations On: walks, lunges, shots, blows, shudders, dust and claimed land
+  private walks = new Map<number, Walk>();
+  private lunges = new Map<number, Lunge>();
+  private shakes = new Map<number, number>();
+  private shotsFlying: Shot[] = [];
+  private impacts: Impact[] = [];
+  private puffs: Puff[] = [];
+  private claims: Claim[] = [];
   selectedUnit: number | null = null;
   selectedCity: number | null = null;
   private auraCache?: { view: PlayerView; selected: number; end?: number; marks: Map<number, AuraMark[]> };
@@ -65,6 +77,10 @@ export class MapRenderer {
   mapStyle: MapStyle = 'classic';
   /** How cities and borders are drawn (start menu): Classic (walled rings, flat borders) or Inked (towns that grow with their buildings, painted borders); Random picks one from the match seed. */
   cityStyle: CityStyle = 'classic';
+  /** Animations (start menu): Off keeps the old quiet motion; On adds walks, thrown dice, blows and claimed land; Random picks from the match seed. */
+  motion: MotionStyle = 'off';
+  /** Whether this match gets the new animations: On (or a Random that rolled On), and the system doesn't ask for less motion. */
+  lively(v = this.view): boolean { return !!v && motionLook(this.motion, v.seed) === 'on' && !reducedMotion(); }
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -86,6 +102,7 @@ export class MapRenderer {
     if (freshSession) this.seatEvents.clear();
     if (freshSession || prev?.me !== v.me) {
       this.dice = []; this.floats = []; this.ghosts = []; this.anims.clear();
+      this.walks.clear(); this.lunges.clear(); this.shakes.clear(); this.shotsFlying = []; this.impacts = []; this.puffs = []; this.claims = [];
     }
     if (!this.grid || this.grid.shape !== v.grid.shape || this.grid.width !== v.grid.width || this.grid.height !== v.grid.height || this.grid.planes !== (v.grid.planes ?? 1)) {
       this.grid = new Grid(v.grid);
@@ -93,12 +110,21 @@ export class MapRenderer {
       this.fit();
     }
     const now = performance.now();
+    const lively = this.lively(v);
     if (animate && prev && prev.me === v.me) {
       const g = this.grid;
       const newIds = new Set(v.units.map(u => u.id));
       for (const u of v.units) {
         const old = prev.units.find(o => o.id === u.id);
-        if (old && old.tile !== u.tile) this.anims.set(u.id, { from: g.center(old.tile), to: g.center(u.tile), start: now, dur: 450 });
+        if (!old || old.tile === u.tile) continue;
+        if (!lively) { this.anims.set(u.id, { from: g.center(old.tile), to: g.center(u.tile), start: now, dur: 450 }); continue; }
+        // walk the way it most likely went, one hop a tile, from wherever it is drawn now
+        const route = routeFor(g, old.tile, u.tile, this.plannedPaths.get(u.id));
+        const was = this.walks.get(u.id);
+        const from = was && !walkAt(was, now).done ? walkAt(was, now).at : g.center(old.tile);
+        const w = makeWalk([from, ...route.map(t => g.center(t))], now, u.domain !== 'water');
+        this.walks.set(u.id, w);
+        if (w.hop) w.pts.slice(1).forEach((at, k) => { if (v.visible[route[k]]) this.puffs.push({ at, start: now + w.step * (k + 1) }); });
       }
       for (const old of prev.units) {
         if (newIds.has(old.id)) continue;
@@ -110,9 +136,11 @@ export class MapRenderer {
       for (const e of freshMapEvents(this.seatEvents.get(v.me) ?? [], v.events)) {
         if (e.tile === undefined) continue;
         if (e.kind === 'combat' || e.kind === 'siege') {
+          // Animations On: the attacker lunges (or its shot flies) and the blow lands before the dice settle
+          const hit = lively ? this.attackMotion(e, v, prev.me === v.me ? prev : undefined, now) : now;
           const sides = battleBadges(e, v, prev.me === v.me ? prev : undefined);
           if (sides) {
-            let start = now;
+            let start = lively ? hit : now;
             for (const queued of this.dice) {
               if (queued.sides.some(q => sides.some(s => s.tile === q.tile))) start = Math.max(start, queued.start + DICE_MS);
             }
@@ -127,8 +155,43 @@ export class MapRenderer {
         if (e.kind === 'city' && v.visible[e.tile]) this.floats.push({ text: '✦ new city', at: this.grid.center(e.tile), start: now, color: INK });
       }
     }
+    // Animations On: newly claimed land washes over in its owner's colour, spreading out from the city
+    if (lively && animate && prev && prev.me === v.me && prev.owner.length === v.owner.length) {
+      const g = this.grid;
+      for (let i = 0; i < v.owner.length && this.claims.length < 120; i++) {
+        const o = v.owner[i];
+        if (o < 0 || o === prev.owner[i] || !v.visible[i]) continue;
+        const c = v.cities.find(x => x.id === o);
+        if (!c) continue;
+        this.claims.push({ tile: i, start: now + Math.min(450, g.distance(c.tile, i) * 90), color: v.players[c.owner].color });
+      }
+    }
     this.seatEvents.set(v.me, v.events);
     this.view = v;
+  }
+
+  /** Animations On: how an attack looks (a lunge, or a shot flying), and when its blow lands. */
+  private attackMotion(e: PlayerView['events'][number], v: PlayerView, prev: PlayerView | undefined, now: number): number {
+    const g = this.grid!, d = e.data as { a?: number; b?: number; mode?: string; bombard?: boolean; fromCity?: number; city?: number } | undefined;
+    if (!d || e.tile === undefined) return now;
+    const unitTile = (id?: number) => (id === undefined ? undefined : v.units.find(u => u.id === id)?.tile ?? prev?.units.find(u => u.id === id)?.tile);
+    const target = d.bombard ? e.tile : unitTile(d.b) ?? e.tile;
+    if (!v.visible[target] && !v.visible[e.tile]) return now;
+    const cityTile = d.fromCity !== undefined ? v.cities.find(c => c.id === d.fromCity)?.tile : undefined;
+    const from = cityTile ?? unitTile(d.a);
+    const to = g.center(target);
+    let hit = now + 180;
+    if (from !== undefined && (d.mode === 'shot' || d.bombard) && from !== target) {
+      this.shotsFlying.push({ from: g.center(from), to, start: now });
+      hit = now + SHOT_MS;
+    } else if (d.a !== undefined) {
+      const walk = this.walks.get(d.a);
+      if (walk) hit = walkEnd(walk);
+      else if (from !== undefined && from !== target && v.units.some(u => u.id === d.a)) { this.lunges.set(d.a, { toward: to, start: now }); hit = now + LUNGE_MS * 0.35; }
+    }
+    this.impacts.push({ at: to, start: hit });
+    if (d.b !== undefined) this.shakes.set(d.b, hit);
+    return hit;
   }
 
   fit() {
@@ -407,10 +470,15 @@ export class MapRenderer {
     const unitScale = g.tileScale();
     // world units → px: lineWidth in world units
     const px = 1 / this.cam.scale;
+    const lively = this.lively(v);
 
     // territory: a cached wash and borders, plus a highlight for the selected/hovered city
     this.buildTerritoryLayer();
     if (this.territoryLayer) ctx.drawImage(this.territoryLayer, 0, 0, this.territoryLayer.width / S, this.territoryLayer.height / S);
+    if (this.claims.length) {
+      this.claims = this.claims.filter(c => now - c.start < CLAIM_MS);
+      for (const c of this.claims) drawClaim(ctx, g.polygon(c.tile), g.center(c.tile), c, now, px);
+    }
     const hl = this.highlightCity();
     if (hl !== null) {
       const c = v.cities.find(x => x.id === hl);
@@ -617,12 +685,23 @@ export class MapRenderer {
       ctx.stroke();
     }
 
+    // Animations On: dust where a hop lands, under the units
+    if (this.puffs.length) {
+      this.puffs = this.puffs.filter(p => !puffDone(p, now));
+      for (const p of this.puffs) drawPuff(ctx, p, now, 0.36 * unitScale);
+    }
+
     // units
     for (const u of v.units) {
       if (u.carriedBy !== undefined) continue; // drawn as a badge on its ship
       let at = g.center(u.tile);
-      const an = this.anims.get(u.id);
-      if (an) {
+      let lift = 0;
+      const an = this.anims.get(u.id), wk = this.walks.get(u.id);
+      if (wk) {
+        const w = walkAt(wk, now);
+        at = w.at; lift = w.lift;
+        if (w.done) this.walks.delete(u.id);
+      } else if (an) {
         const t = Math.min(1, (now - an.start) / an.dur);
         const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
         at = { x: an.from.x + (an.to.x - an.from.x) * e, y: an.from.y + (an.to.y - an.from.y) * e };
@@ -631,6 +710,15 @@ export class MapRenderer {
       const type = v.unitTypes[u.type];
       if (!type) continue;
       const r = 0.36 * unitScale;
+      const lg = this.lunges.get(u.id), sh = this.shakes.get(u.id);
+      if (lg) { const o = lungeOffset(lg, at, now); at = { x: at.x + o.x, y: at.y + o.y }; if (now - lg.start >= LUNGE_MS) this.lunges.delete(u.id); }
+      if (sh !== undefined) { const o = shakeOffset(sh, now, r); at = { x: at.x + o.x, y: at.y }; if (now - sh >= 300) this.shakes.delete(u.id); }
+      if (lift) {
+        // a hop: a shadow stays on the ground while the seal rises
+        ctx.beginPath(); ctx.ellipse(at.x, at.y + r * 0.75, r * (0.8 - lift * 0.25), r * 0.2, 0, 0, Math.PI * 2);
+        ctx.fillStyle = INK; ctx.globalAlpha = 0.18; ctx.fill(); ctx.globalAlpha = 1;
+        at = { x: at.x, y: at.y - lift * r * 0.45 };
+      }
       if (u.id === this.selectedUnit) {
         ctx.beginPath(); ctx.arc(at.x, at.y, r * 1.85, 0, Math.PI * 2);
         ctx.strokeStyle = INK; ctx.lineWidth = 1.5 * px; ctx.setLineDash([3 * px, 3 * px]); ctx.stroke(); ctx.setLineDash([]);
@@ -730,12 +818,25 @@ export class MapRenderer {
       ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     }
 
+    // Animations On: shots in flight and blows landing
+    if (this.shotsFlying.length || this.impacts.length) {
+      this.shotsFlying = this.shotsFlying.filter(sh => now - sh.start < SHOT_MS);
+      for (const sh of this.shotsFlying) drawShot(ctx, sh, now, px);
+      this.impacts = this.impacts.filter(im => now - im.start < IMPACT_MS);
+      for (const im of this.impacts) drawImpact(ctx, im, now, px, 0.36 * unitScale);
+    }
+
     // ghosts of fallen units
     this.ghosts = this.ghosts.filter(gh => now - gh.start < 900);
     for (const gh of this.ghosts) {
       const t = (now - gh.start) / 900;
       const type = v.unitTypes[gh.unit.type];
-      if (type) drawSigil(ctx, gh.at, 0.36 * unitScale, sigilSpec({ ...type, attack: gh.unit.attack, defense: gh.unit.defense, movement: gh.unit.movement }), gh.color, 1 - t);
+      if (type && lively) {
+        // Animations On: the fallen seal topples over and sinks as it fades
+        ctx.save(); ctx.translate(gh.at.x, gh.at.y + t * 0.18 * unitScale); ctx.rotate(Math.min(1, t * 1.6) * 0.9);
+        drawSigil(ctx, { x: 0, y: 0 }, 0.36 * unitScale * (1 - t * 0.25), sigilSpec({ ...type, attack: gh.unit.attack, defense: gh.unit.defense, movement: gh.unit.movement }), gh.color, 1 - t);
+        ctx.restore();
+      } else if (type) drawSigil(ctx, gh.at, 0.36 * unitScale, sigilSpec({ ...type, attack: gh.unit.attack, defense: gh.unit.defense, movement: gh.unit.movement }), gh.color, 1 - t);
       const r = 0.4 * unitScale;
       ctx.beginPath(); ctx.moveTo(gh.at.x - r, gh.at.y - r); ctx.lineTo(gh.at.x + r, gh.at.y + r); ctx.moveTo(gh.at.x + r, gh.at.y - r); ctx.lineTo(gh.at.x - r, gh.at.y + r);
       ctx.strokeStyle = '#8c2b1e'; ctx.lineWidth = 3 * px; ctx.globalAlpha = 1 - t; ctx.stroke(); ctx.globalAlpha = 1;
@@ -764,7 +865,7 @@ export class MapRenderer {
         const mid = (points[0].x + points[1].x) / 2, dir = points[0].x <= points[1].x ? 1 : -1;
         points[0].x = mid - dir * 25; points[1].x = mid + dir * 25;
       }
-      sides.forEach((s, i) => drawBattleDie(ctx, points[i].x, points[i].y, s, now - start, !v.mechanics.civCombat));
+      sides.forEach((s, i) => drawBattleDie(ctx, points[i].x, points[i].y, s, now - start, !v.mechanics.civCombat, lively ? { from: i ? 1 : -1, won: s.total > sides[1 - i].total } : undefined));
     }
     ctx.restore();
   }
@@ -788,7 +889,10 @@ export class MapRenderer {
     return nb;
   }
 
-  get animating(): boolean { return this.anims.size > 0 || this.ghosts.length > 0 || this.floats.length > 0 || this.dice.length > 0; }
+  get animating(): boolean {
+    return this.anims.size > 0 || this.ghosts.length > 0 || this.floats.length > 0 || this.dice.length > 0
+      || this.walks.size > 0 || this.lunges.size > 0 || this.shakes.size > 0 || this.shotsFlying.length > 0 || this.impacts.length > 0 || this.puffs.length > 0 || this.claims.length > 0;
+  }
 
   private drawCity(c: PlayerView['cities'][number], color: string, sc: number, px: number, selected: boolean, inked = false) {
     const ctx = this.ctx;

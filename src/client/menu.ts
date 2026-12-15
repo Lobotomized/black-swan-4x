@@ -17,7 +17,8 @@ import { setTrees, skillTreesSection, treeSetups, wireSkillTrees } from './panel
 import { LocalSession, RemoteSession } from './session';
 import type { FogStyle, MapStyle } from './render';
 import type { CityStyle } from './inkedCities';
-import { $, CITY_STYLE_KEY, FOG_STYLE_KEY, MAP_STYLE_KEY, overlay, panel, renderer, topbar, ui } from './state';
+import type { MotionStyle } from './motion';
+import { $, CITY_STYLE_KEY, FOG_STYLE_KEY, MAP_STYLE_KEY, MOTION_KEY, overlay, panel, renderer, topbar, ui } from './state';
 import { toast } from './toast';
 
 export const PREBUILT_KEY = 'blackswan.prebuilt';
@@ -90,6 +91,20 @@ export function cityStyleRow(): string {
   return `<div class="setting">
     <div class="setting-head"><span class="setting-title">Cities and borders</span><span class="setting-help">How cities and the land they hold are drawn. Only the look changes.</span></div>
     <div class="chips">${CITY_STYLES.map(f => `<button class="chip-opt ${f === cur ? 'on' : ''}" data-city-style="${f.id}">${f.label}</button>`).join('')}</div>
+    <div class="setting-now">${esc(cur.now)}</div>
+  </div>`;
+}
+/** Animations on the map: a look only, it changes nothing in play. */
+const MOTION_STYLES: { id: MotionStyle; label: string; now: string }[] = [
+  { id: 'off', label: 'Off', now: 'The map moves as it always has: units slide to their new tile, the battle dice wobble, a fallen unit fades under a cross.' },
+  { id: 'on', label: 'On', now: 'Units hop tile by tile along their way, attackers lunge (or their shot flies) and the blow lands, battle dice are thrown and bounce, the winner swells, the fallen topple, and newly claimed land washes over in its owner\'s colour. All under a second, so turns are not slowed. Your system\'s "reduce motion" setting keeps them off.' },
+  { id: 'random', label: 'Random', now: 'Off or On, decided by the match seed.' },
+];
+export function motionRow(): string {
+  const cur = MOTION_STYLES.find(f => f.id === renderer.motion) ?? MOTION_STYLES[0];
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">Animations</span><span class="setting-help">Motion for moves, dice, attacks and claimed land. Only the look changes.</span></div>
+    <div class="chips">${MOTION_STYLES.map(f => `<button class="chip-opt ${f === cur ? 'on' : ''}" data-motion="${f.id}">${f.label}</button>`).join('')}</div>
     <div class="setting-now">${esc(cur.now)}</div>
   </div>`;
 }
@@ -248,6 +263,7 @@ export function showMenu() {
       <div class="setting"><div class="setting-head"><span class="setting-title">Grid</span><span class="setting-help">The shape of every tile.</span></div><div class="chips">${shapes}</div></div>
       ${shapePool}
       ${mapStyleRow()}
+      ${motionRow()}
       <div class="setting"><div class="setting-head"><span class="setting-title">Seed</span><span class="setting-help">Leave empty for a random world. The same seed and settings make the same world.</span></div>
         <input class="ink" id="m-seed" placeholder="random" inputmode="numeric" value="${esc(seedVal)}" /></div>
       ${toggleRow('twoWorlds')}
@@ -304,6 +320,7 @@ export function showMenu() {
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(b => { b.onclick = () => { ui.shape = b.dataset.shape as GridShape | 'random'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-map-style]').forEach(b => { b.onclick = () => { renderer.mapStyle = b.dataset.mapStyle as MapStyle; localStorage.setItem(MAP_STYLE_KEY, renderer.mapStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-city-style]').forEach(b => { b.onclick = () => { renderer.cityStyle = b.dataset.cityStyle as CityStyle; localStorage.setItem(CITY_STYLE_KEY, renderer.cityStyle); showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-motion]').forEach(b => { b.onclick = () => { renderer.motion = b.dataset.motion as MotionStyle; localStorage.setItem(MOTION_KEY, renderer.motion); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-fog-style]').forEach(b => { b.onclick = () => { renderer.fogStyle = b.dataset.fogStyle as FogStyle; localStorage.setItem(FOG_STYLE_KEY, renderer.fogStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape-pool]').forEach(b => { b.onclick = () => {
     const sh = b.dataset.shapePool as GridShape, has = ui.shapePool.includes(sh);

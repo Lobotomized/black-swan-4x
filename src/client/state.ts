@@ -8,6 +8,7 @@ import { CUSTOM_KEY, PREBUILT_KEY, type SeatSetup } from './menu';
 import type { Selection, UILane } from './orders';
 import type { CityStyle } from './inkedCities';
 import { type FogStyle, MapRenderer, type MapStyle } from './render';
+import type { MotionStyle } from './motion';
 import type { Session } from './session';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -19,6 +20,8 @@ export const MAP_STYLE_KEY = 'blackswan.mapStyle';
 renderer.mapStyle = (() => { const s = localStorage.getItem(MAP_STYLE_KEY); return s === 'inked' || s === 'random' ? s : 'classic'; })() as MapStyle;
 export const CITY_STYLE_KEY = 'blackswan.cityStyle';
 renderer.cityStyle = (() => { const s = localStorage.getItem(CITY_STYLE_KEY); return s === 'inked' || s === 'random' ? s : 'classic'; })() as CityStyle;
+export const MOTION_KEY = 'blackswan.motion';
+renderer.motion = (() => { const s = localStorage.getItem(MOTION_KEY); return s === 'on' || s === 'random' ? s : 'off'; })() as MotionStyle;
 export const panel = $('panel');
 export const overlay = $('overlay');
 export const screen = $('screen');
