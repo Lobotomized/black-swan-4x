@@ -5,7 +5,7 @@ import { esc } from './cards';
 import { seeded } from './ink';
 import { reducedMotion } from './motion';
 
-export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips';
+export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'menuPainting' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips';
 interface LookChoice { id: string; label: string; now: string }
 interface LookDef { title: string; help: string; salt: number; choices: LookChoice[] }
 
@@ -68,6 +68,14 @@ export const LOOKS: Record<LookId, LookDef> = {
       { id: 'random', label: 'Random', now: 'Classic or Charter, picked each time the game loads.' },
     ],
   },
+  menuPainting: {
+    title: 'Start menu painting', help: 'What hangs behind this start menu. Only the look changes.', salt: 0x5f0d,
+    choices: [
+      { id: 'off', label: 'Classic', now: 'No painting: the plain backdrop, or the sea chart with the Charter menu.' },
+      { id: 'on', label: 'Wanderer', now: 'Caspar David Friedrich\'s Wanderer above the Sea of Fog (about 1818) fills the screen behind the menu, dimmed at the edges so the menu stays easy to read.' },
+      { id: 'random', label: 'Random', now: 'Classic or Wanderer, picked each time the game loads.' },
+    ],
+  },
   treeInk: {
     title: 'Knowledge and school trees', help: 'How the lines and marks of every tree screen are drawn. Only the look changes.', salt: 0x7ee1,
     choices: [
@@ -114,6 +122,7 @@ export const LOOKS_KEY = 'blackswan.looks';
 /** The choice on the menu for each look (Classic or Off unless the player picked another). */
 export const looks: Record<LookId, string> = (() => {
   const out = Object.fromEntries(LOOK_IDS.map(id => [id, 'off'])) as Record<LookId, string>;
+  out.menuPainting = 'on'; // asked for on the start screen: shown unless the player picks Classic
   try {
     const saved = typeof localStorage === 'undefined' ? {} : JSON.parse(localStorage.getItem(LOOKS_KEY) ?? '{}');
     for (const id of LOOK_IDS) if (LOOKS[id].choices.some(c => c.id === saved[id])) out[id] = saved[id];
@@ -136,6 +145,7 @@ export function lookOn(id: LookId, v: { seed: number } | null | undefined): bool
 /** The start menu has no match seed: its Random is settled once each time the game loads. */
 export const menuRoll = Math.floor(Math.random() * 2 ** 31);
 export const menuLookOn = (): boolean => lookOf('menuCharter', menuRoll) === 'on';
+export const menuPaintingOn = (): boolean => lookOf('menuPainting', menuRoll) === 'on';
 
 /** The page wears the match's panel and dice looks (body classes the stylesheet reads); the menu takes them off. */
 export function applyLooks(seed: number | null) {
@@ -147,7 +157,7 @@ export function applyLooks(seed: number | null) {
   b.toggle('look-diplo-seals', seed !== null && lookOf('diploSeals', seed) === 'on');
   b.toggle('look-tree-ink', seed !== null && lookOf('treeInk', seed) === 'on');
   // the menu's sea chart goes when a match is on the screen
-  if (seed !== null) document.getElementById('menu-chart')?.remove();
+  if (seed !== null) { document.getElementById('menu-chart')?.remove(); document.getElementById('menu-painting')?.remove(); }
   const dice = seed === null ? 'off' : lookOf('dice', seed);
   b.toggle('dice-bone', dice === 'bone');
   b.toggle('dice-wood', dice === 'wood');
