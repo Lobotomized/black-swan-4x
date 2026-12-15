@@ -19,6 +19,7 @@ import type { FogStyle, MapStyle } from './render';
 import type { CityStyle } from './inkedCities';
 import type { MotionStyle } from './motion';
 import type { AmbientStyle } from './ambient';
+import { SURFACE_IDS, SURFACE_KEY, SURFACE_LOOKS, type SurfaceId, type SurfaceStyle } from './surface';
 import { $, AMBIENT_KEY, CITY_STYLE_KEY, FOG_STYLE_KEY, MAP_STYLE_KEY, MOTION_KEY, overlay, panel, renderer, topbar, ui } from './state';
 import { toast } from './toast';
 import { LOOK_IDS, type LookId, applyLooks as wearLooks, lookRow, setLooks, wireLookRows } from './looks';
@@ -124,6 +125,16 @@ export function ambientRow(): string {
     <div class="setting-now">${esc(cur.now)}</div>
   </div>`;
 }
+/** Map surface looks (terrain blending, school marks, worn roads, weather, reflections, day tint, battle scars): each a look only. */
+export function surfaceRow(id: SurfaceId): string {
+  const d = SURFACE_LOOKS[id], cur = renderer.surface[id];
+  const opts: [SurfaceStyle, string, string][] = [['off', 'Off', 'Off: the map looks as before.'], ['on', 'On', d.on], ['random', 'Random', 'On or Off, decided by the match seed.']];
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">${d.title}</span><span class="setting-help">${esc(d.help)}</span></div>
+    <div class="chips">${opts.map(([v, label]) => `<button class="chip-opt ${v === cur ? 'on' : ''}" data-surface="${id}" data-v="${v}">${label}</button>`).join('')}</div>
+    <div class="setting-now">${esc(opts.find(o => o[0] === cur)![2])}</div>
+  </div>`;
+}
 /** A number that belongs to an option: greyed out with it. */
 export const dependent = (id: keyof Mechanics, html: string) => (blockedBy(toggles, id) ? `<div class="disabled-setting">${html}</div>` : html);
 export function toggleRow(id: keyof Mechanics): string {
@@ -169,6 +180,7 @@ function applyLooks(p: ModePreset) {
   if (l.cityStyle) { renderer.cityStyle = l.cityStyle; localStorage.setItem(CITY_STYLE_KEY, l.cityStyle); }
   if (l.motion) { renderer.motion = l.motion; localStorage.setItem(MOTION_KEY, l.motion); }
   if (l.ambient) { renderer.ambientStyle = l.ambient; localStorage.setItem(AMBIENT_KEY, l.ambient); }
+  for (const id of SURFACE_IDS) { const s = l.surface?.[id]; if (s) { renderer.surface[id] = s; localStorage.setItem(SURFACE_KEY(id), s); } }
   if (l.screens) setLooks(l.screens as Partial<Record<LookId, string>>);
 }
 /** Switches about the players, not the mode: a mode leaves them as they are. */
@@ -300,6 +312,7 @@ export function showMenu() {
       ${toggles.fog !== false ? fogStyleRow() : ''}
       ${cityStyleRow()}
       ${ambientRow()}
+      ${SURFACE_IDS.map(surfaceRow).join('')}
       ${toggleRow('unitVision')}
     </section>
     <section class="menu-sec"><h2>Screens and effects</h2>${LOOK_IDS.map(lookRow).join('')}</section>
@@ -354,6 +367,7 @@ export function showMenu() {
   overlay.querySelectorAll<HTMLButtonElement>('[data-motion]').forEach(b => { b.onclick = () => { renderer.motion = b.dataset.motion as MotionStyle; localStorage.setItem(MOTION_KEY, renderer.motion); showMenu(); }; });
   wireLookRows(overlay, showMenu);
   overlay.querySelectorAll<HTMLButtonElement>('[data-ambient]').forEach(b => { b.onclick = () => { renderer.ambientStyle = b.dataset.ambient as AmbientStyle; localStorage.setItem(AMBIENT_KEY, renderer.ambientStyle); showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-surface]').forEach(b => { b.onclick = () => { const id = b.dataset.surface as SurfaceId; renderer.surface[id] = b.dataset.v as SurfaceStyle; localStorage.setItem(SURFACE_KEY(id), renderer.surface[id]); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-fog-style]').forEach(b => { b.onclick = () => { renderer.fogStyle = b.dataset.fogStyle as FogStyle; localStorage.setItem(FOG_STYLE_KEY, renderer.fogStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape-pool]').forEach(b => { b.onclick = () => {
     const sh = b.dataset.shapePool as GridShape, has = ui.shapePool.includes(sh);

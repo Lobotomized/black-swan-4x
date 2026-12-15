@@ -29,6 +29,8 @@ export interface PresetLooks {
   cityStyle?: 'classic' | 'inked' | 'random';
   motion?: 'off' | 'on' | 'random';
   ambient?: 'off' | 'on' | 'random';
+  /** Map surface looks, by id (blend, schoolMarks, roads, weather, reflections, dayTint, scars) */
+  surface?: Record<string, 'off' | 'on' | 'random'>;
   /** Screens and effects (src/client/looks.ts): each look's choice by its id (panels, dice, flourish, turnSweep, victory) */
   screens?: Record<string, string>;
 }
@@ -47,7 +49,7 @@ export const PRESETS: Preset[] = [
     mechanics: { ranged: true, sequential: true,shootAfterMove:true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true, settlerStart: true, stone: true, altarNature: true, altarDeath: true, altarHoly: true },
     settings: { mapSize: 1, food:2, foodPerCity: 0, foodPerDeposit: 2, stone: 1, altarNature:0.5,altarDeath:0.5,altarHoly:0.5 },
     tree: 'schools',
-    looks: { fogStyle: 'sketch', mapStyle: 'inked', cityStyle: 'inked', motion: 'on', ambient: 'on', screens: { panels: 'on', dice: 'bone', flourish: 'on', turnSweep: 'ink', victory: 'on' } },
+    looks: { fogStyle: 'sketch', mapStyle: 'inked', cityStyle: 'inked', motion: 'on', ambient: 'on', surface: { blend: 'on', schoolMarks: 'on', roads: 'on', weather: 'on', reflections: 'on', dayTint: 'on', scars: 'on' }, screens: { panels: 'on', dice: 'bone', flourish: 'on', turnSweep: 'ink', victory: 'on' } },
     shapes: ['square', 'hex', 'pent', 'hept', 'oct'],
   },
   {
