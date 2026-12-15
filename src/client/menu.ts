@@ -21,7 +21,7 @@ import type { MotionStyle } from './motion';
 import type { AmbientStyle } from './ambient';
 import { $, AMBIENT_KEY, CITY_STYLE_KEY, FOG_STYLE_KEY, MAP_STYLE_KEY, MOTION_KEY, overlay, panel, renderer, topbar, ui } from './state';
 import { toast } from './toast';
-import { LOOK_IDS, SCHOOLS_LOOKS, applyLooks, lookRow, setLooks, wireLookRows } from './looks';
+import { LOOK_IDS, type LookId, applyLooks as wearLooks, lookRow, setLooks, wireLookRows } from './looks';
 
 export const PREBUILT_KEY = 'blackswan.prebuilt';
 export const CUSTOM_KEY = 'blackswan.custom';
@@ -157,9 +157,19 @@ export function applyPreset(p: ModePreset) {
   if (p.shape) ui.shape = p.shape;
   else if (p.shapes) ui.shape = 'random';
   ui.shapePool = p.shapes ? [...p.shapes] : [...GRID_SHAPES];
+  applyLooks(p);
   localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); saveSetup();
-  // the Holy, Death and Nature mode dresses the screens too (each look can still be changed under Advanced)
-  if (p.id === 'schools') setLooks(SCHOOLS_LOOKS);
+}
+/** A mode's looks (Holy, Death and Nature: Sketch fog, Inked map and cities, Animations, Ambient life), saved like a click on each.
+ *  Looks are not part of a mode's match, so changing one afterwards keeps the mode selected. */
+function applyLooks(p: ModePreset) {
+  const l = p.looks; if (!l) return;
+  if (l.fogStyle) { renderer.fogStyle = l.fogStyle; localStorage.setItem(FOG_STYLE_KEY, l.fogStyle); }
+  if (l.mapStyle) { renderer.mapStyle = l.mapStyle; localStorage.setItem(MAP_STYLE_KEY, l.mapStyle); }
+  if (l.cityStyle) { renderer.cityStyle = l.cityStyle; localStorage.setItem(CITY_STYLE_KEY, l.cityStyle); }
+  if (l.motion) { renderer.motion = l.motion; localStorage.setItem(MOTION_KEY, l.motion); }
+  if (l.ambient) { renderer.ambientStyle = l.ambient; localStorage.setItem(AMBIENT_KEY, l.ambient); }
+  if (l.screens) setLooks(l.screens as Partial<Record<LookId, string>>);
 }
 /** Switches about the players, not the mode: a mode leaves them as they are. */
 const PLAYER_SWITCHES: (keyof Mechanics)[] = ['botPersonalities'];
@@ -251,7 +261,7 @@ let firstOpen = true;
 export function showMenu() {
   if (firstOpen) { firstOpen = false; const starter = PRESETS.find(p => p.id === 'starter'); if (starter) applyPreset(starter); }
   topbar.hidden = true; panel.hidden = true; $("rules").hidden = true; ui.rulesKey = "";
-  applyLooks(null);
+  wearLooks(null);
   const saved = LocalSession.saved();
   const seatHtml = ui.seats.map((s, i) => `<div class="seat"><span class="swatch" style="background:${PLAYER_COLORS[i]}"></span>
     <input class="ink" data-seat-name="${i}" value="${esc(s.name)}" maxlength="16" aria-label="Player ${i + 1} name" />

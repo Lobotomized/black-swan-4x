@@ -65,9 +65,8 @@ export const looks: Record<LookId, string> = (() => {
   return out;
 })();
 export const saveLooks = () => { if (typeof localStorage !== 'undefined') localStorage.setItem(LOOKS_KEY, JSON.stringify(looks)); };
-/** The Holy, Death and Nature mode turns every one of them on. */
-export const SCHOOLS_LOOKS: Record<LookId, string> = { panels: 'on', dice: 'bone', flourish: 'on', turnSweep: 'ink', victory: 'on' };
-export function setLooks(to: Record<LookId, string>) { Object.assign(looks, to); saveLooks(); }
+/** A mode's choices (the Holy, Death and Nature mode turns every one of them on: see `PresetLooks.screens`). */
+export function setLooks(to: Partial<Record<LookId, string>>) { for (const id of LOOK_IDS) if (to[id] && LOOKS[id].choices.some(c => c.id === to[id])) looks[id] = to[id]!; saveLooks(); }
 
 /** What a look is in a match: Random is settled by the seed, among every other choice (Classic or Off included). */
 export function lookOf(id: LookId, seed: number, choice = looks[id]): string {

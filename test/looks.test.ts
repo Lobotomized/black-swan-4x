@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LOOKS, LOOK_IDS, SCHOOLS_LOOKS, lookOf, looks } from '../src/client/looks';
+import { LOOKS, LOOK_IDS, lookOf, looks } from '../src/client/looks';
+import { PRESETS } from '../src/core/presets';
 
 describe('Screens and effects', () => {
   it('every look starts on its first choice (Classic or Off), the game as it was', () => {
@@ -16,6 +17,7 @@ describe('Screens and effects', () => {
     }
   });
   it('the Holy, Death and Nature mode turns every look on', () => {
-    for (const id of LOOK_IDS) { expect(SCHOOLS_LOOKS[id]).not.toBe('off'); expect(LOOKS[id].choices.some(c => c.id === SCHOOLS_LOOKS[id])).toBe(true); }
+    const sc = PRESETS.find(p => p.id === 'schools')!.looks!.screens!;
+    for (const id of LOOK_IDS) { expect(sc[id]).not.toBe('off'); expect(LOOKS[id].choices.some(c => c.id === sc[id])).toBe(true); }
   });
 });
