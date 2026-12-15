@@ -16,6 +16,7 @@ export function showOverlay(html: string, size = '', keepScroll = false) {
   const overlayTop = keepScroll && !overlay.hidden ? overlay.scrollTop : 0;
   const open = keepScroll ? [...overlay.querySelectorAll<HTMLDetailsElement>('details[open]')].map(d => d.className) : [];
   overlay.innerHTML = `<div class="sheet ${size}">${html}</div>`;
+  overlay.classList.remove('menu-veil');
   overlay.hidden = false;
   for (const cls of open) overlay.querySelectorAll<HTMLDetailsElement>('details').forEach(d => { if (d.className === cls) d.open = true; });
   const sheet = overlay.querySelector<HTMLElement>('.sheet');

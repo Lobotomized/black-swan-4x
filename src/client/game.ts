@@ -14,7 +14,9 @@ import { renderPanel } from './sidepanel';
 import { overlay, renderer, topbar, ui } from './state';
 import { hideToast, toast } from './toast';
 import { incomeGuide } from './treeIncome';
-import { applyLooks, lookOf, showFlourish, showTurnSweep } from './looks';
+import { applyLooks, lookOf, lookOn, showFlourish, showTurnSweep } from './looks';
+import { freshMapEvents } from './battleDice';
+import { showBattleScene } from './parchment';
 import { faithNewlyReady, faithReady, faithReadyText } from './faithready';
 import { Minimap } from './minimap';
 import { leavePhoto, photoOn } from './photo';
@@ -69,9 +71,14 @@ export function applyView(v: PlayerView) {
   // Screens and effects: what was just learned (a flourish), and a new round begun (a sweep); looks only
   const prev = hadView && ui.view!.me === v.me && ui.view!.seed === v.seed ? ui.view! : null;
   const learned = prev && lookOf('flourish', v.seed) === 'on' ? v.knowledge.filter(k => !prev.knowledge.some(o => o.id === k.id)).map(k => k.name) : [];
+  // Battle results, Woodcut: the newest fight of yours since the last view, drawn as a small scene
+  const fought = prev && lookOn('battleScene', v) ? freshMapEvents(prev.events, v.events).filter(e => (e.kind === 'combat' || e.kind === 'siege') && e.players.includes(v.me) && typeof e.data?.faceA === 'number') : [];
   const swept = !!prev && v.turn > prev.turn && v.winner === null && !(v.mechanics.realtime && !v.mechanics.sequential) ? lookOf('turnSweep', v.seed) : 'off';
   ui.view = v;
   applyLooks(v.seed);
+  // Tooltips and End turn, Slips and seal: the seal on End turn is in your realm's colour, and stamps only with Animations on
+  document.body.style.setProperty('--realm', v.players[v.me]?.color ?? '#8c2b1e');
+  document.body.classList.toggle('look-lively', renderer.lively(v));
   incomeGuide.update(v);
   ui.grid = new Grid(v.grid);
   clearTargetTip();
@@ -132,6 +139,7 @@ export function applyView(v: PlayerView) {
   if (ui.openScreen) renderScreen();
   if (swept !== 'off') showTurnSweep(swept);
   if (learned.length) showFlourish(learned);
+  if (fought.length && v.winner === null) showBattleScene(fought[fought.length - 1], v, prev, renderer.lively(v));
   if (v.winner !== null) showGameOver();
   else if (!v.players[v.me].alive) showDefeat();
 }
