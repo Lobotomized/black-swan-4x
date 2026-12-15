@@ -32,7 +32,7 @@ export function diceRow(v: PlayerView, faces: (ViewFace | null)[], base?: ViewFa
 /** Food's mark: a sheaf. */
 /** A map resource's mark (Stone, the Altars), as in the map's emblem. */
 export function mapResourceSVG(id: MapResourceId, size = 16): string {
-  return `<svg width="${size}" height="${size}" viewBox="-1.3 -1.3 2.6 2.6"><circle r="1.15" fill="#f3e7c9" stroke="#2a1d12" stroke-width="0.12"/>${(MAP_RESOURCE_LOOKS[id] ?? []).map(l => `<path d="${l.d}" fill="${l.fill}" stroke="#2a1d12" stroke-width="0.12" stroke-linejoin="round"/>`).join('')}</svg>`;
+  return `<svg width="${size}" height="${size}" viewBox="-1.3 -1.3 2.6 2.6"><circle r="1.15" fill="#f3e7c9" stroke="#2a1d12" stroke-width="0.12"/>${(MAP_RESOURCE_LOOKS[id] ?? []).map(l => `<path d="${l.d}" fill="${l.fill}" stroke="#2a1d12" stroke-width="${l.w ?? 0.12}" stroke-linejoin="round"/>`).join('')}</svg>`;
 }
 export function foodSVG(size = 16, missing = false): string {
   return `<svg width="${size}" height="${size}" viewBox="-1.3 -1.3 2.6 2.6"><circle r="1.15" fill="#f3e7c9" stroke="${missing ? '#b02a1a' : '#2a1d12'}" stroke-width="${missing ? 0.24 : 0.12}"/><path d="M0 0.8 L0 -0.6 M0 0.1 L-0.45 -0.45 M0 0.1 L0.45 -0.45 M0 -0.2 L-0.35 -0.75 M0 -0.2 L0.35 -0.75" stroke="#9a6a12" stroke-width="0.2" stroke-linecap="round" fill="none"/></svg>`;

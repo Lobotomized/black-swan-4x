@@ -28,25 +28,31 @@ function groundShadow(ctx: CanvasRenderingContext2D, y: number, w: number) {
   ctx.fillStyle = 'rgba(60, 42, 24, 0.18)'; ctx.fill();
 }
 
-/** Stone: a cairn of three rough blocks with hatched shadow sides. */
-function drawCairn(ctx: CanvasRenderingContext2D, rng: Rng) {
-  groundShadow(ctx, 0.78, 0.85);
-  const block = (x: number, y: number, w: number, h: number) => {
-    const j = () => (rng.next() - 0.5) * 0.08;
-    ctx.beginPath();
-    ctx.moveTo(x - w + j(), y + h); ctx.lineTo(x - w * 0.92 + j(), y - h * 0.7); ctx.quadraticCurveTo(x, y - h * 1.15 + j(), x + w * 0.9 + j(), y - h * 0.75);
-    ctx.lineTo(x + w + j(), y + h); ctx.closePath();
-    ctx.fillStyle = STONE_WASH; ctx.fill();
-    ctx.save(); ctx.clip();
-    ctx.strokeStyle = STONE_DARK; ctx.lineWidth = 0.05; hatchLines(ctx, x + w * 0.25, y - h, x + w, y + h, 4, -0.12, rng);
+/** Stone: a big cracked boulder and a small rock, washed grey with hatched shadow sides. */
+function drawBoulders(ctx: CanvasRenderingContext2D, rng: Rng) {
+  groundShadow(ctx, 0.78, 0.9);
+  ctx.lineJoin = 'round';
+  const rock = (pts: [number, number][]) => {
+    const p = pts.map(([x, y]) => [x + (rng.next() - 0.5) * 0.06, y + (rng.next() - 0.5) * 0.06]);
+    const path = new Path2D();
+    p.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y))); path.closePath();
+    ctx.fillStyle = STONE_WASH; ctx.fill(path);
+    const xs = p.map(q => q[0]), ys = p.map(q => q[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs);
+    ctx.save(); ctx.clip(path);
+    ctx.strokeStyle = STONE_DARK; ctx.lineWidth = 0.05; hatchLines(ctx, x0 + (x1 - x0) * 0.5, Math.min(...ys), x1, Math.max(...ys), 5, -0.12, rng);
     ctx.restore();
-    ctx.strokeStyle = INK; ctx.lineWidth = 0.09; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.strokeStyle = INK; ctx.lineWidth = 0.09; ctx.stroke(path);
   };
-  block(-0.38, 0.45, 0.4, 0.3);
-  block(0.42, 0.47, 0.38, 0.28);
-  block(0.02, -0.12, 0.38, 0.3);
-  // a pebble at the foot
-  ctx.beginPath(); ctx.ellipse(0.88, 0.74, 0.1, 0.07, 0, 0, Math.PI * 2); ctx.fillStyle = STONE_WASH; ctx.fill(); ctx.lineWidth = 0.06; ctx.strokeStyle = INK; ctx.stroke();
+  rock([[-0.85, 0.7], [-0.9, 0.15], [-0.6, -0.45], [-0.1, -0.7], [0.35, -0.55], [0.55, -0.1], [0.5, 0.7]]);
+  rock([[0.4, 0.72], [0.48, 0.2], [0.75, 0.05], [0.95, 0.3], [0.95, 0.72]]);
+  // cracks
+  ctx.strokeStyle = INK; ctx.lineWidth = 0.06; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const line of [[[-0.35, -0.55], [-0.2, -0.2], [-0.3, 0.1]], [[0.05, -0.1], [0.2, 0.3]], [[-0.6, 0.3], [-0.4, 0.45]]])
+    line.forEach(([x, y], i) => (i ? ctx.lineTo(x + (rng.next() - 0.5) * 0.04, y) : ctx.moveTo(x, y)));
+  ctx.stroke();
+  ctx.lineCap = 'butt';
 }
 
 /** An altar: a slab on a stepped plinth, seen a little from above, with its school's sign floating over it in a few rays. */
@@ -86,7 +92,7 @@ function drawAltar(ctx: CanvasRenderingContext2D, id: string, rng: Rng) {
 export function drawInkedMapResource(ctx: CanvasRenderingContext2D, c: P, r: number, id: MapResourceId, tile: number) {
   ctx.save(); ctx.translate(c.x, c.y); ctx.scale(r * 1.15, r * 1.15);
   const rng = seeded(tile * 97 + 11);
-  if (id === 'stone') drawCairn(ctx, rng); else drawAltar(ctx, id, rng);
+  if (id === 'stone') drawBoulders(ctx, rng); else drawAltar(ctx, id, rng);
   ctx.restore();
 }
 

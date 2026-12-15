@@ -451,8 +451,10 @@ export function drawFood(ctx: CanvasRenderingContext2D, c: P, r: number, low: bo
   ctx.restore();
 }
 
-/** Stone: three grey blocks stacked like a cairn (unit coords, -1..1). Shared by the map and the tooltip. */
-export const STONE_PATH = 'M-0.75 0.75 L-0.7 0.2 L-0.05 0.15 L0 0.75 Z M0.1 0.75 L0.12 0.15 L0.72 0.2 L0.78 0.75 Z M-0.4 0.05 L-0.32 -0.55 L0.35 -0.6 L0.42 0.05 Z';
+/** Stone: a big cracked boulder with a small rock beside it (unit coords, -1..1). Shared by the map and the tooltip. */
+export const STONE_PATH = 'M-0.85 0.7 L-0.9 0.15 L-0.6 -0.45 L-0.1 -0.7 L0.35 -0.55 L0.55 -0.1 L0.5 0.7 Z M0.4 0.72 L0.48 0.2 L0.75 0.05 L0.95 0.3 L0.95 0.72 Z';
+/** The boulder's cracks: open strokes, drawn without a fill. */
+export const STONE_CRACKS = 'M-0.35 -0.55 L-0.2 -0.2 L-0.3 0.1 M0.05 -0.1 L0.2 0.3 M-0.6 0.3 L-0.4 0.45';
 export const STONE_FILL = '#9a958c';
 /** Altars: a stone altar (slab on a pedestal) with its school's sign above it (unit coords, -1..1). */
 const ALTAR_PATH = 'M-0.8 0.05 L0.8 0.05 L0.74 0.3 L-0.74 0.3 Z M-0.45 0.3 L0.45 0.3 L0.52 0.82 L-0.52 0.82 Z';
@@ -461,8 +463,9 @@ const SKULL_PATH = 'M-0.21 -0.2 L-0.3 -0.38 A0.34 0.34 0 1 1 0.3 -0.38 L0.21 -0.
 const SKULL_EYES = 'M-0.2 -0.5 A0.08 0.08 0 1 0 -0.04 -0.5 A0.08 0.08 0 1 0 -0.2 -0.5 Z M0.04 -0.5 A0.08 0.08 0 1 0 0.2 -0.5 A0.08 0.08 0 1 0 0.04 -0.5 Z';
 const CROSS_PATH = 'M-0.09 -0.98 L0.09 -0.98 L0.09 -0.74 L0.3 -0.74 L0.3 -0.57 L0.09 -0.57 L0.09 0 L-0.09 0 L-0.09 -0.57 L-0.3 -0.57 L-0.3 -0.74 L-0.09 -0.74 Z';
 /** How each map resource is drawn: layers of a path and its fill, on a pale disc. Shared by the map and the tooltip. */
-export const MAP_RESOURCE_LOOKS: Record<MapResourceId, { d: string; fill: string }[]> = {
-  stone: [{ d: STONE_PATH, fill: STONE_FILL }],
+/** Each mark's layers; a layer with fill 'none' is pen lines only, drawn at width `w` (default 0.12). */
+export const MAP_RESOURCE_LOOKS: Record<MapResourceId, { d: string; fill: string; w?: number }[]> = {
+  stone: [{ d: STONE_PATH, fill: STONE_FILL }, { d: STONE_CRACKS, fill: 'none', w: 0.08 }],
   altarNature: [{ d: ALTAR_PATH, fill: STONE_FILL }, { d: LEAF_PATH, fill: '#3f8a3a' }],
   altarDeath: [{ d: ALTAR_PATH, fill: STONE_FILL }, { d: SKULL_PATH, fill: '#5a4766' }, { d: SKULL_EYES, fill: PAPER_LIGHT }],
   altarHoly: [{ d: ALTAR_PATH, fill: STONE_FILL }, { d: CROSS_PATH, fill: '#d4a520' }],
@@ -475,8 +478,8 @@ export function drawMapResource(ctx: CanvasRenderingContext2D, c: P, r: number, 
   ctx.scale(r, r);
   for (const l of MAP_RESOURCE_LOOKS[id] ?? []) {
     const p = path2d(l.d);
-    ctx.fillStyle = l.fill; ctx.fill(p);
-    ctx.lineWidth = 0.12; ctx.strokeStyle = INK; ctx.lineJoin = 'round'; ctx.stroke(p);
+    if (l.fill !== 'none') { ctx.fillStyle = l.fill; ctx.fill(p); }
+    ctx.lineWidth = l.w ?? 0.12; ctx.strokeStyle = INK; ctx.lineJoin = 'round'; ctx.stroke(p);
   }
   ctx.restore();
 }
