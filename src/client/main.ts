@@ -12,12 +12,14 @@ import { RemoteSession } from './session';
 import { exitMapMode, renderPanel } from './sidepanel';
 import { $, canvas, overlay, renderer, ui } from './state';
 import { hideToast, toast } from './toast';
+import { enterPhoto, leavePhoto, photoAllowed, photoOn, togglePhoto } from './photo';
 import { buildOrders, drawTop, endTurn, openTree } from './topbar';
 
 window.addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
 $('btn-end').onclick = () => endTurn();
+$('btn-photo').onclick = () => enterPhoto();
 $('btn-book').onclick = () => openTree('knowledge');
 $('btn-march').onclick = () => {
   if (!ui.view || ui.submitted) return;
@@ -91,7 +93,8 @@ wireFaceTips();
 depositTip.className = 'map-tip';
 depositTip.hidden = true;
 document.body.appendChild(depositTip);
-canvas.addEventListener('pointerup', up);
+// Photo mode: a tap only pans and zooms, it never selects or orders
+canvas.addEventListener('pointerup', e => { if (photoOn()) { pointers.delete(e.pointerId); if (pointers.size < 2) ui.pinchDist = 0; return; } up(e); });
 canvas.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); ui.pinchDist = 0; });
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
@@ -100,6 +103,9 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 window.addEventListener('keydown', e => {
   if ((e.target as HTMLElement).tagName === 'INPUT') return;
+  // Photo mode: Esc returns to the game, and no other key acts on the hidden interface; P opens and closes it
+  if (photoOn()) { if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') { e.preventDefault(); leavePhoto(); } return; }
+  if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey && photoAllowed() && overlay.hidden && !ui.openScreen && !(e.target as HTMLElement).closest?.('textarea,select')) { togglePhoto(); return; }
   if (e.key === 'Enter' && !ui.openScreen && !(e.target as HTMLElement).closest('button,[role="button"],select,textarea')) endTurn();
   if (e.key === 'Tab' && ui.view && overlay.hidden && !ui.openScreen && !(e.target as HTMLElement).closest?.('#panel, #screen')) { e.preventDefault(); nextIdleUnit(e.shiftKey); return; }
   if (e.key === 'Escape' && ui.pendingMove !== null) { clearTargetTip(); hideToast(); showRoute(); return; }

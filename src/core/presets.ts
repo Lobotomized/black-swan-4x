@@ -41,6 +41,8 @@ export interface PresetLooks {
   mapFrame?: 'off' | 'on' | 'random';
   zoomDetail?: 'off' | 'on' | 'random';
   quill?: 'off' | 'on' | 'random';
+  minimap?: 'off' | 'on' | 'random';
+  photoMode?: 'off' | 'on' | 'random';
 }
 
 export const PRESETS: Preset[] = [
@@ -57,7 +59,7 @@ export const PRESETS: Preset[] = [
     mechanics: { ranged: true, sequential: true,shootAfterMove:true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true, settlerStart: true, stone: true, altarNature: true, altarDeath: true, altarHoly: true, cityNames: true },
     settings: { mapSize: 1, food:2, foodPerCity: 0, foodPerDeposit: 2, stone: 1, altarNature:0.5,altarDeath:0.5,altarHoly:0.5 },
     tree: 'schools',
-    looks: { fogStyle: 'sketch', mapStyle: 'inked', cityStyle: 'inked', cityPlacement: 'blended', motion: 'on', ambient: 'on', surface: { blend: 'on', schoolMarks: 'on', roads: 'on', weather: 'on', reflections: 'on', dayTint: 'on', scars: 'on' }, screens: { panels: 'on', dice: 'bone', flourish: 'on', turnSweep: 'ink', victory: 'on', charter: 'on' }, unitTokens: 'on', inkedPieces: 'on', mapFrame: 'on', zoomDetail: 'on', quill: 'on' },
+    looks: { fogStyle: 'sketch', mapStyle: 'inked', cityStyle: 'inked', cityPlacement: 'blended', motion: 'on', ambient: 'on', surface: { blend: 'on', schoolMarks: 'on', roads: 'on', weather: 'on', reflections: 'on', dayTint: 'on', scars: 'on' }, screens: { panels: 'on', dice: 'bone', flourish: 'on', turnSweep: 'ink', victory: 'on', charter: 'on' }, unitTokens: 'on', inkedPieces: 'on', mapFrame: 'on', zoomDetail: 'on', quill: 'on', minimap: 'on', photoMode: 'on' },
     shapes: ['square', 'hex', 'pent', 'hept', 'oct'],
   },
   {

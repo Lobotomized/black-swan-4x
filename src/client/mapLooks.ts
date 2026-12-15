@@ -4,7 +4,7 @@
 import { seeded } from './ink';
 
 export type MapLookChoice = 'off' | 'on' | 'random';
-export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'zoomDetail' | 'quill';
+export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode';
 
 export interface MapLookDef {
   id: MapLookId;
@@ -59,6 +59,24 @@ export const MAP_LOOKS: MapLookDef[] = [
     now: {
       off: 'The usual pointer, and a plain outline on the tile under it.',
       on: 'Over the map the pointer is a quill, and the tile under it is traced in pencil, the strokes drawn in as you move.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'minimap', title: 'Minimap', salt: 0x6a3d,
+    help: 'A small parchment overview of the world in a corner. Only the look changes.',
+    now: {
+      off: 'No minimap: you find your way by panning and zooming, as before.',
+      on: 'A small parchment map of the world sits in a corner (bottom left on a computer, top right on a phone). It shows only what you have explored, with land you cannot see right now faded, cities and units in their realm\'s colour, and a box for what is on screen. Click or drag on it to move the view. The − button folds it to a small button, and the camera leaves room for it so it never sits over the map when the match opens.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'photoMode', title: 'Photo mode', salt: 0x9b07,
+    help: 'Hide the interface and save a picture of the map. Only the look changes.',
+    now: {
+      off: 'No Photo button: the interface always stays on screen, as before.',
+      on: 'A Photo button (or the P key) hides every panel and button so only the map is left. Pan and zoom to frame your shot, then Save image downloads it as a PNG with a small cartouche giving the map\'s name and the turn. Esc or Back returns to the game. Fog of war stays as it is: the picture shows only what you know.',
       random: 'Off or On, decided by the match seed.',
     },
   },

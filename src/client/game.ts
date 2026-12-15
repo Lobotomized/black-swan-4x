@@ -16,15 +16,19 @@ import { hideToast, toast } from './toast';
 import { incomeGuide } from './treeIncome';
 import { applyLooks, lookOf, showFlourish, showTurnSweep } from './looks';
 import { faithNewlyReady, faithReady, faithReadyText } from './faithready';
+import { Minimap } from './minimap';
+import { leavePhoto, photoOn } from './photo';
 import { drawTop, idleCities, laneNeedingPick, needsPonder } from './topbar';
 
 // ---------------------------------------------------------------- loop
+/** Minimap (a look): the small overview in a corner, redrawn with the map */
+const minimap = new Minimap(renderer.canvas, renderer);
 let lastDrawError = '';
 export function frame(now: number) {
   // ask for the next frame first: if drawing ever throws, the map keeps redrawing instead of freezing half drawn
   // (terrain and borders shown, the cities and units after them never drawn)
   requestAnimationFrame(frame);
-  try { renderer.draw(now); } catch (e) {
+  try { renderer.draw(now); minimap.draw(ui.view, ui.grid, !topbar.hidden && overlay.hidden && !photoOn()); } catch (e) {
     const msg = String((e as Error)?.stack ?? e);
     if (msg !== lastDrawError) { lastDrawError = msg; console.error('Black Swan: drawing the map failed', e); }
   }
@@ -34,6 +38,7 @@ export function resize() { renderer.resize(); }
 export function startSession(s: Session) {
   ui.session?.close?.();
   ui.session = s;
+  leavePhoto();
   incomeGuide.reset();
   ui.sitePreview = null; ui.buildQueues.clear(); ui.marchNews = [];
   ui.raising = null; ui.raises.clear();

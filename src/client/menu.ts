@@ -21,6 +21,7 @@ import type { CityPlacement } from './blendedCities';
 import type { MotionStyle } from './motion';
 import type { AmbientStyle } from './ambient';
 import { SURFACE_IDS, SURFACE_KEY, SURFACE_LOOKS, type SurfaceId, type SurfaceStyle } from './surface';
+import { leavePhoto } from './photo';
 import { MAP_LOOK_IDS, MAP_LOOKS, mapLookChoices, setMapLook, type MapLookChoice, type MapLookId } from './mapLooks';
 import { $, AMBIENT_KEY, CITY_PLACEMENT_KEY, CITY_STYLE_KEY, FOG_STYLE_KEY, MAP_STYLE_KEY, MOTION_KEY, overlay, panel, renderer, topbar, ui } from './state';
 import { toast } from './toast';
@@ -301,6 +302,7 @@ export function defaultServer(): string {
 let firstOpen = true;
 export function showMenu() {
   if (firstOpen) { firstOpen = false; const starter = PRESETS.find(p => p.id === 'starter'); if (starter) applyPreset(starter); }
+  leavePhoto();
   topbar.hidden = true; panel.hidden = true; $("rules").hidden = true; ui.rulesKey = "";
   wearLooks(null);
   const saved = LocalSession.saved();
