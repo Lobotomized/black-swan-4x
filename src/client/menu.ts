@@ -197,13 +197,14 @@ export function applyPreset(p: ModePreset) {
   applyLooks(p);
   localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); saveSetup();
 }
-/** A mode's looks (Holy, Death and Nature: Sketch fog, Inked map and cities, Animations, Ambient life, and the map pieces and frame), saved like a click on each.
+/** A mode's looks (Holy, Death and Nature: Sketch fog, Inked map and cities, Blended cities, Animations, Ambient life, and the map pieces and frame), saved like a click on each.
  *  Looks are not part of a mode's match, so changing one afterwards keeps the mode selected. */
 function applyLooks(p: ModePreset) {
   const l = p.looks; if (!l) return;
   if (l.fogStyle) { renderer.fogStyle = l.fogStyle; localStorage.setItem(FOG_STYLE_KEY, l.fogStyle); }
   if (l.mapStyle) { renderer.mapStyle = l.mapStyle; localStorage.setItem(MAP_STYLE_KEY, l.mapStyle); }
   if (l.cityStyle) { renderer.cityStyle = l.cityStyle; localStorage.setItem(CITY_STYLE_KEY, l.cityStyle); }
+  if (l.cityPlacement) { renderer.cityPlacement = l.cityPlacement; localStorage.setItem(CITY_PLACEMENT_KEY, l.cityPlacement); }
   if (l.motion) { renderer.motion = l.motion; localStorage.setItem(MOTION_KEY, l.motion); }
   if (l.ambient) { renderer.ambientStyle = l.ambient; localStorage.setItem(AMBIENT_KEY, l.ambient); }
   for (const id of SURFACE_IDS) { const s = l.surface?.[id]; if (s) { renderer.surface[id] = s; localStorage.setItem(SURFACE_KEY(id), s); } }
