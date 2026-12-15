@@ -53,10 +53,10 @@ export function makePaper(w: number, h: number, mist = false): HTMLCanvasElement
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = mist ? '#dde1e8' : PAPER;
+  ctx.fillStyle = mist ? '#e8e5dc' : PAPER;
   ctx.fillRect(0, 0, w, h);
   const rng = seeded(7);
-  const blot = mist ? '70,82,100' : '140,100,50';
+  const blot = mist ? '78,96,120' : '140,100,50';
   // blotches
   for (let i = 0; i < 60; i++) {
     const x = rng.next() * w, y = rng.next() * h, r = 40 + rng.next() * 160;

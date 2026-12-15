@@ -30,9 +30,13 @@ export function mistColour(c: string): string {
   let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
   h = (h * 60 + 360) % 360;
   const warm = h >= 12 && h <= 60;
-  const quiet = s < 0.55 || l > 0.8 || l < 0.2; // paper, ink, sepia; not the golds and oranges used as accents
-  if (!warm || !quiet) return c;
-  const S = Math.min(0.22, s * 0.35), L = l, H = 220 / 360;
+  if (!warm) return c;
+  // three bands, after the painting: the pale sky's ivory for paper, the mist's slate blue for the browns, the coat for ink
+  let H: number, S: number, L = l;
+  if (l > 0.72 && s < 0.9) { H = 44 / 360; S = Math.min(0.3, s * 0.45); }
+  else if (l > 0.28 && (s < 0.55 || (l < 0.45 && h < 32))) { H = 212 / 360; S = Math.max(0.16, Math.min(0.3, s * 0.6)); L = Math.min(l, 0.6); }
+  else if (l <= 0.28) { H = 205 / 360; S = 0.16; L = l * 0.95; }
+  else return c; // golds and bright oranges stay
   const q = L < 0.5 ? L * (1 + S) : L + S - L * S, p = 2 * L - q;
   const ch = (t: number) => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
   const out = [ch(H + 1 / 3), ch(H), ch(H - 1 / 3)].map(x => Math.round(x * 255));
@@ -93,8 +97,8 @@ function copyRules(rules: CSSRuleList, out: string[]) {
 }
 
 /** Map fills: half way from the parchment tint toward the mist, so the land still reads as land (greens stay greenish). */
-function towardMist(c: string, t = 0.5): string {
-  const m = mistColour(c) === c ? coolGrey(c) : mistColour(c);
+function towardMist(c: string, t = 0.35): string {
+  const m = coolGrey(c);
   const a = rgbOf(c)!, b = rgbOf(m)!;
   return `#${[0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * t).toString(16).padStart(2, '0')).join('')}`;
 }
