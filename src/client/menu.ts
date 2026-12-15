@@ -22,6 +22,7 @@ import type { AmbientStyle } from './ambient';
 import { SURFACE_IDS, SURFACE_KEY, SURFACE_LOOKS, type SurfaceId, type SurfaceStyle } from './surface';
 import { $, AMBIENT_KEY, CITY_STYLE_KEY, FOG_STYLE_KEY, MAP_STYLE_KEY, MOTION_KEY, overlay, panel, renderer, topbar, ui } from './state';
 import { toast } from './toast';
+import { LOOK_IDS, type LookId, applyLooks as wearLooks, lookRow, setLooks, wireLookRows } from './looks';
 
 export const PREBUILT_KEY = 'blackswan.prebuilt';
 export const CUSTOM_KEY = 'blackswan.custom';
@@ -180,6 +181,7 @@ function applyLooks(p: ModePreset) {
   if (l.motion) { renderer.motion = l.motion; localStorage.setItem(MOTION_KEY, l.motion); }
   if (l.ambient) { renderer.ambientStyle = l.ambient; localStorage.setItem(AMBIENT_KEY, l.ambient); }
   for (const id of SURFACE_IDS) { const s = l.surface?.[id]; if (s) { renderer.surface[id] = s; localStorage.setItem(SURFACE_KEY(id), s); } }
+  if (l.screens) setLooks(l.screens as Partial<Record<LookId, string>>);
 }
 /** Switches about the players, not the mode: a mode leaves them as they are. */
 const PLAYER_SWITCHES: (keyof Mechanics)[] = ['botPersonalities'];
@@ -271,6 +273,7 @@ let firstOpen = true;
 export function showMenu() {
   if (firstOpen) { firstOpen = false; const starter = PRESETS.find(p => p.id === 'starter'); if (starter) applyPreset(starter); }
   topbar.hidden = true; panel.hidden = true; $("rules").hidden = true; ui.rulesKey = "";
+  wearLooks(null);
   const saved = LocalSession.saved();
   const seatHtml = ui.seats.map((s, i) => `<div class="seat"><span class="swatch" style="background:${PLAYER_COLORS[i]}"></span>
     <input class="ink" data-seat-name="${i}" value="${esc(s.name)}" maxlength="16" aria-label="Player ${i + 1} name" />
@@ -312,6 +315,7 @@ export function showMenu() {
       ${SURFACE_IDS.map(surfaceRow).join('')}
       ${toggleRow('unitVision')}
     </section>
+    <section class="menu-sec"><h2>Screens and effects</h2>${LOOK_IDS.map(lookRow).join('')}</section>
     ${skillTreesSection()}
     <section class="menu-sec"><h2>Cities</h2><div class="${toggles.civBuildings === true || toggles.civ6Buildings === true ? 'disabled-setting' : ''}">${settingRow('buildingSlots')}</div>${toggleRow('population')}${toggleRow('civGrowth')}${toggleRow('civFood')}${toggleRow('borderGrowth')}${toggleRow('production')}${toggleRow('works')}${toggleRow('workers')}${toggleRow('builderCharges')}${toggleRow('neighbourhood')}${toggleRow('districts')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civ6Governments')}${toggleRow('civics')}${toggleRow('characters')}${toggleRow('gold')}${toggleRow('civUpkeep')}${toggles.civUpkeep !== false ? dependent('civUpkeep', settingRow('freeUnits')) : ''}${toggleRow('civDeficit')}${toggleRow('housing')}${toggleRow('amenities')}${toggleRow('loyalty')}${toggleRow('governors')}${toggleRow('ages')}${toggleRow('happiness')}${toggleRow('tradeRoutes')}${toggleRow('traderRoads')}${toggleRow('greatPeople')}${toggleRow('religion')}${toggleRow('theology')}</section>
     <section class="menu-sec"><h2>Expansion</h2>${toggleRow('settlerStart')}${toggleRow('startUnits')}${toggles.startUnits !== false ? settingRow('startUnits') : ''}${toggleRow('basicUnits')}${toggles.basicUnits !== false ? settingRow('basicUnits') : ''}${toggleRow('wideCost')}${toggles.wideCost !== false ? settingRow('wideCost') : ''}${toggleRow('cityCap')}${toggles.cityCap !== false ? settingRow('cityCap') : ''}${toggleRow('settlerCost')}${toggles.settlerCost !== false ? settingRow('settlerGrowth') : ''}</section>
@@ -361,6 +365,7 @@ export function showMenu() {
   overlay.querySelectorAll<HTMLButtonElement>('[data-map-style]').forEach(b => { b.onclick = () => { renderer.mapStyle = b.dataset.mapStyle as MapStyle; localStorage.setItem(MAP_STYLE_KEY, renderer.mapStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-city-style]').forEach(b => { b.onclick = () => { renderer.cityStyle = b.dataset.cityStyle as CityStyle; localStorage.setItem(CITY_STYLE_KEY, renderer.cityStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-motion]').forEach(b => { b.onclick = () => { renderer.motion = b.dataset.motion as MotionStyle; localStorage.setItem(MOTION_KEY, renderer.motion); showMenu(); }; });
+  wireLookRows(overlay, showMenu);
   overlay.querySelectorAll<HTMLButtonElement>('[data-ambient]').forEach(b => { b.onclick = () => { renderer.ambientStyle = b.dataset.ambient as AmbientStyle; localStorage.setItem(AMBIENT_KEY, renderer.ambientStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-surface]').forEach(b => { b.onclick = () => { const id = b.dataset.surface as SurfaceId; renderer.surface[id] = b.dataset.v as SurfaceStyle; localStorage.setItem(SURFACE_KEY(id), renderer.surface[id]); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-fog-style]').forEach(b => { b.onclick = () => { renderer.fogStyle = b.dataset.fogStyle as FogStyle; localStorage.setItem(FOG_STYLE_KEY, renderer.fogStyle); showMenu(); }; });

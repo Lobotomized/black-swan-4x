@@ -14,6 +14,7 @@ import { renderPanel } from './sidepanel';
 import { overlay, renderer, topbar, ui } from './state';
 import { hideToast, toast } from './toast';
 import { incomeGuide } from './treeIncome';
+import { applyLooks, lookOf, showFlourish, showTurnSweep } from './looks';
 import { faithNewlyReady, faithReady, faithReadyText } from './faithready';
 import { drawTop, idleCities, laneNeedingPick, needsPonder } from './topbar';
 
@@ -60,7 +61,12 @@ export function applyView(v: PlayerView) {
     ? v.events.filter(e => !ui.view!.events.some(o => o.text === e.text && o.step === e.step && o.tile === e.tile)) : [];
   // a city of yours was taken (captured, razed, turned by loyalty, any option and turn order): always say so
   const lost = citiesLost(v, hadView);
+  // Screens and effects: what was just learned (a flourish), and a new round begun (a sweep); looks only
+  const prev = hadView && ui.view!.me === v.me && ui.view!.seed === v.seed ? ui.view! : null;
+  const learned = prev && lookOf('flourish', v.seed) === 'on' ? v.knowledge.filter(k => !prev.knowledge.some(o => o.id === k.id)).map(k => k.name) : [];
+  const swept = !!prev && v.turn > prev.turn && v.winner === null && !(v.mechanics.realtime && !v.mechanics.sequential) ? lookOf('turnSweep', v.seed) : 'off';
   ui.view = v;
+  applyLooks(v.seed);
   incomeGuide.update(v);
   ui.grid = new Grid(v.grid);
   clearTargetTip();
@@ -119,6 +125,8 @@ export function applyView(v: PlayerView) {
   else if (faithNews && (!ui.selection || ui.selection.kind === 'log')) ui.selection = { kind: 'faith' };
   renderPanel();
   if (ui.openScreen) renderScreen();
+  if (swept !== 'off') showTurnSweep(swept);
+  if (learned.length) showFlourish(learned);
   if (v.winner !== null) showGameOver();
   else if (!v.players[v.me].alive) showDefeat();
 }
