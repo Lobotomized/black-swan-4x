@@ -40,6 +40,8 @@ import { rollAuraStrength } from './base/world';
 import { GENERAL_RADIUS, GENERAL_BONUS } from './mech/generals';
 
 export interface ViewUnitType {
+  /** Spell effects: how it looks when it acts (a look only; set in a custom set) */
+  fx?: import('./types').FxRecipe;
   flying?: boolean;
   icon?: import('./unitIcons').UnitIcon;
   treeIncome?: Record<string, number>;
@@ -212,6 +214,8 @@ export interface ViewSpell {
   /** why it can't be cast now (not counting the target), '' if it can */
   problem: string;
   refined: SpellMods;
+  /** Spell effects: how it looks when cast (its own, else its tree's; absent when neither is set) */
+  fx?: import('./types').FxRecipe;
 }
 export interface AtlasNode {
   rewardUnitName?: string;
@@ -295,6 +299,17 @@ export interface ViewDiplomacy {
   relations: { a: number; b: number; until: number }[];
 }
 /** Trees: what the player sees of a tree besides Knowledge (Culture, Magic, ...). */
+/** Spell effects: a skill tree's own look, when the start menu set one. */
+const treeFx = (state: GameState, tree?: string) => (tree ? state.settings.trees?.find(t => t.id === tree)?.fx : undefined);
+/** Spell effects: a unit type's look (its own, else that of the tree whose discovery unlocks it); nothing when neither is set. */
+function fxOfUnit(state: GameState, id: string): { fx?: import('./types').FxRecipe } {
+  const d = state.content.units[id];
+  if (d.fx) return { fx: d.fx };
+  if (!state.settings.trees?.some(t => t.fx)) return {};
+  const k = Object.values(state.content.knowledge).find(x => x.unlocks.unit === id && x.tree);
+  const fx = treeFx(state, k?.tree);
+  return fx ? { fx } : {};
+}
 export interface LaneView {
   id: string; name: string; unit: string; mark: string; color: string; known: number; total: number;
   /** what gathering this tree is called ('Study'); absent = pondering */
@@ -528,7 +543,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       id, name: d.name, movement: st.movement, canFound: d.canFound, ...(d.canWork ? { canWork: true } : {}), ponderPower: d.ponderPower, domain: st.domain, home: d.home,
       ...(d.flying ? { flying: true } : {}),
       attack: viewDie(st.attack, seen?.attack, full, canSee), defense: viewDie(st.defense, seen?.defense, full, canSee),
-      effects: abilities, tags: d.tags, sigil: d.sigil, icon: d.icon, tier: d.tier, cls: unitClassOf(c, d), known: own,
+      effects: abilities, tags: d.tags, sigil: d.sigil, icon: d.icon, tier: d.tier, cls: unitClassOf(c, d), known: own, ...fxOfUnit(state, id),
       cost: own ? d.cost : undefined, resources: own ? d.resources : undefined, food: foodOn(state) ? d.food : 0,
     };
     if (d.shot) vt.shot = viewDie(d.shot, undefined, true, canSee);
@@ -873,7 +888,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       return { id, name: sp.name, ...(sp.tree ? { book: state.settings.trees?.find(t => t.id === sp.tree)?.spellbook } : {}), tier: sp.tier, target: sp.target, text: describeSpell(state, sp.target, f.action, sp.text), cost: f.cost, cooldown: f.cooldown, radius: f.radius, wait,
         costText: Object.entries(f.cost).map(([r, n]) => `${n} ${c.resources[r]?.name ?? r}${p.known.some(k => c.knowledge[k].unlocks.resource === r) ? '' : ' (not yet known to you)'}`).join(' and '),
         problem: wait ? `ready in ${wait} ${wait === 1 ? 'turn' : 'turns'}` : short ? `needs ${short[1]} ${c.resources[short[0]]?.name ?? short[0]}` : '',
-        refined: p.spellMods?.[id] ?? { power: 0, cheaper: 0, radius: 0, quicker: 0 } };
+        refined: p.spellMods?.[id] ?? { power: 0, cheaper: 0, radius: 0, quicker: 0 }, ...(sp.fx ?? treeFx(state, sp.tree) ? { fx: sp.fx ?? treeFx(state, sp.tree) } : {}) };
     }) : null,
     research: scienceOn(state) ? researchView(state, p) : null,
     works: worksOn(state) ? { tiles: workTiles, types: works } : null,

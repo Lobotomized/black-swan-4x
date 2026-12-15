@@ -231,7 +231,37 @@ export interface ResourceDef { id: string; name: string; terrains: Terrain[]; gl
 export type Domain = 'land' | 'water' | 'amphibious';
 export const FLYING_DESCRIPTION = 'Can move and end its turn on land or water without embarking or taking a terrain combat penalty.';
 
+/**
+ * Spell effects (a look only, start menu): how a spell, a unit or a school looks when it acts on the map. Every field is
+ * optional; what is left out comes from the next one along: the spell, then the unit, then its school, then a plain ink
+ * effect. It never changes play.
+ */
+export type FxKind = 'rays' | 'smoke' | 'petals' | 'sparks';
+export type FxMotion = 'rise' | 'burst' | 'spiral' | 'sweep';
+export const FX_KINDS: FxKind[] = ['rays', 'smoke', 'petals', 'sparks'];
+export const FX_MOTIONS: FxMotion[] = ['rise', 'burst', 'spiral', 'sweep'];
+export interface FxRecipe {
+  kind?: FxKind;
+  /** a CSS colour (#rrggbb) */
+  color?: string;
+  motion?: FxMotion;
+  /** how long it plays, in milliseconds (200-3000) */
+  ms?: number;
+}
+/** A recipe as it came from a file, the editor or the wire, kept to what it may hold (undefined when it holds nothing). */
+export function cleanFx(x: unknown): FxRecipe | undefined {
+  if (!x || typeof x !== 'object') return undefined;
+  const r = x as Record<string, unknown>, o: FxRecipe = {};
+  if (FX_KINDS.includes(r.kind as FxKind)) o.kind = r.kind as FxKind;
+  if (FX_MOTIONS.includes(r.motion as FxMotion)) o.motion = r.motion as FxMotion;
+  if (typeof r.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(r.color)) o.color = r.color;
+  if (typeof r.ms === 'number' && Number.isFinite(r.ms)) o.ms = Math.round(Math.min(3000, Math.max(200, r.ms)));
+  return Object.keys(o).length ? o : undefined;
+}
+
 export interface UnitTypeDef {
+  /** Spell effects: how it looks when it acts (a look only; absent = its school's) */
+  fx?: FxRecipe;
   /** Overrides the movement domain: crosses land and water without embarking or an off-element penalty. */
   flying?: boolean;
   id: string;
@@ -431,6 +461,8 @@ export interface SkillTreeSetup {
   spells?: ToggleChoice;
   /** the spellbook's name */
   spellbook?: string;
+  /** Spell effects: how its spells and units look when they act (a look only; absent = a plain ink effect) */
+  fx?: FxRecipe;
 }
 /** Skill trees: a tree as a match plays it (every choice rolled). */
 export interface SkillTree {
@@ -447,6 +479,8 @@ export interface SkillTree {
   /** rules of its own (absent = the Knowledge tree's) */
   rules?: Partial<Record<TreeRule | 'civTech', boolean>>;
   spells?: boolean; spellbook?: string;
+  /** Spell effects: how its spells and units look when they act (a look only) */
+  fx?: FxRecipe;
 }
 /** Social policies: culture per turn from every city, before buildings and effects. */
 export const CULTURE_PER_CITY = 1;
@@ -566,6 +600,8 @@ export interface SpellDef {
   /** foeUnit / ownUnit: also strikes every such unit this many tiles around the target */
   radius: number;
   text: string;
+  /** Spell effects: how it looks when cast (a look only; absent = its tree's) */
+  fx?: FxRecipe;
 }
 /** A realm's refinements of one spell. */
 export interface SpellMods { power: number; cheaper: number; radius: number; quicker: number }

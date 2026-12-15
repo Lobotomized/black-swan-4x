@@ -21,7 +21,7 @@ import { Rng } from '../core/rng';
 import type { Content, Domain, GameSettings, GameState, PlayerState, SettingChoice, Terrain, TreeShape } from '../core/types';
 import { type LandKind, MINOR_KINDS, BREADTH_RANGE, clampTree, DEFAULT_MECHANICS, DEFAULT_TREE, DEPTH_RANGE, FOOD_RANGE, MECHANIC_IDS, TICK_RANGE, DEFAULT_VICTORY, DOMINION_RANGE, HOLD_RANGE, SCORE_TURNS_RANGE, SURPLUS_RANGE, STOCK_RANGE, SCIENCE_PCT_RANGE, CULTURE_BRANCHES_RANGE, DIPLO_TURNS_RANGE, WIN_IDS, type VictorySettings, DEFAULT_MONSTERS, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type MonsterSettings, resolveChoice, SEASON_RANGE, MAP_SIZE_RANGE, DRAFT_RANGE, DRAFT_POOL, DEFAULT_SEASON_LENGTH, type Mechanics, type ToggleChoice, CITY_CAP_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, BASIC_UNITS_RANGE, WIDE_COST_RANGE, STRATEGIC_RANGE, CITY_STATES_RANGE, FREE_UNITS_RANGE, DISASTER_RANGE, STONE_RANGE, DEFAULT_EXPANSION, type ExpansionSettings, DEFAULT_RULES, RULE_KEYS, RULE_RANGES, type RuleKey, type RuleSettings } from '../core/types';
 import { STATE_VERSION } from '../core/types';
-import { MAP_RESOURCE_RANGE } from '../core/types';
+import { MAP_RESOURCE_RANGE, cleanFx } from '../core/types';
 import { MAP_RESOURCES, type MapResourceDef, mapResourceGives } from '../core/mech/mapResources';
 import { Grid } from '../core/grid';
 import { generateContent, validateContent } from './content';
@@ -205,6 +205,7 @@ export function cleanTreeSetups(x: unknown): SkillTreeSetup[] | undefined {
     for (const k of ['inPlay', 'strictOrder', 'openTree', 'science', 'boosts', 'spells'] as const) { const v = tog(t[k]); if (v !== undefined) o[k] = v; }
     for (const k of ['depth', 'breadth'] as const) { const v = ch(t[k]); if (v !== undefined) o[k] = v; }
     if (t.cityYield === 'random' || (typeof t.cityYield === 'string' && t.cityYield in CITY_YIELD_SHARE)) o.cityYield = t.cityYield as SkillTreeSetup['cityYield'];
+    const fx = cleanFx(t.fx); if (fx) o.fx = fx;
     return o;
   });
 }
@@ -237,7 +238,7 @@ export function resolveTrees(seed: number, setups: SkillTreeSetup[], knowledge: 
     const id = t.base ?? newTreeId(++n);
     const name = clean(t.name) || (t.base === 'culture' ? 'Culture' : t.base === 'magic' ? 'Magic' : `Lore ${n}`);
     out.push({ id, ...(t.base ? { base: t.base } : {}), name, ...(clean(t.gather) ? { gather: clean(t.gather) } : t.base ? {} : { gather: 'Study' }), ...(depth !== undefined ? { depth } : {}), ...(breadth !== undefined ? { breadth } : {}), ...(cityYield ? { cityYield } : {}),
-      ...(Object.keys(rules).length ? { rules } : {}), ...(spells ? { spells, spellbook: clean(t.spellbook) || `${name} book` } : {}) });
+      ...(Object.keys(rules).length ? { rules } : {}), ...(spells ? { spells, spellbook: clean(t.spellbook) || `${name} book` } : {}), ...(cleanFx(t.fx) ? { fx: cleanFx(t.fx) } : {}) });
   }
   return out;
 }

@@ -2,7 +2,7 @@
 // abilities, spells, buildings, techs, and the rules they are played with), then start a match with one from the menu.
 // Sets live in this browser (localStorage) and travel as JSON files.
 import type { Action, Condition, Content, Effect, KnowledgeDef, Mechanics, SpellDef, TechDef, UnitTypeDef, BuildingDef, Face } from '../core/types';
-import { DEFAULT_MECHANICS, MECHANIC_IDS, SEASONS, TERRAINS } from '../core/types';
+import { DEFAULT_MECHANICS, FX_KINDS, FX_MOTIONS, MECHANIC_IDS, SEASONS, TERRAINS, type FxRecipe } from '../core/types';
 import { ACTION_TEMPLATES, CONDITION_TEMPLATES, TARGETS, TRIGGERS, checkCustomSet, effectText, freshId, newCustomSet, parseCustomSet, trialRun, type Check, type CustomSet } from '../gen/custom';
 import { createGame, resolveSetup, type NewGameOptions } from '../gen/game';
 import { validateEffect } from '../gen/effects';
@@ -114,6 +114,17 @@ function idList(label: string, path: (string | number)[], choices: [string, stri
   const rows = list.map((id, i) => `<span class="ed-pill">${jump ? `<a href="#" data-jump="${jump}" data-id="${esc(id)}">${esc(show(id))}</a>` : esc(show(id))}<button class="ed-x" data-remove-at="${P(path)}" data-i="${i}" title="Remove">×</button></span>`).join('');
   const free = choices.filter(([id]) => !list.includes(id));
   return field(label, `<div class="ed-pills">${rows || '<i>none</i>'}${free.length ? `<select class="ink tiny-sel" data-add-to="${P(path)}"><option value="">+ add</option>${opts(free, '')}</select>` : ''}</div>`, true);
+}
+
+/** Spell effects (a look only): a spell's or a unit's own look on the map; what is left as "From its school" comes from its tree. */
+function fxFields(path: (string | number)[]): string {
+  const fx = (getAt(path) ?? {}) as FxRecipe;
+  return `<div class="ed-sub"><b>Effect look on the map</b> <small>(with the Spell effects look on; only the look changes)</small><div class="ed-grid">
+    ${pick('Kind', [...path, 'kind'], [['', 'From its school'], ...FX_KINDS.map(k => [k, k] as [string, string])], true, 'opt')}
+    ${pick('Motion', [...path, 'motion'], [['', 'From its school'], ...FX_MOTIONS.map(k => [k, k] as [string, string])], false, 'opt')}
+    ${field('Colour', `<input class="ink" type="color" data-path="${P([...path, 'color'])}" data-type="str" value="${esc(fx.color ?? '#3b5f9a')}" />`)}
+    ${optNum('Duration (ms)', [...path, 'ms'], 'from its school')}
+  </div></div>`;
 }
 
 /** The fields of a verb or a condition, after its kind. */
@@ -282,6 +293,7 @@ function formFor(t: ListTab, id: string): string {
       <div class="chips tight">${chk('Flying (land and water)', ['units', id, 'flying'])}${chk('Can found cities', ['units', id, 'canFound'])}${chk('Support unit', ['units', id, 'support'])}${chk('Monster', ['units', id, 'monster'])}</div>
       ${field('Tags (comma separated)', `<input class="ink" data-path="${P(['units', id, 'tags'])}" data-type="csv" value="${esc(u.tags.join(', '))}" />`, true)}
       ${dieEditor(id, 'attack')}${dieEditor(id, 'defense')}
+      ${fxFields(['units', id, 'fx'])}
       ${amounts('Resources to build', ['units', id, 'resources'])}
       ${idList('Abilities', ['units', id, 'effects'], effList(), x => `${nameOf('effects', x)}: ${c.effects[x]?.text ?? 'missing'}`, 'effects')}
       <div class="row"><button class="ink-btn small" data-new-effect="unit" data-id="${esc(id)}">+ New ability for this unit</button></div>
@@ -325,6 +337,7 @@ function formFor(t: ListTab, id: string): string {
       <div class="ed-sub"><b>What it does</b><div class="ed-grid">${verbFields(['spells', id, 'action'], ACTION_TEMPLATES.map(a => a.kind), 'verb')}</div></div>
       ${amounts('Cost of each cast', ['spells', id, 'cost'])}
       ${area('Text', ['spells', id, 'text'])}
+      ${fxFields(['spells', id, 'fx'])}
       <div class="ed-uses">Taught by: ${esc(Object.values(c.knowledge).filter(k => k.unlocks.spell === id).map(k => k.name).join(', ') || 'nothing (it can never be learned)')}</div>
       ${actions(t, id)}`;
   }

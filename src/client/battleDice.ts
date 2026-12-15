@@ -5,7 +5,7 @@ import type { PlayerView } from '../core/view';
 // so a second identical hit is animated without replaying the first one.
 export function freshMapEvents(before: GameEvent[], after: GameEvent[]) {
   const counts = new Map<string, number>();
-  const onMap = (e: GameEvent) => e.kind === 'combat' || e.kind === 'siege' || e.kind === 'city';
+  const onMap = (e: GameEvent) => e.kind === 'combat' || e.kind === 'siege' || e.kind === 'city' || e.kind === 'spell' || e.kind === 'summon';
   const key = (e: GameEvent) => JSON.stringify([e.turn, e.step, e.kind, e.tile, e.text, e.data]);
   for (const e of before.filter(onMap)) {
     const k = key(e);

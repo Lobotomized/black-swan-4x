@@ -28,6 +28,12 @@ import {
   blendTerrain, dayLight, drawRipples, drawSchoolMarks, drawScars, drawWeather, drawWornRoads, inkCoasts, offLooks, reflectionWaters, remember,
   schoolMarks, type SchoolMark, type SurfaceId, type SurfaceMemory, type SurfaceStyle, surfaceLook, tintColor, weatherFronts, type WeatherFront,
 } from './surface';
+import { drawWear, emptyWear, rememberFights, wearKey, type WearMemory, wearOf, worn } from './unitWear';
+import { borderEdges, changedBorders, drawRipple, type Ripple, RIPPLE_MS } from './livingBorders';
+import { drawCityLights, lightsAt } from './cityLights';
+import { drawSplatter, splatterSites, type SplatterSites } from './inkSplatter';
+import { drawFx, type Fx, fxDone, type FxHook, MAX_FX, resolveFx, unitFx } from './spellFx';
+import type { FxRecipe } from '../core/types';
 
 /** Software (CPU) canvases for the map and its cached layers; see the constructor. */
 const CANVAS_OPTS: CanvasRenderingContext2DSettings = { willReadFrequently: true };
@@ -121,6 +127,14 @@ export class MapRenderer {
   private tint: { from: [number, number, number]; to: [number, number, number]; start: number } | null = null;
   /** Water reflections: a scratch canvas a city's mirror image is drawn on before it is laid on the water. */
   private mirror?: HTMLCanvasElement;
+  /** Unit wear: the fights this browser has watched each unit come through, in this match, for this seat. */
+  private wear: { key: string; mem: WearMemory } | null = null;
+  /** Living borders: borders rippling now. */
+  private ripples: Ripple[] = [];
+  /** Ink splatter: where the blots and doodles go (worked out again only when the map or the explored land changes). */
+  private splatterCache?: { key: string; sites: SplatterSites };
+  /** Spell effects playing now. */
+  private fx: Fx[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -139,10 +153,12 @@ export class MapRenderer {
 
   setView(v: PlayerView, animate: boolean, freshSession = false) {
     const prev = this.view;
+    this.pendingView = v;
     if (freshSession) this.seatEvents.clear();
     if (freshSession || prev?.me !== v.me) {
       this.dice = []; this.floats = []; this.ghosts = []; this.anims.clear();
       this.walks.clear(); this.lunges.clear(); this.shakes.clear(); this.shotsFlying = []; this.impacts = []; this.puffs = []; this.claims = [];
+      this.ripples = []; this.fx = [];
     }
     if (!this.grid || this.grid.shape !== v.grid.shape || this.grid.width !== v.grid.width || this.grid.height !== v.grid.height || this.grid.planes !== (v.grid.planes ?? 1)) {
       this.grid = new Grid(v.grid);
@@ -169,15 +185,23 @@ export class MapRenderer {
       for (const old of prev.units) {
         if (newIds.has(old.id)) continue;
         // vanished: died, or simply out of sight. Only ghost if the tile is still visible.
-        if (v.visible[old.tile]) this.ghosts.push({ unit: old, at: g.center(old.tile), start: now, color: v.players[old.owner].color });
+        if (v.visible[old.tile]) {
+          this.ghosts.push({ unit: old, at: g.center(old.tile), start: now, color: v.players[old.owner].color });
+          // Spell effects: a fallen unit of a school (or with a look of its own) leaves in its school's way
+          if (mapLookOn('spellFx', v.seed)) this.addFx('death', old.tile, unitFx(v.unitTypes[old.type] ?? prev.unitTypes[old.type]), now);
+        }
       }
     }
     if (!freshSession && prev) {
-      for (const e of freshMapEvents(this.seatEvents.get(v.me) ?? [], v.events)) {
+      const fresh = freshMapEvents(this.seatEvents.get(v.me) ?? [], v.events);
+      const spellFx = mapLookOn('spellFx', v.seed);
+      for (const e of fresh) {
+        if (spellFx) this.eventFx(e, v, prev.me === v.me ? prev : undefined, now);
         if (e.tile === undefined) continue;
         if (e.kind === 'combat' || e.kind === 'siege') {
           // Animations On: the attacker lunges (or its shot flies) and the blow lands before the dice settle
           const hit = lively ? this.attackMotion(e, v, prev.me === v.me ? prev : undefined, now) : now;
+          if (spellFx && e.kind === 'combat') this.hitFx(e, v, prev.me === v.me ? prev : undefined, now, hit);
           const sides = battleBadges(e, v, prev.me === v.me ? prev : undefined);
           if (sides) {
             let start = lively ? hit : now;
@@ -206,9 +230,92 @@ export class MapRenderer {
         this.claims.push({ tile: i, start: now + Math.min(450, g.distance(c.tile, i) * 90), color: v.players[c.owner].color });
       }
     }
+    // Living borders: a city whose land, buildings, size or owner changed ripples along its border
+    if (mapLookOn('livingBorders', v.seed) && animate && prev && prev.me === v.me && prev.owner.length === v.owner.length) {
+      for (const id of changedBorders(prev, v)) {
+        const c = v.cities.find(x => x.id === id)!;
+        this.ripples = this.ripples.filter(r => r.city !== id);
+        this.ripples.push({ city: id, start: now + (lively ? 250 : 0), color: v.players[c.owner].color });
+      }
+    }
+    if (mapLookOn('spellFx', v.seed) && animate && prev && prev.me === v.me) this.unitChangeFx(prev, v, now);
+    this.rememberWear(v, prev, freshSession);
     this.seatEvents.set(v.me, v.events);
     this.rememberSurface(v, prev, animate, freshSession);
     this.view = v;
+    this.pendingView = null;
+  }
+
+  /** Unit wear: add the fights this view shows to what this browser remembers of each unit. */
+  private rememberWear(v: PlayerView, prev: PlayerView | null, freshSession: boolean) {
+    if (!mapLookOn('unitWear', v.seed)) return;
+    const key = wearKey(v.seed, v.me);
+    if (this.wear?.key !== key) {
+      let mem = emptyWear();
+      try { const saved = JSON.parse(localStorage.getItem(key) ?? 'null'); if (saved && typeof saved.fights === 'object' && typeof saved.wins === 'object') mem = saved; } catch { /* start afresh */ }
+      this.wear = { key, mem };
+    }
+    if (freshSession && v.turn <= 1) this.wear.mem = emptyWear();
+    const fresh = prev && !freshSession ? freshMapEvents(this.seatEvents.get(v.me) ?? [], v.events).filter(e => e.kind === 'combat') : [];
+    if (rememberFights(this.wear.mem, fresh, v)) { try { localStorage.setItem(key, JSON.stringify(this.wear.mem)); } catch { /* storage full: kept for this page */ } }
+  }
+
+  /** Spell effects: start one on a tile the player can see. */
+  private addFx(hook: FxHook, tile: number | undefined, recipe: FxRecipe | undefined, start: number, from?: number) {
+    const v = this.view ?? undefined, g = this.grid;
+    if (!recipe || tile === undefined || !g || this.fx.length >= MAX_FX) return;
+    const seen = (this.pendingView ?? v)?.visible[tile];
+    if (!seen) return;
+    this.fx.push({ hook, at: g.center(tile), poly: g.polygon(tile), ...(from !== undefined && from !== tile ? { from: g.center(from) } : {}), recipe: resolveFx(recipe), start, seed: tile * 7919 + Math.floor(start) });
+  }
+  /** The view being taken in by setView (this.view is still the last one until it ends). */
+  private pendingView: PlayerView | null = null;
+
+  /** Spell effects for a game event: a spell cast, or a unit summoned. */
+  private eventFx(e: PlayerView['events'][number], v: PlayerView, prev: PlayerView | undefined, now: number) {
+    if (e.kind === 'spell') {
+      const sp = v.spells?.find(s => e.text.endsWith(`cast ${s.name}.`));
+      const recipe = resolveFx(sp?.fx);
+      if (e.tile !== undefined) {
+        this.addFx('cast', e.tile, recipe, now);
+        const u = v.units.find(x => x.tile === e.tile && x.carriedBy === undefined);
+        if (u && this.lively(v) && sp?.target === 'foeUnit') this.shakes.set(u.id, now + 200);
+      } else if (e.players.length === 0 || e.players.includes(v.me)) {
+        // a mass spell: on every unit of the caster's in sight (an army spell), or over its capital
+        const caster = v.players.findIndex(p => e.text.startsWith(`${p.name} cast`));
+        if (sp?.target === 'army' || !sp) for (const u of v.units.filter(x => x.owner === caster && x.carriedBy === undefined).slice(0, 12)) this.addFx('buff', u.tile, recipe, now + Math.random() * 200);
+        const cap = v.cities.find(c => c.owner === caster && c.capital);
+        if (cap && sp?.target !== 'army') this.addFx('cast', cap.tile, recipe, now);
+      }
+    } else if (e.kind === 'summon' && e.tile !== undefined) {
+      const u = v.units.find(x => x.tile === e.tile);
+      this.addFx('summon', e.tile, u ? unitFx(v.unitTypes[u.type]) ?? resolveFx() : resolveFx(), now);
+    }
+  }
+
+  /** Spell effects: a school unit's blow lands on its foe (a shot flies there first). */
+  private hitFx(e: PlayerView['events'][number], v: PlayerView, prev: PlayerView | undefined, now: number, hit: number) {
+    const d = e.data as { a?: number; b?: number; aType?: string; mode?: string } | undefined;
+    if (!d?.aType) return;
+    const recipe = unitFx(v.unitTypes[d.aType] ?? prev?.unitTypes[d.aType]);
+    if (!recipe) return;
+    const tileOf = (id?: number) => (id === undefined ? undefined : v.units.find(u => u.id === id)?.tile ?? prev?.units.find(u => u.id === id)?.tile);
+    const target = tileOf(d.b) ?? e.tile, from = tileOf(d.a);
+    if (d.mode === 'shot' && from !== undefined) this.addFx('hit', target, recipe, now, from);
+    else this.addFx('hit', target, recipe, hit);
+  }
+
+  /** Spell effects for changes to units: healed (health rose) or strengthened (an upgrade, a ward, better dice). */
+  private unitChangeFx(prev: PlayerView, v: PlayerView, now: number) {
+    const sum = (d: PlayerView['units'][number]['attack']) => d.reduce((n, f) => n + (f?.value ?? 0), 0);
+    for (const u of v.units) {
+      if (u.carriedBy !== undefined) continue;
+      const old = prev.units.find(o => o.id === u.id);
+      if (!old) continue;
+      const own = unitFx(v.unitTypes[u.type]);
+      if (u.hp !== undefined && old.hp !== undefined && u.hp > old.hp && own) this.addFx('heal', u.tile, own, now + 150);
+      else if (u.upgrades > old.upgrades || u.shield > old.shield || (u.mine && old.mine && (sum(u.attack) > sum(old.attack) || sum(u.defense) > sum(old.defense)))) this.addFx('buff', u.tile, own ?? resolveFx(), now + 150);
+    }
   }
 
   /** Worn roads and battle scars: add the steps and fights this view shows to what this browser remembers of the match. */
@@ -573,6 +680,12 @@ export class MapRenderer {
     const px = 1 / this.cam.scale;
     const lively = this.lively(v);
     const tokens = mapLookOn('unitTokens', v.seed);
+    // Ink splatter: blots and doodles on the empty parchment (around the map, and on far unknown land)
+    if (mapLookOn('inkSplatter', v.seed)) {
+      const key = `${v.seed}|${g.size}|` + v.terrain.map(t => (t ? 1 : 0)).join('');
+      if (this.splatterCache?.key !== key) this.splatterCache = { key, sites: splatterSites(g, v) };
+      drawSplatter(ctx, this.splatterCache.sites, v, px, this.viewRect());
+    }
 
     // Zoom detail: zoomed out, a clean atlas over the drawn tiles; zoomed in, pencil work on them
     if (mapLookOn('zoomDetail', v.seed)) {
@@ -597,6 +710,11 @@ export class MapRenderer {
     if (this.claims.length) {
       this.claims = this.claims.filter(c => now - c.start < CLAIM_MS);
       for (const c of this.claims) drawClaim(ctx, g.polygon(c.tile), g.center(c.tile), c, now, px);
+    }
+    // Living borders: a ripple along a border that just changed
+    if (this.ripples.length) {
+      this.ripples = this.ripples.filter(r => now - r.start < RIPPLE_MS && v.cities.some(c => c.id === r.city));
+      for (const r of this.ripples) drawRipple(ctx, borderEdges(g, v, r.city, (i, k) => this.edgeNeighbor(i, k)), r, now, px, unitScale, !lively);
     }
     // map surface looks on the ground: school marks, worn roads and battle scars, then the light of the turn
     this.drawSurface(now, px, unitScale);
@@ -737,6 +855,8 @@ export class MapRenderer {
     const inkedTowns = cityLook(this.cityStyle, v.seed) === 'inked';
     if (this.looks('reflections', v)) this.drawReflections(now, px, unitScale, inkedTowns);
     for (const c of v.cities) this.drawCity(c, v.players[c.owner].color, unitScale, px, c.id === this.selectedCity, inkedTowns);
+    // City lights: lanterns on evening and night turns
+    if (mapLookOn('cityLights', v.seed)) drawCityLights(ctx, g, v, lightsAt(v.turn, v.season?.name), now, px, !lively, this.viewRect());
 
     // ambient life: birds, waves and smoke on tiles in sight (a look only)
     if (ambientLook(this.ambientStyle, v.seed)) this.drawAmbientLife(now, px, unitScale);
@@ -833,7 +953,8 @@ export class MapRenderer {
       for (const p of this.puffs) drawPuff(ctx, p, now, 0.36 * unitScale);
     }
 
-    // units
+    // units (Unit wear: battered when wounded, scarred by fights, striped as veterans)
+    const wearOn = mapLookOn('unitWear', v.seed), wearMem = this.wear?.key === wearKey(v.seed, v.me) ? this.wear.mem : null;
     for (const u of v.units) {
       if (u.carriedBy !== undefined) continue; // drawn as a badge on its ship
       let at = g.center(u.tile);
@@ -873,6 +994,7 @@ export class MapRenderer {
         ctx.closePath(); ctx.fillStyle = '#7a2e1c'; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
       }
       drawSigil(ctx, { x: at.x, y: at.y - r * 0.15 }, r, withToken(sigilSpec({ ...type, attack: u.attack, defense: u.defense, movement: u.movement }), type, tokens), v.players[u.owner].color);
+      if (wearOn) { const w = wearOf(u, wearMem); if (worn(w)) drawWear(ctx, { x: at.x, y: at.y - r * 0.15 }, r, w, u.id, px, PAPER_LIGHT); }
       if (!u.mine && (u.attack.some(f => !f) || u.defense.some(f => !f))) {
         ctx.font = `bold ${r * 0.9}px Georgia, serif`; ctx.fillStyle = v.players[u.owner].color;
         ctx.fillText('?', at.x + r * 1.05, at.y - r * 0.9);
@@ -985,6 +1107,12 @@ export class MapRenderer {
       const r = 0.4 * unitScale;
       ctx.beginPath(); ctx.moveTo(gh.at.x - r, gh.at.y - r); ctx.lineTo(gh.at.x + r, gh.at.y + r); ctx.moveTo(gh.at.x + r, gh.at.y - r); ctx.lineTo(gh.at.x - r, gh.at.y + r);
       ctx.strokeStyle = '#8c2b1e'; ctx.lineWidth = 3 * px; ctx.globalAlpha = 1 - t; ctx.stroke(); ctx.globalAlpha = 1;
+    }
+
+    // Spell effects
+    if (this.fx.length) {
+      this.fx = this.fx.filter(f => !fxDone(f, now));
+      for (const f of this.fx) drawFx(ctx, f, now, 0.36 * unitScale, px, !lively);
     }
 
     // floating notes

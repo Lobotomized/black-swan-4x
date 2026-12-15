@@ -4,7 +4,7 @@
 import { seeded } from './ink';
 
 export type MapLookChoice = 'off' | 'on' | 'random';
-export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode';
+export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode' | 'unitWear' | 'livingBorders' | 'cityLights' | 'inkSplatter' | 'spellFx';
 
 export interface MapLookDef {
   id: MapLookId;
@@ -77,6 +77,51 @@ export const MAP_LOOKS: MapLookDef[] = [
     now: {
       off: 'No Photo button: the interface always stays on screen, as before.',
       on: 'A Photo button (or the P key) hides every panel and button so only the map is left. Pan and zoom to frame your shot, then Save image downloads it as a PNG with a small cartouche giving the map\'s name and the turn. Esc or Back returns to the game. Fog of war stays as it is: the picture shows only what you know.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'unitWear', title: 'Unit wear', salt: 0x3ea7,
+    help: 'Units show what they have been through. Only the look changes.',
+    now: {
+      off: 'Every unit\'s seal looks the same, however many fights it has seen.',
+      on: 'A wounded unit (with Health battles) looks battered: cracks, torn edges and ink stains that grow as it loses health. A unit that has come through fights earns a small scar for each, and gold stripes as a veteran (from its second win, or for each promotion). Only what you have watched in this match counts.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'livingBorders', title: 'Living borders', salt: 0x6b0d,
+    help: 'Borders ripple when they change. Only the look changes.',
+    now: {
+      off: 'Borders simply move when a city grows or a tile changes hands.',
+      on: 'When a city gains land, builds, grows or a tile changes hands, a ripple runs along that city\'s border in its realm\'s colour for about a second. Only on borders you can see. With Animations off, or reduce motion set on your device, the border just glows and fades.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'cityLights', title: 'City lights', salt: 0x119c,
+    help: 'Lanterns in cities after dark. Only the look changes.',
+    now: {
+      off: 'Cities look the same at every hour.',
+      on: 'On evening and night turns (the clock of Day and season tint, which it suits best), cities in sight glow with lanterns, more of them as a city grows, and cast a warm pool of light on their tile. The flames flicker with Animations on, and hold still otherwise or with reduce motion set on your device.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'inkSplatter', title: 'Ink splatter', salt: 0x5b1a,
+    help: 'Rare ink blots and margin doodles on empty parchment. Only the look changes.',
+    now: {
+      off: 'The parchment around the map is clean.',
+      on: 'A few ink blots and spatters, and small doodles in the cartographer\'s hand (a ship, a sea creature, a pointing hand, a vine, a sun), sit in the empty parchment around the map and here and there on far, unknown land. They never cover a tile you know.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'spellFx', title: 'Spell effects', salt: 0x5fe1,
+    help: 'Spells and the units of Holy, Death and Nature light up the map when they act. Only the look changes.',
+    now: {
+      off: 'Spells and school units act with the usual marks only.',
+      on: 'Each school has its own look: Holy shines with rays of light, Death sends up tendrils of smoke, Nature swirls with petals, and other spells give off sparks. They play when a spell is cast, when a school unit strikes, heals, is strengthened, falls or summons another. A spell, unit or tree can have its own look, set in the content editor or on a skill tree. Only on tiles you can see; with Animations off, or reduce motion set on your device, a still mark appears and fades.',
       random: 'Off or On, decided by the match seed.',
     },
   },

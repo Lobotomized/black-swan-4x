@@ -1,7 +1,7 @@
 // The client: the start menu's skill trees. The Knowledge tree (with its Prebuilt skills list) and every other tree,
 // each with its resource, gathering, shape, city yield, rules and usable effects; trees are added and removed here.
 import { PREBUILT_SKILLS, TREE_BLUEPRINTS, blueprintOf, skillOf } from '../../core/trees';
-import { type CityYield, type SettingChoice, type SkillTreeSetup, type ToggleChoice, isChoice } from '../../core/types';
+import { type CityYield, type FxKind, type SettingChoice, type SkillTreeSetup, type ToggleChoice, isChoice } from '../../core/types';
 import { cleanTreeSetups } from '../../gen/game';
 import { esc } from '../cards';
 import { setPrebuilt, settingRow, toggleRow, toggles, TOGGLE_KEY } from '../menu';
@@ -108,8 +108,18 @@ function treeCard(t: SkillTreeSetup, i: number): string {
     ${row('Cities give per turn', 'How much of this tree\'s resource every city makes, measured against what a first-tier discovery costs (buildings, units and abilities that make it add more).', `${chip(i, 'cityYield', null, t.base ? 'As now (1)' : 'Like Knowledge (1)', t.cityYield === undefined)}${YIELDS.map(y => chip(i, 'cityYield', y.v, y.label, t.cityYield === y.v, y.tip)).join('')}`)}
     ${RULES.map(r => row(r.title, '', tog(r.k, t[r.k], r.on, r.off))).join('')}
     ${row('Usable effects', 'A spellbook of this tree\'s own: spells learned in this tree and cast for resources.', tog('spells', t.spells, 'On', 'Off', false))}
+    ${fxRow(i, t)}
     ${t.spells !== undefined && t.spells !== false ? `<div class="tree-names"><label>Spellbook name <input class="ink" data-tree-text="${i}" data-field="spellbook" value="${esc(t.spellbook ?? '')}" placeholder="${esc(`${name || 'Lore'} book`)}" maxlength="24" /></label></div>` : ''}
   </div>`;
+}
+
+/** Spell effects (a look only): how this tree's spells and units look when they act on the map. */
+const FX_LABELS: [FxKind | '', string][] = [['', 'Plain'], ['rays', 'Light rays'], ['smoke', 'Smoke'], ['petals', 'Petals'], ['sparks', 'Sparks']];
+function fxRow(i: number, t: SkillTreeSetup): string {
+  const k = t.fx?.kind ?? '';
+  const chips = FX_LABELS.map(([v, label]) => `<button class="chip-opt ${k === v ? 'on' : ''}" data-tree-fx="${i}" data-v="${v}">${label}</button>`).join('');
+  const colour = k ? `<label class="chip-opt exact">Colour <input type="color" data-tree-fx-color="${i}" value="${esc(t.fx?.color ?? '#3b5f9a')}" /></label>` : '';
+  return row('Spell effect look', 'With the Spell effects look on: how this tree\'s spells and the units it unlocks look when they act on the map. Plain: ink-blue sparks. Only the look changes.', chips + colour);
 }
 
 /** The menu's Skill trees section. */
@@ -157,6 +167,16 @@ export function wireSkillTrees(root: HTMLElement, draw: () => void) {
     if (!Number.isFinite(n) || inp.value === '') return;
     const v: SettingChoice = Math.round(Math.round(Math.min(d.full[1], Math.max(d.full[0], n)) / d.step) * d.step * 100) / 100;
     if (isChoice(v)) treeSetups()[Number(inp.dataset.treeExact)][k] = v;
+    saveTrees(); later();
+  }; });
+  root.querySelectorAll<HTMLButtonElement>('[data-tree-fx]').forEach(b => { b.onclick = () => {
+    const t = treeSetups()[Number(b.dataset.treeFx)], v = b.dataset.v as FxKind | '';
+    if (!v) delete t.fx; else t.fx = { ...(t.fx ?? {}), kind: v };
+    saveTrees(); redraw();
+  }; });
+  root.querySelectorAll<HTMLInputElement>('[data-tree-fx-color]').forEach(inp => { inp.onchange = () => {
+    const t = treeSetups()[Number(inp.dataset.treeFxColor)];
+    if (t.fx && /^#[0-9a-fA-F]{6}$/.test(inp.value)) t.fx.color = inp.value;
     saveTrees(); later();
   }; });
   root.querySelectorAll<HTMLButtonElement>('[data-tree-del]').forEach(b => { b.onclick = () => { treeSetups().splice(Number(b.dataset.treeDel), 1); saveTrees(); redraw(); }; });
