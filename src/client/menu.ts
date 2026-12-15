@@ -17,11 +17,12 @@ import { setTrees, skillTreesSection, treeSetups, wireSkillTrees } from './panel
 import { LocalSession, RemoteSession } from './session';
 import type { FogStyle, MapStyle } from './render';
 import type { CityStyle } from './inkedCities';
+import type { CityPlacement } from './blendedCities';
 import type { MotionStyle } from './motion';
 import type { AmbientStyle } from './ambient';
 import { SURFACE_IDS, SURFACE_KEY, SURFACE_LOOKS, type SurfaceId, type SurfaceStyle } from './surface';
 import { MAP_LOOK_IDS, MAP_LOOKS, mapLookChoices, setMapLook, type MapLookChoice, type MapLookId } from './mapLooks';
-import { $, AMBIENT_KEY, CITY_STYLE_KEY, FOG_STYLE_KEY, MAP_STYLE_KEY, MOTION_KEY, overlay, panel, renderer, topbar, ui } from './state';
+import { $, AMBIENT_KEY, CITY_PLACEMENT_KEY, CITY_STYLE_KEY, FOG_STYLE_KEY, MAP_STYLE_KEY, MOTION_KEY, overlay, panel, renderer, topbar, ui } from './state';
 import { toast } from './toast';
 import { LOOK_IDS, type LookId, applyLooks as wearLooks, lookRow, setLooks, wireLookRows } from './looks';
 
@@ -95,6 +96,20 @@ export function cityStyleRow(): string {
   return `<div class="setting">
     <div class="setting-head"><span class="setting-title">Cities and borders</span><span class="setting-help">How cities and the land they hold are drawn. Only the look changes.</span></div>
     <div class="chips">${CITY_STYLES.map(f => `<button class="chip-opt ${f === cur ? 'on' : ''}" data-city-style="${f.id}">${f.label}</button>`).join('')}</div>
+    <div class="setting-now">${esc(cur.now)}</div>
+  </div>`;
+}
+/** Whether cities sit on their own plot or are drawn into their tile: a look only, it changes nothing in play. */
+const CITY_PLACEMENTS: { id: CityPlacement; label: string; now: string }[] = [
+  { id: 'top', label: 'On top', now: 'Each city sits on its own pale plot over its tile, as it always has.' },
+  { id: 'blended', label: 'Blended', now: 'Each city is drawn into its tile: it stands on a clearing of trodden earth ringed in the realm\'s colour, with its tile\'s land round it: trees (and between the houses, in a wood or jungle), hills, peaks behind it, dunes and palms, reeds and pools, grass, snow drifts and pines. Its houses are drawn larger so it still stands out.' },
+  { id: 'random', label: 'Random', now: 'On top or Blended, decided by the match seed.' },
+];
+export function cityPlacementRow(): string {
+  const cur = CITY_PLACEMENTS.find(f => f.id === renderer.cityPlacement) ?? CITY_PLACEMENTS[0];
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">City placement</span><span class="setting-help">Whether cities sit on top of their tile or are drawn into its land. Only the look changes.</span></div>
+    <div class="chips">${CITY_PLACEMENTS.map(f => `<button class="chip-opt ${f === cur ? 'on' : ''}" data-city-placement="${f.id}">${f.label}</button>`).join('')}</div>
     <div class="setting-now">${esc(cur.now)}</div>
   </div>`;
 }
@@ -324,6 +339,7 @@ export function showMenu() {
       ${toggleRow('fog')}
       ${toggles.fog !== false ? fogStyleRow() : ''}
       ${cityStyleRow()}
+      ${cityPlacementRow()}
       ${ambientRow()}
       ${SURFACE_IDS.map(surfaceRow).join('')}
       ${MAP_LOOK_IDS.map(mapLookRow).join('')}
@@ -381,6 +397,7 @@ export function showMenu() {
   overlay.querySelectorAll<HTMLButtonElement>('[data-motion]').forEach(b => { b.onclick = () => { renderer.motion = b.dataset.motion as MotionStyle; localStorage.setItem(MOTION_KEY, renderer.motion); showMenu(); }; });
   wireLookRows(overlay, showMenu);
   overlay.querySelectorAll<HTMLButtonElement>('[data-map-look]').forEach(b => { b.onclick = () => { setMapLook(b.dataset.mapLook as MapLookId, b.dataset.lookChoice as MapLookChoice); showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-city-placement]').forEach(b => { b.onclick = () => { renderer.cityPlacement = b.dataset.cityPlacement as CityPlacement; localStorage.setItem(CITY_PLACEMENT_KEY, renderer.cityPlacement); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-ambient]').forEach(b => { b.onclick = () => { renderer.ambientStyle = b.dataset.ambient as AmbientStyle; localStorage.setItem(AMBIENT_KEY, renderer.ambientStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-surface]').forEach(b => { b.onclick = () => { const id = b.dataset.surface as SurfaceId; renderer.surface[id] = b.dataset.v as SurfaceStyle; localStorage.setItem(SURFACE_KEY(id), renderer.surface[id]); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-fog-style]').forEach(b => { b.onclick = () => { renderer.fogStyle = b.dataset.fogStyle as FogStyle; localStorage.setItem(FOG_STYLE_KEY, renderer.fogStyle); showMenu(); }; });
