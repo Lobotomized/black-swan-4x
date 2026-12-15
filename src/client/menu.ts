@@ -25,7 +25,7 @@ import { leavePhoto } from './photo';
 import { MAP_LOOK_IDS, MAP_LOOKS, mapLookChoices, setMapLook, type MapLookChoice, type MapLookId } from './mapLooks';
 import { $, AMBIENT_KEY, CITY_PLACEMENT_KEY, CITY_STYLE_KEY, FOG_STYLE_KEY, MAP_STYLE_KEY, MOTION_KEY, overlay, panel, renderer, topbar, ui } from './state';
 import { toast } from './toast';
-import { LOOK_IDS, type LookId, applyLooks as wearLooks, lookRow, menuLookOn, menuRoll, setLooks, wireLookRows } from './looks';
+import { LOOK_IDS, type LookId, applyLooks as wearLooks, lookRow, menuLookOn, menuPaintingOn, menuRoll, setLooks, wireLookRows } from './looks';
 import { menuChartSVG, menuTitle } from './parchment';
 import { motionLook, reducedMotion } from './motion';
 
@@ -312,6 +312,18 @@ function menuChart(on: boolean, drawing: boolean) {
   el.innerHTML = menuChartSVG(menuRoll);
   overlay.before(el);
 }
+/** Start menu painting: Friedrich's Wanderer above the Sea of Fog behind the menu (public domain, bundled so it works offline). */
+function menuPainting(on: boolean) {
+  let el = document.getElementById('menu-painting');
+  if (!on) { el?.remove(); return; }
+  if (el) return;
+  el = document.createElement('div');
+  el.id = 'menu-painting';
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', 'Wanderer above the Sea of Fog, by Caspar David Friedrich');
+  el.innerHTML = '<div class="mp-caption">Caspar David Friedrich, <i>Wanderer above the Sea of Fog</i>, about 1818</div>';
+  overlay.before(el);
+}
 /** Each time the game loads, the menu opens on the Starter mode; the player can change any choice from there. */
 let firstOpen = true;
 export function showMenu() {
@@ -335,10 +347,12 @@ export function showMenu() {
   const charter = menuLookOn();
   const drawing = charter && !menuDrawn && motionLook(renderer.motion, menuRoll) === 'on' && !reducedMotion();
   if (charter) menuDrawn = true;
-  menuChart(charter, drawing);
+  const painting = menuPaintingOn();
+  menuChart(charter && !painting, drawing && !painting);
+  menuPainting(painting);
   showOverlay(`<div class="menu">
     ${charter ? '<div class="mc-rod top" aria-hidden="true"></div>' : ''}
-    <header class="menu-head">${charter ? menuTitle('BLACK SWAN') : '<h1>BLACK SWAN</h1>'}<div class="tag">a chart of what cannot be known</div></header>
+    <header class="menu-head">${charter ? menuTitle('BLACK SWAN') : '<h1>BLACK SWAN</h1>'}<div class="tag">a chart of what cannot be known</div>${painting ? '<figure class="mp-plate" aria-hidden="true"><div class="mp-canvas"></div></figure>' : ''}</header>
     ${saved && saved.winner === null ? `<div class="center"><button class="ink-btn primary" id="m-continue">Continue saved match (turn ${saved.turn})</button></div>` : ''}
     <section class="menu-sec"><h2>Mode</h2>${mainModeRow()}</section>
     <section class="menu-sec"><h2>Players</h2>${seatHtml}
@@ -409,7 +423,7 @@ export function showMenu() {
     </details>
     ${charter ? '<div class="mc-rod bottom" aria-hidden="true"></div>' : ''}
   </div>`, `wide${charter ? ` menu-charter${drawing ? ' drawing' : ''}` : ''}`, true);
-  overlay.classList.toggle('menu-veil', charter);
+  overlay.classList.toggle('menu-veil', charter || painting);
   overlay.querySelectorAll<HTMLInputElement>('[data-seat-name]').forEach(inp => { inp.oninput = () => { ui.seats[Number(inp.dataset.seatName)].name = inp.value; }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-kind]').forEach(b => { b.onclick = () => { ui.seats[Number(b.dataset.seatKind)].isAI = b.dataset.ai === '1'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-del]').forEach(b => { b.onclick = () => { ui.seats.splice(Number(b.dataset.seatDel), 1); showMenu(); }; });
