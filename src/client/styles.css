@@ -916,3 +916,20 @@ body.look-panels #panel .cs-ribbon h2, #panel .cs-ribbon h2 { background: none; 
 .wc-hills { stroke: #1c140c; stroke-width: .8; }
 .wc-sun { fill: #efe4c8; stroke: #1c140c; stroke-width: 1.4; }
 .wc-ray { stroke: #1c140c; stroke-width: 1.2; stroke-linecap: round; }
+/* Minimap (a look): a small parchment overview, bottom left above the Rules bar on a computer, top right under the top bar on a phone */
+.minimap { position: absolute; left: 10px; bottom: calc(var(--rules-h, 0px) + 10px); padding: 5px; background: var(--paper-light); border: 1.5px solid var(--ink); outline: 1px solid var(--ink); outline-offset: -5px; box-shadow: 2px 3px 0 rgba(42,29,18,.3); line-height: 0; }
+.minimap-map { display: block; cursor: crosshair; touch-action: none; }
+.minimap-fold { position: absolute; top: -11px; right: -11px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--ink); background: var(--paper-light); color: var(--ink); font-size: 15px; line-height: 18px; padding: 0; cursor: pointer; }
+.minimap-open { position: absolute; left: 10px; bottom: calc(var(--rules-h, 0px) + 10px); }
+@media (max-width: 760px) {
+  .minimap { left: auto; right: 8px; bottom: auto; top: var(--top, 76px); padding: 4px; }
+  .minimap-fold { top: auto; bottom: -11px; left: -11px; right: auto; }
+  .minimap-open { left: auto; right: 8px; bottom: auto; top: var(--top, 76px); }
+}
+
+/* Photo mode (a look): only the map and a small bar to save the picture or go back */
+body.photo-mode #topbar, body.photo-mode #panel, body.photo-mode #rules, body.photo-mode #map-legend, body.photo-mode #toast,
+body.photo-mode #found-note, body.photo-mode .map-tip, body.photo-mode .minimap, body.photo-mode .minimap-open, body.photo-mode .flourish { display: none !important; }
+.photo-bar { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; background: var(--paper-light); border: 1.5px solid var(--ink); box-shadow: 2px 3px 0 rgba(42,29,18,.3); white-space: nowrap; }
+.photo-hint { font-style: italic; color: var(--sepia); font-size: 13px; }
+@media (max-width: 760px) { .photo-hint { display: none; } }

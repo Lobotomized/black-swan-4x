@@ -17,6 +17,7 @@ import {
   type Puff, puffDone, reducedMotion, routeFor, shakeOffset, type Shot, SHOT_MS, IMPACT_MS, CLAIM_MS, type Walk, walkAt, walkEnd,
 } from './motion';
 import { mapLookOn } from './mapLooks';
+import { minimapRoom } from './minimap';
 import { withToken } from './tokens';
 import { drawPencilTrace, QUILL_CURSOR } from './quill';
 import { atlasAmount, buildAtlas, drawPencilDetail, sketchAmount } from './zoomDetail';
@@ -76,6 +77,8 @@ export class MapRenderer {
   selectedCity: number | null = null;
   private auraCache?: { view: PlayerView; selected: number; end?: number; marks: Map<number, AuraMark[]> };
   plannedPaths = new Map<number, number[]>();
+  /** Photo mode: only the map is drawn (no hover, reachable tiles, planned paths or the selection's marks) */
+  photo = false;
   reachable = new Set<number>();
   /** Buildings outside cities: the free tiles a work waiting for its place may go */
   sites = new Set<number>();
@@ -260,8 +263,11 @@ export class MapRenderer {
     const w = this.canvas.width / this.dpr, h = this.canvas.height / this.dpr;
     // Map frame: room under the map for the cartouche
     const below = v && mapLookOn('mapFrame', v.seed) ? FRAME_BOTTOM : 0;
-    const scale = Math.min(w / (b.w + 1), h / (b.h + 1 + below));
-    this.cam = { scale, x: -(w / scale - b.w) / 2, y: -(h / scale - b.h - below) / 2 };
+    // Minimap: the map is fitted beside it (a computer) or below it (a phone), so it never sits over a tile
+    const room = v ? minimapRoom(v.seed, w, h) : { left: 0, top: 0 };
+    const fw = w - room.left, fh = h - room.top;
+    const scale = Math.min(fw / (b.w + 1), fh / (b.h + 1 + below));
+    this.cam = { scale, x: -(fw / scale - b.w) / 2 - room.left / scale, y: -(fh / scale - b.h - below) / 2 - room.top / scale };
   }
 
   toWorld(sx: number, sy: number): Point { return { x: sx / this.cam.scale + this.cam.x, y: sy / this.cam.scale + this.cam.y }; }
@@ -299,6 +305,17 @@ export class MapRenderer {
   otherWorld() {
     if (!this.grid || this.grid.planes < 2) return;
     this.cam.x += (this.viewPlane() ? -1 : 1) * this.grid.dx();
+  }
+
+  /** Minimap: put a point of the world in the middle of the screen. */
+  lookAt(p: Point) {
+    const w = this.canvas.width / this.dpr, h = this.canvas.height / this.dpr;
+    this.cam.x = p.x - w / 2 / this.cam.scale;
+    this.cam.y = p.y - h / 2 / this.cam.scale;
+  }
+  /** The part of the world on screen, in world units. */
+  onScreen(): { x: number; y: number; w: number; h: number } {
+    return { x: this.cam.x, y: this.cam.y, w: this.canvas.width / this.dpr / this.cam.scale, h: this.canvas.height / this.dpr / this.cam.scale };
   }
 
   centerOn(tile: number) {
@@ -615,11 +632,11 @@ export class MapRenderer {
     }
 
     // reachable tiles + hover
-    if (this.reachable.size) {
+    if (this.reachable.size && !this.photo) {
       ctx.fillStyle = 'rgba(140, 43, 30, 0.10)';
       for (const t of this.reachable) { ctx.beginPath(); polyPath(ctx, g.polygon(t)); ctx.fill(); }
     }
-    if (this.sites.size) {
+    if (this.sites.size && !this.photo) {
       ctx.save();
       ctx.fillStyle = 'rgba(176, 132, 40, 0.30)'; ctx.strokeStyle = '#8a6420'; ctx.lineWidth = 2.4 * px; ctx.setLineDash([5 * px, 3 * px]);
       for (const t of this.sites) { ctx.beginPath(); polyPath(ctx, g.polygon(t)); ctx.fill(); ctx.stroke(); }
@@ -629,6 +646,7 @@ export class MapRenderer {
     const quill = mapLookOn('quill', v.seed);
     const cursor = quill ? QUILL_CURSOR : '';
     if (this.canvas.style.cursor !== cursor) this.canvas.style.cursor = cursor;
+    if (this.photo) this.hoverTile = null;
     if (this.hoverTile !== this.traced?.tile) this.traced = this.hoverTile === null ? null : { tile: this.hoverTile, since: now };
     if (this.hoverTile !== null && quill) {
       drawPencilTrace(ctx, g.polygon(this.hoverTile), this.hoverTile, this.traced!.since, now, px, !!this.stillMotion?.matches);
@@ -779,7 +797,7 @@ export class MapRenderer {
     }
 
     // planned paths
-    for (const [uid, path] of this.plannedPaths) {
+    for (const [uid, path] of this.photo ? [] : this.plannedPaths) {
       const u = v.units.find(x => x.id === uid);
       if (!u || !path.length) continue;
       const pts = [g.center(u.tile), ...path.map(t => g.center(t))];
@@ -900,7 +918,7 @@ export class MapRenderer {
       }
     }
 
-    if (this.selectedUnit !== null) {
+    if (this.selectedUnit !== null && !this.photo) {
       const end = this.preview?.unit === this.selectedUnit ? this.preview.path.at(-1) : undefined;
       let cache = this.auraCache;
       if (!cache || cache.view !== v || cache.selected !== this.selectedUnit || cache.end !== end) {
