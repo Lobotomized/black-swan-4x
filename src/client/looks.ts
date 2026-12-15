@@ -5,7 +5,7 @@ import { esc } from './cards';
 import { seeded } from './ink';
 import { reducedMotion } from './motion';
 
-export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory';
+export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter';
 interface LookChoice { id: string; label: string; now: string }
 interface LookDef { title: string; help: string; salt: number; choices: LookChoice[] }
 
@@ -50,6 +50,14 @@ export const LOOKS: Record<LookId, LookDef> = {
       { id: 'off', label: 'Classic', now: 'A short card that says who won and how.' },
       { id: 'on', label: 'Illuminated', now: 'An illuminated manuscript page: a gilded border, a painted initial, the tale of the match and a roll of every realm with its cities, armies and fate.' },
       { id: 'random', label: 'Random', now: 'Classic or Illuminated, decided by the match seed.' },
+    ],
+  },
+  charter: {
+    title: 'City naming box', help: 'How the box that asks a new city\'s name looks (with Name your cities on). Only the look changes.', salt: 0xc4a7,
+    choices: [
+      { id: 'off', label: 'Plain', now: 'A plain box: the name, Roll, Found city and Cancel.' },
+      { id: 'on', label: 'Charter', now: 'A founding charter on parchment: the name written in a flowing hand with a quill that follows it, a carved die that tumbles to roll another name, a small picture of the tile whose name ribbon changes as you type, and a wax seal in your realm\'s colour that stamps down when you found the city. The name is then inked onto the map with a flourish. With Animations off, or reduce motion set on your device, nothing moves.' },
+      { id: 'random', label: 'Random', now: 'Plain or Charter, decided by the match seed.' },
     ],
   },
 };

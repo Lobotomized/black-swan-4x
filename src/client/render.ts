@@ -60,6 +60,8 @@ export class MapRenderer {
   private anims = new Map<number, Anim>();
   private ghosts: Ghost[] = [];
   private floats: FloatText[] = [];
+  /** City charter: names being inked onto their city's ribbon (tile → start; 0 until the city is first drawn) */
+  private inkNames = new Map<number, number>();
   private dice: BattleDice[] = [];
   private seatEvents = new Map<number, PlayerView['events']>();
   // Animations On: walks, lunges, shots, blows, shudders, dust and claimed land
@@ -1155,8 +1157,11 @@ export class MapRenderer {
     drawWeather(this.ctx, this.weatherCache.fronts, now, px, unitScale, this.viewRect(), !!this.stillMotion?.matches);
   }
 
+  /** City charter: ink the name of the city founded on this tile onto its ribbon, once it shows on the map. */
+  inkCityName(tile: number) { this.inkNames.set(tile, 0); }
+
   get animating(): boolean {
-    return this.anims.size > 0 || this.ghosts.length > 0 || this.floats.length > 0 || this.dice.length > 0
+    return [...this.inkNames.values()].some(t => t > 0) || this.anims.size > 0 || this.ghosts.length > 0 || this.floats.length > 0 || this.dice.length > 0
       || this.walks.size > 0 || this.lunges.size > 0 || this.shakes.size > 0 || this.shotsFlying.length > 0 || this.impacts.length > 0 || this.puffs.length > 0 || this.claims.length > 0;
   }
 
@@ -1187,6 +1192,35 @@ export class MapRenderer {
     return { terrain: v.land?.[tile] ?? v.terrain[tile] ?? 'plains', tileR, inkedMap: mapLook(this.mapStyle, v.seed) === 'inked' };
   }
 
+  /** City charter: the name written onto its ribbon left to right, a nib at the pen's tip, then an inked swash under the ribbon. */
+  private inkName(c: PlayerView['cities'][number], x: number, y: number, h: number, textW: number, start: number, px: number) {
+    const ctx = this.ctx, now = performance.now();
+    if (!start) { start = now; this.inkNames.set(c.tile, now); }
+    const t = Math.min(1, (now - start) / INK_NAME_MS), left = x - textW / 2;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(left - 2 * px, y, textW * t + 2 * px, h); ctx.clip();
+    ctx.fillText(c.name, x, y + h * 0.72);
+    ctx.restore();
+    if (t < 1) { ctx.beginPath(); ctx.arc(left + textW * t, y + h * 0.62, 1.6 * px, 0, Math.PI * 2); ctx.fill(); }
+    // the swash: drawn by its stroke, then fades
+    const u = (now - start - INK_NAME_MS * 0.7) / INK_FLOURISH_MS;
+    if (u > 0) {
+      const w = textW * 0.6 + h, yy = y + h + h * 0.3, len = w * 2.4;
+      ctx.save();
+      ctx.globalAlpha = u > 1 ? Math.max(0, 1 - (u - 1) * 1.5) : 1;
+      ctx.strokeStyle = INK; ctx.fillStyle = INK; ctx.lineWidth = 1.8 * px; ctx.lineCap = 'round';
+      ctx.setLineDash([len * Math.min(1, u), len]);
+      ctx.beginPath();
+      ctx.moveTo(x - w, yy); ctx.bezierCurveTo(x - w * 0.5, yy + h * 0.5, x - w * 0.2, yy - h * 0.35, x, yy + h * 0.1);
+      ctx.bezierCurveTo(x + w * 0.2, yy + h * 0.5, x + w * 0.5, yy - h * 0.35, x + w, yy);
+      ctx.stroke();
+      // a small diamond at the middle once the swash is drawn
+      if (u > 0.6) { const d = h * 0.22; ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(x, yy + h * 0.1 - d); ctx.lineTo(x + d * 0.7, yy + h * 0.1); ctx.lineTo(x, yy + h * 0.1 + d); ctx.lineTo(x - d * 0.7, yy + h * 0.1); ctx.closePath(); ctx.fillStyle = '#8c2b1e'; ctx.fill(); }
+      ctx.restore();
+    }
+    if (u > 1 + 1 / 1.5) this.inkNames.delete(c.tile);
+  }
+
   /** A city's health bar, selection ring and name scroll (below it, at `below`). */
   private drawCityLabel(c: PlayerView['cities'][number], p: Point, r: number, px: number, selected: boolean, below: number, ringR: number, hpY: number, ringW: number) {
     const ctx = this.ctx;
@@ -1203,12 +1237,18 @@ export class MapRenderer {
     ctx.moveTo(p.x - tw / 2, y); ctx.lineTo(p.x + tw / 2, y); ctx.lineTo(p.x + tw / 2 - h * 0.35, y + h / 2); ctx.lineTo(p.x + tw / 2, y + h);
     ctx.lineTo(p.x - tw / 2, y + h); ctx.lineTo(p.x - tw / 2 + h * 0.35, y + h / 2); ctx.closePath();
     ctx.fillStyle = PAPER_LIGHT; ctx.fill(); ctx.lineWidth = 1 * px; ctx.strokeStyle = INK; ctx.stroke();
-    ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.fillText(c.name, p.x, y + h * 0.72); ctx.textAlign = 'start';
+    ctx.fillStyle = INK; ctx.textAlign = 'center';
+    const inking = this.inkNames.get(c.tile);
+    if (inking === undefined) ctx.fillText(c.name, p.x, y + h * 0.72);
+    else this.inkName(c, p.x, y, h, tw - fs * 1.6, inking, px);
+    ctx.textAlign = 'start';
     ctx.restore();
     void roughLine;
   }
 }
 
+/** City charter: how long a name takes to be written, and the flourish after it. */
+const INK_NAME_MS = 900, INK_FLOURISH_MS = 700;
 function polyPath(ctx: CanvasRenderingContext2D, pts: Point[]) {
   ctx.moveTo(pts[0].x, pts[0].y);
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);

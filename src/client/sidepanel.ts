@@ -677,7 +677,7 @@ export function wirePanel() {
     // Name your cities: ask the name first (Cancel calls the founding off)
     let name: string | undefined;
     if (namingCities()) {
-      const typed = await askCityName(found.has(id) ? foundName.get(id) : undefined);
+      const typed = await askCityName({ suggested: found.has(id) ? foundName.get(id) : undefined, tile: ui.view!.units.find(x => x.id === id)?.tile });
       if (typed === null || !ui.view || !canOrder(id, false)) return;
       name = typed;
     }
