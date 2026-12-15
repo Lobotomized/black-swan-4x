@@ -156,7 +156,18 @@ export function applyPreset(p: ModePreset) {
   if (p.shape) ui.shape = p.shape;
   else if (p.shapes) ui.shape = 'random';
   ui.shapePool = p.shapes ? [...p.shapes] : [...GRID_SHAPES];
+  applyLooks(p);
   localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); saveSetup();
+}
+/** A mode's looks (Holy, Death and Nature: Sketch fog, Inked map and cities, Animations, Ambient life), saved like a click on each.
+ *  Looks are not part of a mode's match, so changing one afterwards keeps the mode selected. */
+function applyLooks(p: ModePreset) {
+  const l = p.looks; if (!l) return;
+  if (l.fogStyle) { renderer.fogStyle = l.fogStyle; localStorage.setItem(FOG_STYLE_KEY, l.fogStyle); }
+  if (l.mapStyle) { renderer.mapStyle = l.mapStyle; localStorage.setItem(MAP_STYLE_KEY, l.mapStyle); }
+  if (l.cityStyle) { renderer.cityStyle = l.cityStyle; localStorage.setItem(CITY_STYLE_KEY, l.cityStyle); }
+  if (l.motion) { renderer.motion = l.motion; localStorage.setItem(MOTION_KEY, l.motion); }
+  if (l.ambient) { renderer.ambientStyle = l.ambient; localStorage.setItem(AMBIENT_KEY, l.ambient); }
 }
 /** Switches about the players, not the mode: a mode leaves them as they are. */
 const PLAYER_SWITCHES: (keyof Mechanics)[] = ['botPersonalities'];

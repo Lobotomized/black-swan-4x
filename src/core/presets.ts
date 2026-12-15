@@ -18,6 +18,17 @@ export interface Preset {
   shape?: 'hex' | 'square' | 'tri' | 'pent' | 'hept' | 'oct';
   /** a Random grid that picks only from these shapes (absent: every shape) */
   shapes?: ('hex' | 'square' | 'tri' | 'pent' | 'hept' | 'oct')[];
+  /** the looks it picks on the menu (absent: each left as the player had it); the player can still change them */
+  looks?: PresetLooks;
+}
+
+/** The start menu's look-only options (kept in the browser, not part of the match). */
+export interface PresetLooks {
+  fogStyle?: 'classic' | 'sketch' | 'random';
+  mapStyle?: 'classic' | 'inked' | 'random';
+  cityStyle?: 'classic' | 'inked' | 'random';
+  motion?: 'off' | 'on' | 'random';
+  ambient?: 'off' | 'on' | 'random';
 }
 
 export const PRESETS: Preset[] = [
@@ -34,6 +45,7 @@ export const PRESETS: Preset[] = [
     mechanics: { ranged: true, sequential: true,shootAfterMove:true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true, settlerStart: true, stone: true, altarNature: true, altarDeath: true, altarHoly: true },
     settings: { mapSize: 1, food:2, foodPerCity: 0, foodPerDeposit: 2, stone: 1, altarNature:0.5,altarDeath:0.5,altarHoly:0.5 },
     tree: 'schools',
+    looks: { fogStyle: 'sketch', mapStyle: 'inked', cityStyle: 'inked', motion: 'on', ambient: 'on' },
     shapes: ['square', 'hex', 'pent', 'hept', 'oct'],
   },
   {

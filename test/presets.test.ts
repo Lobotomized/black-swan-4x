@@ -56,3 +56,10 @@ describe('preset modes', () => {
     }, 120000);
   }
 });
+
+describe('preset looks', () => {
+  it('Holy, Death and Nature picks the new looks; no other mode names any', () => {
+    expect(PRESETS.find(p => p.id === 'schools')!.looks).toEqual({ fogStyle: 'sketch', mapStyle: 'inked', cityStyle: 'inked', motion: 'on', ambient: 'on' });
+    for (const p of PRESETS) if (p.id !== 'schools') expect(p.looks, p.id).toBeUndefined();
+  });
+});
