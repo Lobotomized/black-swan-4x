@@ -9,7 +9,7 @@ import { SCHOOL_BUILDINGS } from '../gen/schooltrees';
 import { INK, seeded } from './ink';
 
 export type SurfaceStyle = 'off' | 'on' | 'random';
-export const SURFACE_IDS = ['blend', 'schoolMarks', 'roads', 'weather', 'reflections', 'dayTint', 'scars'] as const;
+export const SURFACE_IDS = ['blend', 'schoolMarks', 'roads', 'weather', 'reflections', 'dayTint', 'scars', 'rivers', 'fogWash', 'aging'] as const;
 export type SurfaceId = (typeof SURFACE_IDS)[number];
 
 /** The menu rows, in order: title, what the row is about, and what On does. `salt` keeps each Random roll apart. */
@@ -28,6 +28,12 @@ export const SURFACE_LOOKS: Record<SurfaceId, { title: string; help: string; on:
     on: 'Each turn is a time of day (morning, noon, evening, night) and the year turns through spring, summer, autumn and winter (the Seasons option\'s own season when it is on), each with its own faint light over the land.' },
   scars: { title: 'Battle scars', help: 'Marks left where fights happened, fading over the turns. Only the look changes.', salt: 0x5ca2,
     on: 'A tile where a fight you saw took place keeps scorched or trampled ground, fading away over 8 turns.' },
+  rivers: { title: 'Inked rivers', help: 'Rivers that wind across the land, with bridges where roads cross them. Only the look changes.', salt: 0x41e5,
+    on: 'Inked rivers wind down from high ground across the land, widening as they go, and end in a small delta at the sea or a pond inland. Wherever a road or railroad (or, with Worn roads, a firm worn way) crosses one, a plank bridge carries it over. A river shows only on land you know, and always runs the same way in a match. Rivers are drawn only: they change no move, yield or battle.' },
+  fogWash: { title: 'Watercolour fog', help: 'Newly explored land bleeds in like a wash of watercolour. Only the look changes.', salt: 0xa7c1,
+    on: 'Land you explore no longer simply appears: its colours bleed in from the middle of each tile like wet watercolour on paper, with a darker rim where the pigment pools, spreading outward from the land you knew before (about a second). Works with Classic and Sketch fog. With reduce motion set on your device the land appears at once, as before.' },
+  aging: { title: 'Aging map', help: 'The parchment grows old as the years of the match pass. Only the look changes.', salt: 0x0a9e,
+    on: 'The map starts fresh and ages with the turns: the paper browns toward its edges, folds crease it (the first after 15 turns, more later, worn pale where they cross), foxing spots creep in, and a coffee ring appears around turn 40 (another around turn 115). It is fully aged after about 200 turns.' },
 };
 export const SURFACE_KEY = (id: SurfaceId) => `blackswan.surface.${id}`;
 /** Whether a match shows a surface look: Random is settled by the match seed, so a match always keeps it or not. */
