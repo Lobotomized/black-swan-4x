@@ -746,7 +746,7 @@ body.look-slips.look-lively #btn-end.sealed::before { animation: end-stamp .45s 
 
 /* City panel, City sheet: a parchment sheet, the name on a ribbon, framed walls, drawn cards */
 body.look-city-sheet #panel.city-sheet {
-  background: #f2e4c0 radial-gradient(ellipse at 50% 0%, rgba(255,250,232,.8), transparent 70%), linear-gradient(transparent 85%, rgba(170,130,70,.18));
+  background: radial-gradient(ellipse at 50% 0%, rgba(255,250,232,.8), transparent 70%), linear-gradient(transparent 85%, rgba(170,130,70,.18)) #f2e4c0;
   border: 3px double var(--ink); box-shadow: inset 0 0 26px rgba(150,105,45,.28), 3px 4px 0 rgba(42,29,18,.3);
 }
 .cs-head { text-align: center; margin: 2px 22px 10px; }
@@ -878,7 +878,7 @@ body.look-diplo-seals .realm-card { background: #f4e8cc; border: 1px solid rgba(
 @keyframes mc-fade-half { to { opacity: .5; } }
 .sheet.wide.menu-charter {
   --pad-x: 36px; position: relative; border: none; outline: none; padding-top: 0; padding-bottom: 0;
-  background: #f1e3bf radial-gradient(ellipse at 50% 30%, rgba(255,250,232,.85), transparent 65%), linear-gradient(90deg, rgba(150,105,45,.22), transparent 8%, transparent 92%, rgba(150,105,45,.22));
+  background: radial-gradient(ellipse at 50% 30%, rgba(255,250,232,.85), transparent 65%), linear-gradient(90deg, rgba(150,105,45,.22), transparent 8%, transparent 92%, rgba(150,105,45,.22)) #f1e3bf;
   box-shadow: 0 12px 40px rgba(20,12,4,.55);
 }
 .mc-rod { position: sticky; z-index: 3; height: 18px; margin: 0 calc(-1 * var(--pad-x)); border-radius: 9px; background: linear-gradient(#8a5a30, #c08a50 35%, #6a4020 75%, #3a2412); box-shadow: 0 3px 6px rgba(0,0,0,.35); }
@@ -990,7 +990,7 @@ body.photo-mode #found-note, body.photo-mode .map-tip, body.photo-mode .minimap,
 .menu-painted .ink-btn.primary { background: #1d1f25; color: #f3f4f8; }
 .menu-painted .ink-btn.primary:hover { background: #2e323b; }
 .sheet.wide.menu-charter.menu-painted {
-  background: #e6e9ef radial-gradient(ellipse at 50% 30%, rgba(252,252,255,.9), transparent 65%), linear-gradient(90deg, rgba(76,85,98,.2), transparent 8%, transparent 92%, rgba(76,85,98,.2));
+  background: radial-gradient(ellipse at 50% 30%, rgba(252,252,255,.9), transparent 65%), linear-gradient(90deg, rgba(76,85,98,.2), transparent 8%, transparent 92%, rgba(76,85,98,.2)) #e6e9ef;
 }
 .menu-painted .mc-rod { background: linear-gradient(#3a3d45, #8d929c 35%, #34373e 75%, #16171b); }
 .menu-painted .mc-title { color: #1d1f25; }
