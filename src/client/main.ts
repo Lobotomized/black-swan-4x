@@ -7,6 +7,7 @@ import { frame, resize, startSession } from './game';
 import { clearTargetTip, depositTip, focusTile, nextIdleUnit, pointers, previewTo, showDepositTip, showLegendTip, showRoute, up } from './input';
 import { lastBattle } from './fieldNotes';
 import { showMenu } from './menu';
+import { watchPanels } from './panelMotion';
 import { closeScreen, toggleScreen } from './screens';
 import { RemoteSession } from './session';
 import { exitMapMode, renderPanel } from './sidepanel';
@@ -116,6 +117,8 @@ window.addEventListener('keydown', e => {
   }
 });
 void effectText;
+// Opening panels: panels that open slide or unfurl into place (a look only)
+watchPanels();
 // resume an online game after a reload
 const remote = (() => { try { return JSON.parse(localStorage.getItem('blackswan.remote') ?? 'null'); } catch { return null; } })();
 const params = new URLSearchParams(location.search);

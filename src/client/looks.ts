@@ -6,7 +6,7 @@ import { LAND_FILL, TERRAIN_FILL, seeded } from './ink';
 import { reducedMotion } from './motion';
 
 import { ensureMist, mistFills } from './mist';
-export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'menuPainting' | 'mist' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips' | 'unitPortraits' | 'eventPages';
+export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'menuPainting' | 'mist' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips' | 'typePalette' | 'panelMotion' | 'unitPortraits' | 'eventPages';
 interface LookChoice { id: string; label: string; now: string }
 interface LookDef { title: string; help: string; salt: number; choices: LookChoice[] }
 
@@ -125,6 +125,23 @@ export const LOOKS: Record<LookId, LookDef> = {
       { id: 'random', label: 'Random', now: 'Classic or Slips and seal, decided by the match seed.' },
     ],
   },
+  typePalette: {
+    title: 'Type and colour', help: 'One typeface and one set of colours on every screen, the start menu included. Only the look changes.', salt: 0x7f9e,
+    choices: [
+      { id: 'off', label: 'Classic', now: 'Each screen keeps its own type and colours, as before: the usual book type, and the start menu in the painting\'s greys even when the match is on warm parchment.' },
+      { id: 'on', label: 'One hand', now: 'One book face for all text and one engraved face for every title, heading and main button, on the start menu and in the match alike. One set of colours: ink, paper, a quiet tone for notes, vermilion for headings and warnings, and gilt for ornaments, the selected choice and focus. With Mist they are the painting\'s greys, with Parchment the warm browns, and the start menu follows your Colours choice, so the menu and the match always look like the same game.' },
+      { id: 'random', label: 'Random', now: 'Classic or One hand, decided by the match seed (on the start menu, picked each time the game loads).' },
+    ],
+  },
+  panelMotion: {
+    title: 'Opening panels', help: 'How panels, screens and boxes appear. Only the look changes.', salt: 0x9b3d,
+    choices: [
+      { id: 'off', label: 'Pop in', now: 'Panels, screens and boxes appear at once, as before.' },
+      { id: 'slide', label: 'Slide', now: 'The side panel slides in from the right (on a phone the card rises from the bottom), screens and boxes rise into place, and notes float in, each in about a fifth of a second. Nothing waits for them and they never block a tap. With reduce motion set on your device they appear at once.' },
+      { id: 'unfurl', label: 'Unfurl', now: 'Panels and boxes unroll from the top like a scroll (on a phone the card unrolls upward), and full screens open from the middle like a book, each in about a third of a second. Nothing waits for them and they never block a tap. With reduce motion set on your device they appear at once.' },
+      { id: 'random', label: 'Random', now: 'Pop in, Slide or Unfurl, decided by the match seed (on the start menu, picked each time the game loads).' },
+    ],
+  },
   unitPortraits: {
     title: 'Unit portraits', help: 'A small inked portrait for every kind of unit, on its card and in a city\'s list of what it can make. Only the look changes.', salt: 0x9047,
     choices: [
@@ -171,10 +188,16 @@ export function lookOn(id: LookId, v: { seed: number } | null | undefined): bool
 export const menuRoll = Math.floor(Math.random() * 2 ** 31);
 export const menuLookOn = (): boolean => lookOf('menuCharter', menuRoll) === 'on';
 export const menuPaintingOn = (): boolean => lookOf('menuPainting', menuRoll) === 'on';
+/** Type and colour, One hand: the start menu wears the Colours choice (Mist or Parchment) rather than the painting's. */
+export const menuMistSheet = (painting: boolean): boolean => lookOf('typePalette', menuRoll) === 'on' ? lookOf('mist', menuRoll) === 'on' : painting;
 
 /** The page wears the match's panel and dice looks (body classes the stylesheet reads); the menu takes them off. */
 export function applyLooks(seed: number | null) {
   const b = document.body.classList;
+  // Type and colour, and Opening panels, also dress the start menu: with no match its Random is settled on loading
+  const s = seed ?? menuRoll;
+  b.toggle('look-type', lookOf('typePalette', s) === 'on');
+  document.body.dataset.panelMotion = lookOf('panelMotion', s);
   b.toggle('look-panels', seed !== null && lookOf('panels', seed) === 'on');
   // the parchment screens: the trees, city panel, diplomacy and battle results read lookOn() as they are drawn
   b.toggle('look-slips', seed !== null && lookOf('slips', seed) === 'on');

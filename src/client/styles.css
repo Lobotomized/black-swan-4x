@@ -1056,6 +1056,54 @@ body.photo-mode #found-note, body.photo-mode .map-tip, body.photo-mode .minimap,
 }
 @media (max-width: 760px) { body.more-open .actions > .ink-btn.phone-only { display: block; } }
 
+/* ================================================================ Type and colour, One hand (Screens and effects): a look only.
+   One book face for text, the engraved face for titles, headings and main buttons, and one set of colour roles on every
+   screen, the start menu included: ink, paper, sepia for quiet text, vermilion (--red) for rubrics and warnings, gilt for
+   ornament and focus. Mist turns the same roles grey (mist.ts copies these rules too), and the menu follows Colours. */
+@font-face { font-family: 'Black Swan Text'; src: url('/fonts/crimson-pro-latin.woff2') format('woff2'); font-style: normal; font-weight: 200 900; font-display: swap; size-adjust: 106%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Black Swan Text'; src: url('/fonts/crimson-pro-italic-latin.woff2') format('woff2'); font-style: italic; font-weight: 200 900; font-display: swap; size-adjust: 106%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+body.look-type { --text: 'Black Swan Text', Georgia, serif; --display: 'Black Swan Display', Georgia, serif; --gilt: #a8822f; --lift: rgba(42,29,18,.3); font-family: var(--text); }
+body.look-type .sheet.menu-painted { --red: #8c2b1e; --lift: rgba(29,31,37,.28); }
+body.look-type .family-tree { font-family: var(--text); }
+/* titles and headings: the engraved face */
+body.look-type :is(.sheet h1, .menu-head h1, .screen-head h1, #panel h2, .screen-card h2, .cartouche .title, .diplo-side h2, .realm-card h2) { font-family: var(--display); font-weight: normal; }
+body.look-type :is(.menu-sec h2, .menu-sec > summary h2) { font-family: var(--display); letter-spacing: 2px; text-transform: none; font-size: 18px; color: var(--red); }
+body.look-type :is(#panel h3, .screen-card h3, .sheet h3, .screen-main > h3, .diplo-side h3) { font-family: var(--display); text-transform: none; letter-spacing: 1px; font-size: 15px; color: var(--red); }
+body.look-type .screen-head h1 { text-transform: none; letter-spacing: 2px; font-size: 27px; }
+body.look-type .setting-title { font-weight: 600; }
+body.look-type :is(.ink-btn.primary, #btn-end) { font-family: var(--display); letter-spacing: .6px; }
+/* one shadow, one hairline: the selected and the main things are ink with a gilt line inside */
+body.look-type :is(.ink-btn, #panel, .sheet, .toast, .cartouche) { box-shadow: 0 2px 0 var(--lift); }
+body.look-type .ink-btn { border-radius: 3px; }
+body.look-type .ink-btn:active { box-shadow: 0 1px 0 var(--lift); }
+body.look-type .ink-btn.primary, body.look-type .chip-opt.on { box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 3px var(--gilt), 0 2px 0 var(--lift); }
+body.look-type .cartouche { outline-color: var(--gilt); }
+body.look-type :focus-visible { outline: 2px solid var(--gilt); outline-offset: 2px; }
+body.look-type .bar > div { background: var(--gilt); }
+
+/* ================================================================ Opening panels (Screens and effects): a look only.
+   panelMotion.ts adds .pm-in for a moment when a panel goes from hidden to shown. Only translate, clip-path and opacity
+   move (never transform), so the panels keep their own placing. Reduce motion: nothing moves. */
+@keyframes pm-slide-x { from { translate: calc(100% + 16px) 0; } to { translate: 0 0; } }
+@keyframes pm-slide-up { from { translate: 0 100%; } to { translate: 0 0; } }
+@keyframes pm-rise { from { translate: 0 18px; opacity: 0; } to { translate: 0 0; opacity: 1; } }
+@keyframes pm-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pm-unroll-down { from { clip-path: inset(0 0 100% 0); translate: 0 -6px; } to { clip-path: inset(0 0 0 0); translate: 0 0; } }
+@keyframes pm-unroll-up { from { clip-path: inset(100% 0 0 0); translate: 0 6px; } to { clip-path: inset(0 0 0 0); translate: 0 0; } }
+@keyframes pm-book { from { clip-path: inset(0 50% 0 50%); opacity: .5; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
+body[data-panel-motion="slide"] :is(#panel, .screen-card).pm-in { animation: pm-slide-x .22s cubic-bezier(.2,.8,.2,1); }
+body[data-panel-motion="slide"] :is(#screen, #toast, #found-note).pm-in { animation: pm-rise .22s cubic-bezier(.2,.8,.2,1); }
+body[data-panel-motion="slide"] #overlay.pm-in { animation: pm-fade .2s ease-out; }
+body[data-panel-motion="slide"] #overlay.pm-in > .sheet { animation: pm-rise .24s cubic-bezier(.2,.8,.2,1); }
+body[data-panel-motion="unfurl"] :is(#panel, .screen-card, #toast, #found-note).pm-in { animation: pm-unroll-down .32s cubic-bezier(.3,.7,.2,1); }
+body[data-panel-motion="unfurl"] #screen.pm-in { animation: pm-book .34s cubic-bezier(.3,.7,.2,1); }
+body[data-panel-motion="unfurl"] #overlay.pm-in { animation: pm-fade .2s ease-out; }
+body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-down .34s cubic-bezier(.3,.7,.2,1); }
+@media (max-width: 760px) {
+  body[data-panel-motion="slide"] #panel.pm-in { animation-name: pm-slide-up; }
+  body[data-panel-motion="unfurl"] #panel.pm-in { animation-name: pm-unroll-up; }
+}
+@media (prefers-reduced-motion: reduce) { body[data-panel-motion] .pm-in, body[data-panel-motion] .pm-in > .sheet { animation: none !important; } }
 /* Unit portraits (src/client/unitArt.ts): an arched niche with a figure, a tabard in the realm's colour, and a sky and land */
 .unit-portrait { width: 52px; height: 58px; flex: none; overflow: visible; }
 .unit-portrait.build-icon { width: 22px; height: 25px; vertical-align: -8px; }
