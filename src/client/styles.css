@@ -1055,3 +1055,7 @@ body.photo-mode #found-note, body.photo-mode .map-tip, body.photo-mode .minimap,
   .map-tip { max-width: min(260px, calc(100vw - 16px)); }
 }
 @media (max-width: 760px) { body.more-open .actions > .ink-btn.phone-only { display: block; } }
+
+/* Realm inks and banners: a realm's banner beside its name */
+.realm-banner { vertical-align: middle; margin-right: 6px; flex: none; }
+.realm-arms { display: flex; align-items: center; gap: 2px; }

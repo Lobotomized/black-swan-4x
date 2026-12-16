@@ -7,6 +7,8 @@ import { $, renderer, screen, ui } from './state';
 import { currentTopic, drawTop } from './topbar';
 import { type TreeInk, atlasSVG, buildTree, enablePanZoom, focusAtlas, treeSVG } from './tree';
 import { lookOn } from './looks';
+import { mapLookOn } from './mapLooks';
+import { armsOf, bannerSvg } from './realmInks';
 import { brokenSealShape, sealIcon, sealShape } from './parchment';
 
 // ---------------------------------------------------------------- full screens: knowledge tree, tech
@@ -112,9 +114,13 @@ export function renderDiploScreen() {
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
     svg += `<g class="peace-tag ${lit ? '' : 'dim'}"><rect x="${mx - 30}" y="${my - 11}" width="60" height="22" rx="11" /><text x="${mx}" y="${my + 4}">${left(rel.until)} ${left(rel.until) === 1 ? 'turn' : 'turns'}</text></g>`;
   }
+  // Realm inks and banners: each realm's banner flies beside its seat
+  const banners = mapLookOn('realmInks', v.seed);
+  const flag = (id: number, x: number, y: number) => (banners ? `<g transform="translate(${x} ${y})" pointer-events="none">${bannerSvg(armsOf(v.seed, id, v.players[id].color), 44)}</g>` : '');
   for (const id of seats) {
     const p = pos.get(id)!, pl = v.players[id];
     if (!pl) continue;
+    svg += flag(id, p.x + (waxed ? 34 : 27), p.y - (waxed ? 52 : 46));
     if (waxed) {
       svg += `<g class="wseat ${id === v.me ? 'me' : 'click'} ${ui.diploFocus === id ? 'on' : ''}" ${id === v.me ? '' : `data-realm="${id}" tabindex="0" role="button" aria-label="${esc(pl.name)}"`}>
         <circle cx="${p.x}" cy="${p.y}" r="38" class="wseat-ring"/>${sealShape(p.x, p.y, 31, pl.color, pl.name.slice(0, 1).toUpperCase(), id)}
@@ -132,7 +138,7 @@ export function renderDiploScreen() {
   if (ui.diploFocus !== null) {
     const ps = peaceWith(ui.diploFocus), mine = ps.find(x => x.other === v.me), others = ps.filter(x => x.other !== v.me);
     const pf = v.players[ui.diploFocus];
-    side += `<div class="realm-card"><h2>${waxed ? sealIcon(pf.color, pf.name.slice(0, 1).toUpperCase(), false, 30) : ''}${name(ui.diploFocus)}</h2>
+    side += `<div class="realm-card"><h2>${waxed ? sealIcon(pf.color, pf.name.slice(0, 1).toUpperCase(), false, 30) : ''}${banners ? bannerSvg(armsOf(v.seed, ui.diploFocus, pf.color), 30) : ''}${name(ui.diploFocus)}</h2>
       <p>${mine ? `At peace with you until turn ${mine.until} (${left(mine.until)} turns left).` : 'At war with you.'}</p>
       <p>${others.length ? `Also at peace with ${others.map(x => `${name(x.other)} (until turn ${x.until})`).join(', ')}.` : 'At peace with no other realm you know.'}</p>
       <div class="chips tight"><button class="ink-btn small primary" id="ds-offer" data-to="${ui.diploFocus}">Make an offer…</button><button class="ink-btn small" id="ds-all">Show all deals</button></div></div>`;

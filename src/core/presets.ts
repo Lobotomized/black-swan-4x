@@ -50,6 +50,10 @@ export interface PresetLooks {
   cityLights?: 'off' | 'on' | 'random';
   inkSplatter?: 'off' | 'on' | 'random';
   spellFx?: 'off' | 'on' | 'random';
+  /** map lighting, the seasonal map, and realm inks and banners (src/client/mapLooks.ts) */
+  mapLight?: 'off' | 'on' | 'random';
+  seasonalMap?: 'off' | 'on' | 'random';
+  realmInks?: 'off' | 'on' | 'random';
 }
 
 export const PRESETS: Preset[] = [
@@ -66,7 +70,7 @@ export const PRESETS: Preset[] = [
     mechanics: { ranged: true, sequential: true,shootAfterMove:true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true, settlerStart: true, stone: true, altarNature: true, altarDeath: true, altarHoly: true, cityNames: true },
     settings: { mapSize: 1, food:2, foodPerCity: 0, foodPerDeposit: 2, stone: 1, altarNature:0.5,altarDeath:0.5,altarHoly:0.5 },
     tree: 'schools',
-    looks: { fogStyle: 'sketch', mapStyle: 'inked', cityStyle: 'inked', cityPlacement: 'blended', motion: 'on', ambient: 'on', surface: { blend: 'on', schoolMarks: 'on', roads: 'on', weather: 'on', reflections: 'on', dayTint: 'on', scars: 'on' }, screens: { panels: 'on', dice: 'bone', flourish: 'on', turnSweep: 'ink', victory: 'on', charter: 'on', menuCharter: 'on', treeInk: 'on', citySheet: 'on', diploSeals: 'on', battleScene: 'on', slips: 'on' }, unitTokens: 'on', inkedPieces: 'on', mapFrame: 'on', mapLegend: 'on', zoomDetail: 'on', quill: 'on', minimap: 'on', photoMode: 'on', unitWear: 'on', livingBorders: 'on', cityLights: 'on', inkSplatter: 'on', spellFx: 'on' },
+    looks: { fogStyle: 'sketch', mapStyle: 'inked', cityStyle: 'inked', cityPlacement: 'blended', motion: 'on', ambient: 'on', surface: { blend: 'on', schoolMarks: 'on', roads: 'on', weather: 'on', reflections: 'on', dayTint: 'on', scars: 'on' }, screens: { panels: 'on', dice: 'bone', flourish: 'on', turnSweep: 'ink', victory: 'on', charter: 'on', menuCharter: 'on', treeInk: 'on', citySheet: 'on', diploSeals: 'on', battleScene: 'on', slips: 'on' }, unitTokens: 'on', inkedPieces: 'on', mapFrame: 'on', mapLegend: 'on', zoomDetail: 'on', quill: 'on', minimap: 'on', photoMode: 'on', unitWear: 'on', livingBorders: 'on', cityLights: 'on', inkSplatter: 'on', spellFx: 'on', mapLight: 'on', seasonalMap: 'on', realmInks: 'on' },
     shapes: ['square', 'hex', 'pent', 'hept', 'oct'],
   },
   {

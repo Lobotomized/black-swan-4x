@@ -3,6 +3,8 @@ import type { DealTerms, DiploOrder, PactKind } from '../../core/types';
 import { esc } from '../cards';
 import { lookOn } from '../looks';
 import { sealIcon } from '../parchment';
+import { mapLookOn } from '../mapLooks';
+import { armsOf, bannerSvg } from '../realmInks';
 import { diploAnswers } from '../orders';
 import { renderPanel } from '../sidepanel';
 import { panel, ui } from '../state';
@@ -29,6 +31,8 @@ export function diploPanel(): string {
   const name = (id: number) => `<b style="color:${v.players[id].color}">${esc(v.players[id].name)}</b>`;
   const parts = [d.parts.peace && 'peace', d.parts.trade && 'resources', d.parts.lore && 'discoveries', d.rivals.some(r => r.pacts) && 'agreements'].filter(Boolean).join(', ');
   let h = `<h2>Diplomacy</h2><div class="meta">in this match you can deal in ${parts}</div>`;
+  // Realm inks and banners: your own arms at the head of the panel
+  if (mapLookOn('realmInks', v.seed)) h += `<p class="realm-arms">${bannerSvg(armsOf(v.seed, v.me, v.players[v.me].color), 30)}${name(v.me)}<span class="muted"> · your banner</span></p>`;
   const c6 = v.civ6Diplo;
   if (c6) {
     const nm = (id: number) => esc(v.players[id]?.name ?? 'a realm');
@@ -54,9 +58,10 @@ export function diploPanel(): string {
   }
   h += `<h3>Realms</h3>`;
   const waxed = lookOn('diploSeals', v);
+  const banners = mapLookOn('realmInks', v.seed);
   for (const r of d.rivals) {
     const held = (r.pacts ?? []).filter(x => x.until);
-    h += `<div class="deal"><p>${waxed ? sealIcon(v.players[r.id].color, v.players[r.id].name.slice(0, 1).toUpperCase(), !r.atPeace, 24) : ''}${name(r.id)} · ${r.atPeace ? `at peace until turn ${r.atPeace}` : 'at war'}${held.length ? ` · ${held.map(x => `${esc(x.name.replace(/^An? /, ''))} until turn ${x.until}`).join(', ')}` : ''}</p>`;
+    h += `<div class="deal"><p>${waxed ? sealIcon(v.players[r.id].color, v.players[r.id].name.slice(0, 1).toUpperCase(), !r.atPeace, 24) : ''}${banners ? bannerSvg(armsOf(v.seed, r.id, v.players[r.id].color), 24) : ''}${name(r.id)} · ${r.atPeace ? `at peace until turn ${r.atPeace}` : 'at war'}${held.length ? ` · ${held.map(x => `${esc(x.name.replace(/^An? /, ''))} until turn ${x.until}`).join(', ')}` : ''}</p>`;
     if (ui.offerTo !== r.id) { h += `<button class="ink-btn small" data-offer-to="${r.id}">Make an offer…</button></div>`; continue; }
     const opt = (xs: { id: string; name: string }[]) => `<option value="">nothing</option>${xs.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}`;
     h += `<div class="offer-form">`;

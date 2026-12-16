@@ -18,6 +18,9 @@ import {
   type Puff, puffDone, reducedMotion, routeFor, shakeOffset, type Shot, SHOT_MS, IMPACT_MS, CLAIM_MS, type Walk, walkAt, walkEnd,
 } from './motion';
 import { mapLookOn } from './mapLooks';
+import { drawLight, grainLayer, softShadow } from './mapLight';
+import { drawSeasonLayer, mapSeason, type SeasonName } from './seasonalMap';
+import { armsOf, drawBanner, type Arms } from './realmInks';
 import { minimapRoom } from './minimap';
 import { withToken } from './tokens';
 import { drawPencilTrace, QUILL_CURSOR } from './quill';
@@ -140,6 +143,17 @@ export class MapRenderer {
   private splatterCache?: { key: string; sites: SplatterSites };
   /** Spell effects playing now. */
   private fx: Fx[] = [];
+  /** Seasonal map: the season's layer over the terrain, and the last season's while it fades out (start: when the new one began). */
+  private seasonLayer: { key: string; season: SeasonName; canvas: HTMLCanvasElement } | null = null;
+  private seasonFade: { canvas: HTMLCanvasElement; start: number } | null = null;
+  /** Realm inks and banners: each realm's arms in this match. */
+  private arms = new Map<string, Arms>();
+  armsFor(v: PlayerView, owner: number): Arms {
+    const color = v.players[owner]?.color ?? INK, key = `${v.seed}|${owner}|${color}`;
+    let a = this.arms.get(key);
+    if (!a) { a = armsOf(v.seed, owner, color); this.arms.set(key, a); }
+    return a;
+  }
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -461,7 +475,7 @@ export class MapRenderer {
   private buildTerrainLayer() {
     const v = this.view!, g = this.grid!;
     const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + v.me + '|' + v.deposits.map(d => d ?? '').join(',') + '|' + v.foodDeposits.map(f => (f ? (f <= 5 ? 1 : 2) : 0)).join('') + '|' + (v.mapResources?.map(r => `${r.id}:${r.tiles.join(',')}`).join(';') ?? '') + '|' + this.fogStyle + '|' + this.mapStyle + (this.looks('blend', v) ? '|blend' : '') + (mapLookOn('inkedPieces', v.seed) ? '|pieces' : '')
-      + (placementLook(this.cityPlacement, v.seed) ? '|towns:' + v.cities.map(c => c.tile).join(',') : '') + (mistOn() ? '|mist' : '');
+      + (placementLook(this.cityPlacement, v.seed) ? '|towns:' + v.cities.map(c => c.tile).join(',') : '') + (mistOn() ? '|mist' : '') + (mapLookOn('mapLight', v.seed) ? '|light' : '');
     if (key === this.layerKey && this.terrainLayer) return;
     this.layerKey = key;
     const b = g.bounds();
@@ -609,6 +623,8 @@ export class MapRenderer {
       ctx.fillText('Terra Incognita', 0, 0);
       ctx.restore();
     }
+    // Map lighting: the grain of the paper the tiles are painted on
+    if (mapLookOn('mapLight', v.seed)) grainLayer(ctx, c.width, c.height, S, v.seed);
     this.terrainLayer = c;
   }
 
@@ -699,6 +715,8 @@ export class MapRenderer {
     ctx.drawImage(this.terrainLayer!, 0, 0, this.terrainLayer!.width / S, this.terrainLayer!.height / S);
 
     const v = this.view, g = this.grid;
+    // Seasonal map: the season's colours over the land, the last season's fading out after it turns
+    if (mapLookOn('seasonalMap', v.seed)) this.drawSeason(now);
     const unitScale = g.tileScale();
     // world units → px: lineWidth in world units
     const px = 1 / this.cam.scale;
@@ -884,7 +902,9 @@ export class MapRenderer {
     // cities (Water reflections: their mirror image in the sea below first)
     const inkedTowns = cityLook(this.cityStyle, v.seed) === 'inked';
     if (this.looks('reflections', v)) this.drawReflections(now, px, unitScale, inkedTowns);
-    for (const c of v.cities) this.drawCity(c, v.players[c.owner].color, unitScale, px, c.id === this.selectedCity, inkedTowns);
+    const light = mapLookOn('mapLight', v.seed), inks = mapLookOn('realmInks', v.seed);
+    if (light) for (const c of v.cities) { const p = g.center(c.tile); softShadow(ctx, p.x + unitScale * 0.07, p.y + unitScale * 0.14, unitScale * 0.5, unitScale * 0.3); }
+    for (const c of v.cities) this.drawCity(c, v.players[c.owner].color, unitScale, px, c.id === this.selectedCity, inkedTowns, inks ? this.armsFor(v, c.owner) : undefined);
     // City lights: lanterns on evening and night turns
     if (mapLookOn('cityLights', v.seed)) drawCityLights(ctx, g, v, lightsAt(v.turn, v.season?.name), now, px, !lively, this.viewRect());
 
@@ -1023,7 +1043,10 @@ export class MapRenderer {
         for (let k = 0; k <= n * 2; k++) { const ang = (Math.PI * k) / n, rr = k % 2 ? r * 1.02 : r * 1.32; const x = at.x + Math.cos(ang) * rr, y = cy + Math.sin(ang) * rr; if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
         ctx.closePath(); ctx.fillStyle = '#7a2e1c'; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
       }
+      if (light && !lift) softShadow(ctx, at.x + r * 0.22, at.y + r * 0.2, r * 1.15, r * 0.95, 0.9);
       drawSigil(ctx, { x: at.x, y: at.y - r * 0.15 }, r, withToken(sigilSpec({ ...type, attack: u.attack, defense: u.defense, movement: u.movement }), type, tokens), v.players[u.owner].color);
+      // Realm inks and banners: a small pennant at the seal's top right, once the seal is big enough on screen to read it
+      if (inks && r * this.cam.scale >= 13) drawBanner(ctx, at.x + r * 0.78, at.y - r * 0.62, r * 0.62, this.armsFor(v, u.owner), px);
       if (wearOn) { const w = wearOf(u, wearMem); if (worn(w)) drawWear(ctx, { x: at.x, y: at.y - r * 0.15 }, r, w, u.id, px, PAPER_LIGHT); }
       if (!u.mine && (u.attack.some(f => !f) || u.defense.some(f => !f))) {
         ctx.font = `bold ${r * 0.9}px Georgia, serif`; ctx.fillStyle = v.players[u.owner].color;
@@ -1172,6 +1195,31 @@ export class MapRenderer {
       sides.forEach((s, i) => drawBattleDie(ctx, points[i].x, points[i].y, s, now - start, !v.mechanics.civCombat, lively ? { from: i ? 1 : -1, won: s.total > sides[1 - i].total } : undefined, material));
     }
     ctx.restore();
+    // Map lighting: a warm light from the top left and a gentle vignette over the whole map
+    if (light) drawLight(ctx, W, H, mistOn());
+  }
+
+  /** Seasonal map: the cached layer of the season now (made again when the map or the season changes), and the last
+   *  season's fading out over a second and a half after the season turns (at once with reduce motion). */
+  private drawSeason(now: number) {
+    const v = this.view!, g = this.grid!, ctx = this.ctx, S = this.LAYER_SCALE;
+    const season = mapSeason(v), key = this.layerKey + '|' + season;
+    if (this.seasonLayer?.key !== key) {
+      const old = this.seasonLayer;
+      const c = document.createElement('canvas');
+      c.width = this.terrainLayer!.width; c.height = this.terrainLayer!.height;
+      drawSeasonLayer(c.getContext('2d', CANVAS_OPTS)!, g, v, S, season);
+      this.seasonLayer = { key, season, canvas: c };
+      this.seasonFade = old && old.season !== season && !this.stillMotion?.matches ? { canvas: old.canvas, start: now } : null;
+    }
+    const L = this.seasonLayer.canvas;
+    let k = 1;
+    if (this.seasonFade) {
+      k = Math.min(1, (now - this.seasonFade.start) / SEASON_FADE_MS);
+      if (k >= 1) this.seasonFade = null;
+      else { ctx.globalAlpha = 1 - k; ctx.drawImage(this.seasonFade.canvas, 0, 0, L.width / S, L.height / S); }
+    }
+    ctx.globalAlpha = k; ctx.drawImage(L, 0, 0, L.width / S, L.height / S); ctx.globalAlpha = 1;
   }
 
   private edgeCache = new Map<string, number | undefined>();
@@ -1338,12 +1386,15 @@ export class MapRenderer {
 
   get animating(): boolean {
     return [...this.inkNames.values()].some(t => t > 0) || this.anims.size > 0 || this.ghosts.length > 0 || this.floats.length > 0 || this.dice.length > 0
-      || this.walks.size > 0 || this.lunges.size > 0 || this.shakes.size > 0 || this.shotsFlying.length > 0 || this.impacts.length > 0 || this.puffs.length > 0 || this.claims.length > 0;
+      || this.walks.size > 0 || this.lunges.size > 0 || this.shakes.size > 0 || this.shotsFlying.length > 0 || this.impacts.length > 0 || this.puffs.length > 0 || this.claims.length > 0
+      || this.seasonFade !== null;
   }
 
-  private drawCity(c: PlayerView['cities'][number], color: string, sc: number, px: number, selected: boolean, inked = false) {
+  private drawCity(c: PlayerView['cities'][number], color: string, sc: number, px: number, selected: boolean, inked = false, arms?: Arms) {
     const p = this.grid!.center(c.tile);
     const r = this.drawCityBody(c, color, sc, px, inked, this.cityBlend(c.tile));
+    // Realm inks and banners: the realm's banner flies over the city, on a staff at its right
+    if (arms) drawBanner(this.ctx, p.x + Math.max(r, sc * 0.3) * 0.82, p.y - Math.max(r, sc * 0.3) * 0.2, Math.max(r, sc * 0.3) * 0.78, arms, px);
     // Inked: the health bar, selection ring and name scroll as in Classic, placed by the town's size
     if (inked) this.drawCityLabel(c, p, r, px, selected, r * 1.15, r * 1.45, p.y - r * 1.9, 1.2 * px);
     else this.drawCityLabel(c, p, r, px, selected, r * 1.25, r * 1.55, p.y - r * (c.capital ? 1.6 : 1.4), 1 * px);
@@ -1425,6 +1476,8 @@ export class MapRenderer {
 
 /** City charter: how long a name takes to be written, and the flourish after it. */
 const INK_NAME_MS = 900, INK_FLOURISH_MS = 700;
+/** Seasonal map: how long the last season takes to fade into the new one. */
+const SEASON_FADE_MS = 1500;
 function polyPath(ctx: CanvasRenderingContext2D, pts: Point[]) {
   ctx.moveTo(pts[0].x, pts[0].y);
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);

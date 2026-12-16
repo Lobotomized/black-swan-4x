@@ -4,7 +4,7 @@
 import { seeded } from './ink';
 
 export type MapLookChoice = 'off' | 'on' | 'random';
-export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'mapLegend' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode' | 'unitWear' | 'livingBorders' | 'cityLights' | 'inkSplatter' | 'spellFx';
+export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'mapLegend' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode' | 'unitWear' | 'livingBorders' | 'cityLights' | 'inkSplatter' | 'spellFx' | 'mapLight' | 'seasonalMap' | 'realmInks';
 
 export interface MapLookDef {
   id: MapLookId;
@@ -131,6 +131,33 @@ export const MAP_LOOKS: MapLookDef[] = [
     now: {
       off: 'Spells and school units act with the usual marks only.',
       on: 'Each school has its own look: Holy shines with rays of light, Death sends up tendrils of smoke, Nature swirls with petals, and other spells give off sparks. They play when a spell is cast, when a school unit strikes, heals, is strengthened, falls or summons another. A spell, unit or tree can have its own look, set in the content editor or on a skill tree. Only on tiles you can see; with Animations off, or reduce motion set on your device, a still mark appears and fades.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'mapLight', title: 'Map lighting', salt: 0x11e7,
+    help: 'Paper grain, soft shadows and a gentle vignette. Only the look changes.',
+    now: {
+      off: 'The map is lit evenly, with flat tiles and no shadows, as before.',
+      on: 'The tiles take on the grain of the paper they are painted on (fibres, specks and pooled washes), units and cities cast soft shadows down and to the right, and a warm light falls from the top left while the edges of the screen darken gently. Gentler on a phone.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'seasonalMap', title: 'Seasonal map', salt: 0x5ea5,
+    help: 'The land changes with the seasons. Only the look changes.',
+    now: {
+      off: 'The land keeps the same colours all year.',
+      on: 'Spring greens the grass and sets blossom in the woods, summer ripens the fields, autumn turns the forests russet and the fields gold, and winter lays snow over forests, hills and mountains. The season is the Seasons option\'s when it is on; otherwise the year turns every 16 turns (the same clock as Day and season tint). Land you only remember changes more faintly.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'realmInks', title: 'Realm inks and banners', salt: 0x4e4b,
+    help: 'Realm colours as inks, and a coat of arms for each realm. Only the look changes.',
+    now: {
+      off: 'Realms keep their usual colours and have no banners.',
+      on: 'Each realm\'s colour becomes an ink (vermilion, indigo, verdigris, murex, orpiment or madder), and each realm gets a heraldic banner made from the match seed: a field in its ink, a gold or silver division, and a charge such as a star, a tower or a swan. The banner flies over its cities, on its units (when zoomed in far enough to see it) and beside its name on the diplomacy screen and panel. City-states keep their colours.',
       random: 'Off or On, decided by the match seed.',
     },
   },
