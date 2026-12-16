@@ -4,7 +4,7 @@
 import { seeded } from './ink';
 
 export type MapLookChoice = 'off' | 'on' | 'random';
-export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'mapLegend' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode' | 'unitWear' | 'livingBorders' | 'cityLights' | 'inkSplatter' | 'spellFx' | 'mapLight' | 'seasonalMap' | 'realmInks' | 'livingWater' | 'bannerWave' | 'caravans' | 'namedLands' | 'siegeCamps' | 'cityFortunes' | 'scaffolds';
+export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'mapLegend' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode' | 'unitWear' | 'livingBorders' | 'cityLights' | 'inkSplatter' | 'spellFx' | 'mapLight' | 'seasonalMap' | 'realmInks' | 'livingWater' | 'bannerWave' | 'caravans' | 'namedLands' | 'siegeCamps' | 'cityFortunes' | 'scaffolds' | 'shipWakes' | 'inkedDistricts' | 'wildlife';
 
 export interface MapLookDef {
   id: MapLookId;
@@ -221,6 +221,33 @@ export const MAP_LOOKS: MapLookDef[] = [
     now: {
       off: 'A city looks the same while it builds, as before.',
       on: 'While one of your cities builds a building, a wonder or a district, a wooden scaffold stands at its lower left with the new walls rising inside it, a storey higher for each third of the work, and a small crane beside it swings and hoists its load. When the building is finished, or the city turns to a unit or something else, the scaffold comes down. With Animations off, or reduce motion set on your device, the crane holds still.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'shipWakes', title: 'Ship wakes', salt: 0x5a4e,
+    help: 'Moving ships leave a trail of foam. Only the look changes.',
+    now: {
+      off: 'Ships glide over the water without a trace, as before.',
+      on: 'A ship that moves leaves a short V of white foam behind it, which spreads and fades over about two seconds. Only on water you can see. With Animations off, or reduce motion set on your device, the wake still shows and fades, without spreading.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'inkedDistricts', title: 'Inked districts and ruins', salt: 0xd157,
+    help: 'Districts drawn as small quarters, and ruins as overgrown arches. Only the look changes.',
+    now: {
+      off: 'Districts are coloured squares with a sign, and ruins an Ω mark, as before.',
+      on: 'Each district is drawn as a small quarter in ink with a light wash and its realm\'s colour on the roofs: market stalls with striped awnings, docks with a moored boat, a domed campus, a temple in a grove, tents and a flag for a garrison, an open-air theatre, arches for a water channel, chimneys for a works quarter, an arena hung with banners for pleasure grounds, a domed seat of government and a row of houses. Ruins not yet searched are a broken stone arch overgrown with ivy and grass.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'wildlife', title: 'Wildlife', salt: 0x3dee,
+    help: 'Deer in the woods and meadows, and the odd whale at sea. Only the look changes.',
+    now: {
+      off: 'No animals on the map, as before.',
+      on: 'Small inked deer graze in some of the forests and meadows you can see, lifting their heads now and then, and once in a while a whale surfaces in open sea, blows a spout and dives again with a flick of its tail. Never on a tile with a city, a district, a ruin or a unit, and only where you see now. With Animations off, or reduce motion set on your device, they hold still.',
       random: 'Off or On, decided by the match seed.',
     },
   },

@@ -64,6 +64,10 @@ export interface PresetLooks {
   siegeCamps?: 'off' | 'on' | 'random';
   cityFortunes?: 'off' | 'on' | 'random';
   scaffolds?: 'off' | 'on' | 'random';
+  /** ship wakes, inked districts and ruins, and wildlife (src/client/mapLooks.ts) */
+  shipWakes?: 'off' | 'on' | 'random';
+  inkedDistricts?: 'off' | 'on' | 'random';
+  wildlife?: 'off' | 'on' | 'random';
 }
 
 export const PRESETS: Preset[] = [
@@ -80,7 +84,7 @@ export const PRESETS: Preset[] = [
     mechanics: { ranged: true, sequential: true,shootAfterMove:true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true, settlerStart: true, stone: true, altarNature: true, altarDeath: true, altarHoly: true, cityNames: true },
     settings: { mapSize: 1, food:2, foodPerCity: 0, foodPerDeposit: 2, stone: 1, altarNature:0.5,altarDeath:0.5,altarHoly:0.5 },
     tree: 'schools',
-    looks: { fogStyle: 'sketch', mapStyle: 'inked', cityStyle: 'inked', cityPlacement: 'blended', motion: 'on', ambient: 'on', surface: { blend: 'on', schoolMarks: 'on', roads: 'on', weather: 'on', reflections: 'on', dayTint: 'on', scars: 'on', rivers: 'on', fogWash: 'on', aging: 'on' }, screens: { panels: 'on', dice: 'bone', flourish: 'on', turnSweep: 'ink', victory: 'on', charter: 'on', menuCharter: 'on', treeInk: 'on', citySheet: 'on', diploSeals: 'on', battleScene: 'on', slips: 'on', typePalette: 'on', panelMotion: 'unfurl', unitPortraits: 'on', eventPages: 'on', wonderArt: 'on', vignettes: 'on', chronicle: 'on', rulerPortraits: 'on' }, unitTokens: 'on', inkedPieces: 'on', mapFrame: 'on', mapLegend: 'on', zoomDetail: 'on', quill: 'on', minimap: 'on', photoMode: 'on', unitWear: 'on', livingBorders: 'on', cityLights: 'on', inkSplatter: 'on', spellFx: 'on', mapLight: 'on', seasonalMap: 'on', realmInks: 'on', livingWater: 'on', bannerWave: 'on', caravans: 'on', namedLands: 'on', siegeCamps: 'on', cityFortunes: 'on', scaffolds: 'on' },
+    looks: { fogStyle: 'sketch', mapStyle: 'inked', cityStyle: 'inked', cityPlacement: 'blended', motion: 'on', ambient: 'on', surface: { blend: 'on', schoolMarks: 'on', roads: 'on', weather: 'on', reflections: 'on', dayTint: 'on', scars: 'on', rivers: 'on', fogWash: 'on', aging: 'on' }, screens: { panels: 'on', dice: 'bone', flourish: 'on', turnSweep: 'ink', victory: 'on', charter: 'on', menuCharter: 'on', treeInk: 'on', citySheet: 'on', diploSeals: 'on', battleScene: 'on', slips: 'on', typePalette: 'on', panelMotion: 'unfurl', unitPortraits: 'on', eventPages: 'on', wonderArt: 'on', vignettes: 'on', chronicle: 'on', rulerPortraits: 'on' }, unitTokens: 'on', inkedPieces: 'on', mapFrame: 'on', mapLegend: 'on', zoomDetail: 'on', quill: 'on', minimap: 'on', photoMode: 'on', unitWear: 'on', livingBorders: 'on', cityLights: 'on', inkSplatter: 'on', spellFx: 'on', mapLight: 'on', seasonalMap: 'on', realmInks: 'on', livingWater: 'on', bannerWave: 'on', caravans: 'on', namedLands: 'on', siegeCamps: 'on', cityFortunes: 'on', scaffolds: 'on', shipWakes: 'on', inkedDistricts: 'on', wildlife: 'on' },
     shapes: ['square', 'hex', 'pent', 'hept', 'oct'],
   },
   {
