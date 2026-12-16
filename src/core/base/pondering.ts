@@ -15,7 +15,6 @@ import { knownSpells, refineSpell } from '../mech/spells';
 import { paceMul } from '../mech/tradeRoutes';
 import { workersOn } from '../mech/workers';
 import { neighbourhoodOn } from '../mech/works';
-import { isStartBuild } from '../mech/startBuilds';
 import { runHooks } from '../rules';
 import { type Action, type Content, type Die, type Domain, type GameState, type KnowledgeDef, type PlayerState, TERRAINS, type Topic, type Unit } from '../types';
 
@@ -205,7 +204,7 @@ export function isBasicUnit(state: GameState, unitId: string): boolean {
 }
 export function canBuildUnit(state: GameState, p: PlayerState, unitId: string) {
   const c = state.content;
-  return unitId === c.settler || isBasicUnit(state, unitId) || isStartBuild(state, unitId) || (!!c.units[unitId]?.canWork && workersOn(state)) || p.known.some(k => c.knowledge[k].unlocks.unit === unitId);
+  return unitId === c.settler || isBasicUnit(state, unitId) || !!c.units[unitId]?.basic || (!!c.units[unitId]?.canWork && workersOn(state)) || p.known.some(k => c.knowledge[k].unlocks.unit === unitId);
 }
 export function canBuildBuilding(state: GameState, p: PlayerState, bId: string) {
   // Holy, Death and Nature: the Schools need no discovery

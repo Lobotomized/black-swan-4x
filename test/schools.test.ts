@@ -201,19 +201,20 @@ describe('Holy, Death and Nature', () => {
     const s = game(1);
     const families = { nature: 'Nature', death: 'Necromancy', holy: 'Holy' };
     const paths = new Set<string>();
-    for (const { id } of SCHOOL_UNITS) {
+    const trained = SCHOOL_UNITS.filter(u => !u.basic); // basic units (the Ship) belong to no tree
+    for (const { id } of trained) {
       const unit = s.content.units[id];
       const icon = lookupUnitIcon(unit.icon, unit.sigil)!;
       expect(icon.family).toBe(families[SCHOOL_SKILLS.find(k => k.unit === id || k.repeatableUnit === id)!.tree]);
       expect(sigilSVG(sigilSpec(unit), '#456')).toContain(icon.path);
       paths.add(icon.path);
     }
-    expect(paths.size).toBe(SCHOOL_UNITS.length);
+    expect(paths.size).toBe(trained.length);
   });
   it('reproduces an entire emblem set by seed and redraws each motif in another match', () => {
     const designs = (seed: number) => {
       const { content } = game(seed);
-      return SCHOOL_UNITS.map(({ id }) => {
+      return SCHOOL_UNITS.filter(u => !u.basic).map(({ id }) => {
         const u = content.units[id];
         return lookupUnitIcon(u.icon, u.sigil)!.path;
       });
@@ -254,7 +255,7 @@ describe('Holy, Death and Nature', () => {
     for (const t of ['holy', 'death', 'nature']) expect(power(s, 0, t)).toBe(0);
     const buildable = Object.values(s.content.buildings).filter(b => canBuildBuilding(s, p, b.id)).map(b => b.name).sort();
     expect(buildable).toEqual(['School of Death', 'School of Holy', 'School of Nature']);
-    expect(Object.keys(s.content.units).filter(u => canBuildUnit(s, p, u))).toEqual([s.content.settler]);
+    expect(Object.keys(s.content.units).filter(u => canBuildUnit(s, p, u))).toEqual([s.content.settler, 'sbShip']);
     build(s, 0, 'School of Death');
     for (const t of ['holy', 'death', 'nature']) expect(power(s, 0, t)).toBe(t === 'death' ? 2 : 0);
     const v = viewFor(s, 0);

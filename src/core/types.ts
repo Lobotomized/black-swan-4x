@@ -300,6 +300,8 @@ export interface UnitTypeDef {
   religious?: 'missionary' | 'apostle';
   /** Holy, Death and Nature: the die it rolls when it shoots (absent: its Attack die) */
   shot?: Die;
+  /** buildable in any city from turn 1, with no discovery (like the settler); ships only in coastal cities */
+  basic?: boolean;
   /** Civ 5 roster: its class and class bonuses (vsMounted, vsCity, vsArmor: +share of strength) */
   civ?: { cls: string; vsMounted?: number; vsCity?: number; vsArmor?: number; basic?: boolean };
 }
@@ -908,10 +910,6 @@ export interface Mechanics {
   altarHoly: boolean;
   /** Name your cities: a player types the name of each city they found (the rolled name is offered); bots keep rolled names */
   cityNames: boolean;
-  /** Units you can build from the start: the units ticked on the start menu (from START_BUILD_UNITS) join the match, and any city can build them from turn 1 without a discovery */
-  startBuilds: boolean;
-  /** Giant Sea Turtle (with Holy, Death and Nature): a tier 3 Nature discovery after Weeds Everywhere unlocks the Giant Sea Turtle, a water-only unit with no Attack die whose Turn to island skill makes it a city on the water */
-  seaTurtle: boolean;
 }
 /** Civ 5 roster: barbarians and cities are on the generated scale; on the roster's scale they are this much stronger. */
 export const CIV_SCALE = 2.5;
@@ -922,7 +920,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
   cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civ6Civics: false, civ6Governments: false, loyalty: false, governors: false, ages: false, envoys: false, grievances: false, alliances: false, emergencies: false, corps: false, traderRoads: false, tileWonders: false, winReligion: false, theology: false, disasters: false, climate: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false, civilians: false, starterTree: false, winWonder: false, diceClassBonus: false, schoolTrees: false,
-  shootAfterMove: false, botPersonalities: true, unitVision: true, stone: false, altarNature: false, altarDeath: false, altarHoly: false, cityNames: false, startBuilds: false, seaTurtle: false,
+  shootAfterMove: false, botPersonalities: true, unitVision: true, stone: false, altarNature: false, altarDeath: false, altarHoly: false, cityNames: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -1385,8 +1383,6 @@ export interface GameSettings {
   startUnits?: number;
   /** Basic units: the kinds of unit anyone can build without a discovery, besides the settler (only with that option) */
   basicUnits?: string[];
-  /** Units you can build from the start: the unit ids any city can build from turn 1 without a discovery (only with that option) */
-  startBuilds?: string[];
   /** Wide empires learn slower: % more thought or research per discovery for each city past the first (only with that option) */
   wideCost?: number;
   /** Strategic resources: how many units each source of a resource supports (only with that option) */

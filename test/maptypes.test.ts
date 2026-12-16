@@ -5,7 +5,7 @@ import { resolveTurn } from '../src/core/engine';
 import { decideOrders } from '../src/ai/ai';
 import { createGame, resolveSetup } from '../src/gen/game';
 import { generateMap, RANDOM_MAP_TYPES, type MapResult } from '../src/gen/map';
-import { PRESETS, presetMechanics, presetStartBuilds, presetTree } from '../src/core/presets';
+import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import type { Mechanics } from '../src/core/types';
 
 const water = (m: MapResult) => m.terrain.filter(t => t === 'water').length / m.terrain.length;
@@ -87,7 +87,7 @@ describe('map type', () => {
   it('a Holy, Death and Nature match plays on each type, and the Chronicle names it', () => {
     const p = PRESETS.find(x => x.id === 'schools')!;
     for (const mapType of RANDOM_MAP_TYPES) {
-      const s = createGame({ seed: 31, players: [{ isAI: true }, { isAI: true }, { isAI: true }], prebuilt: presetTree(p), startBuilds: presetStartBuilds(p), mechanics: presetMechanics(p) as Partial<Record<keyof Mechanics, boolean>>, mapType });
+      const s = createGame({ seed: 31, players: [{ isAI: true }, { isAI: true }, { isAI: true }], prebuilt: presetTree(p), mechanics: presetMechanics(p) as Partial<Record<keyof Mechanics, boolean>>, mapType });
       expect(s.settings.mapType).toBe(mapType);
       expect(s.events[0].text).toMatch(mapType === 'continents' ? /continents/ : mapType === 'islands' ? /islands/ : mapType === 'lakes' ? /with lakes/ : /a huge landmass/);
       for (let t = 0; t < 25 && s.winner === null; t++) resolveTurn(s, s.players.filter(pl => pl.alive).map(pl => decideOrders(s, pl.id)));
