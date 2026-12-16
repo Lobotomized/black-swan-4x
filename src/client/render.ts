@@ -36,6 +36,9 @@ import {
 import { drawWear, emptyWear, rememberFights, wearKey, type WearMemory, wearOf, worn } from './unitWear';
 import { borderEdges, changedBorders, drawRipple, type Ripple, RIPPLE_MS } from './livingBorders';
 import { drawCityLights, lightsAt } from './cityLights';
+import { drawLivingWater, waterSites, type WaterSites } from './livingWater';
+/** A phone-width screen (as `narrowScreen` in phone.ts, kept here so the renderer does not import the page's state). */
+const narrowScreen = () => typeof window !== 'undefined' && window.innerWidth <= 760;
 import { drawSplatter, splatterSites, type SplatterSites } from './inkSplatter';
 import { drawFx, type Fx, fxDone, type FxHook, MAX_FX, resolveFx, unitFx } from './spellFx';
 import type { FxRecipe } from '../core/types';
@@ -117,6 +120,8 @@ export class MapRenderer {
   /** Ambient life (start menu): birds over forests, waves along coasts, smoke from big cities; Off by default, Random settled by the match seed. */
   ambientStyle: AmbientStyle = 'off';
   private ambientCache?: { key: string; sites: AmbientSites };
+  /** Living water: the glints and surf for what the player sees now (worked out again only when that changes). */
+  private waterCache?: { key: string; sites: WaterSites };
   private frameCache?: { key: string; sites: FrameSites };
   private legendCache?: { key: string; sites: LegendSites };
   private legendSide: LegendSide = 'right';
@@ -900,12 +905,16 @@ export class MapRenderer {
       ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     }
 
+    // Living water: glints on the sea and surf on the shores, under the cities and units (a look only)
+    if (mapLookOn('livingWater', v.seed)) this.drawLivingWater(now, px, unitScale, !lively);
     // cities (Water reflections: their mirror image in the sea below first)
     const inkedTowns = cityLook(this.cityStyle, v.seed) === 'inked';
     if (this.looks('reflections', v)) this.drawReflections(now, px, unitScale, inkedTowns);
     const light = mapLookOn('mapLight', v.seed), inks = mapLookOn('realmInks', v.seed);
     if (light) for (const c of v.cities) { const p = g.center(c.tile); softShadow(ctx, p.x + unitScale * 0.07, p.y + unitScale * 0.14, unitScale * 0.5, unitScale * 0.3); }
-    for (const c of v.cities) this.drawCity(c, v.players[c.owner].color, unitScale, px, c.id === this.selectedCity, inkedTowns, inks ? this.armsFor(v, c.owner) : undefined);
+    // Animated banners: each city's banner ripples in its own time (still with Animations off or reduce motion)
+    const waving = inks && lively && mapLookOn('bannerWave', v.seed);
+    for (const c of v.cities) this.drawCity(c, v.players[c.owner].color, unitScale, px, c.id === this.selectedCity, inkedTowns, inks ? this.armsFor(v, c.owner) : undefined, waving ? now / 1000 * 2.4 + c.id * 1.7 : undefined);
     // City lights: lanterns on evening and night turns
     if (mapLookOn('cityLights', v.seed)) drawCityLights(ctx, g, v, lightsAt(v.turn, v.season?.name), now, px, !lively, this.viewRect());
     // Wonder illustrations: a gilt mark on every city (and tile) that holds a wonder
@@ -1280,6 +1289,14 @@ export class MapRenderer {
   }
 
   /** The part of the world on screen, for culling. */
+  /** Living water over the water in sight; the sites are worked out again only when what the player sees changes. */
+  private drawLivingWater(now: number, px: number, unitScale: number, still: boolean) {
+    const v = this.view!, g = this.grid!, phone = narrowScreen();
+    const key = `${v.seed}|${phone ? 1 : 0}|` + v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('');
+    if (this.waterCache?.key !== key) this.waterCache = { key, sites: waterSites(g, v, (i, k) => this.edgeNeighbor(i, k), phone) };
+    drawLivingWater(this.ctx, this.waterCache.sites, now, px, unitScale, this.viewRect(), still, mapLook(this.mapStyle, v.seed) === 'inked');
+  }
+
   private viewRect() {
     const s = this.cam.scale * this.dpr;
     return { x0: this.cam.x, y0: this.cam.y, x1: this.cam.x + this.canvas.width / s, y1: this.cam.y + this.canvas.height / s };
@@ -1393,11 +1410,11 @@ export class MapRenderer {
       || this.seasonFade !== null;
   }
 
-  private drawCity(c: PlayerView['cities'][number], color: string, sc: number, px: number, selected: boolean, inked = false, arms?: Arms) {
+  private drawCity(c: PlayerView['cities'][number], color: string, sc: number, px: number, selected: boolean, inked = false, arms?: Arms, wave?: number) {
     const p = this.grid!.center(c.tile);
     const r = this.drawCityBody(c, color, sc, px, inked, this.cityBlend(c.tile));
     // Realm inks and banners: the realm's banner flies over the city, on a staff at its right
-    if (arms) drawBanner(this.ctx, p.x + Math.max(r, sc * 0.3) * 0.82, p.y - Math.max(r, sc * 0.3) * 0.2, Math.max(r, sc * 0.3) * 0.78, arms, px);
+    if (arms) drawBanner(this.ctx, p.x + Math.max(r, sc * 0.3) * 0.82, p.y - Math.max(r, sc * 0.3) * 0.2, Math.max(r, sc * 0.3) * 0.78, arms, px, wave, true, narrowScreen() ? 6 : 10);
     // Inked: the health bar, selection ring and name scroll as in Classic, placed by the town's size
     if (inked) this.drawCityLabel(c, p, r, px, selected, r * 1.15, r * 1.45, p.y - r * 1.9, 1.2 * px);
     else this.drawCityLabel(c, p, r, px, selected, r * 1.25, r * 1.55, p.y - r * (c.capital ? 1.6 : 1.4), 1 * px);
