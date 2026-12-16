@@ -1002,3 +1002,56 @@ body.photo-mode #found-note, body.photo-mode .map-tip, body.photo-mode .minimap,
 .menu-charter.menu-painted .chip-opt { background: #f8f9fb; }
 .menu-charter.menu-painted .chip-opt.on { background: #1d1f25; }
 .menu-painted .mp-plate { background: linear-gradient(135deg, #6e5420, #d9bc72 25%, #84652a 50%, #cfb066 75%, #5e4718); }
+
+/* ---------------- phones: the map first (see phone.ts). A computer keeps its layout: these only apply on a narrow screen. */
+.phone-only, .sheet-grip { display: none; }
+@media (max-width: 760px) {
+  /* the top bar: one slim row, the realm and turn, then the points and resources scrolling sideways */
+  #topbar { flex-wrap: nowrap; gap: 6px; align-items: center; }
+  .cartouche { flex: none; padding: 3px 8px; outline: none; }
+  .cartouche .title { display: none; }
+  .cartouche .sub { font-size: 12px; white-space: nowrap; }
+  .resources { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px 0; mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .resources::-webkit-scrollbar { display: none; }
+  .res-group, .res-group.special { flex-wrap: nowrap; flex: none; }
+  .chip { font-size: 12.5px; padding: 3px 8px; }
+
+  /* the dock: Menu, Next unit and End turn at the bottom, in reach of a thumb; every other button in the Menu */
+  .actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; margin: 0; width: auto; display: flex; flex-wrap: wrap; gap: 6px; justify-content: stretch; align-items: stretch;
+    padding: 6px 8px max(6px, env(safe-area-inset-bottom)); background: var(--paper-light); border-top: 1.5px solid var(--ink); box-shadow: 0 -2px 0 rgba(42,29,18,.15); }
+  .actions > *, #tree-btns > * { display: none; }
+  .actions > #btn-more, .actions > #btn-idle, .actions > #btn-end, .actions > #clock { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; }
+  .actions > #btn-end { flex: 1; font-size: 15px; }
+  .actions > #btn-more.calls::after { content: ''; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: #7a3b16; }
+  /* the Menu, opened: a grid of the other buttons above the dock's own row */
+  body.more-open .actions > *:not(#btn-more):not(#btn-idle):not(#btn-end):not(#clock):not(#tree-btns) { display: block; order: -2; flex: 1 1 calc(50% - 3px); min-height: 42px; text-align: center; }
+  body.more-open .actions > #tree-btns { display: contents; }
+  body.more-open #tree-btns > * { display: block; order: -2; flex: 1 1 calc(50% - 3px); min-height: 42px; }
+  body.more-open .actions { max-height: 75vh; overflow-y: auto; }
+  /* a break between the Menu's buttons and the dock's own row */
+  body.more-open .actions::before { content: ''; order: -1; flex-basis: 100%; height: 0; }
+  body.more-open #btn-more { background: var(--sepia); color: var(--paper-light); }
+  .ink-btn.phone-only { display: none; }
+
+  /* the rules strip: only when asked for from the Menu, just above the dock */
+  .rules { display: none; bottom: calc(var(--dock-h, 0px) + 6px); }
+  body.rules-open .rules { display: flex; }
+  body.rules-open #btn-rules { background: var(--sepia); color: var(--paper-light); }
+
+  /* the card: a sheet above the dock with a grip; folded down it shows only its title */
+  #panel { bottom: var(--rules-h, 0px); max-height: min(46%, calc(100% - var(--top, 60px) - var(--rules-h, 0px) - 40px)); padding-top: 22px; padding-bottom: 14px; box-shadow: 0 -2px 6px rgba(42,29,18,.18); }
+  #panel .close { top: 14px; }
+  .sheet-grip { display: block; position: absolute; top: 0; left: 0; right: 44px; height: 22px; border: none; background: none; cursor: pointer; padding: 0; }
+  .sheet-grip::before { content: ''; position: absolute; left: 50%; top: 8px; width: 44px; height: 5px; transform: translateX(-50%); border-radius: 3px; background: rgba(107,74,43,.45); }
+  #panel.folded { max-height: 78px; overflow: hidden; }
+  #panel.folded { cursor: pointer; }
+
+  /* messages and notes start under the slim top bar */
+  .toast { top: var(--top, 60px); bottom: auto; }
+  .found-note { top: var(--top, 60px); }
+  .flourish { top: calc(var(--top, 60px) + 10px); }
+  .minimap, .minimap-open { top: var(--top, 60px); }
+  #map-legend { top: var(--top, 60px); font-size: 13px; }
+  .map-tip { max-width: min(260px, calc(100vw - 16px)); }
+}
+@media (max-width: 760px) { body.more-open .actions > .ink-btn.phone-only { display: block; } }
