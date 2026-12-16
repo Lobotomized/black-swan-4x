@@ -25,7 +25,7 @@ import { leavePhoto } from './photo';
 import { MAP_LOOK_IDS, MAP_LOOKS, mapLookChoices, setMapLook, type MapLookChoice, type MapLookId } from './mapLooks';
 import { $, AMBIENT_KEY, CITY_PLACEMENT_KEY, CITY_STYLE_KEY, FOG_STYLE_KEY, MAP_STYLE_KEY, MOTION_KEY, overlay, panel, renderer, topbar, ui } from './state';
 import { toast } from './toast';
-import { LOOK_IDS, type LookId, applyLooks as wearLooks, lookRow, menuLookOn, menuPaintingOn, menuRoll, setLooks, wireLookRows } from './looks';
+import { LOOK_IDS, type LookId, applyLooks as wearLooks, lookRow, menuLookOn, menuMistSheet, menuPaintingOn, menuRoll, setLooks, wireLookRows } from './looks';
 import { menuChartSVG, menuTitle } from './parchment';
 import { motionLook, reducedMotion } from './motion';
 
@@ -422,7 +422,7 @@ export function showMenu() {
       <div class="row"><input class="ink" id="m-code" placeholder="code" style="width:96px;text-transform:uppercase" aria-label="Match code" /><input class="ink" id="m-name" placeholder="your name" style="width:140px" aria-label="Your name" /><button class="ink-btn" id="m-join">Join</button></div>
     </details>
     ${charter ? '<div class="mc-rod bottom" aria-hidden="true"></div>' : ''}
-  </div>`, `wide${charter ? ` menu-charter${drawing ? ' drawing' : ''}` : ''}${painting ? ' menu-painted' : ''}`, true);
+  </div>`, `wide${charter ? ` menu-charter${drawing ? ' drawing' : ''}` : ''}${menuMistSheet(painting) ? ' menu-painted' : ''}`, true);
   overlay.classList.toggle('menu-veil', charter || painting);
   overlay.querySelectorAll<HTMLInputElement>('[data-seat-name]').forEach(inp => { inp.oninput = () => { ui.seats[Number(inp.dataset.seatName)].name = inp.value; }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-kind]').forEach(b => { b.onclick = () => { ui.seats[Number(b.dataset.seatKind)].isAI = b.dataset.ai === '1'; showMenu(); }; });
