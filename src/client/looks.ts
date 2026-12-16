@@ -6,7 +6,7 @@ import { LAND_FILL, TERRAIN_FILL, seeded } from './ink';
 import { reducedMotion } from './motion';
 
 import { ensureMist, mistFills } from './mist';
-export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'menuPainting' | 'mist' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips';
+export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'menuPainting' | 'mist' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips' | 'unitPortraits' | 'eventPages';
 interface LookChoice { id: string; label: string; now: string }
 interface LookDef { title: string; help: string; salt: number; choices: LookChoice[] }
 
@@ -123,6 +123,22 @@ export const LOOKS: Record<LookId, LookDef> = {
       { id: 'off', label: 'Classic', now: 'Plain boxes for tooltips, and a plain End turn button.' },
       { id: 'on', label: 'Slips and seal', now: 'Tooltips are small torn parchment slips. End turn is a parchment button pressed with a wax seal in your realm\'s colour, which stamps down when you end the turn (with Animations off, or reduce motion set on your device, it does not move).' },
       { id: 'random', label: 'Random', now: 'Classic or Slips and seal, decided by the match seed.' },
+    ],
+  },
+  unitPortraits: {
+    title: 'Unit portraits', help: 'A small inked portrait for every kind of unit, on its card and in a city\'s list of what it can make. Only the look changes.', salt: 0x9047,
+    choices: [
+      { id: 'off', label: 'Off', now: 'Unit cards show the unit\'s seal, as before.' },
+      { id: 'on', label: 'On', now: 'Every kind of unit has its own portrait in an arched niche, made from what it is and its name: a figure with the tool of its trade (or a beast, an engine or a ship drawn whole), a tabard in your realm\'s colour with an emblem, and a sky and land behind it. Units of Holy, Death and Nature get their school\'s style: a halo and gilt, a skull and a crow at dusk, or leaves and a green wood. The seal stays small in the corner of the card.' },
+      { id: 'random', label: 'Random', now: 'Off or On, decided by the match seed.' },
+    ],
+  },
+  eventPages: {
+    title: 'Event pages', help: 'A short illuminated page for the great moments of a match, kept for the end. Only the look changes.', salt: 0xe7a6,
+    choices: [
+      { id: 'off', label: 'Off', now: 'Great moments are told in the turn\'s news only, as before.' },
+      { id: 'on', label: 'On', now: 'Your first city, your first battle with each rival, every wonder raised, your first city taken and a realm\'s fall each get a short illuminated page with a painted miniature. Tap anywhere to close it; it never ends your turn. Every page is gathered into the victory screen at the end of the match.' },
+      { id: 'random', label: 'Random', now: 'Off or On, decided by the match seed.' },
     ],
   },
 };

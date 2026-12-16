@@ -1055,3 +1055,87 @@ body.photo-mode #found-note, body.photo-mode .map-tip, body.photo-mode .minimap,
   .map-tip { max-width: min(260px, calc(100vw - 16px)); }
 }
 @media (max-width: 760px) { body.more-open .actions > .ink-btn.phone-only { display: block; } }
+
+/* Unit portraits (src/client/unitArt.ts): an arched niche with a figure, a tabard in the realm's colour, and a sky and land */
+.unit-portrait { width: 52px; height: 58px; flex: none; overflow: visible; }
+.unit-portrait.build-icon { width: 22px; height: 25px; vertical-align: -8px; }
+.cs-card .unit-portrait.build-icon { width: 34px; height: 38px; }
+.unit-portrait .up-sky { fill: var(--up-sky); }
+.unit-portrait .up-frame { fill: none; stroke: var(--ink); stroke-width: 1.3; stroke-linejoin: round; }
+.unit-portrait .up-frame.gilt { stroke: #b08428; stroke-width: 1.8; }
+.unit-portrait .up-land { fill: var(--up-land); stroke: var(--sepia); stroke-width: .6; }
+.unit-portrait .up-sea { fill: #9fb3b8; }
+.unit-portrait .up-wave { fill: none; stroke: #2f5577; stroke-width: .7; stroke-linecap: round; }
+.unit-portrait .up-tree { fill: #4f6a3a; stroke: var(--ink); stroke-width: .5; stroke-linejoin: round; }
+.unit-portrait .up-sun { fill: #e8c25a; stroke: #b08428; stroke-width: .5; }
+.unit-portrait .up-moon { fill: #f6efd8; stroke: var(--sepia); stroke-width: .5; }
+.unit-portrait .up-rays path { stroke: #d1a740; stroke-width: 1; stroke-linecap: round; opacity: .7; }
+.unit-portrait .up-halo { fill: #f3d27a; stroke: #b08428; stroke-width: .8; opacity: .9; }
+.unit-portrait .a { fill: var(--up-tint); stroke: var(--ink); stroke-width: .8; stroke-linejoin: round; }
+.unit-portrait .up-emblem { fill: #fbf1da; fill-rule: evenodd; }
+.unit-portrait .up-skin { fill: var(--up-skin); stroke: var(--ink); stroke-width: .7; }
+.unit-portrait .up-hair { fill: var(--up-hair); stroke: var(--ink); stroke-width: .5; }
+.unit-portrait .up-hood { fill: #5a4632; stroke: var(--ink); stroke-width: .7; stroke-linejoin: round; }
+.unit-portrait .up-metal { fill: #b9b8ae; stroke: var(--ink); stroke-width: .7; stroke-linejoin: round; }
+.unit-portrait .up-gold { fill: none; stroke: #c99a2e; stroke-width: 1; }
+.unit-portrait .up-face { fill: none; stroke: var(--ink); stroke-width: .55; stroke-linecap: round; }
+.unit-portrait .up-line { fill: none; stroke: var(--ink); stroke-width: .8; stroke-linecap: round; }
+.unit-portrait .up-line.thin { stroke-width: .5; }
+.unit-portrait .up-ink { fill: var(--ink); }
+.unit-portrait .up-cut { fill: var(--up-sky); }
+.unit-portrait .up-bone { fill: #efe8d4; stroke: var(--ink); stroke-width: .6; }
+.unit-portrait .up-socket { fill: #1c1814; }
+.unit-portrait .up-crow { fill: #1c1814; }
+.unit-portrait .up-crack { fill: none; stroke: #3a2e26; stroke-width: .6; stroke-linejoin: round; }
+.unit-portrait .up-vine { fill: none; stroke: #3e5a2a; stroke-width: .9; stroke-linecap: round; }
+.unit-portrait .up-leaf { fill: #6f8a35; stroke: #2a3a1a; stroke-width: .35; }
+/* on a unit's card: the portrait, its seal small in the corner */
+.up-head { position: relative; flex: none; width: 56px; height: 62px; margin-right: 8px; }
+.up-head .unit-portrait { width: 56px; height: 62px; }
+.up-seal { position: absolute; right: -17px; bottom: -12px; width: 40px; height: 40px; pointer-events: none; }
+.up-seal svg { display: block; }
+
+/* Event pages (src/client/eventPages.ts): a short illuminated page for a great moment, tap to close */
+.event-page { position: fixed; inset: 0; z-index: 45; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(28,20,12,.35); cursor: pointer; animation: ep-in .35s ease-out; }
+@keyframes ep-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .event-page { animation: none; } }
+.ep-sheet { width: min(400px, 100%); max-height: calc(100% - 8px); overflow: auto; padding: 16px 20px 12px; background: #f6edd3 radial-gradient(ellipse at 50% 40%, rgba(255,252,240,.85) 0, rgba(255,252,240,0) 70%); border: 10px solid #1f3a66; outline: 2px solid #c99a2e; outline-offset: -6px; box-shadow: 0 8px 24px rgba(0,0,0,.4); color: #2a1d12; }
+.ep-kicker { text-align: center; font-family: 'Black Swan Display', Georgia, serif; color: #8c2b1e; letter-spacing: 2px; font-size: 13px; }
+.ep-sheet h2 { text-align: center; font-family: 'Black Swan Display', Georgia, serif; color: #1f3a66; font-weight: normal; letter-spacing: 1.5px; font-size: 26px; line-height: 1.15; margin: 2px 0 10px; }
+.ep-sheet .ep-mini { display: block; width: 100%; height: auto; margin: 0 0 10px; }
+.ep-text { font-size: 15.5px; line-height: 1.45; margin: 0; }
+.ep-text .dropcap { font-size: 34px; width: 40px; height: 40px; margin: 3px 8px 0 0; }
+.ep-close { clear: both; text-align: center; font-style: italic; font-size: 12px; color: #6b4a2b; padding-top: 8px; }
+@media (max-width: 760px) { .ep-sheet { padding: 12px 14px 10px; border-width: 8px; } .ep-sheet h2 { font-size: 22px; } .ep-text { font-size: 14.5px; } }
+.ep-mini .ep-sky { fill: #efe2bf; }
+.ep-mini .ep-sky.dusk { fill: #dccfb3; }
+.ep-mini .ep-rays path { stroke: #d6a93a; stroke-width: 1.4; opacity: .55; }
+.ep-mini .ep-cloud { fill: #f8f1de; stroke: #6b4a2b; stroke-width: .6; }
+.ep-mini .ep-hill { fill: #b9a777; stroke: #6b4a2b; stroke-width: .7; }
+.ep-mini .ep-hill.dark { fill: #a3936c; }
+.ep-mini .ep-field { fill: #a7ad7b; stroke: #6b4a2b; stroke-width: .7; }
+.ep-mini .ep-field.dark { fill: #8f956a; }
+.ep-mini .ep-hatch, .ep-mini .ep-road { fill: none; stroke: #6b4a2b; stroke-width: .7; stroke-linecap: round; }
+.ep-mini .ep-road { stroke-width: 1.4; stroke: #8a6a3a; }
+.ep-mini .ep-wall { fill: #efe0bd; stroke: #2a1d12; stroke-width: .9; stroke-linejoin: round; }
+.ep-mini .ep-roof { fill: #8c2b1e; stroke: #2a1d12; stroke-width: .8; stroke-linejoin: round; }
+.ep-mini .ep-gate { fill: #2a1d12; }
+.ep-mini .ep-l { fill: none; stroke: #2a1d12; stroke-width: 1; stroke-linecap: round; }
+.ep-mini .ep-l.thin { stroke-width: .7; }
+.ep-mini .ep-flag { stroke: #2a1d12; stroke-width: .7; stroke-linejoin: round; }
+.ep-mini .ep-swords path { fill: #d5d0c4; stroke: #2a1d12; stroke-width: .8; stroke-linejoin: round; }
+.ep-mini .ep-smoke { fill: none; stroke: #6b6157; stroke-width: 2; stroke-linecap: round; opacity: .6; }
+.ep-mini .ep-roundel { fill: #f8eccb; stroke: #c99a2e; stroke-width: 2.2; }
+.ep-mini .ep-ruin { fill: #c4b9a6; stroke: #2a1d12; stroke-width: .9; stroke-linejoin: round; }
+.ep-mini .ep-crown { fill: #d6a93a; stroke: #2a1d12; stroke-width: .8; stroke-linejoin: round; }
+.ep-mini .ep-crow { fill: #1c1814; }
+.ep-mini .ep-edge { fill: none; stroke: #c99a2e; stroke-width: 1.6; }
+/* the pages at the end of a match, in the victory screen */
+.ep-book { clear: both; margin: 10px 0 8px; }
+.ep-book h3 { text-align: center; font-family: 'Black Swan Display', Georgia, serif; font-weight: normal; color: #8c2b1e; letter-spacing: 1.5px; margin: 6px 0 8px; }
+.ep-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.ep-card { display: flex; flex-direction: column; gap: 3px; padding: 5px 5px 6px; background: #fbf3dc; border: 1px solid rgba(42,29,18,.55); border-radius: 3px; box-shadow: 1px 2px 0 rgba(42,29,18,.2); cursor: pointer; font: 12px/1.2 Georgia, serif; color: #2a1d12; text-align: center; }
+.ep-card .ep-mini { width: 100%; height: auto; display: block; }
+.ep-card-title { font-weight: bold; }
+.ep-card-turn { color: #6b4a2b; font-style: italic; font-size: 11px; }
+@media (max-width: 760px) { .ep-cards { grid-template-columns: repeat(2, 1fr); } }
