@@ -4,7 +4,7 @@
 // To add a unit, add an entry to START_BUILD_UNITS: it shows on the start menu at once, as a choice of its own.
 // A unit: its id (kept for good, so saves and menus still find it), name, Attack and Defense dice, speed, production
 // and Food; `domain` 'water' makes it a ship (only coastal cities build it), `carry` lets it carry land units,
-// `flying` lets it cross land and water, `range` and `shot` make it shoot (with Ranged attacks), and `blurb` is
+// `unload` gives a ship the Unload skill (set the unit aboard down on land next to it), `flying` lets it cross land and water, `range` and `shot` make it shoot (with Ranged attacks), and `blurb` is
 // what the start menu says about it.
 import type { Content, Die, Domain, Effect, UnitTypeDef } from '../core/types';
 import { describeEffect, namerOf } from './effects';
@@ -14,6 +14,8 @@ export interface StartBuildUnit {
   domain?: Domain; flying?: boolean;
   /** carries this many land units (cargo goes down with it) */
   carry?: number;
+  /** the Unload skill: sets a unit it carries down on land next to it */
+  unload?: boolean;
   /** shoots this far, rolling the `shot` die (with Ranged attacks) */
   range?: number; shot?: number[];
   /** Unit vision: how many tiles around it the unit sees (absent: the standard sight radius) */
@@ -22,8 +24,8 @@ export interface StartBuildUnit {
   blurb: string;
 }
 export const START_BUILD_UNITS: StartBuildUnit[] = [
-  { id: 'sbShip', name: 'Ship', domain: 'water', attack: [1, 2, 3, 4, 5, 6], defense: [1, 2, 3, 4, 5, 6], mv: 3, cost: 8, food: 1, carry: 1,
-    blurb: 'A ship with a 1-6 Attack and Defense die that carries one land unit. Only coastal cities build it. Flyers can attack it, and if it sinks its cargo goes down with it.' },
+  { id: 'sbShip', name: 'Ship', domain: 'water', attack: [1, 2, 3, 4, 5, 6], defense: [1, 2, 3, 4, 5, 6], mv: 3, cost: 8, food: 1, carry: 1, unload: true,
+    blurb: 'A ship with a 1-6 Attack and Defense die that carries one land unit, and sets it down on land next to it with its Unload skill. Only coastal cities build it. Flyers can attack it, and if it sinks its cargo goes down with it.' },
 ];
 export const START_BUILD_IDS = START_BUILD_UNITS.map(u => u.id);
 /** The ids a list from the menu or the wire may hold: known ones, each once, in the catalogue's order. */
@@ -47,6 +49,7 @@ export function addStartBuilds(c0: Content, ids: string[]): Content {
     if (!ids.includes(s.id)) return;
     const effects: string[] = [];
     if (s.carry) effects.push(fx({ id: `sbCarry${s.carry}`, name: 'Carry', trigger: 'passive', target: 'self', action: { kind: 'carry', amount: s.carry }, cost: 2, text: `It carries ${s.carry} land unit${s.carry > 1 ? 's' : ''}; they go down with it.` }));
+    if (s.unload) effects.push(fx({ id: 'sbUnload', name: 'Unload', trigger: 'passive', target: 'self', action: { kind: 'unload' }, cost: 0.5 }));
     if (ranged && s.range) effects.push(fx({ id: `sbRange${s.range}`, name: 'Ranged', trigger: 'passive', target: 'self', action: { kind: 'ranged', range: s.range }, cost: 3, text: `It shoots at foes up to ${s.range} tiles away instead of moving, rolling its Ranged die; the target cannot strike back.` }));
     const def: UnitTypeDef = {
       id: s.id, name: s.name, attack: die(s.attack), defense: die(s.defense), movement: s.mv, ponderPower: 0, canFound: false, domain: s.domain ?? 'land',

@@ -21,7 +21,7 @@ import { drawTop, targetName } from './topbar';
 // ---------------------------------------------------------------- route preview
 /** The selected unit of yours that a tap on this tile would send moving, if any. */
 export function moverFor(tile: number): ViewUnit | null {
-  if (ui.raising || ui.sitePreview) return null;
+  if (ui.raising || ui.unloading !== null || ui.sitePreview) return null;
   if (!ui.view || ui.submitted || ui.aiming || ui.shooting !== null || ui.placing || ui.buyingTile || ui.marching || ui.selection?.kind !== 'unit') return null;
   const sid = ui.selection.id;
   const sel = ui.view.units.find(u => u.id === sid);
@@ -120,6 +120,17 @@ function tipAt(text: string, x: number, y: number) {
   depositTip.hidden = false;
   depositTip.style.left = `${Math.max(4, Math.min(x + 12, innerWidth - depositTip.offsetWidth - 6))}px`;
   depositTip.style.top = `${Math.max(4, y - depositTip.offsetHeight - 16)}px`;
+}
+/** The Unload skill: why the ship can't set its unit down on this tile. */
+export function unloadWhy(ship: ViewUnit, tile: number): string {
+  const v = ui.view!, un = ship.unload!;
+  if (un.blocked[tile]) return un.blocked[tile];
+  const cargo = v.units.find(x => x.id === (un.cargo ?? ship.cargo[0]));
+  const who = v.unitTypes[cargo?.type ?? '']?.name ?? 'unit', shipName = v.unitTypes[ship.type]?.name ?? 'ship';
+  if (un.why && !un.cargo) return un.why;
+  if (tile === ship.tile) return `The ${who} is already here, aboard the ${shipName}. Pick a land tile next to it.`;
+  if (v.terrain[tile] === 'water') return `That is water: the ${who} can only be set down on land.`;
+  return `Too far: the ${who} can only step off onto land next to the ${shipName}.`;
 }
 function tileTip(tile: number, text: string) {
   const p = renderer.toScreen(ui.grid!.center(tile)), rect = canvas.getBoundingClientRect();
@@ -280,6 +291,18 @@ export function onTap(tile: number) {
   if (ui.placing) { placeAt(tile); return; }
   if (ui.buyingTile) { buyTileAt(tile); return; }
   if (ui.marching) { marchAll(tile); return; }
+  // the Unload skill: the next tap picks the land tile the unit aboard steps onto; any other tile says why it can't
+  if (ui.unloading !== null) {
+    const id = ui.unloading;
+    const ship = v.units.find(u => u.id === id && u.mine);
+    if (ui.submitted || ui.selection?.kind !== 'unit' || ui.selection.id !== id || !ship?.unload) { ui.unloading = null; renderPanel(); return; }
+    if (!ship.unload.targets.includes(tile)) { tileTip(tile, unloadWhy(ship, tile)); return; }
+    if (!canOrder(id)) return;
+    ui.unloading = null; hideToast(); wakeUnit(v.me, id);
+    if (instant() && v.turnOrder?.active === v.me) ui.session!.move!({ player: v.me, units: [{ unit: id, unload: tile }], cities: [] });
+    else ui.unloads.set(id, tile);
+    renderPanel(); return;
+  }
   if (ui.raising) {
     const { unit: id, type } = ui.raising;
     const caster = v.units.find(u => u.id === id && u.mine);

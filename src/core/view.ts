@@ -25,11 +25,12 @@ import { civTechOn } from './mech/science';
 import { civFactsOn } from './mech/civBuildings';
 import { describeTreeIncome } from './treeDefs';
 import { bonusesOf } from './mech/treeBonuses';
-import type { KnowledgeBonus } from './types';
+import type { KnowledgeBonus, Unit } from './types';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
 import { raiseTargets } from './mech/schoolTrees';
+import { canUnload, unloadBlocker, unloadCargo, unloadTargets } from './base/unload';
 import { STONE_PRODUCTION, stoneOn, stonesIn } from './mech/stone';
 import { MAP_RESOURCES, mapResourceEach, mapResourceGives, mapResourceOn, resourceTiles } from './mech/mapResources';
 
@@ -90,9 +91,19 @@ export function unitClassOf(c: GameState['content'], d: GameState['content']['un
 export interface ViewAura {
   stat: string; amount: number; percent?: boolean; minDistance: number; radius: number;
 }
+/** The Unload skill, as a ship's owner sees it. */
+function unloadView(state: GameState, ship: Unit): NonNullable<ViewUnit['unload']> {
+  const targets = unloadTargets(state, ship), blocked: Record<number, string> = {};
+  for (const t of gridOf(state).neighbors(ship.tile)) if (!targets.includes(t)) blocked[t] = unloadBlocker(state, ship, t)!;
+  const cargo = unloadCargo(state, ship);
+  const why = targets.length ? undefined : !cargo ? unloadBlocker(state, ship, ship.tile)! : 'No land next to the ship can take the unit now.';
+  return { ...(cargo ? { cargo: cargo.id } : {}), targets, blocked, ...(why ? { why } : {}) };
+}
 export interface ViewUnit {
   auras?: ViewAura[];
   raiseTargets?: number[];
+  /** The Unload skill (your ships that have it): the unit aboard that would step off, the land tiles next to the ship it can step onto now, and why each other tile next to it can't take it (or why none can) */
+  unload?: { cargo?: number; targets: number[]; blocked: Record<number, string>; why?: string };
   sightRadius?: number; breach?: number;
   id: number; owner: number; type: string; tile: number; movement: number; shield: number; moved: boolean; domain: Domain;
   attack: (ViewFace | null)[]; defense: (ViewFace | null)[]; mine: boolean;
@@ -589,6 +600,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       cargo: mine || everything ? cargoOf(state, u).map(x => x.id) : [],
       ...(mine && state.spentNow?.[u.id] !== undefined ? { movesLeft: movesLeftNow(state, u) } : {}),
       ...(mine && u.type === 'hdnNecromancer' ? { raiseTargets: raiseTargets(state, u) } : {}),
+      ...(mine && canUnload(state, u.type) ? { unload: unloadView(state, u) } : {}),
     };
     const trim = trimHere(state, u);
     if (trim) {

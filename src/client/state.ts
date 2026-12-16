@@ -68,6 +68,10 @@ export const ui = {
   shooting: null as number | null,
   raising: null as { unit: number; type: string } | null,
   raises: new Map<number, { type: string; tile: number }>(),
+  /** The Unload skill: the ship picking the land tile to set its unit down on */
+  unloading: null as number | null,
+  /** The Unload skill: ships told to set their unit down at turn end (ship id → tile) */
+  unloads: new Map<number, number>(),
   /** Buildings outside cities: a work waiting for its tile */
   placing: null as { city: number; work: string; build?: string; sites: number[]; next?: boolean } | null,
   /** Quick order: the next tap on the map sends every unit there */

@@ -283,6 +283,7 @@ export function buildOrders(): Orders {
     else if (ui.raises.has(u.id)) o.raise = ui.raises.get(u.id);
     else if (shots.has(u.id)) o.shoot = shots.get(u.id);
     else if (paths.get(u.id)?.length) o.path = paths.get(u.id);
+    if (ui.unloads.has(u.id)) o.unload = ui.unloads.get(u.id);
     orders.units.push(o);
   }
   for (const c of v.cities) {

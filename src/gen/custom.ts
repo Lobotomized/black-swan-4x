@@ -167,7 +167,7 @@ export const ACTION_TEMPLATES: Action[] = [
   { kind: 'addFace', die: 'attack', value: 4 }, { kind: 'improveFace', die: 'attack', amount: 1 }, { kind: 'removeLowestFace', die: 'attack' }, { kind: 'removeHighestFace', die: 'defense' },
   { kind: 'movement', amount: 1, temporary: true }, { kind: 'produce', resource: 'r0', amount: 2 }, { kind: 'harvest', amount: 1, turns: 3 }, { kind: 'ponderBoost', amount: 1 },
   { kind: 'reveal', what: 'tiles' }, { kind: 'retreat' }, { kind: 'push' }, { kind: 'shield' }, { kind: 'captureInstead' }, { kind: 'cityRadius', amount: 1 }, { kind: 'cityDefense', value: 5 },
-  { kind: 'truce', turns: 3 }, { kind: 'ponderPower', amount: 1, turns: 4 }, { kind: 'grantAmphibious' }, { kind: 'carry', amount: 1 }, { kind: 'canAttackWater' }, { kind: 'ranged', range: 2 },
+  { kind: 'truce', turns: 3 }, { kind: 'ponderPower', amount: 1, turns: 4 }, { kind: 'grantAmphibious' }, { kind: 'carry', amount: 1 }, { kind: 'unload' }, { kind: 'canAttackWater' }, { kind: 'ranged', range: 2 },
   { kind: 'waterMovement', amount: 1 }, { kind: 'coastalDefense', amount: 1 }, { kind: 'reroll', keep: 'best' }, { kind: 'swapDice' }, { kind: 'trimLowest', amount: 1 }, { kind: 'stealFace', die: 'defense' },
   { kind: 'curseFace', die: 'defense', turns: 3 }, { kind: 'explode' }, { kind: 'mirror', offset: 0 }, { kind: 'growDie', die: 'attack', size: 12 }, { kind: 'shrinkDie', die: 'attack', size: 5 },
   { kind: 'crushDie', die: 'attack', size: 4 }, { kind: 'stealThought', amount: 13 }, { kind: 'echo', amount: 1 }, { kind: 'forget', turns: 2 }, { kind: 'inspire', turns: 3 }, { kind: 'teleport' },

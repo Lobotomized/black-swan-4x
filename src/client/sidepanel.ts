@@ -53,6 +53,7 @@ function mapMode(): { hint: string; exit: () => void; preview?: boolean } | unde
     return { hint: 'Highlighted tiles are available to buy. Tap one to order the purchase.', exit: () => { ui.buyingTile = null; ui.selection = { kind: 'city', id: city }; } };
   }
   if (ui.marching) return { hint: 'Tap a destination for the group march.', exit: () => { ui.marching = false; } };
+  if (ui.unloading !== null) return { hint: 'Unload: tap a highlighted land tile next to the ship to set the unit aboard down there. Any other tile says why it can\'t.', exit: () => { ui.unloading = null; } };
   if (ui.raising) return { hint: `${NECROMANCER_SKILLS.find(s => s.type === ui.raising?.type)?.label ?? 'Summon'}: choose a highlighted empty tile beside the caster.`, exit: () => { ui.raising = null; } };
   if (ui.shooting !== null) return { hint: 'Red rings mark enemies in range. Tap one to attack.', exit: () => { ui.shooting = null; } };
 }
@@ -79,6 +80,8 @@ export function renderPanel() {
   if (ui.shooting !== null && (ui.submitted || selU?.id !== ui.shooting)) ui.shooting = null;
   if (ui.raising && (ui.submitted || selU?.id !== ui.raising.unit || !selU?.raiseTargets?.length)) ui.raising = null;
   if (ui.raising) renderer.sites = new Set(selU?.raiseTargets);
+  if (ui.unloading !== null && (ui.submitted || selU?.id !== ui.unloading || !selU?.unload?.targets.length)) ui.unloading = null;
+  if (ui.unloading !== null) renderer.sites = new Set(selU?.unload?.targets);
   const mode = mapMode();
   $('map-legend').hidden = !mode || !ui.view;
   if (mode) {
@@ -226,11 +229,19 @@ export function unitPanel(u: ViewUnit): string {
   h += `<div class="row">`;
   const gl = goals.get(u.id);
   if (u.mine && gl !== undefined && gl !== u.tile) { const r = routeTo(u, gl); if (r.length) h += `<p class="muted small">Arrives in ${turnWord(turnsFor(u, r))}. The numbered rings on the map show where each turn ends.</p>`; }
-  if (p?.length || shots.has(u.id) || ui.raises.has(u.id)) h += `<button class="act" id="u-hold"><span class="ic">✋</span>Hold</button>`;
+  if (p?.length || shots.has(u.id) || ui.raises.has(u.id) || ui.unloads.has(u.id)) h += `<button class="act" id="u-hold"><span class="ic">✋</span>Hold</button>`;
   if (u.raiseTargets) {
     const planned = ui.raises.get(u.id);
     h += `<p class="muted">${ui.raising ? 'Choose a highlighted tile.' : planned ? `${NECROMANCER_SKILLS.find(s => s.type === planned.type)?.label} on tile ${planned.tile} when the turn ends.` : `Summon ${timing} on an empty adjacent land tile. Uses all movement; the caster must not have moved.`}</p>`;
     for (const skill of NECROMANCER_SKILLS) h += `<button class="act" data-raise="${skill.type}" aria-pressed="${ui.raising?.type === skill.type}" ${ui.submitted || !u.raiseTargets.length ? 'disabled' : ''}>${skill.label}</button>`;
+  }
+  // the Unload skill (a ship's own skill, from the effect grammar): pick it, then the land tile the unit aboard steps onto
+  if (u.unload && u.cargo.length) {
+    const planned = ui.unloads.get(u.id), aboard = v.units.find(x => x.id === (u.unload!.cargo ?? u.cargo[0]));
+    const who = esc(v.unitTypes[aboard?.type ?? '']?.name ?? 'unit');
+    h += `<p class="muted">${ui.unloading === u.id ? '<b>Pick a land tile</b> next to the ship (highlighted). Tap anywhere else to hear why not, or press Esc.' : planned !== undefined ? `Will set the ${who} down on the shore when the turn ends (Hold calls it off).` : `Unload sets the ${who} aboard down on land next to the ship, ${timing}.`}</p>`;
+    const why = ui.submitted ? 'Your orders are already sent.' : u.unload.why ?? '';
+    h += `<span${why ? ` class="why-tip" data-tip="${esc(why)}"` : ''}><button class="act ${ui.unloading === u.id ? 'on' : ''}" id="u-unload" aria-pressed="${ui.unloading === u.id}" ${why ? 'disabled' : ''}><span class="ic">⚓</span>Unload ${who}</button></span>`;
   }
   if (!ui.submitted && u.carriedBy === undefined && !busy && !found.has(u.id)) {
     const waiting = isWaiting(v.me, u.id);
@@ -646,7 +657,14 @@ export function wirePanel() {
       renderPanel();
     };
   }
-  if (hold && ui.selection?.kind === 'unit') { const id = ui.selection.id; hold.onclick = () => { paths.delete(id); goals.delete(id); shots.delete(id); ui.raises.delete(id); ui.raising = null; renderPanel(); }; }
+  if (hold && ui.selection?.kind === 'unit') { const id = ui.selection.id; hold.onclick = () => { paths.delete(id); goals.delete(id); shots.delete(id); ui.raises.delete(id); ui.raising = null; ui.unloads.delete(id); ui.unloading = null; renderPanel(); }; }
+  const unloadBtn = panel.querySelector<HTMLButtonElement>('#u-unload');
+  if (unloadBtn && ui.selection?.kind === 'unit') { const id = ui.selection.id; unloadBtn.onclick = () => {
+    if (!canOrder(id)) return;
+    ui.unloading = ui.unloading === id ? null : id;
+    ui.raising = null; ui.shooting = null; ui.aiming = null; ui.placing = null; ui.buyingTile = null; ui.marching = false; ui.pendingMove = null;
+    renderPanel();
+  }; }
   if (ui.selection?.kind === 'unit') {
     const unit = ui.selection.id;
     panel.querySelectorAll<HTMLButtonElement>('[data-raise]').forEach(b => { b.onclick = () => {
