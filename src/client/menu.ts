@@ -8,6 +8,7 @@ import { TREE_BLUEPRINTS, blueprintOf } from '../core/trees';
 import { DEFAULT_MECHANICS, MECHANIC_IDS, type Mechanics, type SettingChoice, type ToggleChoice, isChoice, isToggle } from '../core/types';
 import { type CustomSet, checkCustomSet } from '../gen/custom';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
+import type { MapType } from '../gen/map';
 import { esc } from './cards';
 import { loadSets, openEditor } from './editor';
 import { startSession } from './game';
@@ -24,7 +25,7 @@ import type { AmbientStyle } from './ambient';
 import { SURFACE_IDS, SURFACE_KEY, SURFACE_LOOKS, type SurfaceId, type SurfaceStyle } from './surface';
 import { leavePhoto } from './photo';
 import { MAP_LOOK_IDS, MAP_LOOKS, mapLookChoices, setMapLook, type MapLookChoice, type MapLookId } from './mapLooks';
-import { $, AMBIENT_KEY, CITY_PLACEMENT_KEY, CITY_STYLE_KEY, FOG_STYLE_KEY, MAP_STYLE_KEY, MOTION_KEY, overlay, panel, renderer, topbar, ui } from './state';
+import { $, AMBIENT_KEY, MAP_TYPE_KEY, CITY_PLACEMENT_KEY, CITY_STYLE_KEY, FOG_STYLE_KEY, MAP_STYLE_KEY, MOTION_KEY, overlay, panel, renderer, topbar, ui } from './state';
 import { toast } from './toast';
 import { LOOK_IDS, type LookId, applyLooks as wearLooks, lookRow, menuLookOn, menuMistSheet, menuPaintingOn, menuRoll, setLooks, wireLookRows } from './looks';
 import { menuChartSVG, menuTitle } from './parchment';
@@ -76,6 +77,23 @@ export function turnOrderRow(): string {
   return `<div class="setting">
     <div class="setting-head"><span class="setting-title">Turn order</span><span class="setting-help">How players take their turns.</span></div>
     <div class="chips">${TURN_ORDERS.map(o => `<button class="chip-opt ${o === cur ? 'on' : ''}" data-turn-order="${o.id}">${o.label}</button>`).join('')}</div>
+    <div class="setting-now">${esc(cur.now)}</div>
+  </div>`;
+}
+/** Map type: the kind of world the match is played on (it changes play: realms on different lands meet only by ship). */
+const MAP_TYPE_CHOICES: { id: MapType | 'random'; label: string; now: string }[] = [
+  { id: 'standard', label: 'Standard', now: 'The map as it always was: one main land holding every realm, with seas, lakes and a few small islands.' },
+  { id: 'continents', label: 'Continents', now: 'Two great lands (three with five or more players), split by the sea. The realms are shared out between them, so rivals across the water are reached only by ship.' },
+  { id: 'islands', label: 'Islands', now: 'Many islands: every realm starts on an island of its own, with spare islands to settle. Rivals are reached only by ship.' },
+  { id: 'landmass', label: 'Huge Landmass', now: 'One huge land with only a thin rim of sea and no lakes. Every realm is on it, and every rival can be reached on foot.' },
+  { id: 'lakes', label: 'Huge Landmass with lakes', now: 'One huge land with lakes scattered through it and a thin rim of sea. Every realm is on it, and every rival can be reached on foot.' },
+  { id: 'random', label: 'Random', now: 'Continents, Islands, Huge Landmass or Huge Landmass with lakes, picked when the match starts.' },
+];
+export function mapTypeRow(): string {
+  const cur = MAP_TYPE_CHOICES.find(t => t.id === ui.mapType) ?? MAP_TYPE_CHOICES[0];
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">Map type</span><span class="setting-help">The kind of world: how land and sea are laid out, and whether rivals share a land.</span></div>
+    <div class="chips">${MAP_TYPE_CHOICES.map(t => `<button class="chip-opt ${t === cur ? 'on' : ''}" data-map-type="${t.id}">${t.label}</button>`).join('')}</div>
     <div class="setting-now">${esc(cur.now)}</div>
   </div>`;
 }
@@ -280,12 +298,12 @@ export function presetRow(): string {
   </div>`;
 }
 /** The modes the main menu shows; every other mode and option is under Advanced. */
-export const MAIN_MODES = ['starter', 'schools'];
+export const MAIN_MODES = ['schools'];
 export function mainModeRow(): string {
   const on = activePreset();
   const modes = PRESETS.filter(p => MAIN_MODES.includes(p.id));
   return `<div class="setting">
-    <div class="setting-head"><span class="setting-title">Mode</span><span class="setting-help">Pick a game. Players and map size are below; every other mode and option is under Advanced.</span></div>
+    <div class="setting-head"><span class="setting-title">Mode</span><span class="setting-help">The game to play. Players, map type and map size are below; Starter, every other mode and each option are under Advanced.</span></div>
     <div class="chips">${modes.map(p => `<button class="chip-opt ${on?.id === p.id ? 'on' : ''}" data-preset-mode="${p.id}" title="${esc(p.blurb)}">${esc(p.name)}</button>`).join('')}</div>
     <div class="setting-now">${on ? `${esc(on.name)}: ${esc(on.blurb)}` : 'Custom: your own mix, set under Advanced.'}</div>
   </div>`;
@@ -344,10 +362,10 @@ function menuPainting(on: boolean) {
   el.innerHTML = '<div class="mp-caption">Caspar David Friedrich, <i>Wanderer above the Sea of Fog</i>, about 1818</div>';
   overlay.before(el);
 }
-/** Each time the game loads, the menu opens on the Starter mode; the player can change any choice from there. */
+/** Each time the game loads, the menu opens on the Holy, Death and Nature mode; the player can change any choice from there. */
 let firstOpen = true;
 export function showMenu() {
-  if (firstOpen) { firstOpen = false; const starter = PRESETS.find(p => p.id === 'starter'); if (starter) applyPreset(starter); }
+  if (firstOpen) { firstOpen = false; const first = PRESETS.find(p => p.id === MAIN_MODES[0]); if (first) applyPreset(first); }
   leavePhoto();
   topbar.hidden = true; panel.hidden = true; $("rules").hidden = true; ui.rulesKey = "";
   wearLooks(null);
@@ -377,7 +395,7 @@ export function showMenu() {
     <section class="menu-sec"><h2>Mode</h2>${mainModeRow()}</section>
     <section class="menu-sec"><h2>Players</h2>${seatHtml}
       ${ui.seats.length < 6 ? '<button class="ink-btn small" id="m-add">+ Add player</button>' : ''}<div style="margin-top:14px">${toggleRow('botPersonalities')}</div></section>
-    <section class="menu-sec"><h2>Map</h2>${settingRow('mapSize')}</section>
+    <section class="menu-sec"><h2>Map</h2>${mapTypeRow()}${settingRow('mapSize')}</section>
     <div class="menu-start"><button class="ink-btn primary big" id="m-start">Start on this device</button>
       <div class="setting-help center">Two or more humans here play hotseat, passing the device each turn.</div></div>
     <details class="menu-sec advanced"><summary><h2>Advanced</h2></summary>
@@ -450,6 +468,7 @@ export function showMenu() {
   overlay.querySelectorAll<HTMLButtonElement>('[data-custom]').forEach(b => { b.onclick = () => { setCustom(b.dataset.custom!); showMenu(); }; });
   $('m-editor').onclick = () => showEditor(ui.customChoice && ui.customChoice !== 'random' ? ui.customChoice : undefined);
   wireSkillTrees(overlay, showMenu);
+  overlay.querySelectorAll<HTMLButtonElement>('[data-map-type]').forEach(b => { b.onclick = () => { ui.mapType = b.dataset.mapType as MapType | 'random'; localStorage.setItem(MAP_TYPE_KEY, ui.mapType); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-shape]').forEach(b => { b.onclick = () => { ui.shape = b.dataset.shape as GridShape | 'random'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-map-style]').forEach(b => { b.onclick = () => { renderer.mapStyle = b.dataset.mapStyle as MapStyle; localStorage.setItem(MAP_STYLE_KEY, renderer.mapStyle); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-city-style]').forEach(b => { b.onclick = () => { renderer.cityStyle = b.dataset.cityStyle as CityStyle; localStorage.setItem(CITY_STYLE_KEY, renderer.cityStyle); showMenu(); }; });
@@ -492,7 +511,7 @@ export function showMenu() {
   document.getElementById('m-add')?.addEventListener('click', () => { ui.seats.push({ name: PLAYER_NAMES[ui.seats.length], isAI: true }); showMenu(); });
   document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
-  const choices = () => ({ prebuilt: ui.prebuilt, trees: structuredClone(treeSetups()), startBuilds: startBuilds.pick === 'random' ? 'random' as const : [...startBuilds.pick], tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mapSize: setup.mapSize, draftCards: setup.draftCards, expansion: { disasters: setup.disasters, stone: setup.stone, altarNature: setup.altarNature, altarDeath: setup.altarDeath, altarHoly: setup.altarHoly, freeUnits: setup.freeUnits, cityStates: setup.cityStates, strategic: setup.strategic, wideCost: setup.wideCost, basicUnits: setup.basicUnits, cityCap: setup.cityCap, settlerGrowth: setup.settlerGrowth, startUnits: setup.startUnits }, rules: { foodPerCity: setup.foodPerCity, foodPerDeposit: setup.foodPerDeposit, buildingSlots: setup.buildingSlots }, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile, sciencePct: setup.sciencePct, cultureBranches: setup.cultureBranches, diploTurns: setup.diploTurns } });
+  const choices = () => ({ prebuilt: ui.prebuilt, trees: structuredClone(treeSetups()), startBuilds: startBuilds.pick === 'random' ? 'random' as const : [...startBuilds.pick], tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mapSize: setup.mapSize, mapType: ui.mapType, draftCards: setup.draftCards, expansion: { disasters: setup.disasters, stone: setup.stone, altarNature: setup.altarNature, altarDeath: setup.altarDeath, altarHoly: setup.altarHoly, freeUnits: setup.freeUnits, cityStates: setup.cityStates, strategic: setup.strategic, wideCost: setup.wideCost, basicUnits: setup.basicUnits, cityCap: setup.cityCap, settlerGrowth: setup.settlerGrowth, startUnits: setup.startUnits }, rules: { foodPerCity: setup.foodPerCity, foodPerDeposit: setup.foodPerDeposit, buildingSlots: setup.buildingSlots }, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile, sciencePct: setup.sciencePct, cultureBranches: setup.cultureBranches, diploTurns: setup.diploTurns } });
   /** the chosen custom set, unless it has broken references (then the match is not started) */
   const customOk = (seed: number): { custom?: CustomSet } | null => {
     const custom = customFor(seed);

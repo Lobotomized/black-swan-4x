@@ -4,6 +4,7 @@ import { TREE_CHOICES } from '../core/trees';
 import type { DiploOrder, Gift, GreatKind, SpellCast, Topic } from '../core/types';
 import type { PlayerView } from '../core/view';
 import { PLAYER_NAMES } from '../gen/game';
+import { MAP_TYPES, type MapType } from '../gen/map';
 import { CUSTOM_KEY, PREBUILT_KEY, type SeatSetup } from './menu';
 import type { Selection, UILane } from './orders';
 import type { CityStyle } from './inkedCities';
@@ -27,6 +28,7 @@ renderer.cityStyle = (() => { const s = localStorage.getItem(CITY_STYLE_KEY); re
 export const CITY_PLACEMENT_KEY = 'blackswan.cityPlacement';
 renderer.cityPlacement = (() => { const s = localStorage.getItem(CITY_PLACEMENT_KEY); return s === 'blended' || s === 'random' ? s : 'top'; })() as CityPlacement;
 export const MOTION_KEY = 'blackswan.motion';
+export const MAP_TYPE_KEY = 'blackswan.mapType';
 renderer.motion = (() => { const s = localStorage.getItem(MOTION_KEY); return s === 'on' || s === 'random' ? s : 'off'; })() as MotionStyle;
 export const AMBIENT_KEY = 'blackswan.ambient';
 renderer.ambientStyle = (() => { const s = localStorage.getItem(AMBIENT_KEY); return s === 'on' || s === 'random' ? s : 'off'; })() as AmbientStyle;
@@ -117,6 +119,8 @@ export const ui = {
   shape: 'random' as GridShape | 'random',
   /** With a Random grid: the shapes it may pick (a mode can leave some out). */
   shapePool: [...GRID_SHAPES] as GridShape[],
+  /** Map type: the kind of world (Standard, Continents, Islands, Huge Landmass, Huge Landmass with lakes, or Random), kept while the page is open. */
+  mapType: (() => { const s = localStorage.getItem(MAP_TYPE_KEY) ?? 'standard'; return [...MAP_TYPES, 'random'].includes(s) ? s : 'standard'; })() as MapType | 'random',
   /** The tree: generated each match (standard), one of the pre-built trees, or Random. */
   prebuilt: (() => { const s = localStorage.getItem(PREBUILT_KEY) ?? 'generated'; return [...TREE_CHOICES(), 'random'].includes(s) ? s : 'generated'; })() as string,
   // Custom content (the editor): '' = none (the standard game), a set's name, or 'random' (any saved set, from the seed)
