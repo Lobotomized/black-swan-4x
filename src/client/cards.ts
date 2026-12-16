@@ -7,6 +7,8 @@ import { withToken } from './tokens';
 import { CLASS_NAME, MAP_RESOURCE_LOOKS, faceSVG, resourceSVG, sigilSVG, sigilSpec } from './ink';
 import type { MapResourceId } from '../core/mech/mapResources';
 import { incomeLines } from './treeIncome';
+import { lookOn } from './looks';
+import { unitPortrait } from './unitArt';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
@@ -146,7 +148,9 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
   const ups = mine ? t.upgrades ?? [] : [];
   const lastUp = ups.length ? ups[ups.length - 1].name : undefined;
   const ownerText = unit ? (unit.mine ? 'yours' : esc(owner.name)) : 'unit type';
-  let h = `<div class="headrow">${sigilSVG(spec, owner.color)}<div><h2>${esc(t.name)}</h2><div class="meta">${ownerText} · ${t.className ? `Class: ${esc(t.className)}` : CLASS_NAME[spec.cls]} · tier ${t.tier}${unit?.shield ? ' · warded' : ''}${ups.length ? ` · <span class="upt">${ups.length} upgrade${ups.length > 1 ? 's' : ''}</span>` : ''}</div></div></div>`;
+  // Unit portraits (a look): its portrait, with its seal small in the corner, in place of the seal alone
+  const face = lookOn('unitPortraits', v) ? `<span class="up-head">${unitPortrait(v, typeId, owner.color)}<span class="up-seal">${sigilSVG(spec, owner.color, 40)}</span></span>` : sigilSVG(spec, owner.color);
+  let h = `<div class="headrow">${face}<div><h2>${esc(t.name)}</h2><div class="meta">${ownerText} · ${t.className ? `Class: ${esc(t.className)}` : CLASS_NAME[spec.cls]} · tier ${t.tier}${unit?.shield ? ' · warded' : ''}${ups.length ? ` · <span class="upt">${ups.length} upgrade${ups.length > 1 ? 's' : ''}</span>` : ''}</div></div></div>`;
   h += `<p><b>Role:</b> ${unitRole(t, unit)}</p><!--unit-head-->`;
   h += `<p class="stats">${statLine(t, movement, mine && t.base ? t.base.movement : undefined)}</p>`;
   if (t.flying) h += `<p><b>Flying:</b> ${FLYING_DESCRIPTION}</p>`;

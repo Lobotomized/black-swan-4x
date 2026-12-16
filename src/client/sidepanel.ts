@@ -30,6 +30,7 @@ import { $, panel, renderer, ui } from './state';
 import { lookOn } from './looks';
 import { battleSides, buildIcon, woodcutScene } from './parchment';
 import { buildingPicture } from './buildingArt';
+import { unitPortrait } from './unitArt';
 import { hideToast, toast } from './toast';
 import { currentTopic, drawTop, goalLabel, laneNeedingPick, needsPonder, targetName } from './topbar';
 import { incomeGuide, incomeLines, optionIncome } from './treeIncome';
@@ -286,6 +287,7 @@ export function cityPanel(c: ViewCity): string {
   const owner = v.players[c.owner];
   // City panel, City sheet: the name on a ribbon, the walls in a framed box, drawn cards for buildings and for what it can make
   const sheet = lookOn('citySheet', v);
+  const portraits = lookOn('unitPortraits', v);
   const meta = `<div class="meta">${c.capital ? 'capital · ' : ''}${c.mine ? 'yours' : esc(owner.name)} · reach ${c.radius} (highlighted)${c.coastal ? ' · coastal' : ''}</div>`;
   let h = sheet ? `<div class="cs-head" style="--realm:${owner.color}"><div class="cs-ribbon"><h2>${esc(c.name)}</h2></div>${meta}</div>` : `<h2 style="color:${owner.color}">${esc(c.name)}</h2>${meta}`;
   if (c.maxHp) h += hpBar(c.hp ?? c.maxHp, c.maxHp);
@@ -328,7 +330,7 @@ export function cityPanel(c: ViewCity): string {
     const yields = [o.yields, ...incomeLines(v, optionIncome(v, o)).map(l => o.kind === 'building' ? l.description : l.yield)].filter(Boolean).join(' ');
     const here = (o.kind === 'work' || !!o.sites) && !!build && build.startsWith(o.id + ':');
     const cls = `opt ${o.id === build || here ? 'sel' : ''} ${o.blocked ? 'blocked' : ''}`;
-    const mark = sheet ? (o.kind === 'building' ? buildingPicture(v, o.id.slice(9)) : buildIcon(o.kind === 'unit' || o.kind === 'route' || o.kind === 'work' || o.kind === 'district' ? o.kind : 'hall')) : o.kind === 'route' ? '⇄ ' : o.kind === 'building' ? (v.buildings[o.id.slice(9)]?.wonder ? '★ ' : '⌂ ') : o.kind === 'work' ? `${WORK_MARK[v.works?.types[o.id.slice(5)]?.kind ?? ''] ?? '⚒'} ` : o.kind === 'district' ? `${DISTRICT_MARK[o.id.slice(9)] ?? '▣'} ` : '';
+    const mark = portraits && o.kind === 'unit' ? unitPortrait(v, o.id.slice(5), v.players[v.me]?.color ?? '#8c2b1e', 'build-icon') : sheet ? (o.kind === 'building' ? buildingPicture(v, o.id.slice(9)) : buildIcon(o.kind === 'unit' || o.kind === 'route' || o.kind === 'work' || o.kind === 'district' ? o.kind : 'hall')) : o.kind === 'route' ? '⇄ ' : o.kind === 'building' ? (v.buildings[o.id.slice(9)]?.wonder ? '★ ' : '⌂ ') : o.kind === 'work' ? `${WORK_MARK[v.works?.types[o.id.slice(5)]?.kind ?? ''] ?? '⚒'} ` : o.kind === 'district' ? `${DISTRICT_MARK[o.id.slice(9)] ?? '▣'} ` : '';
     const duplicate = o.kind === 'building' && [build, ...queue].some(b => b === o.id || b?.startsWith(o.id + ':'));
     const sameSiteProject = c.build?.startsWith(o.id + ':') && o.sites;
     const loss = !o.blocked && c.progress && o.id !== c.build

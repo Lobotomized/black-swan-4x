@@ -18,6 +18,7 @@ import { incomeGuide } from './treeIncome';
 import { applyLooks, lookOf, lookOn, showFlourish, showTurnSweep } from './looks';
 import { freshMapEvents } from './battleDice';
 import { showBattleScene } from './parchment';
+import { clearPages, showPages, writePages } from './eventPages';
 import { faithNewlyReady, faithReady, faithReadyText } from './faithready';
 import { Minimap } from './minimap';
 import { leavePhoto, photoOn } from './photo';
@@ -48,6 +49,7 @@ export function startSession(s: Session) {
   clearFieldNotes(); clearTargetTip();
   goals.clear(); paths.clear(); found.clear(); foundName.clear(); workOrder.clear(); promoOrder.clear(); joinOrder.clear(); faithOrder.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; clearLaneChoices(); ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.shooting = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
   ui.view = null; unseenFound.clear(); forgetHeldCities();
+  clearPages();
   closeScreen();
   s.subscribe(onSessionEvent);
 }
@@ -141,6 +143,9 @@ export function applyView(v: PlayerView) {
   if (swept !== 'off') showTurnSweep(swept);
   if (learned.length) showFlourish(learned);
   if (fought.length && v.winner === null) showBattleScene(fought[fought.length - 1], v, prev, renderer.lively(v));
+  // Event pages: a great moment (a first city, a war, a wonder ...) gets its page, kept for the victory screen
+  const pages = writePages(v);
+  if (pages.length && v.winner === null && v.players[v.me]?.alive) showPages(pages, v);
   if (v.winner !== null) showGameOver();
   else if (!v.players[v.me].alive) showDefeat();
 }

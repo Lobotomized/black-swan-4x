@@ -6,7 +6,7 @@ import { LAND_FILL, TERRAIN_FILL, seeded } from './ink';
 import { reducedMotion } from './motion';
 
 import { ensureMist, mistFills } from './mist';
-export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'menuPainting' | 'mist' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips' | 'typePalette' | 'panelMotion';
+export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'menuPainting' | 'mist' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips' | 'typePalette' | 'panelMotion' | 'unitPortraits' | 'eventPages';
 interface LookChoice { id: string; label: string; now: string }
 interface LookDef { title: string; help: string; salt: number; choices: LookChoice[] }
 
@@ -140,6 +140,22 @@ export const LOOKS: Record<LookId, LookDef> = {
       { id: 'slide', label: 'Slide', now: 'The side panel slides in from the right (on a phone the card rises from the bottom), screens and boxes rise into place, and notes float in, each in about a fifth of a second. Nothing waits for them and they never block a tap. With reduce motion set on your device they appear at once.' },
       { id: 'unfurl', label: 'Unfurl', now: 'Panels and boxes unroll from the top like a scroll (on a phone the card unrolls upward), and full screens open from the middle like a book, each in about a third of a second. Nothing waits for them and they never block a tap. With reduce motion set on your device they appear at once.' },
       { id: 'random', label: 'Random', now: 'Pop in, Slide or Unfurl, decided by the match seed (on the start menu, picked each time the game loads).' },
+    ],
+  },
+  unitPortraits: {
+    title: 'Unit portraits', help: 'A small inked portrait for every kind of unit, on its card and in a city\'s list of what it can make. Only the look changes.', salt: 0x9047,
+    choices: [
+      { id: 'off', label: 'Off', now: 'Unit cards show the unit\'s seal, as before.' },
+      { id: 'on', label: 'On', now: 'Every kind of unit has its own portrait in an arched niche, made from what it is and its name: a figure with the tool of its trade (or a beast, an engine or a ship drawn whole), a tabard in your realm\'s colour with an emblem, and a sky and land behind it. Units of Holy, Death and Nature get their school\'s style: a halo and gilt, a skull and a crow at dusk, or leaves and a green wood. The seal stays small in the corner of the card.' },
+      { id: 'random', label: 'Random', now: 'Off or On, decided by the match seed.' },
+    ],
+  },
+  eventPages: {
+    title: 'Event pages', help: 'A short illuminated page for the great moments of a match, kept for the end. Only the look changes.', salt: 0xe7a6,
+    choices: [
+      { id: 'off', label: 'Off', now: 'Great moments are told in the turn\'s news only, as before.' },
+      { id: 'on', label: 'On', now: 'Your first city, your first battle with each rival, every wonder raised, your first city taken and a realm\'s fall each get a short illuminated page with a painted miniature. Tap anywhere to close it; it never ends your turn. Every page is gathered into the victory screen at the end of the match.' },
+      { id: 'random', label: 'Random', now: 'Off or On, decided by the match seed.' },
     ],
   },
 };
