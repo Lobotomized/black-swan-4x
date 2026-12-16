@@ -1367,6 +1367,8 @@ export interface GameSettings {
   custom?: string;
   /** Map size: the multiplier on the number of tiles the match was made with (absent = 1) */
   mapSize?: number;
+  /** Map type the match was made with: continents, islands, landmass or lakes (absent = the standard map) */
+  mapType?: 'continents' | 'islands' | 'landmass' | 'lakes';
   /** Skill trees: the trees besides Knowledge as chosen on the start menu, rolled (absent = only the Culture and Magic switches) */
   trees?: SkillTree[];
   /** Seasons: turns each season lasts (only when seasons are in play) */

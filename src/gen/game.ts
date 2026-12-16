@@ -27,7 +27,7 @@ import { MAP_RESOURCES, type MapResourceDef, mapResourceGives } from '../core/me
 import { Grid } from '../core/grid';
 import { generateContent, validateContent } from './content';
 import { SKILL_CHOICES, TREE_CHOICES, blueprintOf, skillOf, type TreeBlueprint } from '../core/trees';
-import { addSecondWorld, generateMap } from './map';
+import { addSecondWorld, generateMap, MAP_TYPES, RANDOM_MAP_TYPES, type MapType } from './map';
 import { setMechanics, type CustomSet } from './custom';
 import { mechanicActive, settleSetup } from '../core/mechanics';
 import { matchTrees, newTreeId } from '../core/treeDefs';
@@ -44,6 +44,7 @@ export interface NewGameOptions { seed: number; players: PlayerSetup[]; shape?: 
   /** roaming monsters: how many and how strong */ monsters?: Partial<Record<keyof MonsterSettings, SettingChoice>>;
   /** Seasons: turns each season lasts (2-15) */ seasons?: SettingChoice;
   /** Map size: a multiplier on the number of tiles (0.5-3, 1 standard) */ mapSize?: SettingChoice;
+  /** Map type: the kind of world (absent: the standard map), or 'random' over Continents, Islands, Huge Landmass and Huge Landmass with lakes */ mapType?: MapType | 'random';
   /** Expansion: the city cap, the settler price growth (% per city) and how many starting units */ expansion?: Partial<Record<keyof ExpansionSettings, SettingChoice>>;
   /** Core rule numbers (Food per city, Food per deposit): each exact, a range, or 'random' (absent = standard) */ rules?: Partial<Record<RuleKey, SettingChoice>>;
   /** Draft mode: how many mechanics the deal hands out (3-10, 5-8 standard) */ draftCards?: SettingChoice;
@@ -81,7 +82,7 @@ export function randomStartBuilds(seed: number): string[] {
   return picked.length ? picked : [r.pick(START_BUILD_IDS)];
 }
 /** Roll the start-screen choices into exact numbers. Seeded, so every player of a match gets the same world. */
-export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food' | 'mechanics' | 'tick' | 'victory' | 'monsters' | 'seasons' | 'mapSize' | 'draftCards' | 'prebuilt' | 'expansion' | 'trees' | 'rules' | 'startBuilds'>): { tree: TreeShape; food: number; mechanics: Mechanics; tick: number; victory: VictorySettings; monsters: MonsterSettings; seasonLength: number; mapSize: number; expansion: ExpansionSettings; rules: RuleSettings; dealt: string[]; blueprint?: TreeBlueprint; trees?: SkillTree[]; startBuilds: string[] } {
+export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food' | 'mechanics' | 'tick' | 'victory' | 'monsters' | 'seasons' | 'mapSize' | 'mapType' | 'draftCards' | 'prebuilt' | 'expansion' | 'trees' | 'rules' | 'startBuilds'>): { tree: TreeShape; food: number; mechanics: Mechanics; tick: number; victory: VictorySettings; monsters: MonsterSettings; seasonLength: number; mapSize: number; mapType: MapType; expansion: ExpansionSettings; rules: RuleSettings; dealt: string[]; blueprint?: TreeBlueprint; trees?: SkillTree[]; startBuilds: string[] } {
   const rng = Rng.derive(opts.seed >>> 0, 'setup');
   const next = () => rng.next();
   const out = {
@@ -96,6 +97,8 @@ export function resolveSetup(opts: Pick<NewGameOptions, 'seed' | 'tree' | 'food'
     monsters: { ...DEFAULT_MONSTERS },
     seasonLength: DEFAULT_SEASON_LENGTH,
     mapSize: 1,
+    // Map type: Random rolls from its own seed, so nothing else changes
+    mapType: (opts.mapType === 'random' ? Rng.derive(opts.seed >>> 0, 'mapType').pick(RANDOM_MAP_TYPES) : MAP_TYPES.includes(opts.mapType as MapType) ? opts.mapType : 'standard') as MapType,
     expansion: { ...DEFAULT_EXPANSION },
     rules: { ...DEFAULT_RULES },
     dealt: [] as string[],
@@ -460,7 +463,9 @@ function placeMapResources(state: GameState, setup: { mechanics: Mechanics; expa
 function mapWords(state: GameState): string {
   const n = gridOf(state).cells, k = state.settings.mapSize ?? 1;
   const word = k < 0.8 ? 'a small map' : k <= 1.2 ? 'a standard map' : k <= 1.9 ? 'a large map' : 'a huge map';
-  return `${word} of ${n} tiles${k !== 1 ? ` (×${k})` : ''}`;
+  const type = state.settings.mapType;
+  const kind = type === 'continents' ? ', continents: two or three great lands split by the sea (realms on different ones meet only by ship)' : type === 'islands' ? ', islands: every realm on an island of its own, with spare islands to settle by ship' : type === 'landmass' ? ', a huge landmass: one land with a thin rim of sea and no lakes' : type === 'lakes' ? ', a huge landmass with lakes scattered through it' : '';
+  return `${word} of ${n} tiles${k !== 1 ? ` (×${k})` : ''}${kind}`;
 }
 
 function diplomacyWords(m: Mechanics, tick = 10): string {
@@ -544,7 +549,7 @@ export function createGame(opts: NewGameOptions): GameState {
     if (u.flying) u.domain = 'amphibious';
     if (u.icon) u.sigil = Rng.derive(seed, `emblem:${u.id}:${u.sigil}`).state;
   }
-  let map = generateMap(seed, opts.players.length, opts.shape, setup.mapSize, opts.shapes);
+  let map = generateMap(seed, opts.players.length, opts.shape, setup.mapSize, opts.shapes, setup.mapType);
   // Two worlds: the second world joins the first through portals (from its own seed: the first world is unchanged)
   if (setup.mechanics.twoWorlds) { const w = addSecondWorld(seed, map); map = { ...map, spec: w.spec, terrain: w.terrain, landmass: [...map.landmass, ...w.terrain.slice(map.terrain.length).map(() => -2)] }; }
   const players: PlayerState[] = opts.players.map((p, i) => ({
@@ -561,7 +566,7 @@ export function createGame(opts: NewGameOptions): GameState {
   const foodDeposits = setup.mechanics.food ? placeFoodDeposits(seed, new Grid(map.spec), map.terrain, deposits, map.starts, food, r => (Object.keys(content.terrainResources) as Terrain[]).filter(t => content.terrainResources[t].includes(r))) : new Array<number>(map.terrain.length).fill(0);
   const state: GameState = {
     version: STATE_VERSION, deposits, foodDeposits, seed, turn: 1, rng: Rng.derive(seed, 'play').state, grid: map.spec, terrain: map.terrain, content, players,
-    units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS, ...setup.rules, foodAbundance: food, mechanics: { ...setup.mechanics }, ...(setup.mechanics.realtime ? { tickSeconds: setup.tick } : {}), ...(setup.mechanics.seasons ? { seasonLength: setup.seasonLength } : {}), ...(setup.mapSize !== 1 ? { mapSize: setup.mapSize } : {}), ...(setup.mechanics.cityCap ? { cityCap: setup.expansion.cityCap } : {}), ...(setup.mechanics.settlerCost ? { settlerGrowth: setup.expansion.settlerGrowth } : {}), ...(setup.mechanics.startUnits ? { startUnits: setup.expansion.startUnits } : {}), ...(setup.mechanics.wideCost ? { wideCost: setup.expansion.wideCost } : {}), ...(setup.mechanics.strategic ? { strategicPer: setup.expansion.strategic } : {}), ...(setup.mechanics.civUpkeep && setup.mechanics.gold ? { freeUnits: setup.expansion.freeUnits } : {}), ...(setup.mechanics.disasters ? { disasters: setup.expansion.disasters } : {}), ...(setup.mechanics.stone && setup.expansion.stone !== 1 ? { stoneAmount: setup.expansion.stone } : {}), ...(otherResourceAmounts(setup) ? { mapResourceAmounts: otherResourceAmounts(setup) } : {}), ...(setup.mechanics.draft ? { dealt: setup.dealt } : {}), ...(bp ? { prebuilt: bp.id } : {}), ...(custom ? { custom: custom.name } : {}), ...(setup.trees || schools ? { trees: [...(setup.trees ?? []), ...(schools ? structuredClone(SCHOOL_TREES) : [])] } : {}), victory: setup.victory },
+    units: {}, cities: {}, nextId: 1, events: [], winner: null, settings: { ...DEFAULT_SETTINGS, ...setup.rules, foodAbundance: food, mechanics: { ...setup.mechanics }, ...(setup.mechanics.realtime ? { tickSeconds: setup.tick } : {}), ...(setup.mechanics.seasons ? { seasonLength: setup.seasonLength } : {}), ...(setup.mapSize !== 1 ? { mapSize: setup.mapSize } : {}), ...(setup.mapType !== 'standard' ? { mapType: setup.mapType } : {}), ...(setup.mechanics.cityCap ? { cityCap: setup.expansion.cityCap } : {}), ...(setup.mechanics.settlerCost ? { settlerGrowth: setup.expansion.settlerGrowth } : {}), ...(setup.mechanics.startUnits ? { startUnits: setup.expansion.startUnits } : {}), ...(setup.mechanics.wideCost ? { wideCost: setup.expansion.wideCost } : {}), ...(setup.mechanics.strategic ? { strategicPer: setup.expansion.strategic } : {}), ...(setup.mechanics.civUpkeep && setup.mechanics.gold ? { freeUnits: setup.expansion.freeUnits } : {}), ...(setup.mechanics.disasters ? { disasters: setup.expansion.disasters } : {}), ...(setup.mechanics.stone && setup.expansion.stone !== 1 ? { stoneAmount: setup.expansion.stone } : {}), ...(otherResourceAmounts(setup) ? { mapResourceAmounts: otherResourceAmounts(setup) } : {}), ...(setup.mechanics.draft ? { dealt: setup.dealt } : {}), ...(bp ? { prebuilt: bp.id } : {}), ...(custom ? { custom: custom.name } : {}), ...(setup.trees || schools ? { trees: [...(setup.trees ?? []), ...(schools ? structuredClone(SCHOOL_TREES) : [])] } : {}), victory: setup.victory },
   };
   gridOf(state);
   // Tech bonuses: the root every realm starts with brings its bonuses too
