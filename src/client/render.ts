@@ -37,6 +37,8 @@ import { drawWear, emptyWear, rememberFights, wearKey, type WearMemory, wearOf, 
 import { borderEdges, changedBorders, drawRipple, type Ripple, RIPPLE_MS } from './livingBorders';
 import { drawCityLights, lightsAt } from './cityLights';
 import { drawLivingWater, waterSites, type WaterSites } from './livingWater';
+import { caravanLines, drawCaravans, type CaravanLine } from './caravans';
+import { drawLandNames, namedLands, type NamedLand } from './namedLands';
 /** A phone-width screen (as `narrowScreen` in phone.ts, kept here so the renderer does not import the page's state). */
 const narrowScreen = () => typeof window !== 'undefined' && window.innerWidth <= 760;
 import { drawSplatter, splatterSites, type SplatterSites } from './inkSplatter';
@@ -122,6 +124,10 @@ export class MapRenderer {
   private ambientCache?: { key: string; sites: AmbientSites };
   /** Living water: the glints and surf for what the player sees now (worked out again only when that changes). */
   private waterCache?: { key: string; sites: WaterSites };
+  /** Caravan routes: the lines of the trade routes in the view (worked out again only when they change). */
+  private caravanCache?: { key: string; lines: CaravanLine[] };
+  /** Named lands: the lands and where their names go (worked out again only when the explored map or the cities change). */
+  private landsCache?: { key: string; lands: NamedLand[] };
   private frameCache?: { key: string; sites: FrameSites };
   private legendCache?: { key: string; sites: LegendSites };
   private legendSide: LegendSide = 'right';
@@ -905,8 +911,12 @@ export class MapRenderer {
       ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     }
 
+    // Named lands: the names of the ranges, forests and seas you know, lettered over the land (a look only)
+    if (mapLookOn('namedLands', v.seed)) drawLandNames(ctx, this.namedLands(), unitScale, px, this.viewRect(), mapLook(this.mapStyle, v.seed) === 'inked');
     // Living water: glints on the sea and surf on the shores, under the cities and units (a look only)
     if (mapLookOn('livingWater', v.seed)) this.drawLivingWater(now, px, unitScale, !lively);
+    // Caravan routes: the trade routes as dotted lines, a caravan or ship on each (a look only; none without Trade routes)
+    if (v.tradeWays?.length && mapLookOn('caravans', v.seed)) this.drawCaravanRoutes(now, px, unitScale, !lively);
     // cities (Water reflections: their mirror image in the sea below first)
     const inkedTowns = cityLook(this.cityStyle, v.seed) === 'inked';
     if (this.looks('reflections', v)) this.drawReflections(now, px, unitScale, inkedTowns);
@@ -1295,6 +1305,22 @@ export class MapRenderer {
     const key = `${v.seed}|${phone ? 1 : 0}|` + v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('');
     if (this.waterCache?.key !== key) this.waterCache = { key, sites: waterSites(g, v, (i, k) => this.edgeNeighbor(i, k), phone) };
     drawLivingWater(this.ctx, this.waterCache.sites, now, px, unitScale, this.viewRect(), still, mapLook(this.mapStyle, v.seed) === 'inked');
+  }
+
+  /** Caravan routes over the map; the lines are worked out again only when the routes change. */
+  private drawCaravanRoutes(now: number, px: number, unitScale: number, still: boolean) {
+    const v = this.view!, g = this.grid!;
+    const key = `${v.seed}|` + (v.tradeWays ?? []).map(r => `${r.owner}:${r.way.join(',')}`).join(';') + '|' + v.players.map(p => p.color).join(',');
+    if (this.caravanCache?.key !== key) this.caravanCache = { key, lines: caravanLines(g, v) };
+    drawCaravans(this.ctx, this.caravanCache.lines, v, now, px, unitScale, this.viewRect(), still, mapLook(this.mapStyle, v.seed) === 'inked');
+  }
+  /** Named lands for the explored map (also read by the tile tooltip). */
+  namedLands(): NamedLand[] {
+    const v = this.view, g = this.grid;
+    if (!v || !g) return [];
+    const key = `${v.seed}|` + v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.cities.map(c => c.tile).join(',');
+    if (this.landsCache?.key !== key) this.landsCache = { key, lands: namedLands(g, v) };
+    return this.landsCache.lands;
   }
 
   private viewRect() {

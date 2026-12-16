@@ -5,6 +5,8 @@ import { WORK_MARK, esc, foodSVG, mapResourceSVG } from './cards';
 import type { MapResourceId } from '../core/mech/mapResources';
 import { resourceSVG } from './ink';
 import { legendNote } from './mapLegend';
+import { mapLookOn } from './mapLooks';
+import { landNameAt } from './namedLands';
 import { acting, canOrder, cityShots, foeOn, found, goals, instant, moveNowAll, paths, shots, workOrder } from './orders';
 import { buyTileAt } from './panels/gold';
 import { aimAt } from './panels/spells';
@@ -168,6 +170,8 @@ export function showLegendTip(x: number, y: number, touch = false): boolean {
   if (touch) tipTimer = window.setTimeout(() => { depositTip.hidden = true; }, 6000);
   return true;
 }
+/** A land's name as a tip's heading: "The Grey Fells". */
+const landTitle = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
 export function showDepositTip(tile: number | null, x: number, y: number) {
   const v = ui.view;
   const info = tile !== null && targetInfo(tile);
@@ -180,6 +184,10 @@ export function showDepositTip(tile: number | null, x: number, y: number) {
   if (targetText && !r && !food && !stone) { tipAt(targetText, x, y); return; }
   const nw = v && tile !== null ? v.naturalWonders?.find(x => x.tile === tile) : undefined;
   const work = v && tile !== null ? v.works?.tiles.find(x => x.tile === tile) : undefined;
+  // Named lands (a look): the name of the land the tile lies in heads the tip, or stands alone
+  const land = v && tile !== null && mapLookOn('namedLands', v.seed) ? landNameAt(renderer.namedLands(), tile) : undefined;
+  if (targetText && land && !r && !food && !stone && !nw && !work) { tipAt(`${landTitle(land)}\n${targetText}`, x, y); return; }
+  if (v && tile !== null && land && !r && !food && !stone && !nw && !work) { tipAt(landTitle(land), x, y); return; }
   if (!v || tile === null || (!r && !food && !stone && !nw && !work)) { depositTip.hidden = true; return; }
   const city = v.cities.find(c => c.id === v.owner[tile]);
   const who = city?.mine ? `Gathered by ${esc(city.name)}` : city ? `Held by ${esc(v.players[city.owner].name)}` : 'Unclaimed';
@@ -205,6 +213,7 @@ export function showDepositTip(tile: number | null, x: number, y: number) {
     html = `${WORK_MARK[wt?.kind ?? ''] ?? '⚒'} <b>${esc(wt?.name ?? 'A work')}</b>${work.owner >= 0 ? ` of ${esc(v.players[work.owner].name)}` : ''}<br><span class="muted">${esc(work.bonus)}.</span>${html ? '<hr>' + html : ''}`;
   }
   if (nw) html = `✺ <b>${esc(nw.name)}</b>, a natural wonder<br><span class="muted">${nw.foundBy !== null ? `Found by ${esc(v.players[nw.foundBy]?.name ?? 'a realm')}` : `The first to come near gains: ${esc(nw.find)}`}. Cities beside it gain: ${nw.gift.map(esc).join(' ')}</span>${html ? '<hr>' + html : ''}`;
+  if (land) html = `<i>${esc(landTitle(land))}</i><hr>${html}`;
   depositTip.innerHTML = targetText ? `${esc(targetText).replace(/\n/g, '<br>')}<hr>${html}` : html;
   depositTip.hidden = false;
   const w = depositTip.offsetWidth, ht = depositTip.offsetHeight;

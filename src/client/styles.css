@@ -1315,3 +1315,33 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .chr-world { margin: 2px 0 8px; font-size: 13.5px; color: #6b4a2b; }
 .chr-world summary { cursor: pointer; font-style: italic; }
 .chr-world p { margin: 4px 0 0; line-height: 1.4; }
+
+/* Ruler portraits (a look): inked portraits in oval medallions in the Characters panel and its family tree */
+.ruler-portrait { width: 52px; height: 62px; flex: none; overflow: visible; }
+.ruler-portrait.rp-small { width: 30px; height: 36px; vertical-align: middle; margin-right: 4px; }
+.ruler-portrait.dead { filter: grayscale(.75) sepia(.35); opacity: .85; }
+.ruler-portrait .rp-ground { fill: #efe3c4; }
+.ruler-portrait .rp-hatch { fill: none; stroke: #8a7656; stroke-width: .35; opacity: .45; }
+.ruler-portrait .rp-rim { fill: none; stroke: var(--ink, #2b1d12); stroke-width: 1.4; }
+.ruler-portrait .rp-rim.gilt { stroke: #b08428; stroke-width: 2.2; }
+.ruler-portrait .rp-cloth { stroke: var(--ink, #2b1d12); stroke-width: .8; stroke-linejoin: round; }
+.ruler-portrait .rp-mail { fill: #a9a89f; stroke: var(--ink, #2b1d12); stroke-width: .7; }
+.ruler-portrait .rp-plate { fill: #c9c8be; stroke: var(--ink, #2b1d12); stroke-width: .7; stroke-linejoin: round; }
+.ruler-portrait .rp-trim { stroke: var(--ink, #2b1d12); stroke-width: .5; }
+.ruler-portrait .rp-skin { stroke: var(--ink, #2b1d12); stroke-width: .7; }
+.ruler-portrait .rp-shade { fill: rgba(60, 36, 18, .16); }
+.ruler-portrait .rp-hair { stroke: var(--ink, #2b1d12); stroke-width: .55; stroke-linejoin: round; }
+.ruler-portrait .rp-line { fill: none; stroke: var(--ink, #2b1d12); stroke-width: .7; stroke-linecap: round; }
+.ruler-portrait .rp-line.thin { stroke-width: .45; }
+.ruler-portrait .rp-line.faint { opacity: .55; }
+.ruler-portrait .rp-mouth { fill: none; stroke: #6a2a1e; stroke-width: .7; stroke-linecap: round; }
+.ruler-portrait .rp-crown { fill: #e3b844; stroke: #6a4a10; stroke-width: .6; stroke-linejoin: round; }
+.ruler-portrait .rp-chain { fill: none; stroke: #c9a43a; stroke-width: 1.1; stroke-dasharray: 1 .5; }
+.ruler-portrait .rp-gold { fill: #e3b844; stroke: #6a4a10; stroke-width: .4; }
+.ruler-portrait .rp-jewel { fill: #9a1e2a; stroke: #4a0e14; stroke-width: .35; }
+.ruler-portrait .rp-cap { fill: #4a3a2a; stroke: var(--ink, #2b1d12); stroke-width: .5; }
+.ruler-portrait .rp-book { fill: #6e2a1e; stroke: var(--ink, #2b1d12); stroke-width: .6; stroke-linejoin: round; }
+.ruler-portrait .rp-ribbon { fill: #1a1410; opacity: .85; }
+.person-card.with-portrait { display: flex; gap: 8px; align-items: flex-start; }
+.person-card.with-portrait > .pc-body { flex: 1; min-width: 0; }
+.rival-row { display: flex; gap: 6px; align-items: center; }

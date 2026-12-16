@@ -2,7 +2,7 @@ import { CIV_ERAS } from '../gen/themes';
 import { unitSight, isBlind, sightRadius, unitTypeVision, fogOn } from './base/sight';
 import { breachOf } from './mech/siege';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
-import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyOn, RELIGIOUS, religiousBuyProblem, isReligious, religiousChoices, religiousKind, chargesOf, zealOf, needsSite, wonderSites, tileWondersOn, traderRoadsOn, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
+import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyOn, RELIGIOUS, religiousBuyProblem, isReligious, religiousChoices, religiousKind, chargesOf, zealOf, needsSite, wonderSites, tileWondersOn, traderRoadsOn, landWay, isWater, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
   unitRange, cityRange, shotTargets, rangedOn, cityOnly,
   spellsOn, mechanicOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, foundSiteProblem, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
@@ -454,6 +454,9 @@ export interface PlayerView {
   works: null | { tiles: { tile: number; id: string; owner: number; /** what it gives here, in words (shown on hover) */ bonus: string }[]; types: Record<string, ViewWork> };
   /** Roads and railroads on tiles you have seen (level 1 road, 2 railroad) */
   roads?: { tile: number; level: number }[];
+  /** Trade routes (absent when off): the caravans you can see running, each with the way it travels (tile by tile, from
+   *  the sending city to the other; over the sea when there is no way over land) for the Caravan routes look */
+  tradeWays?: { from: number; to: number; owner: number; sea: boolean; way: number[] }[];
   /** Wonders on tiles: the wonders standing on tiles you have seen */
   wonderTiles?: { tile: number; id: string; name: string; owner: number }[];
   /** Districts (absent when off): districts on tiles you have seen, and every kind */
@@ -895,6 +898,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     ...(districtsOn(state) ? { districts: districtsView(state, pid, everything) } : {}),
     ...(tileWondersOn(state) ? { wonderTiles: Object.entries(state.wonderTiles ?? {}).filter(([t]) => everything || p.explored[+t]).map(([t, id]) => ({ tile: +t, id, name: state.content.buildings[id]?.name ?? 'wonder', owner: wonderCity(state, id)?.owner ?? -1 })) } : {}),
     roads: civRoadsOn(state) || traderRoadsOn(state) ? Object.entries(state.roads ?? {}).filter(([t]) => everything || p.explored[+t]).map(([t, lvl]) => ({ tile: +t, level: lvl })) : undefined,
+    ...(tradeRoutesOn(state) ? { tradeWays: tradeWaysView(state, p, everything) } : {}),
     policies: policiesOn(state) ? policiesView(state, p) : null,
     ...(cityStatesOn(state) && !p.minor ? { cityStates: { goldOn: goldOn(state) && !envoysOn(state), goldPer: GOLD_PER_INFLUENCE, friendAt: FRIEND_AT, allyAt: ALLY_AT, ...(envoysOn(state) ? { envoys: { free: freeEnvoys(state, p), every: ENVOY_EVERY } } : {}), list: state.players.filter(m => m.minor).map(m => {
       const cap = Object.values(state.cities).find(c => c.owner === m.id), g = minorGiftKind(state, m.minor!.kind);
@@ -989,6 +993,26 @@ function characterView(state: GameState, c: Character): CharacterView {
     spouse: c.spouse ?? null, parents: c.parents ? [...c.parents] : [], children: [...c.children],
     reign: c.reign ? [c.reign[0], c.reign[1] ?? null] : null, regent: !!c.regent,
   };
+}
+/** Trade routes: the ways your caravans travel, and those of others between cities you have both seen. */
+function tradeWaysView(state: GameState, p: PlayerState, everything: boolean): NonNullable<PlayerView['tradeWays']> {
+  const g = gridOf(state);
+  return (state.routes ?? []).flatMap((r): NonNullable<PlayerView['tradeWays']> => {
+    const a = state.cities[r.from], b = state.cities[r.to];
+    if (!a || !b) return [];
+    if (!everything && r.owner !== p.id && !(p.explored[a.tile] && p.explored[b.tile])) return [];
+    const land = landWay(state, a.tile, b.tile);
+    if (land.length) return [{ from: a.id, to: b.id, owner: r.owner, sea: false, way: [a.tile, ...land] }];
+    // no way over land: the shortest way over the water (straight across when there is none)
+    const prev = new Map<number, number>([[a.tile, -1]]), queue = [a.tile];
+    for (let i = 0; i < queue.length && !prev.has(b.tile); i++) {
+      const t = queue[i];
+      for (const n of g.neighbors(t)) if (!prev.has(n) && (n === b.tile || isWater(state, n))) { prev.set(n, t); queue.push(n); }
+    }
+    const way: number[] = [];
+    if (prev.has(b.tile)) for (let t = b.tile; t !== -1; t = prev.get(t)!) way.unshift(t);
+    return [{ from: a.id, to: b.id, owner: r.owner, sea: true, way: way.length ? way : [a.tile, b.tile] }];
+  });
 }
 function dynastyView(state: GameState, p: PlayerState): NonNullable<PlayerView['dynasty']> {
   const r = rulerOf(state, p)!, heir = heirOf(state, p), terrOn = state.settings.mechanics?.food;
