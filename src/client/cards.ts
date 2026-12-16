@@ -118,6 +118,7 @@ export function unitRole(t: ViewUnitType, unit?: ViewUnit): string {
   if (unit?.support || t.cls === 'civilian') return 'Accompany a fighter to support it in the field.';
   if (unit?.raiseTargets) return 'Trade a full turn of movement for another unit.';
   if (t.carry) return 'Carry land units across water.';
+  if (unit?.island) return 'Sail out and turn into an island with a city of yours on it.';
   if (unit?.range || t.shot) return 'Attack from a distance, behind your front line.';
   const move = unit?.movement ?? t.movement;
   if (t.flying && move >= 3) return 'Scout ahead quickly across land and water.';
@@ -169,7 +170,7 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
   const aside = (faces: number[]) => (home && faces.length ? { faces, why: home.why } : undefined);
   // One Power die: one die, rolled to attack and to defend
   if (v.mechanics.onePower) h += `<h3>Power die <span class="dsz">${attack.length} faces</span>${homeTag(attack, home?.attack ?? [])}</h3>${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp, aside(home?.attack ?? []))}`;
-  else h += `<h3>Attack die <span class="dsz">${attack.length} faces</span>${homeTag(attack, home?.attack ?? [])}</h3>${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp, aside(home?.attack ?? []))}<h3>Defense die <span class="dsz">${defense.length} faces</span>${homeTag(defense, home?.defense ?? [])}</h3>${diceRow(v, defense, mine ? t.base?.defense : undefined, lastUp, aside(home?.defense ?? []))}${t.shot ? `<h3>Ranged die <span class="dsz">${t.shot.length} faces</span></h3>${diceRow(v, t.shot, undefined, lastUp)}` : ''}`;
+  else h += `<h3>Attack die <span class="dsz">${attack.length ? `${attack.length} faces` : 'none'}</span>${homeTag(attack, home?.attack ?? [])}</h3>${attack.length ? '' : '<p class="muted">No Attack die: it never attacks, only defends.</p>'}${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp, aside(home?.attack ?? []))}<h3>Defense die <span class="dsz">${defense.length} faces</span>${homeTag(defense, home?.defense ?? [])}</h3>${diceRow(v, defense, mine ? t.base?.defense : undefined, lastUp, aside(home?.defense ?? []))}${t.shot ? `<h3>Ranged die <span class="dsz">${t.shot.length} faces</span></h3>${diceRow(v, t.shot, undefined, lastUp)}` : ''}`;
   const faceEffects = [...attack, ...defense].filter(f => f?.effect).map(f => f!.effect!);
   const abil = [...t.effects, ...new Set(faceEffects)].filter(e => v.effects[e]);
   if (abil.length) h += `<h3>Abilities</h3><ul class="abilities">${abil.map(e => `<li>${esc(effectText(v, e))}${v.effects[e].gatedBy.length ? ` <span class="gate">revealed by ${esc(v.effects[e].gatedBy.map(k => v.knowledge.find(x => x.id === k)?.name ?? '').filter(Boolean).join(', '))}</span>` : ''}</li>`).join('')}</ul>`;

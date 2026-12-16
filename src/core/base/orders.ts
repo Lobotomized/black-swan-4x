@@ -65,8 +65,9 @@ export function canFoundAt(state: GameState, tile: number): boolean {
   return foundSiteProblem(state, tile) === null;
 }
 /** Why a city can't be founded on this tile (null = it can). Names the nearest city only if the player has seen its tile. */
-export function foundSiteProblem(state: GameState, tile: number, pid?: number): string | null {
-  if (state.terrain[tile] === 'water') return 'Cities can only be founded on land.';
+export function foundSiteProblem(state: GameState, tile: number, pid?: number, onWater = false): string | null {
+  // the Turn to island skill raises its city on the water instead
+  if (onWater ? state.terrain[tile] !== 'water' : state.terrain[tile] === 'water') return onWater ? 'It can only turn to an island on the water.' : 'Cities can only be founded on land.';
   if (naturalAt(state, tile)) return 'A natural wonder stands on this tile.';
   const grid = gridOf(state);
   let near: City | undefined, nd = Infinity;

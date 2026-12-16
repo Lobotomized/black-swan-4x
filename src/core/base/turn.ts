@@ -9,7 +9,8 @@ import { foundCity, spawnTile, spawnUnit } from '../base/naming';
 import { cityNamesOn, cleanCityName } from '../mech/cityNames';
 import { raiseUndead } from '../mech/schoolTrees';
 import { withUnloads } from './unload';
-import { buildLabel, canFoundAt, isBuildable, validPath } from '../base/orders';
+import { foundProblem, foundsCity, raiseIsland } from './island';
+import { buildLabel, isBuildable, validPath } from '../base/orders';
 import { addPonder, canPonder, completePonder, defaultTopic, deliverWaitingDiscoveryUnits, ponderPowerOf, topicLabel } from '../base/pondering';
 import { visibleTiles } from '../base/sight';
 import { startOfTurnUpkeep } from '../base/verbs';
@@ -177,6 +178,8 @@ export function aiLaneGoal(state: GameState, p: PlayerState) {
 export function settle(state: GameState, u: Unit, name?: string): City {
   // Start with a settler: a realm's first city is its capital
   const first = !!state.players[u.owner].settling;
+  // the Turn to island skill: the water under it becomes an island first
+  raiseIsland(state, u);
   const c = foundCity(state, u.owner, u.tile, first, cityNamesOn(state) ? cleanCityName(name) : undefined);
   if (first) delete state.players[u.owner].settling;
   killUnit(state, u);
@@ -252,7 +255,7 @@ export function act(state: GameState, byPlayer: Map<number, Orders>) {
       // Ranged attacks: a shot instead of a move
       if (uo.shoot !== undefined && u.carriedBy === undefined && unitRange(state, u) > 0) { shots.push({ pid, unit: u, tile: uo.shoot }); continue; }
       if (uo.work !== undefined && workersOn(state)) { if (uo.work === '') delete u.working; else if (u.working?.work !== uo.work && !workerProblem(state, u, uo.work)) u.working = { work: uo.work, tile: u.tile, progress: 0 }; }
-      if (uo.found && state.content.units[u.type].canFound && standsFree(state, u)) { founders.push(u); names.set(u.id, uo.name); }
+      if (uo.found && foundsCity(state, u.type) && standsFree(state, u)) { founders.push(u); names.set(u.id, uo.name); }
       else if (uo.path && uo.path.length) {
         const vp = validPath(state, u, uo.path);
         if (vp.length) paths.set(u.id, vp);
@@ -283,7 +286,7 @@ export function act(state: GameState, byPlayer: Map<number, Orders>) {
 
   // ---- phase 2: founding (simultaneous; conflicting sites both fail)
   founders.sort((a, b) => a.id - b.id);
-  const sites = founders.filter(u => canFoundAt(state, u.tile));
+  const sites = founders.filter(u => foundProblem(state, u) === null);
   const okSites = sites.filter(u => !sites.some(v => v !== u && grid.distance(v.tile, u.tile) < 3));
   for (const u of okSites) settle(state, u, names.get(u.id));
 

@@ -153,7 +153,8 @@ export function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | '
     const f = grid.neighbors(b.tile).map(n => unitAt(state, n)).find(o => o && o.owner === b.owner && o.id !== a.id && terrainOk(state, o.domain, b.tile) && terrainOk(state, b.domain, o.tile));
     if (f) { const ft = f.tile; f.tile = b.tile; b.tile = ft; prevB = ft; b = f; fire(state, 'combatStart', { player: b.owner, unit: b, enemy: a, combat: flags, depth: 1 }); }
   }
-  const bDie: 'attack' | 'defense' = mode === 'clash' ? 'attack' : 'defense';
+  // (a unit with no Attack die defends in a clash)
+  const bDie: 'attack' | 'defense' = mode === 'clash' && b.attack.length ? 'attack' : 'defense';
   const ra = combatRoll(state, a, 'attack', flags);
   const rb = combatRoll(state, b, bDie, flags);
   seeFace(state, pb, a, ra.die, ra.index); seeFace(state, pa, a, ra.die, ra.index);
@@ -170,7 +171,7 @@ export function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | '
   if (mode === 'assault') rb.value += fortifyOf(state, b);
   // battle modifiers (terrain, flanking, fortifying): an attacker stops digging in
   const ma = battleMods(state, a, 'attack', { at: b.tile, melee: true });
-  const mb = mode === 'assault' ? battleMods(state, b, 'defense') : battleMods(state, b, 'attack', { at: a.tile, melee: true });
+  const mb = bDie === 'defense' ? battleMods(state, b, 'defense') : battleMods(state, b, 'attack', { at: a.tile, melee: true });
   acted(state, a); if (mode === 'clash') acted(state, b);
   gainXp(state, a, 5, b); gainXp(state, b, mode === 'clash' ? 5 : 4, a);
   let vs = '';

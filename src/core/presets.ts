@@ -83,7 +83,7 @@ export const PRESETS: Preset[] = [
   {
     id: 'schools', name: 'Holy, Death and Nature',
     blurb: 'The Starter game with the knowledge tree taken away: three hand-made trees instead, Holy, Death and Nature, each researched with its own power on the visible tree. Cities make none of it and defend with a 3-4-5-6 die; any city can build the Schools of Holy, Death and Nature from the start (each +2 of its own power) and the Settler, and coastal cities the Ship (a 1-6 die, carries one unit). Every realm starts with a single settler and founds its capital itself, and you name every city you found. Abundant stone on the map (+1 production to the city whose land holds it), and Altars of Nature, Death and Holiness (each +1 a turn of its own power to the realm whose land holds it). Turn by turn with moves at once, Food and fog of war, simple dice battles with ranged attacks, and Conquest the way to win.',
-    mechanics: { ranged: true, sequential: true,shootAfterMove:true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true, settlerStart: true, stone: true, altarNature: true, altarDeath: true, altarHoly: true, cityNames: true, startBuilds: true },
+    mechanics: { ranged: true, sequential: true,shootAfterMove:true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true, settlerStart: true, stone: true, altarNature: true, altarDeath: true, altarHoly: true, cityNames: true, startBuilds: true, seaTurtle: true },
     startBuilds: ['sbShip'],
     settings: { mapSize: 1, food:2, foodPerCity: 0, foodPerDeposit: 2, stone: 1, altarNature:0.5,altarDeath:0.5,altarHoly:0.5 },
     tree: 'schools',

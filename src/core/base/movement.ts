@@ -1,7 +1,7 @@
 // The core game: movement. Split from engine.ts; engine.ts re-exports everything.
 import { bombardCity, cityAssault, strike, unitCombat } from '../base/combat';
 import { fire } from '../base/effects';
-import { dieMean, event, isWater, terrainOk, unitAt } from '../base/helpers';
+import { dieMean, event, isWater, terrainOk, unarmed, unitAt } from '../base/helpers';
 import { canUnload } from './unload';
 import { bounce, embark } from '../base/placement';
 import { canStrikeWater, carrySpace, cityAt } from '../base/world';
@@ -44,11 +44,11 @@ export function resolveMovement(state: GameState, paths: Map<number, number[]>) 
         continue;
       }
       if (holder && holder.owner !== u.owner && atWar(state, u.owner, holder.owner)) {
-        if (u.domain === 'water' || canStrikeWater(state, u)) strike(state, u, holder);
+        if ((u.domain === 'water' || canStrikeWater(state, u)) && !unarmed(u)) strike(state, u, holder);
         continue;
       }
       const city = cityAt(state, t);
-      if (u.domain === 'water' && city && city.owner !== u.owner && atWar(state, u.owner, city.owner)) bombardCity(state, u, city);
+      if (u.domain === 'water' && !unarmed(u) && city && city.owner !== u.owner && atWar(state, u.owner, city.owner)) bombardCity(state, u, city);
     }
 
     // friendly blocking: a unit can't enter a tile held by a friendly unit that isn't leaving,
@@ -109,12 +109,13 @@ export function resolveMovement(state: GameState, paths: Map<number, number[]>) 
       if (!other || fought.has(other.id) || other.owner === u.owner) continue;
       if (intents.get(other.id) === u.tile) {
         fought.add(id); fought.add(other.id);
-        if (!atWar(state, u.owner, other.owner) || isReligious(state, u) || isReligious(state, other)) { intents.delete(id); intents.delete(other.id); continue; }
-        // they meet in the middle: winner ends on the loser's tile
-        const tu = u.tile, to = other.tile;
-        const res = unitCombat(state, u, other, 'clash', tu, to);
-        if (res === 'a' && state.units[u.id]) u.tile = to;
-        else if (res === 'b' && state.units[other.id]) other.tile = tu;
+        if (!atWar(state, u.owner, other.owner) || isReligious(state, u) || isReligious(state, other) || (unarmed(u) && unarmed(other))) { intents.delete(id); intents.delete(other.id); continue; }
+        // they meet in the middle: winner ends on the loser's tile (a unit with no Attack die never attacks: it only defends)
+        const [x, y] = unarmed(u) ? [other, u] : [u, other];
+        const tx = x.tile, ty = y.tile;
+        const res = unitCombat(state, x, y, 'clash', tx, ty);
+        if (res === 'a' && state.units[x.id]) x.tile = ty;
+        else if (res === 'b' && state.units[y.id]) y.tile = tx;
         intents.delete(id); intents.delete(other.id);
         remaining.delete(id); remaining.delete(other.id);
       }
@@ -159,6 +160,8 @@ export function resolveMovement(state: GameState, paths: Map<number, number[]>) 
           // Religious units: one never attacks; a soldier meeting one in the field ends it
           if (isReligious(state, m)) { bounce(state, m, prevTile.get(m.id)); continue; }
           if (isReligious(state, holder)) { const h = holder; delete state.units[h.id]; event(state, 'theology', `${state.players[m.owner].name}'s soldiers drove off ${state.players[h.owner].name}'s ${state.content.units[h.type].name}.`, [m.owner, h.owner], tile); holder = m; continue; }
+          // a unit with no Attack die never attacks
+          if (unarmed(m)) { bounce(state, m, prevTile.get(m.id)); continue; }
           // a siege engine meeting a foe in the field (both stepping onto an empty tile) falls back: it never attacks there
           if (!city && cityOnly(state, m)) { bounce(state, m, prevTile.get(m.id)); continue; }
           const mode = holder === holders[0] && holderStayed ? 'assault' : 'clash';
@@ -172,7 +175,7 @@ export function resolveMovement(state: GameState, paths: Map<number, number[]>) 
       const occupant = us.find(u => state.units[u.id] && state.units[u.id].tile === tile && state.units[u.id].carriedBy === undefined);
       if (city && occupant && occupant.owner !== city.owner && state.cities[city.id]) {
         remaining.delete(occupant.id);
-        if (atWar(state, occupant.owner, city.owner)) cityAssault(state, occupant, city, prevTile.get(occupant.id) ?? occupant.startTile);
+        if (atWar(state, occupant.owner, city.owner) && !unarmed(occupant)) cityAssault(state, occupant, city, prevTile.get(occupant.id) ?? occupant.startTile);
         else bounce(state, occupant, prevTile.get(occupant.id));
       }
     }

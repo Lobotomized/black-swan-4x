@@ -14,6 +14,8 @@ export function gridOf(state: GameState): Grid {
   return g;
 }
 export const cloneDie = (d: Die): Die => d.map(f => ({ ...f }));
+/** A unit with no Attack die (the Giant Sea Turtle) never attacks: it only defends. */
+export const unarmed = (u: { attack: unknown[] }): boolean => u.attack.length === 0;
 export const dieMean = (d: Die): number => d.reduce((s, f) => s + f.value, 0) / Math.max(1, d.length);
 /** Land passability (settlers, cities, land units). */
 export function isPassable(state: GameState, tile: number): boolean {
