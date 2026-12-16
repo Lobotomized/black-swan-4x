@@ -2,10 +2,11 @@
 // victory screen. Each is a look only: it changes nothing in play, and its first choice (Classic or Off) is the game as it was.
 // Random is settled by the match seed, so a match keeps the same look all the way through.
 import { esc } from './cards';
-import { seeded } from './ink';
+import { LAND_FILL, TERRAIN_FILL, seeded } from './ink';
 import { reducedMotion } from './motion';
 
-export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'menuPainting' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips';
+import { ensureMist, mistFills } from './mist';
+export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'menuPainting' | 'mist' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips';
 interface LookChoice { id: string; label: string; now: string }
 interface LookDef { title: string; help: string; salt: number; choices: LookChoice[] }
 
@@ -76,6 +77,14 @@ export const LOOKS: Record<LookId, LookDef> = {
       { id: 'random', label: 'Random', now: 'Classic or Wanderer, picked each time the game loads.' },
     ],
   },
+  mist: {
+    title: 'Colours', help: 'The colours of the map paper, the panels and the screens in a match. Only the look changes.', salt: 0x7d21,
+    choices: [
+      { id: 'off', label: 'Parchment', now: 'Warm parchment and brown ink.' },
+      { id: 'on', label: 'Mist', now: 'The colours of the Wanderer painting: mist-grey paper, coat-black ink and slate where the browns were. Realm colours, reds and golds stay as they are.' },
+      { id: 'random', label: 'Random', now: 'Parchment or Mist, decided by the match seed.' },
+    ],
+  },
   treeInk: {
     title: 'Knowledge and school trees', help: 'How the lines and marks of every tree screen are drawn. Only the look changes.', salt: 0x7ee1,
     choices: [
@@ -122,7 +131,7 @@ export const LOOKS_KEY = 'blackswan.looks';
 /** The choice on the menu for each look (Classic or Off unless the player picked another). */
 export const looks: Record<LookId, string> = (() => {
   const out = Object.fromEntries(LOOK_IDS.map(id => [id, 'off'])) as Record<LookId, string>;
-  out.menuPainting = 'on'; // asked for on the start screen: shown unless the player picks Classic
+  out.menuPainting = 'on'; out.mist = 'on'; // asked for on the start screen: shown unless the player picks Classic
   try {
     const saved = typeof localStorage === 'undefined' ? {} : JSON.parse(localStorage.getItem(LOOKS_KEY) ?? '{}');
     for (const id of LOOK_IDS) if (LOOKS[id].choices.some(c => c.id === saved[id])) out[id] = saved[id];
@@ -155,6 +164,10 @@ export function applyLooks(seed: number | null) {
   b.toggle('look-slips', seed !== null && lookOf('slips', seed) === 'on');
   b.toggle('look-city-sheet', seed !== null && lookOf('citySheet', seed) === 'on');
   b.toggle('look-diplo-seals', seed !== null && lookOf('diploSeals', seed) === 'on');
+  const mist = seed !== null && lookOf('mist', seed) === 'on';
+  if (mist) ensureMist();
+  b.toggle('look-mist', mist);
+  mistFills(mist, TERRAIN_FILL, LAND_FILL);
   b.toggle('look-tree-ink', seed !== null && lookOf('treeInk', seed) === 'on');
   // the menu's sea chart goes when a match is on the screen
   if (seed !== null) { document.getElementById('menu-chart')?.remove(); document.getElementById('menu-painting')?.remove(); }

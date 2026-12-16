@@ -48,19 +48,21 @@ export function roughLine(ctx: CanvasRenderingContext2D, a: P, b: P, rng: Rng, w
 }
 
 /** Paper texture, generated once. */
-export function makePaper(w: number, h: number): HTMLCanvasElement {
+/** mist: the paper of the Mist colours look (a cool grey with slate blotches). */
+export function makePaper(w: number, h: number, mist = false): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = PAPER;
+  ctx.fillStyle = mist ? '#e8e5dc' : PAPER;
   ctx.fillRect(0, 0, w, h);
   const rng = seeded(7);
+  const blot = mist ? '78,96,120' : '140,100,50';
   // blotches
   for (let i = 0; i < 60; i++) {
     const x = rng.next() * w, y = rng.next() * h, r = 40 + rng.next() * 160;
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, `rgba(140,100,50,${0.03 + rng.next() * 0.05})`);
-    g.addColorStop(1, 'rgba(140,100,50,0)');
+    g.addColorStop(0, `rgba(${blot},${0.03 + rng.next() * 0.05})`);
+    g.addColorStop(1, `rgba(${blot},0)`);
     ctx.fillStyle = g;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
@@ -68,13 +70,14 @@ export function makePaper(w: number, h: number): HTMLCanvasElement {
   const img = ctx.getImageData(0, 0, w, h);
   for (let i = 0; i < img.data.length; i += 4) {
     const n = (rng.next() - 0.5) * 18;
-    img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n * 0.8;
+    img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += mist ? n : n * 0.8;
   }
   ctx.putImageData(img, 0, 0);
   // vignette
   const v = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.75);
-  v.addColorStop(0, 'rgba(58,36,16,0)');
-  v.addColorStop(1, 'rgba(58,36,16,0.35)');
+  const vig = mist ? '24,30,40' : '58,36,16';
+  v.addColorStop(0, `rgba(${vig},0)`);
+  v.addColorStop(1, `rgba(${vig},0.35)`);
   ctx.fillStyle = v;
   ctx.fillRect(0, 0, w, h);
   return c;
