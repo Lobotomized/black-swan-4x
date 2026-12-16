@@ -12,6 +12,8 @@ export interface Preset {
   tree?: string;
   /** Skill trees: the trees besides Knowledge (absent = none) */
   trees?: SkillTreeSetup[];
+  /** Units you can build from the start: the units it ticks (ids from START_BUILD_UNITS), or 'random' (absent = none) */
+  startBuilds?: string[] | 'random';
   /** every switch and number left to chance */
   allRandom?: boolean;
   /** the grid it plays on (absent: left as it was) */
@@ -80,8 +82,9 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 'schools', name: 'Holy, Death and Nature',
-    blurb: 'The Starter game with the knowledge tree taken away: three hand-made trees instead, Holy, Death and Nature, each researched with its own power on the visible tree. Cities make none of it and defend with a 3-4-5-6 die; any city can build the Schools of Holy, Death and Nature from the start (each +2 of its own power) and the Settler. Every realm starts with a single settler and founds its capital itself, and you name every city you found. Abundant stone on the map (+1 production to the city whose land holds it), and Altars of Nature, Death and Holiness (each +1 a turn of its own power to the realm whose land holds it). Turn by turn with moves at once, Food and fog of war, simple dice battles with ranged attacks, and Conquest the way to win.',
-    mechanics: { ranged: true, sequential: true,shootAfterMove:true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true, settlerStart: true, stone: true, altarNature: true, altarDeath: true, altarHoly: true, cityNames: true },
+    blurb: 'The Starter game with the knowledge tree taken away: three hand-made trees instead, Holy, Death and Nature, each researched with its own power on the visible tree. Cities make none of it and defend with a 3-4-5-6 die; any city can build the Schools of Holy, Death and Nature from the start (each +2 of its own power) and the Settler, and coastal cities the Ship (a 1-6 die, carries one unit). Every realm starts with a single settler and founds its capital itself, and you name every city you found. Abundant stone on the map (+1 production to the city whose land holds it), and Altars of Nature, Death and Holiness (each +1 a turn of its own power to the realm whose land holds it). Turn by turn with moves at once, Food and fog of war, simple dice battles with ranged attacks, and Conquest the way to win.',
+    mechanics: { ranged: true, sequential: true,shootAfterMove:true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true, settlerStart: true, stone: true, altarNature: true, altarDeath: true, altarHoly: true, cityNames: true, startBuilds: true },
+    startBuilds: ['sbShip'],
     settings: { mapSize: 1, food:2, foodPerCity: 0, foodPerDeposit: 2, stone: 1, altarNature:0.5,altarDeath:0.5,altarHoly:0.5 },
     tree: 'schools',
     looks: { fogStyle: 'sketch', mapStyle: 'inked', cityStyle: 'inked', cityPlacement: 'blended', motion: 'on', ambient: 'on', surface: { blend: 'on', schoolMarks: 'on', roads: 'on', weather: 'on', reflections: 'on', dayTint: 'on', scars: 'on', rivers: 'on', fogWash: 'on', aging: 'on' }, screens: { panels: 'on', dice: 'bone', flourish: 'on', turnSweep: 'ink', victory: 'on', charter: 'on', menuCharter: 'on', treeInk: 'on', citySheet: 'on', diploSeals: 'on', battleScene: 'on', slips: 'on', typePalette: 'on', panelMotion: 'unfurl', unitPortraits: 'on', eventPages: 'on', wonderArt: 'on', vignettes: 'on', chronicle: 'on', rulerPortraits: 'on' }, unitTokens: 'on', inkedPieces: 'on', mapFrame: 'on', mapLegend: 'on', zoomDetail: 'on', quill: 'on', minimap: 'on', photoMode: 'on', unitWear: 'on', livingBorders: 'on', cityLights: 'on', inkSplatter: 'on', spellFx: 'on', mapLight: 'on', seasonalMap: 'on', realmInks: 'on', livingWater: 'on', bannerWave: 'on', caravans: 'on', namedLands: 'on', siegeCamps: 'on', cityFortunes: 'on', scaffolds: 'on', shipWakes: 'on', inkedDistricts: 'on', wildlife: 'on' },
@@ -166,6 +169,8 @@ export function presetMechanics(p: Preset): Record<keyof Mechanics, ToggleChoice
 }
 
 /** Skill trees: the trees a preset puts beside Knowledge (Chaos: the Culture and Magic trees, each maybe). */
+/** Units you can build from the start: the units a preset ticks (Chaos: Random). */
+export const presetStartBuilds = (p: Preset): string[] | 'random' => (p.allRandom || p.startBuilds === 'random' ? 'random' : [...(p.startBuilds ?? [])]);
 export const presetTrees = (p: Preset): SkillTreeSetup[] => (p.allRandom ? [{ base: 'culture', inPlay: 'random' }, { base: 'magic', inPlay: 'random' }] : structuredClone(p.trees ?? []));
 /** The tree a preset picks: its own pre-built tree, Random for Chaos, or a generated tree. */
 export const presetTree = (p: Preset): string => (p.allRandom ? 'random' : p.tree ?? 'generated');

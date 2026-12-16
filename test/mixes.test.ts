@@ -44,6 +44,8 @@ const QUIET = new Set<MechanicId>([
   'realtime', 'instantMoves', 'shootAfterMove', 'openTree',
   'civCombat', 'civ6Combat', 'terrainDefense', 'flanking', 'promotions',
   'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'civDeficit', 'builderCharges', 'grievances', 'emergencies', 'corps', 'diceClassBonus',
+  // Units you can build from the start adds only the units ticked on the menu, and this match ticks none
+  'startBuilds',
   // Unit vision only matters for unit types that set a vision of their own; the generated roster sets none
   'unitVision',
   // Name your cities only changes the names a human player types; AI matches play and name their cities the same

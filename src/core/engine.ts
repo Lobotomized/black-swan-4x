@@ -67,6 +67,7 @@ export * from './mech/promotions';
 export * from './mech/ranged';
 export * from './mech/razeCities';
 export * from './mech/cityNames';
+export * from './mech/startBuilds';
 export * from './mech/realtime';
 export * from './mech/religion';
 export * from './mech/ruins';
