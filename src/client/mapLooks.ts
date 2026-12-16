@@ -4,7 +4,7 @@
 import { seeded } from './ink';
 
 export type MapLookChoice = 'off' | 'on' | 'random';
-export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'mapLegend' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode' | 'unitWear' | 'livingBorders' | 'cityLights' | 'inkSplatter' | 'spellFx' | 'mapLight' | 'seasonalMap' | 'realmInks' | 'livingWater' | 'bannerWave';
+export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'mapLegend' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode' | 'unitWear' | 'livingBorders' | 'cityLights' | 'inkSplatter' | 'spellFx' | 'mapLight' | 'seasonalMap' | 'realmInks' | 'livingWater' | 'bannerWave' | 'caravans' | 'namedLands';
 
 export interface MapLookDef {
   id: MapLookId;
@@ -176,6 +176,24 @@ export const MAP_LOOKS: MapLookDef[] = [
     now: {
       off: 'The banners over cities hang still, as before.',
       on: 'With Realm inks and banners on, the banner over each city ripples gently in the wind, a wave running from the staff to the swallowtail, its folds catching the light, each city\'s in its own time. With Animations off, or reduce motion set on your device, they hang still. Nothing shows while Realm inks and banners is off.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'caravans', title: 'Caravan routes', salt: 0xca2a,
+    help: 'Trade routes drawn on the map, with caravans and ships moving along them (with Trade routes on). Only the look changes.',
+    now: {
+      off: 'Trade routes are listed in the city panel only, as before.',
+      on: 'Every trade route you can see (your own, and others between cities you have found) is drawn as a dotted line in its realm\'s colour from city to city, along the way over land, or as a dashed sea lane when the way is over water. A tiny camel with a bale in the realm\'s colour and its driver walks the road there and back, or a little trading ship sails the lane. Another realm\'s caravan shows only where you can see it. With Animations off, or reduce motion set on your device, each caravan stands still halfway. Nothing shows while Trade routes is off.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'namedLands', title: 'Named lands', salt: 0x9a3e,
+    help: 'Hand-lettered names for the ranges, forests and seas you explore. Only the look changes.',
+    now: {
+      off: 'The land has no names, as before.',
+      on: 'Mountain ranges, hills, forests, deserts, seas and lakes you have explored get names lettered across them in an old map\'s hand, such as "the Grey Fells", "Ashwood" or "the Sea of Brine": ranges and hills in spaced capitals, forests and deserts in italic, seas and lakes in blue. A land is named once a few of its tiles are known, and its lettering grows and turns to follow it as you explore. The names come from the match seed, so everyone in the match reads the same ones. With a mouse, hovering over a tile shows the name of the land it lies in.',
       random: 'Off or On, decided by the match seed.',
     },
   },

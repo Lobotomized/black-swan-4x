@@ -6,7 +6,7 @@ import { LAND_FILL, TERRAIN_FILL, seeded } from './ink';
 import { reducedMotion } from './motion';
 
 import { ensureMist, mistFills } from './mist';
-export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'menuPainting' | 'mist' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips' | 'typePalette' | 'panelMotion' | 'unitPortraits' | 'eventPages' | 'wonderArt' | 'vignettes' | 'chronicle';
+export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'menuPainting' | 'mist' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips' | 'typePalette' | 'panelMotion' | 'unitPortraits' | 'eventPages' | 'wonderArt' | 'vignettes' | 'chronicle' | 'rulerPortraits';
 interface LookChoice { id: string; label: string; now: string }
 interface LookDef { title: string; help: string; salt: number; choices: LookChoice[] }
 
@@ -179,6 +179,14 @@ export const LOOKS: Record<LookId, LookDef> = {
     choices: [
       { id: 'off', label: 'Off', now: 'No Chronicle button: each turn\'s news is in Since last turn only, as before.' },
       { id: 'on', label: 'On', now: 'A Chronicle button (on a phone, in the Menu) opens a scroll with the whole match written out year by year: books of ten years, each opening with a painted initial, a red heading for every year and small marks in the margin for cities, battles, discoveries and wonders. With Knowledge vignettes, Wonder illustrations or Event pages on, their pictures stand in it too. It is kept in this browser for your last few matches.' },
+      { id: 'random', label: 'Random', now: 'Off or On, decided by the match seed.' },
+    ],
+  },
+  rulerPortraits: {
+    title: 'Ruler portraits', help: 'An inked portrait for your ruler, heir and family and for rival rulers, in the Characters panel and family tree (with Characters on). Only the look changes.', salt: 0x7a1e,
+    choices: [
+      { id: 'off', label: 'Off', now: 'The Characters panel and family tree show names and stats only, as before.' },
+      { id: 'on', label: 'On', now: 'Every member of your family and every rival ruler has an inked portrait in an oval medallion, beside their card, in their box in the family tree and in the list of rival rulers. Each keeps the same face all their life: a child, then grown, then grey and lined with age. Whoever reigns wears a crown in a gilt frame (a smaller crown for those who reigned before), the heir a gold circlet and a regent a plain cap. Their stats show: mail and pauldrons for great Valor, a book for Wisdom, a jewel and a smile for Charisma, a chain of office for Stewardship. Your family wears its house\'s colours, rivals their realm\'s. The dead are drawn faded, with a black mourning band. Nothing shows while Characters is off.' },
       { id: 'random', label: 'Random', now: 'Off or On, decided by the match seed.' },
     ],
   },
