@@ -37,6 +37,9 @@ import { drawWear, emptyWear, rememberFights, wearKey, type WearMemory, wearOf, 
 import { borderEdges, changedBorders, drawRipple, type Ripple, RIPPLE_MS } from './livingBorders';
 import { drawCityLights, lightsAt } from './cityLights';
 import { drawLivingWater, waterSites, type WaterSites } from './livingWater';
+import { drawSiegeCamps, siegeSites } from './siegeCamps';
+import { drawBunting, drawGoldenGlow, drawHardTimes, fortuneOf } from './cityFortunes';
+import { drawScaffold, scaffoldOf } from './scaffolds';
 import { caravanLines, drawCaravans, type CaravanLine } from './caravans';
 import { drawLandNames, namedLands, type NamedLand } from './namedLands';
 /** A phone-width screen (as `narrowScreen` in phone.ts, kept here so the renderer does not import the page's state). */
@@ -944,7 +947,16 @@ export class MapRenderer {
     if (light) for (const c of v.cities) { const p = g.center(c.tile); softShadow(ctx, p.x + unitScale * 0.07, p.y + unitScale * 0.14, unitScale * 0.5, unitScale * 0.3); }
     // Animated banners: each city's banner ripples in its own time (still with Animations off or reduce motion)
     const waving = inks && lively && mapLookOn('bannerWave', v.seed);
+    // Siege camps: tents, campfires and siege lines around a besieged city, under the city
+    if (mapLookOn('siegeCamps', v.seed)) drawSiegeCamps(ctx, g, v, siegeSites(g, v), now, px, !lively, this.viewRect(), mapLook(this.mapStyle, v.seed) === 'inked');
+    // Golden ages and hard times: a gilt glow under your cities in a golden age
+    const fortunes = mapLookOn('cityFortunes', v.seed) ? v.cities.map(c => fortuneOf(v, c)) : null;
+    if (fortunes) v.cities.forEach((c, i) => { if (fortunes[i] === 'golden') drawGoldenGlow(ctx, g, c, now, !lively); });
     for (const c of v.cities) this.drawCity(c, v.players[c.owner].color, unitScale, px, c.id === this.selectedCity, inkedTowns, inks ? this.armsFor(v, c.owner) : undefined, waving ? now / 1000 * 2.4 + c.id * 1.7 : undefined);
+    // Golden ages and hard times: bunting over golden cities; grey and thin smoke over cities in hard times
+    if (fortunes) v.cities.forEach((c, i) => { if (fortunes[i] === 'golden') drawBunting(ctx, g, c, now, px, !lively); else if (fortunes[i] === 'hard') drawHardTimes(ctx, g, c, now, px, !lively); });
+    // Building scaffolds: scaffolding and a crane beside your cities while they build
+    if (mapLookOn('scaffolds', v.seed)) for (const c of v.cities) { const d = scaffoldOf(c); if (d !== null) drawScaffold(ctx, g, c, d, now, px, !lively, inkedTowns); }
     // City lights: lanterns on evening and night turns
     if (mapLookOn('cityLights', v.seed)) drawCityLights(ctx, g, v, lightsAt(v.turn, v.season?.name), now, px, !lively, this.viewRect());
     // Wonder illustrations: a gilt mark on every city (and tile) that holds a wonder
