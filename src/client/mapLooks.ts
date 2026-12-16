@@ -4,7 +4,7 @@
 import { seeded } from './ink';
 
 export type MapLookChoice = 'off' | 'on' | 'random';
-export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'mapLegend' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode' | 'unitWear' | 'livingBorders' | 'cityLights' | 'inkSplatter' | 'spellFx' | 'mapLight' | 'seasonalMap' | 'realmInks' | 'livingWater' | 'bannerWave';
+export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'mapLegend' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode' | 'unitWear' | 'livingBorders' | 'cityLights' | 'inkSplatter' | 'spellFx' | 'mapLight' | 'seasonalMap' | 'realmInks' | 'livingWater' | 'bannerWave' | 'siegeCamps' | 'cityFortunes' | 'scaffolds';
 
 export interface MapLookDef {
   id: MapLookId;
@@ -176,6 +176,33 @@ export const MAP_LOOKS: MapLookDef[] = [
     now: {
       off: 'The banners over cities hang still, as before.',
       on: 'With Realm inks and banners on, the banner over each city ripples gently in the wind, a wave running from the staff to the swallowtail, its folds catching the light, each city\'s in its own time. With Animations off, or reduce motion set on your device, they hang still. Nothing shows while Realm inks and banners is off.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'siegeCamps', title: 'Siege camps', salt: 0x5c4e,
+    help: 'Tents, campfires and siege lines around a besieged city. Only the look changes.',
+    now: {
+      off: 'A besieged city looks like any other; a fight at its walls shows only its "⚔ siege" label, as before.',
+      on: 'When a hostile fighter you can see stands next to a city (or a siege was fought at it this turn or the last), the besiegers make camp on that side: an earthwork siege line with stakes, two tents in their realm\'s colour and a campfire with a thread of smoke. Up to four camps a city. Realms at peace never besiege each other. With Animations off, or reduce motion set on your device, the fire and smoke hold still.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'cityFortunes', title: 'Golden ages and hard times', salt: 0x6a1d,
+    help: 'Your cities show how they fare: bunting in a golden age, grey and smoke in hard times. Only the look changes.',
+    now: {
+      off: 'Your cities look the same in good times and bad, as before.',
+      on: 'During a golden age (Happiness, or the golden and heroic ages) your cities glow with gilt light and hang bunting between poles, with gilt motes rising. A city that is unhappy (Amenities) or starving (its Food, or the realm\'s Food over its limit) loses its colour to grey, with thin smoke rising over it; so do all your cities when the realm is unhappy or in a dark age. A city\'s own troubles outweigh a golden age. Only your own cities, since you cannot see how others fare.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'scaffolds', title: 'Building scaffolds', salt: 0x5caf,
+    help: 'Scaffolding and a small crane on a city while it builds. Only the look changes.',
+    now: {
+      off: 'A city looks the same while it builds, as before.',
+      on: 'While one of your cities builds a building, a wonder or a district, a wooden scaffold stands at its lower left with the new walls rising inside it, a storey higher for each third of the work, and a small crane beside it swings and hoists its load. When the building is finished, or the city turns to a unit or something else, the scaffold comes down. With Animations off, or reduce motion set on your device, the crane holds still.',
       random: 'Off or On, decided by the match seed.',
     },
   },
