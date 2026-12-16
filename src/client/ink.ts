@@ -402,6 +402,7 @@ const EFFECT_MARKS: Record<string, string> = {
   decoy: 'M0,-6 L6,0 L0,6 L-6,0 Z M0,-2 L0,2',
   plague: 'M0,0 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M0,-7 L0,-4 M0,4 L0,7 M-7,0 L-4,0 M4,0 L7,0',
   carry: 'M-7,1 L7,1 L4,5 L-4,5 Z M0,1 L0,-6 L4,-2 L0,-2',
+  unload: 'M-7,2 L1,2 L-1,6 L-7,6 Z M2,-5 L7,-5 L7,6 M4,0 L7,-5 L7,6',
   waterMovement: 'M-7,2 Q-3.5,-2 0,2 Q3.5,6 7,2',
   canAttackWater: 'M-6,4 Q-3,1 0,4 Q3,7 6,4 M0,0 L0,-7 M-3,-4 L0,-7 L3,-4',
   coastalDefense: 'M-6,6 L-6,-1 L6,-1 L6,6 M-7,-3 Q-3.5,-6 0,-3 Q3.5,0 7,-3',

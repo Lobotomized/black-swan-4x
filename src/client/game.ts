@@ -49,7 +49,7 @@ export function startSession(s: Session) {
   leavePhoto();
   incomeGuide.reset();
   ui.sitePreview = null; ui.buildQueues.clear(); ui.marchNews = [];
-  ui.raising = null; ui.raises.clear();
+  ui.raising = null; ui.raises.clear(); ui.unloading = null; ui.unloads.clear();
   clearFieldNotes(); clearTargetTip();
   goals.clear(); paths.clear(); found.clear(); foundName.clear(); workOrder.clear(); promoOrder.clear(); joinOrder.clear(); faithOrder.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; clearLaneChoices(); ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.shooting = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
   ui.view = null; unseenFound.clear(); forgetHeldCities();
@@ -97,7 +97,7 @@ export function applyView(v: PlayerView) {
   renderer.setView(v, animate, !hadView);
   if (newTurn) {
     ui.sitePreview = null; ui.buildQueues.clear(); ui.marchNews = [];
-    ui.raising = null; ui.raises.clear();
+    ui.raising = null; ui.raises.clear(); ui.unloading = null; ui.unloads.clear();
     ui.submitted = false;
     paths.clear(); found.clear(); foundName.clear(); workOrder.clear(); promoOrder.clear(); joinOrder.clear(); faithOrder.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; clearLaneChoices(); ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.shooting = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
     diploAnswers.clear(); ui.draftOffers = [];

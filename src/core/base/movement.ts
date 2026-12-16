@@ -1,7 +1,8 @@
 // The core game: movement. Split from engine.ts; engine.ts re-exports everything.
 import { bombardCity, cityAssault, strike, unitCombat } from '../base/combat';
 import { fire } from '../base/effects';
-import { dieMean, event, terrainOk, unitAt } from '../base/helpers';
+import { dieMean, event, isWater, terrainOk, unitAt } from '../base/helpers';
+import { canUnload } from './unload';
 import { bounce, embark } from '../base/placement';
 import { canStrikeWater, carrySpace, cityAt } from '../base/world';
 import { isMonster } from '../mech/monsters';
@@ -123,6 +124,9 @@ export function resolveMovement(state: GameState, paths: Map<number, number[]>) 
     for (const [id, t] of intents) {
       const u = state.units[id];
       if (!u) continue;
+      // the Unload skill: a ship sets the unit it carried down on land (told to its realm, like any skill)
+      const ship = u.carriedBy !== undefined ? state.units[u.carriedBy] : undefined;
+      if (ship && !isWater(state, t) && canUnload(state, ship.type)) event(state, 'unit', `Your ${state.content.units[ship.type].name} set its ${state.content.units[u.type].name} down on the shore.`, [u.owner], t, { unit: u.id, unloadedBy: ship.id });
       u.carriedBy = undefined;
       u.tile = t;
       const p = remaining.get(id);

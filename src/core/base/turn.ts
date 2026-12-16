@@ -8,6 +8,7 @@ import { resolveMovement } from '../base/movement';
 import { foundCity, spawnTile, spawnUnit } from '../base/naming';
 import { cityNamesOn, cleanCityName } from '../mech/cityNames';
 import { raiseUndead } from '../mech/schoolTrees';
+import { withUnloads } from './unload';
 import { buildLabel, canFoundAt, isBuildable, validPath } from '../base/orders';
 import { addPonder, canPonder, completePonder, defaultTopic, deliverWaitingDiscoveryUnits, ponderPowerOf, topicLabel } from '../base/pondering';
 import { visibleTiles } from '../base/sight';
@@ -239,7 +240,7 @@ export function act(state: GameState, byPlayer: Map<number, Orders>) {
       if (unpaid) event(state, 'orders', `${unpaid} ${unpaid === 1 ? 'order' : 'orders'} went unheeded: ${p.name} had only ${paid.size} action points.`, [pid]);
     }
     const raised = new Set<number>();
-    for (const uo of [...(o.units ?? [])].sort((a, b) => a.unit - b.unit)) {
+    for (const uo of [...withUnloads(state, pid, o.units ?? [])].sort((a, b) => a.unit - b.unit)) {
       const u = state.units[uo.unit];
       if (!u || u.owner !== pid) continue;
       if (paid && !paid.has(u.id)) continue;

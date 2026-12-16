@@ -16,6 +16,7 @@ import { cityRange, rangedOn, shotTargets, unitRange } from '../mech/ranged';
 import { promoteUnit, promotionsOn } from '../mech/promotions';
 import { activePlayer } from '../mech/sequential';
 import { raiseUndead } from './schoolTrees';
+import { withUnloads } from '../base/unload';
 import type { City, GameState, Orders, Unit } from '../types';
 
 // ---------------------------------------------------------------- moves at once (optional, turn by turn only)
@@ -39,6 +40,8 @@ export function moveNow(state: GameState, o: Orders): boolean {
   if (!instantMovesOn(state) || state.winner !== null) return false;
   const pid = activePlayer(state);
   if (o.player !== pid || !state.players[pid]?.alive) return false;
+  // the Unload skill: a ship's Unload is the one-step move of the unit aboard
+  if (o.units?.some(uo => uo.unload !== undefined)) o = { ...o, units: withUnloads(state, pid, o.units) };
   // Promotions: taken at once
   let promoted = false;
   if (promotionsOn(state)) for (const uo of o.units ?? []) if (uo.promote && promoteUnit(state, pid, uo.unit, uo.promote)) { promoted = true; uo.promote = undefined; }
