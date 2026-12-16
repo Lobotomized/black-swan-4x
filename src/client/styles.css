@@ -1192,3 +1192,126 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 /* Realm inks and banners: a realm's banner beside its name */
 .realm-banner { vertical-align: middle; margin-right: 6px; flex: none; }
 .realm-arms { display: flex; align-items: center; gap: 2px; }
+
+/* Wonder illustrations: the engraved plate (src/client/wonderArt.ts) */
+.wonder-engraving { display: block; width: 100%; height: auto; }
+.wonder-engraving .we-paper { fill: #f4ead0; }
+.wonder-engraving .we-sky { fill: none; stroke: #2a1d12; stroke-width: .35; opacity: .55; }
+.wonder-engraving .we-rays path { stroke: #2a1d12; stroke-width: .8; stroke-linecap: round; }
+.wonder-engraving .we-cloud { fill: #f4ead0; stroke: #2a1d12; stroke-width: .7; }
+.wonder-engraving .we-far { stroke: #2a1d12; stroke-width: .6; }
+.wonder-engraving .we-ground { stroke: none; }
+.wonder-engraving .we-lit { fill: #f7efd9; stroke: #2a1d12; stroke-width: 1; stroke-linejoin: round; }
+.wonder-engraving .we-sh { stroke: #2a1d12; stroke-width: .9; stroke-linejoin: round; }
+.wonder-engraving .we-dark { fill: #2a1d12; }
+.wonder-engraving .we-gild { fill: #d6a93a; stroke: #6b4a12; stroke-width: .7; }
+.wonder-engraving .we-fire { fill: #e0a43a; stroke: #8c2b1e; stroke-width: .7; }
+.wonder-engraving .we-beams path { stroke: #c99a2e; stroke-width: .8; stroke-dasharray: 3 3; opacity: .8; }
+.wonder-engraving .we-l { fill: none; stroke: #2a1d12; stroke-width: 1; stroke-linecap: round; }
+.wonder-engraving .we-l.thin { stroke-width: .6; }
+.wonder-engraving .we-flag { stroke: #2a1d12; stroke-width: .7; stroke-linejoin: round; }
+.wonder-engraving .we-fig { fill: #2a1d12; }
+.wonder-engraving .we-leaf { stroke: #2a1d12; stroke-width: .7; }
+.wonder-engraving .we-stars path { stroke: #2a1d12; stroke-width: .7; }
+.wonder-engraving .we-frame { fill: none; stroke: #2a1d12; stroke-width: 2; }
+.wonder-engraving .we-frame.thin { stroke-width: .7; }
+.wonder-plate { position: fixed; inset: 0; z-index: 45; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(28,20,12,.45); cursor: pointer; animation: wp-in .5s ease-out; }
+.wonder-plate.still { animation: none; }
+@keyframes wp-in { from { opacity: 0; } to { opacity: 1; } }
+.wonder-plate .wp-sheet { width: min(620px, 100%); max-height: calc(100% - 8px); overflow: auto; padding: 14px 18px 12px; background: #f6edd3; border: 1px solid #2a1d12; outline: 6px double #2a1d12; outline-offset: -12px; box-shadow: 0 10px 30px rgba(0,0,0,.45); color: #2a1d12; text-align: center; animation: wp-rise .6s ease-out; }
+.wonder-plate.still .wp-sheet { animation: none; }
+@keyframes wp-rise { from { transform: translateY(14px) scale(.97); } to { transform: none; } }
+.wp-kicker { font-family: 'Black Swan Display', Georgia, serif; color: #8c2b1e; letter-spacing: 2.5px; font-size: 13px; margin: 8px 0 8px; text-transform: uppercase; }
+.wp-ribbon { margin: 10px auto 6px; display: inline-block; padding: 4px 26px; background: #8c2b1e; color: #f6ecd0; font-family: 'Black Swan Display', Georgia, serif; font-size: 24px; letter-spacing: 1.5px; clip-path: polygon(0 0, 100% 0, 96% 50%, 100% 100%, 0 100%, 4% 50%); }
+.wp-text { font-size: 15px; line-height: 1.45; margin: 4px 8px 2px; font-style: italic; }
+.wp-close { font-style: italic; font-size: 12px; color: #6b4a2b; padding: 6px 0 4px; }
+.event-page .wonder-engraving { margin: 0 0 10px; }
+@media (max-width: 760px) { .wonder-plate { padding: 10px; } .wonder-plate .wp-sheet { padding: 12px 12px 10px; outline-offset: -9px; } .wp-ribbon { font-size: 19px; padding: 3px 18px; } .wp-text { font-size: 14px; } }
+
+/* Knowledge vignettes (src/client/vignettes.ts) */
+.kvig { display: block; width: 96px; height: 64px; }
+.kv-card { margin: 2px 0 8px; }
+.kv-card .kvig { width: 144px; height: 96px; }
+.kv-tip { margin: -1px 0 5px; }
+.kv-tip .kvig { width: 120px; height: 80px; }
+.kvig .kv-rays path { stroke: #d6a93a; stroke-width: 1; opacity: .5; }
+.kvig .kv-stars path { stroke: #efe3b8; stroke-width: .6; }
+.kvig .kv-moon { fill: #efe3b8; }
+.kvig .kv-ruled { stroke: #6b4a2b; stroke-width: .3; opacity: .35; fill: none; }
+.kvig .kv-land { stroke: #2a1d12; stroke-width: .5; }
+.kvig .kv-wood path { stroke: #2a1d12; stroke-width: .7; }
+.kvig .kv-wood circle { fill: #3f6b2e; stroke: #1e3a1a; stroke-width: .5; }
+.kvig .kv-crack { fill: none; stroke: #1c1814; stroke-width: .6; }
+.kvig .kv-crow { fill: #1c1814; }
+.kvig .kv-halo { fill: #f8ecc4; stroke: #c99a2e; stroke-width: 1.8; }
+.kvig .kv-disc { fill: #f6ecd0; stroke: #2a1d12; stroke-width: .7; opacity: .92; }
+.kvig .kv-disc.magic { fill: #4a3a72; stroke: #b79ce0; }
+.kvig .kv-disc.death { fill: #cfc6c4; stroke: #2e2630; }
+.kvig .kv-disc.nature { fill: #eef2d8; stroke: #2f6a34; }
+.kvig .kv-em .e { fill: #2a1d12; }
+.kvig .kv-em .p { fill: #f6ecd0; }
+.kvig .kv-em .g { fill: #d6a93a; stroke: #6b4a12; stroke-width: .5; }
+.kvig .kv-em .l { fill: none; stroke: #2a1d12; stroke-width: 1.1; stroke-linecap: round; }
+.kvig .kv-em.magic .e, .kvig .kv-em.magic .l { fill: #efe3b8; stroke: #efe3b8; }
+.kvig .kv-em.magic .l { fill: none; }
+.kvig .kv-em.magic .p { fill: #4a3a72; }
+.kvig .kv-em.nature .e { fill: #24461f; }
+.kvig .kv-em.death .e { fill: #2e2630; }
+.kvig .kv-em.holy .e { fill: #5a3f10; }
+.kvig .kv-em.culture .e { fill: #3a2a1a; }
+.kvig .kv-stem { fill: none; stroke: #4a5a2a; stroke-width: .9; }
+.kvig .kv-leaf { fill: #4f7a3a; stroke: #24461f; stroke-width: .4; }
+.kvig .kv-leaf.culture { fill: #8a9a4a; }
+.kvig .kv-frame { fill: none; stroke-width: 2.2; }
+.kvig .kv-frame.thin { stroke-width: .7; }
+.kvig .kv-gilt { stroke: #c99a2e; stroke-width: 1.4; }
+.kvig .kv-bones { stroke: #e6ddcc; stroke-width: 1.6; stroke-linecap: round; }
+
+/* Chronicle (src/client/chronicle.ts) */
+.chronicle { position: fixed; inset: 0; z-index: 44; display: flex; align-items: center; justify-content: center; padding: 18px; background: rgba(28,20,12,.4); }
+.chr-scroll { position: relative; display: flex; flex-direction: column; width: min(720px, 100%); height: min(88vh, 100%); filter: drop-shadow(0 10px 24px rgba(0,0,0,.4)); }
+.chr-rod { height: 22px; margin: 0 -14px; border-radius: 11px; background: linear-gradient(#7a4f24, #c08a4a 35%, #6b4320 70%, #4a2c14); position: relative; z-index: 1; flex: none; }
+.chr-rod::before, .chr-rod::after { content: ''; position: absolute; top: -4px; width: 22px; height: 30px; border-radius: 6px; background: radial-gradient(circle at 40% 35%, #f3d27a, #b8892a 60%, #6b4a12); }
+.chr-rod::before { left: -8px; } .chr-rod::after { right: -8px; }
+.chr-sheet { flex: 1; overflow-y: auto; padding: 20px 46px 24px 64px; background: #f6edd3 radial-gradient(ellipse at 50% 30%, rgba(255,252,240,.85) 0, rgba(255,252,240,0) 70%); color: #2a1d12; border-left: 3px double #c99a2e; border-right: 3px double #c99a2e; outline: none; }
+.chr-close { position: absolute; top: -4px; right: -4px; z-index: 2; width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid #2a1d12; background: #f6edd3; font-size: 20px; line-height: 1; cursor: pointer; color: #2a1d12; }
+.chr-head { text-align: center; margin-bottom: 12px; }
+.chr-kicker { font-family: 'Black Swan Display', Georgia, serif; color: #8c2b1e; letter-spacing: 2.5px; font-size: 13px; text-transform: uppercase; }
+.chr-head h1 { font-family: 'Black Swan Display', Georgia, serif; color: #1f3a66; font-weight: normal; letter-spacing: 2px; font-size: 34px; margin: 2px 0 4px; line-height: 1.1; }
+.chr-sub { font-style: italic; color: #6b4a2b; font-size: 14px; }
+.chr-empty { text-align: center; font-style: italic; margin: 30px 0; }
+.chr-book h2 { text-align: center; margin: 18px 0 6px; font-family: 'Black Swan Display', Georgia, serif; font-weight: normal; }
+.chr-book h2 span { display: block; color: #8c2b1e; font-size: 24px; letter-spacing: 2px; }
+.chr-book h2 small { display: block; font-size: 13px; color: #6b4a2b; font-style: italic; font-family: Georgia, serif; }
+.chr-rubric { font-family: 'Black Swan Display', Georgia, serif; font-weight: normal; color: #8c2b1e; font-size: 16px; letter-spacing: 1px; margin: 12px 0 3px; border-bottom: 1px solid rgba(201,154,46,.6); }
+.chr-line { position: relative; margin: 3px 0; font-size: 15px; line-height: 1.45; }
+.chr-line::after { content: ''; display: block; clear: both; }
+.chr-mark { position: absolute; left: -26px; top: 3px; width: 16px; height: 16px; fill: #6b4a2b; }
+.chr-mark .cm-g { fill: #d6a93a; stroke: #6b4a12; stroke-width: .5; }
+.chr-line.m-war .chr-mark, .chr-line.m-fall .chr-mark { fill: #8c2b1e; }
+.chr-line.m-wonder .chr-mark { fill: #2a1d12; }
+.chr-line.m-discovery .chr-mark { fill: #1f3a66; }
+.chr-line.m-city .chr-mark { fill: #3e5a2a; }
+.chr-initial { float: left; font-family: 'Black Swan Display', Georgia, serif; font-size: 38px; line-height: 1; width: 46px; height: 46px; margin: 2px 8px 0 0; display: flex; align-items: center; justify-content: center; color: #f3d27a; background: radial-gradient(circle at 30% 30%, #2d5394, #1f3a66); border: 2px solid #c99a2e; outline: 2px solid #8c2b1e; outline-offset: 1px; }
+.chr-vig { float: right; margin: 0 0 4px 10px; }
+.chr-vig .kvig { width: 72px; height: 48px; }
+.chr-plate { margin: 6px auto 8px; width: min(360px, 100%); }
+.chr-plate figcaption, .chr-page figcaption { text-align: center; font-family: 'Black Swan Display', Georgia, serif; color: #8c2b1e; font-size: 14px; letter-spacing: 1px; }
+.chr-page { margin: 6px auto 8px; width: min(300px, 100%); cursor: pointer; }
+.chr-page .ep-mini { display: block; width: 100%; height: auto; }
+.chr-flourish { text-align: center; color: #8c2b1e; font-size: 22px; margin: 10px 0 0; }
+.chr-foot { text-align: center; font-family: 'Black Swan Display', Georgia, serif; color: #8c2b1e; letter-spacing: 2px; margin: 18px 0 4px; }
+@media (max-width: 760px) {
+  .chronicle { padding: 8px; }
+  .chr-scroll { height: calc(100% - 4px); }
+  .chr-rod { height: 16px; margin: 0 -6px; } .chr-rod::before, .chr-rod::after { width: 14px; height: 22px; }
+  .chr-sheet { padding: 14px 14px 18px 34px; }
+  .chr-close { top: -6px; right: -2px; }
+  .chr-head h1 { font-size: 26px; padding: 0 22px; }
+  .chr-line { font-size: 14px; } .chr-mark { left: -22px; width: 14px; height: 14px; }
+  .chr-initial { font-size: 30px; width: 38px; height: 38px; }
+  .chr-vig .kvig { width: 60px; height: 40px; }
+}
+.chr-world { margin: 2px 0 8px; font-size: 13.5px; color: #6b4a2b; }
+.chr-world summary { cursor: pointer; font-style: italic; }
+.chr-world p { margin: 4px 0 0; line-height: 1.4; }

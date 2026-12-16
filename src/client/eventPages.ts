@@ -7,6 +7,7 @@ import type { PlayerView } from '../core/view';
 import { buildingPicture } from './buildingArt';
 import { esc } from './cards';
 import { lookOn } from './looks';
+import { wonderEngraving } from './wonderArt';
 
 export type PageKind = 'founding' | 'war' | 'wonder' | 'conquest' | 'fall';
 export interface EventPage {
@@ -143,10 +144,13 @@ function miniature(p: EventPage, v: PlayerView): string {
 }
 
 // ---------------------------------------------------------------- showing a page, and the pages at the end
+export const pageMiniature = (p: EventPage, v: PlayerView): string => miniature(p, v);
 const queue: { p: EventPage; v: PlayerView }[] = [];
 function pageHTML(p: EventPage, v: PlayerView): string {
   const initial = p.text.charAt(0);
-  return `<div class="ep-kicker">${esc(`Turn ${p.turn}`)}</div><h2>${esc(p.title)}</h2>${miniature(p, v)}
+  // Wonder illustrations: a wonder's page carries its large engraving instead of the miniature
+  const pic = p.kind === 'wonder' && lookOn('wonderArt', v) ? wonderEngraving(p.about, p.color, p.seed) : miniature(p, v);
+  return `<div class="ep-kicker">${esc(`Turn ${p.turn}`)}</div><h2>${esc(p.title)}</h2>${pic}
     <p class="ep-text"><span class="dropcap" aria-hidden="true">${esc(initial)}</span><span class="sr-only">${esc(initial)}</span>${esc(p.text.slice(1))}</p>
     <div class="ep-close">Tap to close</div>`;
 }

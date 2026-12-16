@@ -9,6 +9,7 @@ import type { MapResourceId } from '../core/mech/mapResources';
 import { incomeLines } from './treeIncome';
 import { lookOn } from './looks';
 import { unitPortrait } from './unitArt';
+import { knowledgeVignette } from './vignettes';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
@@ -288,6 +289,8 @@ export function knowledgeCard(v: PlayerView, kid: string, inner?: (key: string) 
   if (!k) return '<p class="muted">Unknown.</p>';
   const does = knowledgeDoes(v, kid);
   let h = `<h2>${esc(k.name)}</h2><div class="meta">${k.kind === 'bonus' ? 'insight' : esc(k.kind)} · found turn ${k.turn} pondering ${esc(k.fromLabel)}</div>`;
+  // Knowledge vignettes: the discovery's picture, in its tree's style
+  if (lookOn('vignettes', v)) h += `<div class="kv-card">${knowledgeVignette(k.name, k.kind, k.lane, v.lanes.find(l => l.id === k.lane)?.color)}</div>`;
   h += `<h3>What it does</h3>`;
   h += does.length
     ? `<ul class="abilities">${does.map(d => `<li>${d.card ? `<a href="#" data-card="${esc(d.card)}">${esc(d.text)}</a>` : esc(d.text)}</li>`).join('')}</ul>`
@@ -312,7 +315,10 @@ export function wireFaceTips() {
   let shown: HTMLElement | null = null;
   const show = (el: HTMLElement) => {
     shown = el;
-    tip.textContent = el.dataset.tip ?? '';
+    // Knowledge vignettes: a tree node's tip carries its discovery's picture
+    const d = el.dataset;
+    if (d.vigName) tip.innerHTML = `<div class="kv-tip">${knowledgeVignette(d.vigName, d.vigKind ?? '', d.vigLane, d.vigTint)}</div><div>${esc(d.tip ?? '')}</div>`;
+    else tip.textContent = d.tip ?? '';
     // why an action can't be taken: the dark ink tip, with a pointer
     const why = el.matches('.why-tip');
     tip.className = why ? 'map-tip face-tip why' : 'map-tip face-tip';

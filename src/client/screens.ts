@@ -7,6 +7,7 @@ import { $, renderer, screen, ui } from './state';
 import { currentTopic, drawTop } from './topbar';
 import { type TreeInk, atlasSVG, buildTree, enablePanZoom, focusAtlas, treeSVG } from './tree';
 import { lookOn } from './looks';
+import { knowledgeVignette } from './vignettes';
 import { mapLookOn } from './mapLooks';
 import { armsOf, bannerSvg } from './realmInks';
 import { brokenSealShape, sealIcon, sealShape } from './parchment';
@@ -166,6 +167,12 @@ export function renderDiploScreen() {
 const grown = new Set<string>();
 function treeInk(history: boolean): TreeInk {
   const v = ui.view!;
+  // Knowledge vignettes: the tree's tooltips carry each discovery's picture, in this tree's style
+  const vig = lookOn('vignettes', v) ? { lane: ui.uiLane, tint: v.lanes.find(l => l.id === ui.uiLane)?.color } : undefined;
+  return { ...treeInkOnly(history), ...(vig ? { vig } : {}) };
+}
+function treeInkOnly(history: boolean): TreeInk {
+  const v = ui.view!;
   if (!lookOn('treeInk', v)) return { inked: false };
   const key = `${v.seed}:${v.me}:${v.turn}:${ui.uiLane}:${history ? 'h' : 'a'}`;
   if (!renderer.lively(v) || grown.has(key)) return { inked: true };
@@ -209,6 +216,8 @@ export function showAtlasCard(id: string) {
   const kindWord: Record<string, string> = { resource: 'A resource', unit: 'A unit', building: 'A building', bonus: 'An insight', work: 'A work (a building outside the city)', spell: 'A spell' };
   const from = n.sources.map(s => s.via ? `<a href="#" data-atlas-go="${esc(s.via)}">${esc(s.label)}</a>` : esc(s.label)).join(', ');
   let h = `<button class="close" id="sc-close" aria-label="Close">×</button><h2>${esc(n.name)}</h2><div class="meta">${kindWord[n.kind] ?? 'A discovery'} · tier ${n.tier}${n.known ? ' · known' : n.open ? ' · open now' : ''}</div>`;
+  // Knowledge vignettes: the discovery's picture, in its tree's style
+  if (lookOn('vignettes', v)) h += `<div class="kv-card">${knowledgeVignette(n.name, n.kind, ui.uiLane, v.lanes.find(l => l.id === ui.uiLane)?.color)}</div>`;
   if (n.rewardUnitName) h += `<p><b>Repeatable reward:</b> ${esc(rewardOutcome(n.rewardUnitName))}</p>`;
   for (const item of n.productionCosts ?? []) h += `<p><b>${item.kind === 'unit' ? 'Unlocks training' : 'Unlocks construction'}:</b> ${esc(item.name)} (${item.cost} base production).</p>`;
   const leadText = !n.rewardUnitName && (!n.productionCosts?.length || n.kind === 'unit') && n.text;
