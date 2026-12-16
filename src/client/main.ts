@@ -15,12 +15,14 @@ import { $, canvas, overlay, renderer, ui } from './state';
 import { hideToast, toast } from './toast';
 import { enterPhoto, leavePhoto, photoAllowed, photoOn, togglePhoto } from './photo';
 import { buildOrders, drawTop, endTurn, openTree } from './topbar';
+import { chronicleOpen, closeChronicle, openChronicle, recordChronicle } from './chronicle';
 
 window.addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
 $('btn-end').onclick = () => endTurn();
 $('btn-photo').onclick = () => enterPhoto();
+$('btn-chronicle').onclick = () => { if (!ui.view) return; if (chronicleOpen()) closeChronicle(); else { recordChronicle(ui.view); openChronicle(ui.view); } };
 $('btn-book').onclick = () => openTree('knowledge');
 $('btn-march').onclick = () => {
   if (!ui.view || ui.submitted) return;

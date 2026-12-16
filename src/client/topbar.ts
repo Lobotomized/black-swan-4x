@@ -1,5 +1,6 @@
 // The client: the top bar.
 import { photoAllowed } from './photo';
+import { lookOn } from './looks';
 import { GREAT_KINDS, MECHANIC_IDS, type Mechanics, type Orders, type Topic } from '../core/types';
 import type { ViewCity } from '../core/view';
 import { esc, foodSVG } from './cards';
@@ -178,6 +179,8 @@ export function drawTop() {
   ow.textContent = renderer.viewPlane() ? 'Known world' : 'Otherworld';
   // Photo mode (a look): its button, only when the match has it
   $<HTMLButtonElement>('btn-photo').hidden = !photoAllowed();
+  // Chronicle (a look): its button, only when the match has it
+  $<HTMLButtonElement>('btn-chronicle').hidden = !lookOn('chronicle', ui.view);
   const dip = $<HTMLButtonElement>('btn-diplo');
   dip.hidden = !ui.view.diplomacy;
   const waiting = ui.view.diplomacy?.incoming.filter(d => !diploAnswers.has(d.id)).length ?? 0;

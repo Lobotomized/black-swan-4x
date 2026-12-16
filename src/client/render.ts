@@ -10,7 +10,7 @@ import { DISTRICT_MARK, WORK_MARK } from './cards';
 import { turnStops } from './turnplan';
 import { auraPreview, type AuraMark } from './auraPreview';
 import { battleBadges, DICE_MS, drawBattleDie, freshMapEvents, type BattleDice, type DieMaterial } from './battleDice';
-import { lookOf } from './looks';
+import { lookOf, lookOn } from './looks';
 import { cityLook, drawClassicCity, drawInkedTown, paintBorders, type CityStyle } from './inkedCities';
 import { placementLook, type Blend, type CityPlacement } from './blendedCities';
 import {
@@ -42,6 +42,7 @@ const narrowScreen = () => typeof window !== 'undefined' && window.innerWidth <=
 import { drawSplatter, splatterSites, type SplatterSites } from './inkSplatter';
 import { drawFx, type Fx, fxDone, type FxHook, MAX_FX, resolveFx, unitFx } from './spellFx';
 import type { FxRecipe } from '../core/types';
+import { drawWonderMarks } from './wonderArt';
 
 /** Software (CPU) canvases for the map and its cached layers; see the constructor. */
 const CANVAS_OPTS: CanvasRenderingContext2DSettings = { willReadFrequently: true };
@@ -916,6 +917,8 @@ export class MapRenderer {
     for (const c of v.cities) this.drawCity(c, v.players[c.owner].color, unitScale, px, c.id === this.selectedCity, inkedTowns, inks ? this.armsFor(v, c.owner) : undefined, waving ? now / 1000 * 2.4 + c.id * 1.7 : undefined);
     // City lights: lanterns on evening and night turns
     if (mapLookOn('cityLights', v.seed)) drawCityLights(ctx, g, v, lightsAt(v.turn, v.season?.name), now, px, !lively, this.viewRect());
+    // Wonder illustrations: a gilt mark on every city (and tile) that holds a wonder
+    if (lookOn('wonderArt', v)) drawWonderMarks(ctx, g, v, unitScale, px);
 
     // ambient life: birds, waves and smoke on tiles in sight (a look only)
     if (ambientLook(this.ambientStyle, v.seed)) this.drawAmbientLife(now, px, unitScale);

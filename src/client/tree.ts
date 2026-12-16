@@ -8,7 +8,7 @@ import { resourceSVG } from './ink';
 import { ILLUM_DEFS, roundel } from './parchment';
 
 /** Knowledge and school trees, Inked: branches and illuminated roundels; `grow` holds what was learned last turn, whose branch grows into place. */
-export interface TreeInk { inked: boolean; grow?: Set<string> }
+export interface TreeInk { inked: boolean; grow?: Set<string>; /** Knowledge vignettes: the tree's id (and a skill tree's colour), for the pictures in its tooltips */ vig?: { lane: string; tint?: string } }
 /** A point on a cubic curve, and the curve's direction there. */
 function onCurve(p: number[], t: number) {
   const u = 1 - t, b = (i: number) => u * u * u * p[i] + 3 * u * u * t * p[i + 2] + 3 * u * t * t * p[i + 4] + t * t * t * p[i + 6];
@@ -283,7 +283,7 @@ export function atlasSVG(v: PlayerView, goal = '', path: string[] = [], ink: Tre
       ? `${n.name} · ponder to find it: ${n.odds.map(o => `${o.label} ${pct(o.chance)}`).join(', ')}`
       : `${n.name}${n.sources.length ? ` · comes from ${n.sources.map(s => s.label).join(', ')}` : ''}${ponderable.length ? ` · ponder one of: ${ponderable.join(', ')}` : ''}${n.boost ? ` · ${n.boost.name}: ${n.boost.text} (${n.boost.done ? 'done' : `${n.boost.have}/${n.boost.need}`})` : ''}`;
     const label = n.name.length > 24 ? n.name.slice(0, 23) + '…' : n.name;
-    out.push(`<g class="tnode click ${n.known ? 'known' : n.open ? 'open' : 'far'}${inPath || isGoal ? ' path' : ''}${ink.grow?.has(n.id) ? ' fresh' : ''}" data-atlas="${esc(n.id)}" data-tip="${esc(tip)}">
+    out.push(`<g class="tnode click ${n.known ? 'known' : n.open ? 'open' : 'far'}${inPath || isGoal ? ' path' : ''}${ink.grow?.has(n.id) ? ' fresh' : ''}" data-atlas="${esc(n.id)}" data-tip="${esc(tip)}"${ink.vig ? ` data-vig-name="${esc(n.name)}" data-vig-kind="${esc(n.kind)}" data-vig-lane="${esc(ink.vig.lane)}"${ink.vig.tint ? ` data-vig-tint="${esc(ink.vig.tint)}"` : ''}` : ''}>
       <rect x="${p.x}" y="${p.y - BH / 2}" width="${BW}" height="${BH}" rx="5" fill="${n.known ? '#efe2c4' : '#faf3e0'}" stroke="${isGoal || inPath ? '#b08428' : col}" stroke-width="${isGoal ? 3.5 : inPath ? 2.4 : n.open ? 2 : 1}" ${n.known || n.open || isGoal ? '' : 'stroke-dasharray="4 3"'}/>
       ${ink.inked ? (glyph ? roundel(p.x + 15, p.y, col, glyph, n.known) : `${roundel(p.x + 15, p.y, col, '', n.known)}<g transform="translate(${p.x + 8},${p.y - 7})">${resourceSVG(0, 14)}</g>`) : glyph ? `<text x="${p.x + 18}" y="${p.y + 5}" text-anchor="middle" font-size="14" fill="${col}">${glyph}</text>` : `<g transform="translate(${p.x + 11},${p.y - 7})">${resourceSVG(0, 14)}</g>`}
       <text x="${p.x + 32}" y="${p.y - 2}" font-size="13" fill="#2a1d12" font-family="Georgia,serif">${esc(label)}${isGoal ? ' ★' : ''}</text>

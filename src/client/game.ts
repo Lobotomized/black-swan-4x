@@ -21,6 +21,8 @@ import { inkedView } from './realmInks';
 import { freshMapEvents } from './battleDice';
 import { showBattleScene } from './parchment';
 import { clearPages, showPages, writePages } from './eventPages';
+import { clearPlates, freshPlates, showPlate } from './wonderArt';
+import { closeChronicle, recordChronicle } from './chronicle';
 import { faithNewlyReady, faithReady, faithReadyText } from './faithready';
 import { Minimap } from './minimap';
 import { leavePhoto, photoOn } from './photo';
@@ -51,7 +53,7 @@ export function startSession(s: Session) {
   clearFieldNotes(); clearTargetTip();
   goals.clear(); paths.clear(); found.clear(); foundName.clear(); workOrder.clear(); promoOrder.clear(); joinOrder.clear(); faithOrder.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; clearLaneChoices(); ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.shooting = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
   ui.view = null; unseenFound.clear(); forgetHeldCities();
-  clearPages();
+  clearPages(); clearPlates(); closeChronicle();
   closeScreen();
   s.subscribe(onSessionEvent);
 }
@@ -150,6 +152,11 @@ export function applyView(v: PlayerView) {
   // Event pages: a great moment (a first city, a war, a wonder ...) gets its page, kept for the victory screen
   const pages = writePages(v);
   if (pages.length && v.winner === null && v.players[v.me]?.alive) showPages(pages, v);
+  // Wonder illustrations: your finished wonder's engraving (with Event pages on, its page carries the engraving instead)
+  const plates = freshPlates(v).filter(w => !pages.some(p => p.kind === 'wonder' && p.about === w.name));
+  if (v.winner === null && v.players[v.me]?.alive) for (const w of plates) showPlate(w);
+  // Chronicle: the turn's news is written into the match's book
+  recordChronicle(v);
   if (v.winner !== null) showGameOver();
   else if (!v.players[v.me].alive) showDefeat();
 }

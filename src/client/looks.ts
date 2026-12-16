@@ -6,7 +6,7 @@ import { LAND_FILL, TERRAIN_FILL, seeded } from './ink';
 import { reducedMotion } from './motion';
 
 import { ensureMist, mistFills } from './mist';
-export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'menuPainting' | 'mist' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips' | 'typePalette' | 'panelMotion' | 'unitPortraits' | 'eventPages';
+export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'menuPainting' | 'mist' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips' | 'typePalette' | 'panelMotion' | 'unitPortraits' | 'eventPages' | 'wonderArt' | 'vignettes' | 'chronicle';
 interface LookChoice { id: string; label: string; now: string }
 interface LookDef { title: string; help: string; salt: number; choices: LookChoice[] }
 
@@ -155,6 +155,30 @@ export const LOOKS: Record<LookId, LookDef> = {
     choices: [
       { id: 'off', label: 'Off', now: 'Great moments are told in the turn\'s news only, as before.' },
       { id: 'on', label: 'On', now: 'Your first city, your first battle with each rival, every wonder raised, your first city taken and a realm\'s fall each get a short illuminated page with a painted miniature. Tap anywhere to close it; it never ends your turn. Every page is gathered into the victory screen at the end of the match.' },
+      { id: 'random', label: 'Random', now: 'Off or On, decided by the match seed.' },
+    ],
+  },
+  wonderArt: {
+    title: 'Wonder illustrations', help: 'A large engraved plate when your realm finishes a wonder, and a mark on the map for every city that holds one. Only the look changes.', salt: 0x3a0d,
+    choices: [
+      { id: 'off', label: 'Off', now: 'A finished wonder is told in the turn\'s news only, and the map shows no mark for it, as before.' },
+      { id: 'on', label: 'On', now: 'When your realm finishes a wonder, a large engraving of it fills the screen for a moment: the monument its name tells of (a tower, a colossus, a temple, a pyramid, gardens, a cathedral ...) in engraved ink, with your banner over it. Tap anywhere to close it; it never ends your turn. Every city that holds a wonder carries a small gilt obelisk on the map (with a number for more than one). With Event pages on, a wonder\'s page carries the engraving.' },
+      { id: 'random', label: 'Random', now: 'Off or On, decided by the match seed.' },
+    ],
+  },
+  vignettes: {
+    title: 'Knowledge vignettes', help: 'A small picture for every discovery in the knowledge and school trees. Only the look changes.', salt: 0x51e7,
+    choices: [
+      { id: 'off', label: 'Off', now: 'Discoveries are told in words only, as before.' },
+      { id: 'on', label: 'On', now: 'Every discovery has a small picture in an arched window, made from its name (a book, a plough, a ship, a flask ...), in its tree\'s style: a sepia woodcut for Knowledge, laurels for Culture, a starry night for Magic, gilt rays for Holy, a dusk with a crow for Death, leaves and a green wood for Nature, and a skill tree\'s own colour. It is shown on the discovery\'s card and, with a mouse, in the tree\'s tooltip.' },
+      { id: 'random', label: 'Random', now: 'Off or On, decided by the match seed.' },
+    ],
+  },
+  chronicle: {
+    title: 'Chronicle', help: 'An illuminated history of the match that you can read at any time. Only the look changes.', salt: 0xc4e0,
+    choices: [
+      { id: 'off', label: 'Off', now: 'No Chronicle button: each turn\'s news is in Since last turn only, as before.' },
+      { id: 'on', label: 'On', now: 'A Chronicle button (on a phone, in the Menu) opens a scroll with the whole match written out year by year: books of ten years, each opening with a painted initial, a red heading for every year and small marks in the margin for cities, battles, discoveries and wonders. With Knowledge vignettes, Wonder illustrations or Event pages on, their pictures stand in it too. It is kept in this browser for your last few matches.' },
       { id: 'random', label: 'Random', now: 'Off or On, decided by the match seed.' },
     ],
   },
