@@ -76,9 +76,9 @@ export interface SchoolBuilding {
   bonuses?: Omit<SchoolBonus, 'target' | 'name'>[];
 }
 export const SCHOOL_BUILDINGS: SchoolBuilding[] = [
-  { id: 'hdnSchoolNature', name: 'School of Nature', cost: 8, basic: true, power: { nature: 2 } },
-  { id: 'hdnSchoolDeath', name: 'School of Death', cost: 8, basic: true, power: { death: 2 } },
-  { id: 'hdnSchoolHoly', name: 'School of Holy', cost: 8, basic: true, power: { holy: 2 } },
+  { id: 'hdnSchoolNature', name: 'School of Nature', cost: 14, basic: true, power: { nature: 2 } },
+  { id: 'hdnSchoolDeath', name: 'School of Death', cost: 14, basic: true, power: { death: 2 } },
+  { id: 'hdnSchoolHoly', name: 'School of Holy', cost: 14, basic: true, power: { holy: 2 } },
   { id: 'hdnLivingWall', name: 'Living Wall', cost: 8, bonuses: [{ raise: 1, text: 'Each city with a Living Wall: +1 on every face of its defence die.' }] },
   { id: 'hdnMoonwell', name: 'Moonwell', cost: 6, power: { nature: 3 } },
   { id: 'hdnBoneFactory', name: 'Bone Factory', cost: 10, bonuses: [{ production: 2, text: 'Each city with a Bone Factory: +2 production.' }] },
