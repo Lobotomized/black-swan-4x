@@ -4,7 +4,7 @@
 import { seeded } from './ink';
 
 export type MapLookChoice = 'off' | 'on' | 'random';
-export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'mapLegend' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode' | 'unitWear' | 'livingBorders' | 'cityLights' | 'inkSplatter' | 'spellFx' | 'mapLight' | 'seasonalMap' | 'realmInks';
+export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'mapLegend' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode' | 'unitWear' | 'livingBorders' | 'cityLights' | 'inkSplatter' | 'spellFx' | 'mapLight' | 'seasonalMap' | 'realmInks' | 'livingWater' | 'bannerWave';
 
 export interface MapLookDef {
   id: MapLookId;
@@ -158,6 +158,24 @@ export const MAP_LOOKS: MapLookDef[] = [
     now: {
       off: 'Realms keep their usual colours and have no banners.',
       on: 'Each realm\'s colour becomes an ink (vermilion, indigo, verdigris, murex, orpiment or madder), and each realm gets a heraldic banner made from the match seed: a field in its ink, a gold or silver division, and a charge such as a star, a tower or a swan. The banner flies over its cities, on its units (when zoomed in far enough to see it) and beside its name on the diplomacy screen and panel. City-states keep their colours.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'livingWater', title: 'Living water', salt: 0x3a7e,
+    help: 'Light glinting on the sea and surf breaking on the shores. Only the look changes.',
+    now: {
+      off: 'The water is still, as before.',
+      on: 'Light glints and shimmers across the water you can see, each glint brightening and fading in turn, and white surf rolls in along every shore, swells, breaks into foam on the sand and drains away. Only where you see now. Fewer glints on a phone. With Animations off, or reduce motion set on your device, the glints and the surf are drawn still.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'bannerWave', title: 'Animated banners', salt: 0xba22,
+    help: 'Realm banners ripple gently in the wind over their cities (with Realm inks and banners on). Only the look changes.',
+    now: {
+      off: 'The banners over cities hang still, as before.',
+      on: 'With Realm inks and banners on, the banner over each city ripples gently in the wind, a wave running from the staff to the swallowtail, its folds catching the light, each city\'s in its own time. With Animations off, or reduce motion set on your device, they hang still. Nothing shows while Realm inks and banners is off.',
       random: 'Off or On, decided by the match seed.',
     },
   },
