@@ -2,7 +2,8 @@
 import { GRID_SHAPES, type GridShape } from '../core/grid';
 import { blockedBy } from '../core/mechanics';
 import { MAP_RESOURCE_IDS } from '../core/mech/mapResources';
-import { type Preset as ModePreset, PRESETS, presetMechanics, presetTree, presetTrees } from '../core/presets';
+import { type Preset as ModePreset, PRESETS, presetMechanics, presetStartBuilds, presetTree, presetTrees } from '../core/presets';
+import { START_BUILD_UNITS, cleanStartBuilds } from '../gen/startBuilds';
 import { TREE_BLUEPRINTS, blueprintOf } from '../core/trees';
 import { DEFAULT_MECHANICS, MECHANIC_IDS, type Mechanics, type SettingChoice, type ToggleChoice, isChoice, isToggle } from '../core/types';
 import { type CustomSet, checkCustomSet } from '../gen/custom';
@@ -45,6 +46,24 @@ export const toggles: Record<keyof Mechanics, ToggleChoice> = (() => {
   try { const saved = JSON.parse(localStorage.getItem(TOGGLE_KEY) ?? '{}'); for (const id of MECHANIC_IDS) if (isToggle(saved[id])) out[id] = saved[id]; } catch { /* keep defaults */ }
   return out;
 })();
+/** Units you can build from the start: the units ticked on the menu, or Random (kept while the page is open, like the toggles). */
+export const START_BUILDS_KEY = 'blackswan.startBuilds';
+export const startBuilds: { pick: string[] | 'random' } = (() => {
+  try { const saved = JSON.parse(localStorage.getItem(START_BUILDS_KEY) ?? '[]'); return { pick: saved === 'random' ? 'random' as const : cleanStartBuilds(saved) ?? [] }; } catch { return { pick: [] }; }
+})();
+const saveStartBuilds = () => localStorage.setItem(START_BUILDS_KEY, JSON.stringify(startBuilds.pick));
+/** The row under the Units you can build from the start switch: one chip for each unit of START_BUILD_UNITS, and Random. */
+export function startBuildsRow(): string {
+  const pick = startBuilds.pick;
+  const ticked = START_BUILD_UNITS.filter(u => pick !== 'random' && pick.includes(u.id));
+  const now = pick === 'random' ? `Random: one or more of ${START_BUILD_UNITS.map(u => u.name).join(', ')}, picked when the match starts.`
+    : ticked.length ? ticked.map(u => `${u.name}: ${u.blurb}`).join(' ') : 'None ticked: no unit is added. Tick the units any city may build from turn 1.';
+  return `<div class="setting">
+    <div class="setting-head"><span class="setting-title">Which units</span><span class="setting-help">Tick any number. Each one joins the match, and any city can build it from turn 1 without a discovery. To add a new unit to this list, add it to START_BUILD_UNITS (src/gen/startBuilds.ts).</span></div>
+    <div class="chips">${START_BUILD_UNITS.map(u => `<button class="chip-opt ${ticked.includes(u) ? 'on' : ''}" data-start-build="${esc(u.id)}" title="${esc(u.blurb)}">${esc(u.name)}<small>${u.attack[0]}-${u.attack[u.attack.length - 1]} / ${u.defense[0]}-${u.defense[u.defense.length - 1]}${u.carry ? `, carries ${u.carry}` : ''}</small></button>`).join('')}<button class="chip-opt ${pick === 'random' ? 'on' : ''}" data-start-build="random">Random</button></div>
+    <div class="setting-now">${esc(now)}</div>
+  </div>`;
+}
 /** Turn order is one choice of three (plus Random over all three); it sets the sequential and realtime toggles. */
 export const TURN_ORDERS = [
   { id: 'simultaneous', label: 'Simultaneous', seq: false, rt: false, now: 'Everyone plans at once; orders resolve together when all have ended their turn.' },
@@ -185,7 +204,7 @@ const MODE_FREE_SETTINGS: SettingKey[] = ['mapSize'];
 export function activePreset(): ModePreset | undefined {
   return PRESETS.find(p => {
     const m = presetMechanics(p);
-    return presetTree(p) === ui.prebuilt && sameChoice(presetTrees(p) as never, treeSetups() as never) && MECHANIC_IDS.every(id => m[id] === toggles[id] || TREE_SWITCHES.includes(id) || PLAYER_SWITCHES.includes(id)) && (Object.keys(SETTINGS) as SettingKey[]).every(k => MODE_FREE_SETTINGS.includes(k) || sameChoice(presetSetting(p, k), setup[k]));
+    return presetTree(p) === ui.prebuilt && sameChoice(presetTrees(p) as never, treeSetups() as never) && MECHANIC_IDS.every(id => m[id] === toggles[id] || TREE_SWITCHES.includes(id) || PLAYER_SWITCHES.includes(id)) && (toggles.startBuilds === false || sameChoice(presetStartBuilds(p) as never, startBuilds.pick as never)) && (Object.keys(SETTINGS) as SettingKey[]).every(k => MODE_FREE_SETTINGS.includes(k) || sameChoice(presetSetting(p, k), setup[k]));
   });
 }
 export function applyPreset(p: ModePreset) {
@@ -194,6 +213,7 @@ export function applyPreset(p: ModePreset) {
   for (const k of Object.keys(SETTINGS) as SettingKey[]) setup[k] = presetSetting(p, k);
   setPrebuilt(presetTree(p));
   setTrees(presetTrees(p));
+  startBuilds.pick = presetStartBuilds(p); saveStartBuilds();
   if (p.shape) ui.shape = p.shape;
   else if (p.shapes) ui.shape = 'random';
   ui.shapePool = p.shapes ? [...p.shapes] : [...GRID_SHAPES];
@@ -385,7 +405,7 @@ export function showMenu() {
     <section class="menu-sec"><h2>Screens and effects</h2>${LOOK_IDS.map(lookRow).join('')}</section>
     ${skillTreesSection()}
     <section class="menu-sec"><h2>Cities</h2><div class="${toggles.civBuildings === true || toggles.civ6Buildings === true ? 'disabled-setting' : ''}">${settingRow('buildingSlots')}</div>${toggleRow('population')}${toggleRow('civGrowth')}${toggleRow('civFood')}${toggleRow('borderGrowth')}${toggleRow('production')}${toggleRow('works')}${toggleRow('workers')}${toggleRow('builderCharges')}${toggleRow('neighbourhood')}${toggleRow('districts')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civ6Governments')}${toggleRow('civics')}${toggleRow('characters')}${toggleRow('gold')}${toggleRow('civUpkeep')}${toggles.civUpkeep !== false ? dependent('civUpkeep', settingRow('freeUnits')) : ''}${toggleRow('civDeficit')}${toggleRow('housing')}${toggleRow('amenities')}${toggleRow('loyalty')}${toggleRow('governors')}${toggleRow('ages')}${toggleRow('happiness')}${toggleRow('tradeRoutes')}${toggleRow('traderRoads')}${toggleRow('greatPeople')}${toggleRow('religion')}${toggleRow('theology')}</section>
-    <section class="menu-sec"><h2>Expansion</h2>${toggleRow('cityNames')}${toggleRow('settlerStart')}${toggleRow('startUnits')}${toggles.startUnits !== false ? settingRow('startUnits') : ''}${toggleRow('basicUnits')}${toggles.basicUnits !== false ? settingRow('basicUnits') : ''}${toggleRow('wideCost')}${toggles.wideCost !== false ? settingRow('wideCost') : ''}${toggleRow('cityCap')}${toggles.cityCap !== false ? settingRow('cityCap') : ''}${toggleRow('settlerCost')}${toggles.settlerCost !== false ? settingRow('settlerGrowth') : ''}</section>
+    <section class="menu-sec"><h2>Expansion</h2>${toggleRow('cityNames')}${toggleRow('settlerStart')}${toggleRow('startUnits')}${toggles.startUnits !== false ? settingRow('startUnits') : ''}${toggleRow('basicUnits')}${toggles.basicUnits !== false ? settingRow('basicUnits') : ''}${toggleRow('startBuilds')}${toggles.startBuilds !== false ? startBuildsRow() : ''}${toggleRow('wideCost')}${toggles.wideCost !== false ? settingRow('wideCost') : ''}${toggleRow('cityCap')}${toggles.cityCap !== false ? settingRow('cityCap') : ''}${toggleRow('settlerCost')}${toggles.settlerCost !== false ? settingRow('settlerGrowth') : ''}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('civTerrain')}${toggleRow('civPace')}${toggleRow('civBuildings')}${toggleRow('civWorks')}${toggleRow('civWonders')}${toggleRow('civ6Buildings')}${toggleRow('civ6Wonders')}${toggleRow('tileWonders')}${toggleRow('strategic')}${toggles.strategic !== false ? settingRow('strategic') : ''}${toggleRow('cityStates')}${toggleRow('envoys')}${toggles.cityStates !== false ? settingRow('cityStates') : ''}${toggleRow('ruins')}${toggleRow('naturalWonders')}${MAP_RESOURCE_IDS.map(id => `${toggleRow(id)}${toggles[id] !== false ? dependent(id, settingRow(id)) : ''}`).join('')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}${toggleRow('disasters')}${toggles.disasters !== false ? dependent('disasters', settingRow('disasters')) : ''}${toggleRow('climate')}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}${settingRow('foodPerCity')}${settingRow('foodPerDeposit')}</div></section>
     <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('instantMoves')}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}${toggleRow('health')}${toggleRow('civCombat')}${toggleRow('civUnits')}${toggleRow('civ6Units')}${toggleRow('civ6Combat')}${toggleRow('ranged')}${toggleRow('shootAfterMove')}${toggleRow('onePower')}${toggleRow('diceClassBonus')}${toggleRow('terrainDefense')}${toggleRow('flanking')}${toggleRow('fortifying')}${toggleRow('promotions')}${toggleRow('generals')}${toggleRow('corps')}${toggleRow('support')}${toggleRow('civilians')}${toggleRow('siegeEngines')}${toggleRow('razeCities')}</section>
@@ -453,6 +473,11 @@ export function showMenu() {
   overlay.querySelectorAll<HTMLButtonElement>('[data-turn-order]').forEach(b => {
     b.onclick = () => { const o = TURN_ORDERS.find(x => x.id === b.dataset.turnOrder)!; toggles.sequential = o.seq; toggles.realtime = o.rt; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
   });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-start-build]').forEach(b => { b.onclick = () => {
+    const id = b.dataset.startBuild!, cur = startBuilds.pick === 'random' ? [] : startBuilds.pick;
+    startBuilds.pick = id === 'random' ? 'random' : cur.includes(id) ? cur.filter(x => x !== id) : START_BUILD_UNITS.map(u => u.id).filter(x => x === id || cur.includes(x));
+    saveStartBuilds(); showMenu();
+  }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-preset-mode]').forEach(b => { b.onclick = () => { applyPreset(PRESETS.find(p => p.id === b.dataset.presetMode)!); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach(b => {
     b.onclick = () => { const v = b.dataset.v; toggles[b.dataset.toggle as keyof Mechanics] = v === 'random' ? 'random' : v === 'true'; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
@@ -467,7 +492,7 @@ export function showMenu() {
   document.getElementById('m-add')?.addEventListener('click', () => { ui.seats.push({ name: PLAYER_NAMES[ui.seats.length], isAI: true }); showMenu(); });
   document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
-  const choices = () => ({ prebuilt: ui.prebuilt, trees: structuredClone(treeSetups()), tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mapSize: setup.mapSize, draftCards: setup.draftCards, expansion: { disasters: setup.disasters, stone: setup.stone, altarNature: setup.altarNature, altarDeath: setup.altarDeath, altarHoly: setup.altarHoly, freeUnits: setup.freeUnits, cityStates: setup.cityStates, strategic: setup.strategic, wideCost: setup.wideCost, basicUnits: setup.basicUnits, cityCap: setup.cityCap, settlerGrowth: setup.settlerGrowth, startUnits: setup.startUnits }, rules: { foodPerCity: setup.foodPerCity, foodPerDeposit: setup.foodPerDeposit, buildingSlots: setup.buildingSlots }, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile, sciencePct: setup.sciencePct, cultureBranches: setup.cultureBranches, diploTurns: setup.diploTurns } });
+  const choices = () => ({ prebuilt: ui.prebuilt, trees: structuredClone(treeSetups()), startBuilds: startBuilds.pick === 'random' ? 'random' as const : [...startBuilds.pick], tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mapSize: setup.mapSize, draftCards: setup.draftCards, expansion: { disasters: setup.disasters, stone: setup.stone, altarNature: setup.altarNature, altarDeath: setup.altarDeath, altarHoly: setup.altarHoly, freeUnits: setup.freeUnits, cityStates: setup.cityStates, strategic: setup.strategic, wideCost: setup.wideCost, basicUnits: setup.basicUnits, cityCap: setup.cityCap, settlerGrowth: setup.settlerGrowth, startUnits: setup.startUnits }, rules: { foodPerCity: setup.foodPerCity, foodPerDeposit: setup.foodPerDeposit, buildingSlots: setup.buildingSlots }, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile, sciencePct: setup.sciencePct, cultureBranches: setup.cultureBranches, diploTurns: setup.diploTurns } });
   /** the chosen custom set, unless it has broken references (then the match is not started) */
   const customOk = (seed: number): { custom?: CustomSet } | null => {
     const custom = customFor(seed);
