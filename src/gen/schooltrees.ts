@@ -37,12 +37,8 @@ export interface SchoolUnit {
   flying?: boolean;
   /** Unit vision: how many tiles around it the unit sees (absent: the standard sight radius) */
   vision?: number;
-  /** 'water': it moves only on the water, like a ship (absent: land) */
-  domain?: 'water';
   /** the Turn to island skill: it turns into an island with a city of yours on it, where it stands on the water */
   island?: boolean;
-  /** the start-menu option it needs (off: neither it nor the discovery that unlocks it is in the match) */
-  mechanic?: 'seaTurtle';
   id: string; name: string; attack: number[]; defense: number[]; mv: number; cost: number; food: number;
   /** shoots this far, rolling the `shot` die (with Ranged attacks) */
   range?: number; shot?: number[];
@@ -64,7 +60,7 @@ export const SCHOOL_UNITS: SchoolUnit[] = [
   { id: 'hdnFaeries', name: 'Faeries', flying: true, attack: [0, 2,  4], defense: [0, 2], mv: 5, cost: 6, food: 1 },
   { id: 'hdnBoar', name: 'Wild Boar',  attack: [3,4,5,6], defense: [3,4,5,6], mv: 3, cost: 6, food: 3, homeGround: { terrain: 'forest', faces: 1 } },
   { id: 'hdnEnt', name: 'Ent', attack: [6, 8, 10], defense: [8, 10], mv: 1, cost: 18, food: 3 },
-  { id: 'hdnSeaTurtle', name: 'Giant Sea Turtle', domain: 'water', island: true, mechanic: 'seaTurtle', attack: [], defense: [6, 8, 10], mv: 3, cost: 20, food: 3, vision: 2 },
+  { id: 'hdnSeaTurtle', name: 'Giant Sea Turtle', domain: 'water', island: true, attack: [], defense: [6, 8, 10], mv: 3, cost: 20, food: 3, vision: 2 },
   { id: 'hdnElf', name: 'Elf', attack: [2, 3, 4], defense: [2, 3, 4], mv: 3, cost: 12, food: 1, range: 3, vision:5, shot: [3, 4, 5, 6] },
   // Death
   { id: 'hdnSkeleton', name: 'Skeleton', attack: [1, 2, 3, 4,5], defense: [1, 2, 3, 4, 5], mv: 2, cost: 4, food: 0, vision:1 },
@@ -74,10 +70,14 @@ export const SCHOOL_UNITS: SchoolUnit[] = [
   { id: 'hdnReaper', name: 'Reaper', flying: true, attack: [6, 6, 6, 6, 6, 6, 999999999], defense: [2, 3, 4], mv: 3, cost: 30, food: 0 },
   { id: 'hdnGolem', name: 'Golem', attack: [5,6,7], defense: [5,6,7], mv: 1, cost: 12, food: 0, vision:1 },
   { id: 'hdnNecromancer', name: 'Necromancer', attack: [4,5,6,7,8], defense: [4,5,6,7,8], mv: 2, cost: 24, food: 2 },
+  { id: 'hdnGhostShip', name: 'Ghost Ship', domain: 'water',  attack: [4,5,6,7], defense: [4,5,6,7], mv: 3, cost: 12, food: 0 },
+
   
   // Holy
   { id: 'hdnCrusader', name: 'Crusader', attack: [2, 3, 4, 5], defense: [2, 3, 4, 5], mv: 2, cost: 8, food: 1 },
   { id: 'hdnPriest', name: 'Priest', attack: [1, 2, 3], defense: [1, 2, 3], mv: 4, cost: 16, food: 1, power: { tree: 'holy', amount: 1 }, rollAura: 1 },
+  { id: 'hdnFrigate', name: 'Frigate', domain: 'water', attack: [2, 3, 4, 5], defense: [2, 3, 4, 5], mv: 4, cost: 12, food: 1,range: 3, shot: [2, 3, 4, 5] },
+
   { id: 'hdnAngel', name: 'Angel', flying: true, attack: [6,8, 10, 12], defense: [4, 5, 6], mv: 5, cost: 25, food: 3, vision:5 },
 
   // Buildable from the start (basic)
@@ -133,8 +133,6 @@ export interface SchoolSkill {
   from?: string[];
   repeatableUnit?: KnowledgeDef['repeatableUnit'];
   unit?: string; building?: string;
-  /** the start-menu option it needs (off: it is not in the match) */
-  mechanic?: 'seaTurtle';
   /** this many more building slots in every city of the realm that learns it */
   slots?: number;
   bonuses?: SchoolBonus[];
@@ -151,7 +149,7 @@ export const SCHOOL_SKILLS: SchoolSkill[] = [
   { id: 'hdnNatureIsAbundant', name: 'Nature Is Abundant', tree: 'nature', level: 3, row: 2, cost: 30, from: ['hdnMoonwellK'],bonuses: [{ target: 'perCity', food: 1, text: 'Each city: +1 Food.' }], text: '+1 Food from every city.'   },  
   { id: 'hdnDrinkLight', name: 'Drink Light', tree: 'nature', level: 4, row: 2, cost: 45, from: ['hdnNatureIsAbundant'],bonuses: [{ target: 'building', name: 'Moonwell', food: 3, text: 'Each city with moonwell: +3 Food.' }], text: '+3 Food from every city with moonwell.'   },  
   { id: 'hdnEntK', name: 'Ent', tree: 'nature', level: 3, row: 1, cost: 60, from: ['hdnMoonwellK', 'hdnWeeds'], unit: 'hdnEnt', text: 'Lets your cities train the Ent.' },
-  { id: 'hdnSeaTurtleK', name: 'Giant Sea Turtle', tree: 'nature', level: 3, row: 0, cost: 60, from: ['hdnWeeds'], unit: 'hdnSeaTurtle', mechanic: 'seaTurtle', text: 'Lets your coastal cities train the Giant Sea Turtle: it moves only on the water and has no Attack die, so it never attacks.' },
+  { id: 'hdnSeaTurtleK', name: 'Giant Sea Turtle', tree: 'nature', level: 3, row: 0, cost: 60, from: ['hdnWeeds'], unit: 'hdnSeaTurtle', text: 'Lets your coastal cities train the Giant Sea Turtle: it moves only on the water and has no Attack die, so it never attacks.' },
   { id: 'hdnElfK', name: 'Elf', tree: 'nature', level: 2, row: 3, cost: 45, from: ['hdnFaeriesK'], unit: 'hdnElf', text: 'Lets your cities train the Elf, which shoots 3 tiles.' },
   
   // Death
@@ -166,7 +164,10 @@ export const SCHOOL_SKILLS: SchoolSkill[] = [
   { id: 'hdnReaperK', name: 'Reaper', tree: 'death', level: 3, row: 0, cost: 90, from: ['hdnBoneFactoryK'], unit: 'hdnReaper', text: 'Lets your cities train the Reaper.' },
   { id: 'hdnBoneFortressK', name: 'Bone Fortress', tree: 'death', level: 3, row: 1,from: ['hdnBoneFactoryK'], cost: 30, building: 'hdnBoneFortress', text: 'Lets your cities build the Bone Fortress: +2 on every face of the city\'s defence die.' },
   
+  { id: 'hdnGhostShipK', name: 'Ghost Ship', tree: 'death', level: 2, row: 4, cost: 20, from: ['hdnNecromancy'], unit: 'hdnGhostShip', text: 'Lets your cities train Ghost Ships.' },
+
   // Holy
+  { id: 'hdnFrigateK', name: 'Frigate', tree: 'holy', level: 1, row: 3, cost: 24, unit: 'hdnFrigate', text: 'Lets your cities train Frigates.' },
   { id: 'hdnCrusaderK', name: 'Crusader', tree: 'holy', level: 1, row: 0, cost: 18, unit: 'hdnCrusader', text: 'Lets your cities train Crusaders.' },
   { id: 'hdnFarmK', name: 'Farm', tree: 'holy', level: 1, row: 2, cost: 12, building: 'hdnFarm', text: 'Lets your cities build the Farm: +2 Food.' },
   { id: 'hdnKnighthood', name: 'Knighthood', tree: 'holy', level: 2, row: 0, cost: 18, from: ['hdnCrusaderK'], bonuses: [{ target: 'unit', name: 'Crusader', removeLowest: true, text: 'Crusaders: the 2 face goes from their Attack and Defense dice.' }], text: 'Crusaders lose the 2 face from both dice.' },
@@ -240,11 +241,8 @@ export function applySchoolTrees(c0: Content): Content {
     id: `hdnPow_${tree}${amount}_${target}`, name: TREE_NAME[tree], trigger: 'passive', target, action: { kind: 'treePower', tree, name: TREE_NAME[tree], amount },
     cost: Math.round(1.4 * amount * 10) / 10, text: `+${amount} ${TREE_NAME[tree]} each turn.`,
   });
-  // a unit or discovery that needs a start-menu option is left out with it off
-  const inPlay = (x: { mechanic?: 'seaTurtle' }) => !x.mechanic || !!c0.mechanics?.[x.mechanic];
   const levelOf = (kind: 'unit' | 'building', id: string) => SCHOOL_SKILLS.find(s => s[kind] === id || (kind === 'unit' && s.repeatableUnit === id))?.level ?? 1;
   SCHOOL_UNITS.forEach((s, i) => {
-    if (!inPlay(s)) return;
     const effects: string[] = [];
     if (ranged && s.range) effects.push(fx({ id: `hdnRange${s.range}`, name: 'Ranged', trigger: 'passive', target: 'self', action: { kind: 'ranged', range: s.range }, cost: 3, text: `It shoots at foes up to ${s.range} tiles away instead of moving, rolling its Ranged die; the target cannot strike back.` }));
     if (s.power) effects.push(powerFx(s.power.tree, s.power.amount, 'owner'));
@@ -282,8 +280,7 @@ export function applySchoolTrees(c0: Content): Content {
     c.buildings[s.id] = def;
   });
   for (const s of SCHOOL_SKILLS) {
-    if (!inPlay(s)) continue;
-    const after = SCHOOL_SKILLS.filter(x => x.from?.includes(s.id) && inPlay(x)).map(x => x.id);
+    const after = SCHOOL_SKILLS.filter(x => x.from?.includes(s.id)).map(x => x.id);
     const bonuses = (s.bonuses ?? []).map(bonusOf).filter((b): b is KnowledgeBonus => !!b);
     const kind: KnowledgeDef['kind'] = s.unit ? 'unit' : s.building ? 'building' : 'bonus';
     const effects = s.slots ? [fx({ id: `hdnSlots${s.slots}`, name: s.name, trigger: 'passive', target: 'owner', action: { kind: 'buildingSlots', amount: s.slots }, cost: 2.5 * s.slots, text: `+${s.slots} building ${s.slots === 1 ? 'slot' : 'slots'} in every city of yours.` })] : [];

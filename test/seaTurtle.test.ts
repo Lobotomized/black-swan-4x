@@ -1,19 +1,18 @@
-// The Giant Sea Turtle (option seaTurtle, with Holy, Death and Nature): a tier 3 Nature unit after Weeds Everywhere
+// The Giant Sea Turtle: a tier 3 Nature unit after Weeds Everywhere
 // that moves only on the water, has no Attack die (it never attacks), and whose Turn to island skill (the `island`
 // verb of the effect grammar) makes it an island with a city of its realm on it, as a settler founds a city.
 import { describe, expect, it } from 'vitest';
-import { createGame, resolveSetup } from '../src/gen/game';
+import { createGame } from '../src/gen/game';
 import { describeEffect, namerOf, validateEffect } from '../src/gen/effects';
 import { canIsland, cityAt, foundProblem, gridOf, moveNow, resolveTurn, spawnUnit, unitAt } from '../src/core/engine';
 import { decideOrders } from '../src/ai/ai';
 import { viewFor } from '../src/core/view';
-import { PRESETS, presetMechanics, presetStartBuilds, presetTree } from '../src/core/presets';
+import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import type { GameState, Mechanics } from '../src/core/types';
 
 const two = [{ isAI: false }, { isAI: true }];
 const schools = PRESETS.find(p => p.id === 'schools')!;
-const schoolsGame = (seed: number, extra: Partial<Mechanics> = {}) => createGame({ seed, players: two, prebuilt: presetTree(schools), startBuilds: presetStartBuilds(schools), mechanics: { ...(presetMechanics(schools) as unknown as Partial<Mechanics>), settlerStart: false, ...extra }, mapSize: 0.6 });
-const turn = (s: GameState) => resolveTurn(s, [{ player: 0, units: [], cities: [], ponder: decideOrders(s, 0).ponder }, ...s.players.slice(1).filter(p => p.alive).map(p => decideOrders(s, p.id))]);
+const schoolsGame = (seed: number, extra: Partial<Mechanics> = {}) => createGame({ seed, players: two, prebuilt: presetTree(schools), mechanics: { ...presetMechanics(schools), settlerStart: false, ...extra }, mapSize: 0.6 });
 
 /** A Turtle of player 0 on open water at least 3 tiles from every city, with water around it. */
 function setUp(make: (seed: number) => GameState) {
@@ -96,23 +95,15 @@ describe('the Giant Sea Turtle', () => {
     expect(s.events.filter(e => e.kind === 'combat' && e.turn === s.turn - 1 && (e.data as { a?: number })?.a === turtle.id)).toEqual([]);
   });
 
-  it('off leaves no trace: no Turtle, no discovery, no island verb', () => {
-    const off = schoolsGame(3, { seaTurtle: false });
-    expect(off.content.units.hdnSeaTurtle).toBeUndefined();
-    expect(off.content.knowledge.hdnSeaTurtleK).toBeUndefined();
-    expect(off.content.knowledge.hdnWeeds.related).not.toContain('hdnSeaTurtleK');
-    expect(Object.values(off.content.effects).some(e => e.action.kind === 'island')).toBe(false);
-    expect(off.events[0].text).not.toContain('Sea Turtle');
-    for (let i = 0; i < 4; i++) turn(off);
-    expect(Object.values(off.units).some(u => u.type === 'hdnSeaTurtle')).toBe(false);
+  it('comes with the Schools tree even without the Schools preset', () => {
+    const { content } = createGame({ seed: 3, players: two, prebuilt: 'schools', mechanics: { openTree: true, science: true } });
+    expect(content.knowledge.hdnSeaTurtleK.unlocks.unit).toBe(content.units.hdnSeaTurtle.id);
+    expect(content.knowledge.hdnWeeds.related).toContain('hdnSeaTurtleK');
   });
 
-  it('is on in the Holy, Death and Nature mode, needs it, and Random rolls it', () => {
-    expect(presetMechanics(schools).seaTurtle).toBe(true);
-    expect(schoolsGame(3).events[0].text).toContain('Giant Sea Turtle');
-    // without Holy, Death and Nature the option is switched off
-    expect(resolveSetup({ seed: 5, mechanics: { seaTurtle: true } }).mechanics.seaTurtle).toBe(false);
-    const rolls = new Set(Array.from({ length: 12 }, (_, i) => resolveSetup({ seed: i + 1, prebuilt: 'schools', mechanics: { science: true, openTree: true, seaTurtle: 'random' } }).mechanics.seaTurtle));
-    expect(rolls).toEqual(new Set([true, false]));
+  it('is not added to other trees', () => {
+    const { content } = createGame({ seed: 3, players: two, prebuilt: 'generated' });
+    expect(content.units.hdnSeaTurtle).toBeUndefined();
+    expect(content.knowledge.hdnSeaTurtleK).toBeUndefined();
   });
 });
