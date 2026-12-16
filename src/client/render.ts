@@ -48,7 +48,11 @@ import { drawSplatter, splatterSites, type SplatterSites } from './inkSplatter';
 import { drawFx, type Fx, fxDone, type FxHook, MAX_FX, resolveFx, unitFx } from './spellFx';
 import type { FxRecipe } from '../core/types';
 import { drawWonderMarks } from './wonderArt';
+import { ageStage, bridgeTiles, drawRivers, drawWashes, newWashes, paintAging, type River, riversFor, type Wash } from './chartLooks';
+import { WORN_AT } from './surface';
 
+/** Watercolour fog: the pigment that pools along the wet edge of each kind of land. */
+const WASH_RIM: Record<string, string> = { water: '#5b7f9a', plains: '#a8904f', forest: '#5f7d42', hills: '#9a7444', mountains: '#7d6e5a', desert: '#c39a50' };
 /** Software (CPU) canvases for the map and its cached layers; see the constructor. */
 const CANVAS_OPTS: CanvasRenderingContext2DSettings = { willReadFrequently: true };
 
@@ -148,6 +152,12 @@ export class MapRenderer {
   /** Worn roads and battle scars: what this browser has watched happen in this match, for this seat. */
   private memory: { key: string; mem: SurfaceMemory } | null = null;
   private schoolCache?: { key: string; marks: SchoolMark[] };
+  /** Inked rivers: the match's rivers (from the seed and the grid only) */
+  private riverCache?: { key: string; rivers: River[] };
+  /** Watercolour fog: tiles still washing in */
+  private washes: Wash[] = [];
+  /** Aging map: the marks of age so far, painted once each 5 turns */
+  private ageCache?: { key: string; canvas: HTMLCanvasElement; pad: number; scale: number };
   private weatherCache?: { key: string; fronts: WeatherFront[] };
   /** Day and season tint: the multiply colour drawn now, and the one it eases toward after a new turn. */
   private tint: { from: [number, number, number]; to: [number, number, number]; start: number } | null = null;
@@ -196,7 +206,7 @@ export class MapRenderer {
     if (freshSession || prev?.me !== v.me) {
       this.dice = []; this.floats = []; this.ghosts = []; this.anims.clear();
       this.walks.clear(); this.lunges.clear(); this.shakes.clear(); this.shotsFlying = []; this.impacts = []; this.puffs = []; this.claims = [];
-      this.ripples = []; this.fx = []; this.wakes = [];
+      this.ripples = []; this.fx = []; this.washes = []; this.wakes = [];
     }
     if (!this.grid || this.grid.shape !== v.grid.shape || this.grid.width !== v.grid.width || this.grid.height !== v.grid.height || this.grid.planes !== (v.grid.planes ?? 1)) {
       this.grid = new Grid(v.grid);
@@ -287,6 +297,11 @@ export class MapRenderer {
     this.rememberWear(v, prev, freshSession);
     this.seatEvents.set(v.me, v.events);
     this.rememberSurface(v, prev, animate, freshSession);
+    // Watercolour fog: land this view explores washes in, spreading out from the land known before
+    if (this.looks('fogWash', v) && animate && prev && !freshSession && !this.stillMotion?.matches) {
+      this.washes = this.washes.filter(w => now - w.start < w.dur);
+      this.washes.push(...newWashes(this.grid, prev, v, now));
+    }
     this.view = v;
     this.pendingView = null;
   }
@@ -785,6 +800,11 @@ export class MapRenderer {
     }
     // map surface looks on the ground: school marks, worn roads and battle scars, then the light of the turn
     this.drawSurface(now, px, unitScale);
+    // Watercolour fog: newly explored land, still under the paper, bleeding in
+    if (this.washes.length) {
+      this.washes = this.washes.filter(w => now - w.start < w.dur);
+      drawWashes(ctx, g, v, this.washes, now, px, this.viewRect(), i => WASH_RIM[v.terrain[i] ?? 'plains'] ?? WASH_RIM.plains, mistOn());
+    }
     // Map frame: the border, sea serpents, the compass rose and the cartouche, under the cities and units
     if (mapLookOn('mapFrame', v.seed)) {
       const key = v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.cities.map(c => c.tile).join(',');
@@ -1369,6 +1389,15 @@ export class MapRenderer {
   /** Map surface looks on the ground (under cities and units): school marks, worn roads, battle scars, and the turn's light. */
   private drawSurface(now: number, px: number, unitScale: number) {
     const v = this.view!, g = this.grid!, ctx = this.ctx, rect = this.viewRect();
+    const mem0 = this.memory?.key === `blackswan.surfaceMemory.${v.seed}.${v.me}` ? this.memory.mem : null;
+    if (this.looks('rivers', v)) {
+      const key = `${v.seed}|${g.shape}|${g.width}|${g.height}|${g.planes}`;
+      if (this.riverCache?.key !== key) this.riverCache = { key, rivers: riversFor(g, v.seed, (i, k) => this.edgeNeighbor(i, k)) };
+      const worn = new Set<number>();
+      if (mem0 && this.looks('roads', v)) for (const [way, n] of Object.entries(mem0.wear)) if (n >= WORN_AT) for (const t of way.split('-')) worn.add(Number(t));
+      const edgeOf = (i: number, k: number) => this.edgeNeighbor(i, k), sides = (i: number) => g.polygon(i).length;
+      drawRivers(ctx, g, v, this.riverCache.rivers, edgeOf, bridgeTiles(v, this.riverCache.rivers, edgeOf, sides, worn), px, unitScale, rect, mistOn());
+    }
     if (this.looks('schoolMarks', v)) {
       const key = v.owner.join(',') + '|' + v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + '|' + v.cities.map(c => `${c.id}:${c.buildings.join('.')}`).join(',');
       if (this.schoolCache?.key !== key) this.schoolCache = { key, marks: schoolMarks(g, v, (i, k) => this.edgeNeighbor(i, k)) };
@@ -1377,6 +1406,7 @@ export class MapRenderer {
     const mem = this.memory?.key === `blackswan.surfaceMemory.${v.seed}.${v.me}` ? this.memory.mem : null;
     if (mem && this.looks('roads', v)) drawWornRoads(ctx, g, v, mem.wear, px, unitScale, rect, mapLook(this.mapStyle, v.seed) === 'inked');
     if (mem && this.looks('scars', v)) drawScars(ctx, g, v, mem.scars, px, unitScale, rect);
+    if (this.looks('aging', v)) this.drawAging();
     if (this.looks('dayTint', v)) {
       // the turn's light: one "multiply" wash over the whole map, easing from the last turn's light over a second
       const light = dayLight(v.turn, v.season?.name);
@@ -1392,6 +1422,23 @@ export class MapRenderer {
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       ctx.restore();
     }
+  }
+  /** Aging map: the marks of age for this turn, on a layer a little bigger than the map (repainted every 5 turns). */
+  private drawAging() {
+    const v = this.view!, g = this.grid!, b = g.bounds();
+    const scale = this.LAYER_SCALE / 2, padW = g.tileScale() * 2;
+    const key = `${v.seed}|${ageStage(v.turn)}|${b.w}|${b.h}|${mistOn() ? 1 : 0}`;
+    if (this.ageCache?.key !== key) {
+      const c = this.ageCache?.canvas ?? document.createElement('canvas');
+      const pad = Math.round(padW * scale);
+      c.width = Math.ceil((b.w + 0.5) * scale) + pad * 2; c.height = Math.ceil((b.h + 0.5) * scale) + pad * 2;
+      const actx = c.getContext('2d')!;
+      actx.clearRect(0, 0, c.width, c.height);
+      paintAging(actx, c.width, c.height, pad, scale, g.tileScale(), v.seed, v.turn, mistOn());
+      this.ageCache = { key, canvas: c, pad, scale };
+    }
+    const a = this.ageCache;
+    this.ctx.drawImage(a.canvas, -a.pad / a.scale, -a.pad / a.scale, a.canvas.width / a.scale, a.canvas.height / a.scale);
   }
   private tintNow(now: number): [number, number, number] {
     const t = this.tint!, k = this.stillMotion?.matches ? 1 : Math.min(1, (now - t.start) / 1200);
