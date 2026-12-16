@@ -155,6 +155,7 @@ function targetInfo(tile: number) {
     : u && v.ap && !acting().includes(u.id) && acting().length >= v.ap.total ? 'No action points left this turn.'
     : foe && u?.breach !== undefined && !city ? 'Siege engines can only attack cities or their garrisons.'
     : (foe || city) && u?.support ? 'Support units cannot attack.'
+    : (foe || city) && u && !u.attack.length ? `The ${v.unitTypes[u.type]?.name ?? 'unit'} has no Attack die: it never attacks.`
     : shot && !actor.targets?.includes(tile) ? (!foe && !city ? 'No enemy target here.' : ui.grid && ui.grid.distance(actor.tile, tile) > (actor.range ?? 0) ? `Out of range: this shot reaches ${actor.range} tiles.` : 'No shot available at this target this turn.')
     : '';
   return { reason, preview: foe || city ? attackPreview(v, actor, tile, shot) : '', key: `${s.kind}:${actor.id}:${shot}:${tile}` };

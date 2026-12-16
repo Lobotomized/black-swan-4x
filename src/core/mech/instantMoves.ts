@@ -1,6 +1,6 @@
 // A mechanic: instantMoves. Split from engine.ts; engine.ts re-exports everything.
 import { mechanicOn, unitAt } from '../base/helpers';
-import { canFoundAt, validPath } from '../base/orders';
+import { validPath } from '../base/orders';
 import { visibleTiles } from '../base/sight';
 import { act, settle } from '../base/turn';
 import { cityAt, moveAllowance } from '../base/world';
@@ -8,7 +8,6 @@ import { rangedShot } from '../base/combat';
 import { actionPointsOn, affordableOrders } from '../mech/actionPoints';
 import { buyTile, goldOn } from '../mech/gold';
 import { acted } from '../mech/battleMods';
-import { standsFree } from '../mech/civilians';
 import { stepCost } from '../mech/civRoads';
 import { cityOnly } from '../mech/siege';
 import { mayShootNow } from '../mech/shootAfterMove';
@@ -17,6 +16,7 @@ import { promoteUnit, promotionsOn } from '../mech/promotions';
 import { activePlayer } from '../mech/sequential';
 import { raiseUndead } from './schoolTrees';
 import { withUnloads } from '../base/unload';
+import { foundProblem, foundsCity } from '../base/island';
 import type { City, GameState, Orders, Unit } from '../types';
 
 // ---------------------------------------------------------------- moves at once (optional, turn by turn only)
@@ -59,7 +59,7 @@ export function moveNow(state: GameState, o: Orders): boolean {
   let founded = false;
   for (const uo of o.units ?? []) {
     const u = state.units[uo.unit];
-    if (!uo.found || !u || u.owner !== pid || !state.content.units[u.type].canFound || !standsFree(state, u) || movesLeftNow(state, u) <= 1e-9 || !canFoundAt(state, u.tile)) continue;
+    if (!uo.found || !u || u.owner !== pid || !foundsCity(state, u.type) || movesLeftNow(state, u) <= 1e-9 || foundProblem(state, u) !== null) continue;
     if (actionPointsOn(state) && !affordableOrders(state, pid, [{ unit: u.id, found: true }]).has(u.id)) continue;
     const step = state.step;
     state.step = (step ?? 0) + 1;
