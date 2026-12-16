@@ -1187,3 +1187,8 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .ep-card-title { font-weight: bold; }
 .ep-card-turn { color: #6b4a2b; font-style: italic; font-size: 11px; }
 @media (max-width: 760px) { .ep-cards { grid-template-columns: repeat(2, 1fr); } }
+
+
+/* Realm inks and banners: a realm's banner beside its name */
+.realm-banner { vertical-align: middle; margin-right: 6px; flex: none; }
+.realm-arms { display: flex; align-items: center; gap: 2px; }

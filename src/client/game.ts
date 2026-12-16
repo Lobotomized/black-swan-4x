@@ -16,6 +16,8 @@ import { overlay, renderer, topbar, ui } from './state';
 import { hideToast, toast } from './toast';
 import { incomeGuide } from './treeIncome';
 import { applyLooks, lookOf, lookOn, showFlourish, showTurnSweep } from './looks';
+import { mapLookOn } from './mapLooks';
+import { inkedView } from './realmInks';
 import { freshMapEvents } from './battleDice';
 import { showBattleScene } from './parchment';
 import { clearPages, showPages, writePages } from './eventPages';
@@ -61,6 +63,8 @@ export function onSessionEvent(e: SessionEvent) {
   if (e.type === 'error') return toast(e.message, 5000);
 }
 export function applyView(v: PlayerView) {
+  // Realm inks and banners: every screen draws each realm in its ink (a look only; the match itself is untouched)
+  if (mapLookOn('realmInks', v.seed)) v = inkedView(v);
   const animate = !!ui.view && ui.view.me === v.me && (v.turn !== ui.view.turn || (!!v.mechanics.sequential && !!v.mechanics.instantMoves));
   const newTurn = !ui.view || v.turn !== ui.view.turn || v.me !== ui.view.me || (v.turnOrder?.step ?? 0) !== (ui.view.turnOrder?.step ?? 0);
   const hadView = !!ui.view;
