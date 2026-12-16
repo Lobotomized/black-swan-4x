@@ -31,6 +31,7 @@ export interface ViewFace { value: number; effect?: string; /** temporary (curse
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
 import { raiseTargets } from './mech/schoolTrees';
 import { canUnload, unloadBlocker, unloadCargo, unloadTargets } from './base/unload';
+import { canIsland, foundProblem } from './base/island';
 import { STONE_PRODUCTION, stoneOn, stonesIn } from './mech/stone';
 import { MAP_RESOURCES, mapResourceEach, mapResourceGives, mapResourceOn, resourceTiles } from './mech/mapResources';
 
@@ -118,6 +119,8 @@ export interface ViewUnit {
   hp?: number; maxHp?: number; /** Fortifying: rounds dug in */ fortified?: number; /** Great Generals: a general rides with it */ general?: boolean; /** Promotions: experience, the next promotion's mark, those taken, and those it could take now (yours) */ xp?: number; nextXp?: number; promos?: string[]; promoChoices?: { id: string; name: string; text: string }[];
   /** On its home ground (a Wild Boar in a forest): the places of the faces it sets aside in a fight here, and why */
   homeGround?: { attack: number[]; defense: number[]; why: string };
+  /** The Turn to island skill (your units that have it): the found order turns it into an island with a city on it (canFoundHere and foundBlocked say whether it can now) */
+  island?: boolean;
   canFoundHere?: boolean; /** Why it can't found a city here now, if it can't */ foundBlocked?: string; carrySpace?: number;
   /** Ranged attacks: how far it shoots, and (yours) the tiles it can shoot at now */
   range?: number; targets?: number[];
@@ -630,6 +633,11 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       if (d.canFound) {
         const why = !standsFree(state, u) ? 'Aboard a ship: step onto land first.' : foundSiteProblem(state, u.tile, pid);
         vu.canFoundHere = !why;
+        if (why) vu.foundBlocked = why;
+      } else if (canIsland(state, u.type)) {
+        // the Turn to island skill: founding, on the water
+        const why = foundProblem(state, u, pid);
+        vu.island = true; vu.canFoundHere = !why;
         if (why) vu.foundBlocked = why;
       }
       if (d.canWork && workersOn(state)) {

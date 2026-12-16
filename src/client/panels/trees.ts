@@ -132,6 +132,7 @@ export function skillTreesSection(): string {
       <div class="tree-card-head"><b>Knowledge tree</b></div>
       <div class="${ui.customChoice ? 'disabled-setting' : ''}">${combo('knowledge', knowledgeEntries(), know)}</div>
       <div class="${bp || sk?.tree || ui.customChoice ? 'disabled-setting' : ''}">${settingRow('depth')}${settingRow('breadth')}</div>
+      ${toggleRow('seaTurtle')}
       ${toggleRow('evenEras')}${toggleRow('bundles')}${toggleRow('strictOrder')}${toggleRow('openTree')}${toggleRow('science')}${toggleRow('boosts')}${toggleRow('spells')}
       ${toggleRow('civTechYields')}${toggleRow('civEmbark')}${toggleRow('civRoads')}${toggleRow('civWorkerActions')}
     </div>

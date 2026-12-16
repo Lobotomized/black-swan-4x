@@ -68,6 +68,13 @@ export const UNIT_ICONS = {
   faerie: emblem('Nature', 'Faerie wings', r => wings(r, false) + ellipse(12, r.range(8,10), 1.6, 2) + poly(12,12,14,16,12,r.range(19,23),10,16)),
   ent: emblem('Nature', 'Rooted tree', oak),
   boar: emblem('Nature', 'Tusked boar', boar),
+  turtle: emblem('Nature', 'Sea turtle', r => {
+    const shell = r.range(7,9), fl = r.range(4,6);
+    return ellipse(12,13,shell,shell-2) + ellipse(12,4,2.5,3) +
+      poly(12-shell+2,9,12-shell-fl,6,12-shell-1,12) + poly(12+shell-2,9,12+shell+fl,6,12+shell+1,12) +
+      poly(12-shell+2,17,12-shell-2,22,12-shell+4,19) + poly(12+shell-2,17,12+shell+2,22,12+shell-4,19) +
+      poly(9,11,12,9,15,11,15,15,12,17,9,15);
+  }),
   elf: emblem('Nature', 'Leaf arrow', r => {
     const base = r.range(8,13), tip = r.range(17,23), flare = r.range(2,7);
     return `M1 21L${base} 12Q${flare} 5 ${tip} 1Q24 ${r.range(10,17)} 14 16L4 23Z` +

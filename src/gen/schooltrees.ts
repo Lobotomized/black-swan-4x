@@ -37,6 +37,12 @@ export interface SchoolUnit {
   flying?: boolean;
   /** Unit vision: how many tiles around it the unit sees (absent: the standard sight radius) */
   vision?: number;
+  /** 'water': it moves only on the water, like a ship (absent: land) */
+  domain?: 'water';
+  /** the Turn to island skill: it turns into an island with a city of yours on it, where it stands on the water */
+  island?: boolean;
+  /** the start-menu option it needs (off: neither it nor the discovery that unlocks it is in the match) */
+  mechanic?: 'seaTurtle';
   id: string; name: string; attack: number[]; defense: number[]; mv: number; cost: number; food: number;
   /** shoots this far, rolling the `shot` die (with Ranged attacks) */
   range?: number; shot?: number[];
@@ -51,13 +57,14 @@ const schoolIcons: Record<string, UnitIcon> = {
   hdnFaeries: 'faerie', hdnBoar: 'boar', hdnEnt: 'ent', hdnElf: 'elf',
   hdnSkeleton: 'skeleton', hdnSkelArcher: 'boneBow', hdnPlague: 'plagueMask',
   hdnCerberos: 'cerberos', hdnReaper: 'scythe', hdnGolem: 'golem', hdnNecromancer: 'skeleton',
-  hdnCrusader: 'crusader', hdnPriest: 'chalice', hdnAngel: 'angel',
+  hdnCrusader: 'crusader', hdnPriest: 'chalice', hdnAngel: 'angel', hdnSeaTurtle: 'turtle',
 };
 export const SCHOOL_UNITS: SchoolUnit[] = [
   // Nature
   { id: 'hdnFaeries', name: 'Faeries', flying: true, attack: [0, 2,  4], defense: [0, 2], mv: 5, cost: 6, food: 1 },
   { id: 'hdnBoar', name: 'Wild Boar',  attack: [3,4,5,6], defense: [3,4,5,6], mv: 3, cost: 6, food: 3, homeGround: { terrain: 'forest', faces: 1 } },
   { id: 'hdnEnt', name: 'Ent', attack: [6, 8, 10], defense: [8, 10], mv: 1, cost: 18, food: 3 },
+  { id: 'hdnSeaTurtle', name: 'Giant Sea Turtle', domain: 'water', island: true, mechanic: 'seaTurtle', attack: [], defense: [6, 8, 10], mv: 3, cost: 20, food: 3, vision: 2 },
   { id: 'hdnElf', name: 'Elf', attack: [2, 3, 4], defense: [2, 3, 4], mv: 3, cost: 12, food: 1, range: 3, vision:5, shot: [3, 4, 5, 6] },
   // Death
   { id: 'hdnSkeleton', name: 'Skeleton', attack: [1, 2, 3, 4,5], defense: [1, 2, 3, 4, 5], mv: 2, cost: 4, food: 0, vision:1 },
@@ -126,6 +133,8 @@ export interface SchoolSkill {
   from?: string[];
   repeatableUnit?: KnowledgeDef['repeatableUnit'];
   unit?: string; building?: string;
+  /** the start-menu option it needs (off: it is not in the match) */
+  mechanic?: 'seaTurtle';
   /** this many more building slots in every city of the realm that learns it */
   slots?: number;
   bonuses?: SchoolBonus[];
@@ -142,6 +151,7 @@ export const SCHOOL_SKILLS: SchoolSkill[] = [
   { id: 'hdnNatureIsAbundant', name: 'Nature Is Abundant', tree: 'nature', level: 3, row: 2, cost: 30, from: ['hdnMoonwellK'],bonuses: [{ target: 'perCity', food: 1, text: 'Each city: +1 Food.' }], text: '+1 Food from every city.'   },  
   { id: 'hdnDrinkLight', name: 'Drink Light', tree: 'nature', level: 4, row: 2, cost: 45, from: ['hdnNatureIsAbundant'],bonuses: [{ target: 'building', name: 'Moonwell', food: 3, text: 'Each city with moonwell: +3 Food.' }], text: '+3 Food from every city with moonwell.'   },  
   { id: 'hdnEntK', name: 'Ent', tree: 'nature', level: 3, row: 1, cost: 60, from: ['hdnMoonwellK', 'hdnWeeds'], unit: 'hdnEnt', text: 'Lets your cities train the Ent.' },
+  { id: 'hdnSeaTurtleK', name: 'Giant Sea Turtle', tree: 'nature', level: 3, row: 0, cost: 60, from: ['hdnWeeds'], unit: 'hdnSeaTurtle', mechanic: 'seaTurtle', text: 'Lets your coastal cities train the Giant Sea Turtle: it moves only on the water and has no Attack die, so it never attacks.' },
   { id: 'hdnElfK', name: 'Elf', tree: 'nature', level: 2, row: 3, cost: 45, from: ['hdnFaeriesK'], unit: 'hdnElf', text: 'Lets your cities train the Elf, which shoots 3 tiles.' },
   
   // Death
@@ -230,14 +240,18 @@ export function applySchoolTrees(c0: Content): Content {
     id: `hdnPow_${tree}${amount}_${target}`, name: TREE_NAME[tree], trigger: 'passive', target, action: { kind: 'treePower', tree, name: TREE_NAME[tree], amount },
     cost: Math.round(1.4 * amount * 10) / 10, text: `+${amount} ${TREE_NAME[tree]} each turn.`,
   });
+  // a unit or discovery that needs a start-menu option is left out with it off
+  const inPlay = (x: { mechanic?: 'seaTurtle' }) => !x.mechanic || !!c0.mechanics?.[x.mechanic];
   const levelOf = (kind: 'unit' | 'building', id: string) => SCHOOL_SKILLS.find(s => s[kind] === id || (kind === 'unit' && s.repeatableUnit === id))?.level ?? 1;
   SCHOOL_UNITS.forEach((s, i) => {
+    if (!inPlay(s)) return;
     const effects: string[] = [];
     if (ranged && s.range) effects.push(fx({ id: `hdnRange${s.range}`, name: 'Ranged', trigger: 'passive', target: 'self', action: { kind: 'ranged', range: s.range }, cost: 3, text: `It shoots at foes up to ${s.range} tiles away instead of moving, rolling its Ranged die; the target cannot strike back.` }));
     if (s.power) effects.push(powerFx(s.power.tree, s.power.amount, 'owner'));
     if (s.carry) effects.push(fx({ id: `hdnCarry${s.carry}`, name: 'Carry', trigger: 'passive', target: 'self', action: { kind: 'carry', amount: s.carry }, cost: 2, text: `It carries ${s.carry} land unit${s.carry > 1 ? 's' : ''}; they go down with it.` }));
     if (s.unload) effects.push(fx({ id: 'hdnUnload', name: 'Unload', trigger: 'passive', target: 'self', action: { kind: 'unload' }, cost: 0.5 }));
     if (s.lastCurse) effects.push(fx({ id: `hdnCurse${-s.lastCurse}`, name: 'Last Curse', trigger: 'combatLose', target: 'enemy', action: { kind: 'shiftFaces', amount: s.lastCurse }, cost: 3, text: `When it dies in battle, every face of the Attack and Defense dice of the foe that killed it drops by ${-s.lastCurse}, for good.` }));
+    if (s.island) effects.push(fx({ id: 'hdnIsland', name: 'Turn to island', trigger: 'passive', target: 'self', action: { kind: 'island' }, cost: 4 }));
     const tags = [...(s.mv >= 4 ? ['swift'] : []), ...(mean(s.attack) > mean(s.defense) ? ['fierce'] : [])];
     const def: UnitTypeDef = {
       id: s.id, name: s.name, attack: die(s.attack), defense: die(s.defense), movement: s.mv, ponderPower: 0, canFound: false, domain: s.domain ?? 'land',
@@ -268,7 +282,8 @@ export function applySchoolTrees(c0: Content): Content {
     c.buildings[s.id] = def;
   });
   for (const s of SCHOOL_SKILLS) {
-    const after = SCHOOL_SKILLS.filter(x => x.from?.includes(s.id)).map(x => x.id);
+    if (!inPlay(s)) continue;
+    const after = SCHOOL_SKILLS.filter(x => x.from?.includes(s.id) && inPlay(x)).map(x => x.id);
     const bonuses = (s.bonuses ?? []).map(bonusOf).filter((b): b is KnowledgeBonus => !!b);
     const kind: KnowledgeDef['kind'] = s.unit ? 'unit' : s.building ? 'building' : 'bonus';
     const effects = s.slots ? [fx({ id: `hdnSlots${s.slots}`, name: s.name, trigger: 'passive', target: 'owner', action: { kind: 'buildingSlots', amount: s.slots }, cost: 2.5 * s.slots, text: `+${s.slots} building ${s.slots === 1 ? 'slot' : 'slots'} in every city of yours.` })] : [];

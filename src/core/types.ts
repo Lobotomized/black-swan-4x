@@ -97,6 +97,8 @@ export type Action =
   | { kind: 'carry'; amount: number } // passive, water units: carries land units
   /** passive, carriers: a skill that sets a unit it carries down on a land tile next to it (picked on the map) */
   | { kind: 'unload' }
+  /** passive, ships: a skill that turns the unit into an island where it stands on the water, with a city of its realm on it (picked like founding a city) */
+  | { kind: 'island' }
   | { kind: 'canAttackWater' } // passive, land units: may strike adjacent water tiles
   | { kind: 'ranged'; range: number } // passive, units: shoots at foes up to this many tiles away; the target cannot strike back (Ranged attacks)
   | { kind: 'waterMovement'; amount: number } // passive: extra movement while on water

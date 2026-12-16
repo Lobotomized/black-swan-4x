@@ -20,6 +20,7 @@ export * from './base/random';
 export * from './base/sight';
 export * from './base/turn';
 export * from './base/unload';
+export * from './base/island';
 export * from './base/verbs';
 export * from './base/victory';
 export * from './base/world';

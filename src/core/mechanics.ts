@@ -36,6 +36,8 @@ export const MECHANIC_RULES: Partial<Record<MechanicId, MechanicRule>> = {
   altarNature: { requires: ['schoolTrees'] },
   altarDeath: { requires: ['schoolTrees'] },
   altarHoly: { requires: ['schoolTrees'] },
+  // a unit of the Nature tree
+  seaTurtle: { requires: ['schoolTrees'] },
   civTechYields: { requires: ['civTree'] },
   civEmbark: { requires: ['civTree'] },
   civRoads: { requires: ['civTree', 'workers'] },
