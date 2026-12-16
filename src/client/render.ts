@@ -39,6 +39,9 @@ import { drawCityLights, lightsAt } from './cityLights';
 import { drawLivingWater, waterSites, type WaterSites } from './livingWater';
 import { caravanLines, drawCaravans, type CaravanLine } from './caravans';
 import { drawLandNames, namedLands, type NamedLand } from './namedLands';
+import { drawDistrict, drawRuin } from './districtArt';
+import { drawWildlife, wildSites, type WildSites } from './wildlife';
+import { drawWake, makeWake, MAX_WAKES, wakeEnd, type Wake } from './wakes';
 /** A phone-width screen (as `narrowScreen` in phone.ts, kept here so the renderer does not import the page's state). */
 const narrowScreen = () => typeof window !== 'undefined' && window.innerWidth <= 760;
 import { drawSplatter, splatterSites, type SplatterSites } from './inkSplatter';
@@ -85,6 +88,8 @@ export class MapRenderer {
   private seatEvents = new Map<number, PlayerView['events']>();
   // Animations On: walks, lunges, shots, blows, shudders, dust and claimed land
   private walks = new Map<number, Walk>();
+  /** Ship wakes: the foam behind ships that just moved */
+  private wakes: Wake[] = [];
   private lunges = new Map<number, Lunge>();
   private shakes = new Map<number, number>();
   private shotsFlying: Shot[] = [];
@@ -128,6 +133,7 @@ export class MapRenderer {
   private caravanCache?: { key: string; lines: CaravanLine[] };
   /** Named lands: the lands and where their names go (worked out again only when the explored map or the cities change). */
   private landsCache?: { key: string; lands: NamedLand[] };
+  private wildCache?: { key: string; sites: WildSites };
   private frameCache?: { key: string; sites: FrameSites };
   private legendCache?: { key: string; sites: LegendSites };
   private legendSide: LegendSide = 'right';
@@ -190,7 +196,7 @@ export class MapRenderer {
     if (freshSession || prev?.me !== v.me) {
       this.dice = []; this.floats = []; this.ghosts = []; this.anims.clear();
       this.walks.clear(); this.lunges.clear(); this.shakes.clear(); this.shotsFlying = []; this.impacts = []; this.puffs = []; this.claims = [];
-      this.ripples = []; this.fx = [];
+      this.ripples = []; this.fx = []; this.wakes = [];
     }
     if (!this.grid || this.grid.shape !== v.grid.shape || this.grid.width !== v.grid.width || this.grid.height !== v.grid.height || this.grid.planes !== (v.grid.planes ?? 1)) {
       this.grid = new Grid(v.grid);
@@ -205,13 +211,20 @@ export class MapRenderer {
       for (const u of v.units) {
         const old = prev.units.find(o => o.id === u.id);
         if (!old || old.tile === u.tile) continue;
-        if (!lively) { this.anims.set(u.id, { from: g.center(old.tile), to: g.center(u.tile), start: now, dur: 450 }); continue; }
+        // Ship wakes: a ship in sight leaves foam along the way it is drawn
+        const wake = u.domain === 'water' && u.carriedBy === undefined && (v.visible[old.tile] || v.visible[u.tile]) && mapLookOn('shipWakes', v.seed);
+        if (!lively) {
+          this.anims.set(u.id, { from: g.center(old.tile), to: g.center(u.tile), start: now, dur: 450 });
+          if (wake) this.addWake(makeWake([g.center(old.tile), g.center(u.tile)], [old.tile, u.tile], now, 450));
+          continue;
+        }
         // walk the way it most likely went, one hop a tile, from wherever it is drawn now
         const route = routeFor(g, old.tile, u.tile, this.plannedPaths.get(u.id));
         const was = this.walks.get(u.id);
         const from = was && !walkAt(was, now).done ? walkAt(was, now).at : g.center(old.tile);
         const w = makeWalk([from, ...route.map(t => g.center(t))], now, u.domain !== 'water');
         this.walks.set(u.id, w);
+        if (wake) this.addWake(makeWake(w.pts, [old.tile, ...route], now, w.step));
         if (w.hop) w.pts.slice(1).forEach((at, k) => { if (v.visible[route[k]]) this.puffs.push({ at, start: now + w.step * (k + 1) }); });
       }
       for (const old of prev.units) {
@@ -843,8 +856,11 @@ export class MapRenderer {
       ctx.fillText('✦', c.x, c.y); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     }
 
-    // ruins: a broken arch on tiles not yet searched
-    if (v.ruins?.length) {
+    // ruins: a broken arch on tiles not yet searched (Inked districts and ruins: drawn as an overgrown arch)
+    const inkedQuarters = mapLookOn('inkedDistricts', v.seed);
+    if (v.ruins?.length && inkedQuarters) {
+      for (const t of v.ruins) drawRuin(ctx, g.center(t), unitScale * 0.36, t);
+    } else if (v.ruins?.length) {
       ctx.save();
       ctx.font = `bold ${unitScale * 0.62}px Georgia, serif`; ctx.fillStyle = '#5a3a1c'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (const t of v.ruins) { const c = g.center(t); ctx.fillText('Ω', c.x, c.y); }
@@ -896,7 +912,13 @@ export class MapRenderer {
       ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     }
     // districts: a small square mark in the lower left of the tile, in the owner's colour
-    if (v.districts) {
+    // (Inked districts and ruins: a small drawn quarter over the tile instead)
+    if (v.districts && inkedQuarters) {
+      for (const d of v.districts.tiles) {
+        const c = g.center(d.tile);
+        drawDistrict(ctx, d.kind, { x: c.x, y: c.y + unitScale * 0.06 }, unitScale * 0.38, d.owner >= 0 ? v.players[d.owner].color : '#6b4a2b', d.tile);
+      }
+    } else if (v.districts) {
       const r = 0.36 * unitScale;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (const d of v.districts.tiles) {
@@ -917,6 +939,12 @@ export class MapRenderer {
     if (mapLookOn('livingWater', v.seed)) this.drawLivingWater(now, px, unitScale, !lively);
     // Caravan routes: the trade routes as dotted lines, a caravan or ship on each (a look only; none without Trade routes)
     if (v.tradeWays?.length && mapLookOn('caravans', v.seed)) this.drawCaravanRoutes(now, px, unitScale, !lively);
+    // Ship wakes: foam behind ships that just moved, under the ships (a look only)
+    if (this.wakes.length) {
+      this.wakes = this.wakes.filter(w => now < wakeEnd(w));
+      const seen = (t: number) => !!v.visible[t] && v.terrain[t] === 'water', still = !!this.stillMotion?.matches || !lively;
+      for (const w of this.wakes) drawWake(ctx, w, now, 0.36 * unitScale, px, seen, still, mapLook(this.mapStyle, v.seed) === 'inked');
+    }
     // cities (Water reflections: their mirror image in the sea below first)
     const inkedTowns = cityLook(this.cityStyle, v.seed) === 'inked';
     if (this.looks('reflections', v)) this.drawReflections(now, px, unitScale, inkedTowns);
@@ -930,6 +958,8 @@ export class MapRenderer {
     // Wonder illustrations: a gilt mark on every city (and tile) that holds a wonder
     if (lookOn('wonderArt', v)) drawWonderMarks(ctx, g, v, unitScale, px);
 
+    // Wildlife: deer in the woods and meadows and the odd whale at sea, in sight (a look only)
+    if (mapLookOn('wildlife', v.seed)) this.drawWildlife(now, px, unitScale, !lively);
     // ambient life: birds, waves and smoke on tiles in sight (a look only)
     if (ambientLook(this.ambientStyle, v.seed)) this.drawAmbientLife(now, px, unitScale);
     // weather: rain, snow and mist drifting over land in sight (a look only)
@@ -1298,6 +1328,14 @@ export class MapRenderer {
     drawAmbient(this.ctx, this.ambientCache.sites, now, px, unitScale, rect, !!this.stillMotion?.matches, mapLook(this.mapStyle, v.seed) === 'inked');
   }
 
+  /** Wildlife in sight; where the animals are is worked out again only when what the player sees, or who stands where, changes. */
+  private drawWildlife(now: number, px: number, unitScale: number, still: boolean) {
+    const v = this.view!, g = this.grid!;
+    const key = `${v.seed}|` + v.terrain.map(t => (t ? t[0] : '_')).join('') + '|' + v.visible.map(b => (b ? 1 : 0)).join('') + '|' + v.cities.map(c => c.tile).join(',') + '|' + v.units.map(u => u.tile).join(',') + '|' + (v.districts?.tiles.map(d => d.tile).join(',') ?? '') + '|' + (v.ruins?.join(',') ?? '');
+    if (this.wildCache?.key !== key) this.wildCache = { key, sites: wildSites(g, v) };
+    drawWildlife(this.ctx, this.wildCache.sites, now, px, unitScale, this.viewRect(), still || !!this.stillMotion?.matches, mapLook(this.mapStyle, v.seed) === 'inked');
+  }
+
   /** The part of the world on screen, for culling. */
   /** Living water over the water in sight; the sites are worked out again only when what the player sees changes. */
   private drawLivingWater(now: number, px: number, unitScale: number, still: boolean) {
@@ -1427,13 +1465,15 @@ export class MapRenderer {
     drawWeather(this.ctx, this.weatherCache.fronts, now, px, unitScale, this.viewRect(), !!this.stillMotion?.matches);
   }
 
+  private addWake(w: Wake) { this.wakes.push(w); if (this.wakes.length > MAX_WAKES) this.wakes.shift(); }
+
   /** City charter: ink the name of the city founded on this tile onto its ribbon, once it shows on the map. */
   inkCityName(tile: number) { this.inkNames.set(tile, 0); }
 
   get animating(): boolean {
     return [...this.inkNames.values()].some(t => t > 0) || this.anims.size > 0 || this.ghosts.length > 0 || this.floats.length > 0 || this.dice.length > 0
       || this.walks.size > 0 || this.lunges.size > 0 || this.shakes.size > 0 || this.shotsFlying.length > 0 || this.impacts.length > 0 || this.puffs.length > 0 || this.claims.length > 0
-      || this.seasonFade !== null;
+      || this.seasonFade !== null || this.wakes.length > 0;
   }
 
   private drawCity(c: PlayerView['cities'][number], color: string, sc: number, px: number, selected: boolean, inked = false, arms?: Arms, wave?: number) {
