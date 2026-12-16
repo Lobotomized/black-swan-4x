@@ -6,12 +6,12 @@ import { describeEffect, namerOf, validateEffect } from '../src/gen/effects';
 import { canUnload, gridOf, moveNow, resolveTurn, spawnUnit, unitAt, unloadBlocker, unloadTargets, withUnloads } from '../src/core/engine';
 import { decideOrders } from '../src/ai/ai';
 import { viewFor } from '../src/core/view';
-import { PRESETS, presetMechanics, presetStartBuilds, presetTree } from '../src/core/presets';
+import { PRESETS, presetMechanics, presetTree } from '../src/core/presets';
 import type { GameState, Mechanics, Unit } from '../src/core/types';
 
 const two = [{ isAI: false }, { isAI: true }];
 const schools = PRESETS.find(p => p.id === 'schools')!;
-const schoolsGame = (seed: number) => createGame({ seed, players: two, prebuilt: presetTree(schools), startBuilds: presetStartBuilds(schools), mechanics: { ...(presetMechanics(schools) as unknown as Partial<Mechanics>), settlerStart: false }, mapSize: 0.6 });
+const schoolsGame = (seed: number, extra: Partial<Mechanics> = {}) => createGame({ seed, players: two, prebuilt: presetTree(schools), mechanics: { ...(presetMechanics(schools) as unknown as Partial<Mechanics>), settlerStart: false, ...extra }, mapSize: 0.6 });
 const free = (s: GameState, t: number) => !unitAt(s, t) && !Object.values(s.cities).some(c => c.tile === t);
 
 /** A ship of player 0 on open water with at least two free land tiles beside it, and a Crusader aboard. */
@@ -41,7 +41,7 @@ describe('the Unload skill', () => {
     expect(validateEffect(e, 'unit', 'land')).toContain('only a ship sets its cargo down');
   });
 
-  it('is never rolled into generated content, and absent when the Ship is not in the match', () => {
+  it('is never rolled into generated content, and absent outside Holy, Death and Nature', () => {
     for (const s of [createGame({ seed: 7, players: two }), createGame({ seed: 8, players: two, mechanics: { monstersWater: true } })])
       expect(Object.values(s.content.effects).some(e => e.action.kind === 'unload')).toBe(false);
   });
@@ -85,10 +85,7 @@ describe('the Unload skill', () => {
   });
 
   it('works at turn end too (all move at once)', () => {
-    const make = (seed: number) => createGame({ seed, players: two, mechanics: { startBuilds: true }, startBuilds: ['sbShip'], mapSize: 0.6 });
-    const sample = make(1);
-    const land = Object.values(sample.content.units).find(u => !u.monster && u.domain === 'land' && !u.canFound && !u.canWork)!.id;
-    const { s, ship, rider, lands } = setUp(make, land);
+    const { s, ship, rider, lands } = setUp(seed => schoolsGame(seed, { instantMoves: false, sequential: false }), 'hdnCrusader');
     resolveTurn(s, [{ player: 0, units: [{ unit: ship.id, unload: lands[0] }], cities: [] }, decideOrders(s, 1)]);
     expect(state(s, rider.id)?.carriedBy).toBeUndefined();
     expect(state(s, rider.id)?.tile).toBe(lands[0]);

@@ -4,9 +4,11 @@
 // do. Every number below is as Ivan wrote it: production costs, Food, speed, dice faces and research costs (exact).
 //
 // To change the trees, edit the lists below. A unit: name, its dice, speed, production and Food; `range` and `shot`
-// make it shoot (with Ranged attacks). A building: name, production, and what it gives. A discovery: its tree, level
+// make it shoot (with Ranged attacks); `basic: true` lets any city build it from turn 1 with no skill (no skill below
+// should unlock it); `domain: 'water'` makes it a ship (only coastal cities build it), `carry` lets it carry land
+// units and `unload` gives it the Unload skill (set the unit aboard down on land next to it). A building: name, production, and what it gives. A discovery: its tree, level
 // (column), row, research cost, what it comes from (all of them are needed), and what it unlocks or improves.
-import type { BuildingDef, Content, Die, Effect, KnowledgeBonus, KnowledgeDef, SkillTree, Terrain, UnitTypeDef } from '../core/types';
+import type { BuildingDef, Content, Die, Domain, Effect, KnowledgeBonus, KnowledgeDef, SkillTree, Terrain, UnitTypeDef } from '../core/types';
 import { SCIENCE_FACTOR } from '../core/mech/science';
 import type { UnitIcon } from '../core/unitIcons';
 import { describeEffect, namerOf } from './effects';
@@ -23,6 +25,14 @@ export const SCHOOL_TREE_IDS = SCHOOL_TREES.map(t => t.id);
 export const SCHOOL_CITY_DIE = [3, 4, 5, 6];
 
 export interface SchoolUnit {
+  /** any city can build it from the start, without a skill */
+  basic?: boolean;
+  /** 'water': a ship (absent: a land unit) */
+  domain?: Domain;
+  /** carries this many land units (they go down with it) */
+  carry?: number;
+  /** the Unload skill: sets the unit it carries down on land next to it */
+  unload?: boolean;
   rollAura?: number;
   flying?: boolean;
   /** Unit vision: how many tiles around it the unit sees (absent: the standard sight radius) */
@@ -62,6 +72,9 @@ export const SCHOOL_UNITS: SchoolUnit[] = [
   { id: 'hdnCrusader', name: 'Crusader', attack: [2, 3, 4, 5], defense: [2, 3, 4, 5], mv: 2, cost: 8, food: 1 },
   { id: 'hdnPriest', name: 'Priest', attack: [1, 2, 3], defense: [1, 2, 3], mv: 4, cost: 16, food: 1, power: { tree: 'holy', amount: 1 }, rollAura: 1 },
   { id: 'hdnAngel', name: 'Angel', flying: true, attack: [6,8, 10, 12], defense: [4, 5, 6], mv: 5, cost: 25, food: 3, vision:5 },
+
+  // Buildable from the start (basic)
+  { id: 'sbShip', name: 'Ship', basic: true, domain: 'water', attack: [1, 2, 3, 4, 5, 6], defense: [1, 2, 3, 4, 5, 6], mv: 3, cost: 8, food: 1, carry: 1, unload: true },
 ];
 
 export interface SchoolBuilding {
@@ -222,11 +235,13 @@ export function applySchoolTrees(c0: Content): Content {
     const effects: string[] = [];
     if (ranged && s.range) effects.push(fx({ id: `hdnRange${s.range}`, name: 'Ranged', trigger: 'passive', target: 'self', action: { kind: 'ranged', range: s.range }, cost: 3, text: `It shoots at foes up to ${s.range} tiles away instead of moving, rolling its Ranged die; the target cannot strike back.` }));
     if (s.power) effects.push(powerFx(s.power.tree, s.power.amount, 'owner'));
+    if (s.carry) effects.push(fx({ id: `hdnCarry${s.carry}`, name: 'Carry', trigger: 'passive', target: 'self', action: { kind: 'carry', amount: s.carry }, cost: 2, text: `It carries ${s.carry} land unit${s.carry > 1 ? 's' : ''}; they go down with it.` }));
+    if (s.unload) effects.push(fx({ id: 'hdnUnload', name: 'Unload', trigger: 'passive', target: 'self', action: { kind: 'unload' }, cost: 0.5 }));
     if (s.lastCurse) effects.push(fx({ id: `hdnCurse${-s.lastCurse}`, name: 'Last Curse', trigger: 'combatLose', target: 'enemy', action: { kind: 'shiftFaces', amount: s.lastCurse }, cost: 3, text: `When it dies in battle, every face of the Attack and Defense dice of the foe that killed it drops by ${-s.lastCurse}, for good.` }));
     const tags = [...(s.mv >= 4 ? ['swift'] : []), ...(mean(s.attack) > mean(s.defense) ? ['fierce'] : [])];
     const def: UnitTypeDef = {
-      id: s.id, name: s.name, attack: die(s.attack), defense: die(s.defense), movement: s.mv, ponderPower: 0, canFound: false, domain: 'land',
-      ...(s.flying ? { flying: true } : {}),
+      id: s.id, name: s.name, attack: die(s.attack), defense: die(s.defense), movement: s.mv, ponderPower: 0, canFound: false, domain: s.domain ?? 'land',
+      ...(s.flying ? { flying: true } : {}), ...(s.basic ? { basic: true } : {}),
       ...(s.vision !== undefined ? { vision: s.vision } : {}),
       cost: s.cost, resources: {}, food: s.food, tags, effects, tier: levelOf('unit', s.id), sigil: 4400 + i * 37, icon: schoolIcons[s.id],
       ...(ranged && s.shot ? { shot: die(s.shot) } : {}),

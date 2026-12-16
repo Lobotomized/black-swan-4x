@@ -1229,7 +1229,7 @@ export function validateContent(c: Content): string[] {
   for (const u of Object.values(c.units)) if (!(u.food >= 1) && !(u.food === 0 && c.mechanics?.schoolTrees)) errs.push(`unit ${u.name} eats no Food`);
   for (const t of LAND_TERRAINS) if (!c.terrainResources[t].length) errs.push(`terrain ${t} yields nothing`);
   for (const u of Object.values(c.units)) if (u.ponderPower < 0 && u.tier < 2) errs.push(`tier-1 unit ${u.name} drains ponder power`);
-  for (const u of Object.values(c.units)) if (u.domain === 'water' && u.tier < 2 && !u.monster) errs.push(`ship ${u.name} too early`);
+  for (const u of Object.values(c.units)) if (u.domain === 'water' && u.tier < 2 && !u.monster && !u.basic) errs.push(`ship ${u.name} too early`);
   for (const u of Object.values(c.units)) for (const id of u.effects) if (validateEffect(c.effects[id], 'unit', u.domain).length) errs.push(`unit ${u.name} has invalid ability ${id}`);
   for (const e of Object.values(c.effects)) if (!e.text) errs.push(`effect ${e.id} has no text`);
   return errs;

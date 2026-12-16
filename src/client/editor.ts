@@ -201,7 +201,7 @@ function tabBody(): string {
 // ---------------------------------------------------------------- Set & rules
 const MECH_GROUPS: [string, (keyof Mechanics)[]][] = [
   ['Turns and battles', ['sequential', 'instantMoves', 'realtime', 'health', 'civCombat', 'civUnits', 'civ6Combat', 'civDomination', 'ranged', 'actionPoints', 'support', 'siegeEngines', 'razeCities', 'corps']],
-  ['Expansion', ['cityNames', 'settlerStart', 'startUnits', 'basicUnits', 'startBuilds', 'cityCap', 'settlerCost', 'wideCost']],
+  ['Expansion', ['cityNames', 'settlerStart', 'startUnits', 'basicUnits', 'cityCap', 'settlerCost', 'wideCost']],
   ['Map and world', ['civTerrain', 'civPace', 'civBuildings', 'civWorks', 'civWonders', 'strategic', 'fog', 'twoWorlds', 'ruins', 'naturalWonders', 'seasons', 'disasters', 'climate', 'monstersLand', 'monstersWater', 'monstersAmphibious']],
   ['Knowledge', ['evenEras', 'bundles', 'strictOrder', 'openTree', 'science', 'civTech', 'civTree', 'boosts', 'civ6Civics', 'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'spells', 'cultureTree', 'magicTree']],
   ['Cities', ['food', 'population', 'civGrowth', 'civFood', 'borderGrowth', 'production', 'works', 'workers', 'builderCharges', 'neighbourhood', 'districts', 'wonders', 'tileWonders', 'policies', 'governments', 'civ6Governments', 'civics', 'characters', 'gold', 'civUpkeep', 'civDeficit', 'housing', 'amenities', 'loyalty', 'governors', 'ages', 'happiness', 'tradeRoutes', 'traderRoads', 'greatPeople', 'religion', 'theology', 'cityStates', 'envoys']],
@@ -297,7 +297,7 @@ function formFor(t: ListTab, id: string): string {
       ${amounts('Resources to build', ['units', id, 'resources'])}
       ${idList('Abilities', ['units', id, 'effects'], effList(), x => `${nameOf('effects', x)}: ${c.effects[x]?.text ?? 'missing'}`, 'effects')}
       <div class="row"><button class="ink-btn small" data-new-effect="unit" data-id="${esc(id)}">+ New ability for this unit</button></div>
-      <div class="ed-uses">Unlocked by: ${esc(Object.values(c.knowledge).filter(k => k.unlocks.unit === id).map(k => k.name).join(', ') || (id === c.settler ? 'known from the start' : 'nothing (it can never be built)'))}</div>
+      <div class="ed-uses">Unlocked by: ${esc(Object.values(c.knowledge).filter(k => k.unlocks.unit === id).map(k => k.name).join(', ') || (id === c.settler || c.units[id]?.basic ? 'known from the start' : 'nothing (it can never be built)'))}</div>
       ${actions(t, id)}`;
   }
   if (t === 'knowledge') {
