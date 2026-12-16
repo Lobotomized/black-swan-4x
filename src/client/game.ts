@@ -1,7 +1,8 @@
 // The client: the session and the view it sends.
 import { Grid } from '../core/grid';
 import { clearFieldNotes, updateFieldNotes } from './fieldNotes';
-import { clearTargetTip } from './input';
+import { clearTargetTip, focusTile } from './input';
+import { narrowScreen } from './phone';
 import type { PlayerView } from '../core/view';
 import { citiesLost, forgetHeldCities } from './cityLoss';
 import { collectFound, unseenFound } from './found';
@@ -112,7 +113,7 @@ export function applyView(v: PlayerView) {
     if (!renderer.selectedUnit && !renderer.selectedCity) {
       // the first turn opens on the capital (or, with Start with a settler, on the settler that will found it)
       const home = v.cities.find(c => c.mine && c.capital)?.tile ?? (v.cities.some(c => c.mine) ? undefined : v.units.find(u => u.mine && u.canFoundHere !== undefined)?.tile ?? v.units.find(u => u.mine)?.tile);
-      if (home !== undefined && v.turn <= 1) { renderer.cam.scale = Math.max(renderer.cam.scale, Math.min(70, window.innerWidth / 12)); renderer.centerOn(home); }
+      if (home !== undefined && v.turn <= 1) { renderer.cam.scale = Math.max(renderer.cam.scale, Math.min(70, window.innerWidth / 12)); renderer.centerOn(home); if (narrowScreen()) requestAnimationFrame(() => focusTile(home)); }
     }
     hideToast();
   }

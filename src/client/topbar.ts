@@ -17,6 +17,7 @@ import { $, renderer, topbar, ui } from './state';
 import { toast } from './toast';
 import { faithReady, faithReadyText } from './faithready';
 import { needsLearningChoice } from './treeIncome';
+import { layoutPhone, narrowScreen } from './phone';
 
 // ---------------------------------------------------------------- top bar
 /** The topic pondered, or (Science) the research goal. */
@@ -183,7 +184,9 @@ export function drawTop() {
   dip.textContent = waiting ? `Diplomacy (${waiting})` : 'Diplomacy';
   dip.classList.toggle('must-ponder', waiting > 0 && !ui.submitted);
   // the panel starts below the top bar, however many rows it wraps to
-  document.documentElement.style.setProperty('--top', `${Math.max(76, topbar.getBoundingClientRect().bottom + 8)}px`);
+  document.documentElement.style.setProperty('--top', `${Math.max(narrowScreen() ? 0 : 76, topbar.getBoundingClientRect().bottom + 8)}px`);
+  // phones: the dock at the bottom and the Menu
+  layoutPhone();
 }
 /** The tree buttons: one per tree (Knowledge, and every other tree in play); each opens its own tree. */
 export function openTree(l: UILane) {

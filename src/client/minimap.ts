@@ -16,7 +16,11 @@ const boxSize = (w: number) => (narrow(w) ? { w: 132, h: 96 } : { w: 220, h: 150
 /** Space between the minimap and the screen's edge (and the map). */
 const GAP = 10;
 
-let folded = (() => { try { return localStorage.getItem(FOLD_KEY) === '1'; } catch { return false; } })();
+// on a phone it starts folded away (the map comes first), until the player opens it
+let folded = (() => {
+  const phone = typeof window !== 'undefined' && narrow(window.innerWidth);
+  try { const k = localStorage.getItem(FOLD_KEY); return k === null ? phone : k === '1'; } catch { return phone; }
+})();
 
 /** Whether the minimap is shown for a match (and not folded away). */
 export const minimapOpen = (seed: number) => mapLookOn('minimap', seed) && !folded;
