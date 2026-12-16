@@ -2,6 +2,7 @@
 import { PLAYER_COLORS } from '../gen/game';
 import { esc } from './cards';
 import { lookOf } from './looks';
+import { pagesSection, wirePagesSection } from './eventPages';
 import { showMenu } from './menu';
 import { closeScreen } from './screens';
 import { LocalSession, type SessionEvent } from './session';
@@ -43,8 +44,9 @@ export function showGameOver() {
   if (lookOf('victory', v.seed) === 'on') { setTimeout(() => showIlluminated(how), 900); return; }
   setTimeout(() => {
     showOverlay(`<h1>${won ? 'VICTORY' : 'THE END'}</h1><div class="tag">${w ? `${esc(w.name)} ${how[v.winReason ?? 'conquest'] ?? 'wins'} after ${v.turn - 1} turns.` : 'No one remains.'}</div>
-      <p class="center muted">The map is now fully revealed. A new match will hold a world and a body of knowledge no one has seen before.</p>
+      ${pagesSection(v)}<p class="center muted">The map is now fully revealed. A new match will hold a world and a body of knowledge no one has seen before.</p>
       <div class="center row" style="justify-content:center"><button class="ink-btn" id="g-look">Look at the map</button><button class="ink-btn primary" id="g-new">New match</button></div>`);
+    wirePagesSection(overlay, v);
     $('g-look').onclick = () => { overlay.hidden = true; };
     $('g-new').onclick = () => showMenu();
   }, 900);
@@ -81,9 +83,11 @@ function showIlluminated(how: Record<string, string>) {
       <div class="illum-rule" aria-hidden="true">❦</div>
       <table class="illum-roll"><thead><tr><th>Realm</th><th>Fate</th><th>Cities</th><th>Armies</th></tr></thead><tbody>${rows}</tbody></table>
       <p class="illum-deeds">${esc(deeds)}</p>
+      ${pagesSection(v)}
       <p class="center muted">The map is now fully revealed. A new match will hold a world and a body of knowledge no one has seen before.</p>
       <div class="center row" style="justify-content:center"><button class="ink-btn" id="g-look">Look at the map</button><button class="ink-btn primary" id="g-new">New match</button></div>
     </div>`, 'illuminated');
+  wirePagesSection(overlay, v);
   $('g-look').onclick = () => { overlay.hidden = true; };
   $('g-new').onclick = () => showMenu();
 }
