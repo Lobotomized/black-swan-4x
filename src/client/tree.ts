@@ -210,7 +210,9 @@ export function enablePanZoom(box: HTMLElement, svg: SVGSVGElement) {
  */
 export function atlasSVG(v: PlayerView, goal = '', path: string[] = [], ink: TreeInk = { inked: false }): string {
   const nodes = v.atlas ?? [];
-  const BW = 200, BH = 40, COL = 270, ROW = 54;
+  // Tree progress bars (Science) make each box a little taller, to give the bar room under the name
+  const tall = !!ink.bars && !!v.research;
+  const BW = 200, BH = tall ? 50 : 40, COL = 270, ROW = tall ? 62 : 54, dy = tall ? -4 : 0;
   const kindOrder: Record<string, number> = { resource: 0, unit: 1, building: 2, bonus: 3 };
   const tiers = [...new Set(nodes.map(n => n.tier))].sort((a, b) => a - b);
   const byId = new Map(nodes.map(n => [n.id, n]));
@@ -288,11 +290,21 @@ export function atlasSVG(v: PlayerView, goal = '', path: string[] = [], ink: Tre
     out.push(`<g class="tnode click ${n.known ? 'known' : n.open ? 'open' : 'far'}${inPath || isGoal ? ' path' : ''}${ink.grow?.has(n.id) ? ' fresh' : ''}" data-atlas="${esc(n.id)}" data-tip="${esc(tip)}"${ink.vig ? ` data-vig-name="${esc(n.name)}" data-vig-kind="${esc(n.kind)}" data-vig-lane="${esc(ink.vig.lane)}"${ink.vig.tint ? ` data-vig-tint="${esc(ink.vig.tint)}"` : ''}` : ''}>
       <rect x="${p.x}" y="${p.y - BH / 2}" width="${BW}" height="${BH}" rx="5" fill="${n.known ? '#efe2c4' : '#faf3e0'}" stroke="${isGoal || inPath ? '#b08428' : col}" stroke-width="${isGoal ? 3.5 : inPath ? 2.4 : n.open ? 2 : 1}" ${n.known || n.open || isGoal ? '' : 'stroke-dasharray="4 3"'}/>
       ${ink.inked ? (glyph ? roundel(p.x + 15, p.y, col, glyph, n.known) : `${roundel(p.x + 15, p.y, col, '', n.known)}<g transform="translate(${p.x + 8},${p.y - 7})">${resourceSVG(0, 14)}</g>`) : glyph ? `<text x="${p.x + 18}" y="${p.y + 5}" text-anchor="middle" font-size="14" fill="${col}">${glyph}</text>` : `<g transform="translate(${p.x + 11},${p.y - 7})">${resourceSVG(0, 14)}</g>`}
-      <text x="${p.x + 32}" y="${p.y - 2}" font-size="13" fill="#2a1d12" font-family="Georgia,serif">${esc(label)}${isGoal ? ' ★' : ''}</text>
-${bar !== null ? `<g class="tbar" stroke-linecap="round" stroke-width="3.5"><line x1="${p.x + 33}" y1="${p.y + 18}" x2="${p.x + BW - 11}" y2="${p.y + 18}" stroke="rgba(107,74,43,.25)"/>${bar > 0 ? `<line x1="${p.x + 33}" y1="${p.y + 18}" x2="${(p.x + 33 + (BW - 44) * bar).toFixed(1)}" y2="${p.y + 18}" stroke="#24406b"/>` : ''}</g>` : ''}
-      <text x="${p.x + 32}" y="${p.y + 13}" font-size="10" fill="#6b4a2b" font-style="italic" font-family="Georgia,serif">${esc(sub.length > 34 ? sub.slice(0, 33) + '…' : sub)}</text>
+      <text x="${p.x + 32}" y="${p.y - 2 + dy}" font-size="13" fill="#2a1d12" font-family="Georgia,serif">${esc(label)}${isGoal ? ' ★' : ''}</text>
+${bar !== null ? progressBar(p.x + 33, p.x + BW - 12, p.y + 17, bar, isGoal || inPath ? '#8a6418' : col) : ''}
+      <text x="${p.x + 32}" y="${p.y + 13 + dy}" font-size="10" fill="#6b4a2b" font-style="italic" font-family="Georgia,serif">${esc(sub.length > 34 ? sub.slice(0, 33) + '…' : sub)}</text>
     </g>`);
   }
   out.push('</g></svg>');
   return out.join('');
+}
+
+/** Tree progress bars: a hand-ruled channel in the discovery's colour, ticked at each quarter, the research done
+ *  laid in as an ink stroke with a pale sheen, and a small gold lozenge, like a nib, where the ink has reached. */
+function progressBar(x0: number, x1: number, y: number, done: number, col: string): string {
+  const w = x1 - x0, xe = x0 + w * done;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => { const x = (x0 + w * f).toFixed(1), h = f % 1 === 0 ? 3.4 : 2; return `<line x1="${x}" y1="${(y - h).toFixed(1)}" x2="${x}" y2="${(y + h).toFixed(1)}"/>`; }).join('');
+  const rule = `<g stroke="${col}" stroke-opacity=".45" stroke-width=".7" fill="none"><line x1="${x0}" y1="${y - 2}" x2="${x1}" y2="${y - 2}"/><line x1="${x0}" y1="${y + 2}" x2="${x1}" y2="${y + 2}"/>${ticks}</g>`;
+  const ink = done > 0 ? `<line x1="${x0}" y1="${y}" x2="${xe.toFixed(1)}" y2="${y}" stroke="${col}" stroke-width="3.3"/><line x1="${x0 + 1}" y1="${y - 0.8}" x2="${Math.max(x0 + 1, xe - 2).toFixed(1)}" y2="${y - 0.8}" stroke="#fff" stroke-opacity=".35" stroke-width=".7"/><path d="M${xe.toFixed(1)},${y - 3.6} l3,3.6 l-3,3.6 l-3,-3.6 z" fill="#d9b25a" stroke="#6b4a2b" stroke-width=".6"/>` : '';
+  return `<g class="tbar" stroke-linecap="butt">${rule}${ink}</g>`;
 }
