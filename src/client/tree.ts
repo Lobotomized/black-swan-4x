@@ -8,7 +8,7 @@ import { resourceSVG } from './ink';
 import { ILLUM_DEFS, roundel } from './parchment';
 
 /** Knowledge and school trees, Inked: branches and illuminated roundels; `grow` holds what was learned last turn, whose branch grows into place. */
-export interface TreeInk { inked: boolean; grow?: Set<string>; /** Knowledge vignettes: the tree's id (and a skill tree's colour), for the pictures in its tooltips */ vig?: { lane: string; tint?: string } }
+export interface TreeInk { inked: boolean; grow?: Set<string>; /** Tree progress bars (Science only): a bar on each discovery not yet learned */ bars?: boolean; /** Knowledge vignettes: the tree's id (and a skill tree's colour), for the pictures in its tooltips */ vig?: { lane: string; tint?: string } }
 /** A point on a cubic curve, and the curve's direction there. */
 function onCurve(p: number[], t: number) {
   const u = 1 - t, b = (i: number) => u * u * u * p[i] + 3 * u * u * t * p[i + 2] + 3 * u * t * t * p[i + 4] + t * t * t * p[i + 6];
@@ -277,7 +277,9 @@ export function atlasSVG(v: PlayerView, goal = '', path: string[] = [], ink: Tre
     // pondering: an open discovery names what you can ponder now to find it (all of it; a few, then "+N"); others name their land
     const ponderable = !v.research && n.open ? n.sources.filter(s => v.ponder?.topics.some(t => t.topic === s.topic)).map(s => s.topic.startsWith('terrain:') ? s.label.toLowerCase() : s.label) : [];
     const listed = (xs: string[], room: number) => { const out: string[] = []; for (const x of xs) { if ((out.join(', ') + ', ' + x).length > room && out.length) break; out.push(x); } return out.join(', ') + (xs.length > out.length ? ` +${xs.length - out.length}` : ''); };
-    const sub = n.rewardUnitName ? `Repeatable${v.research ? ` · ${n.cost} research` : ''}` : n.known ? 'known' : v.research ? `${n.open ? 'open · ' : ''}${n.cost} research${n.boost?.done ? ' ✧' : ''}` : ponderable.length ? `ponder ${listed(ponderable, 24)}` : `${n.open ? 'open · ' : ''}${land.length ? `from ${land.join(', ')}` : `tier ${n.tier}`}`;
+    // Tree progress bars (Science): research done into this discovery (only the step at hand holds any)
+    const bar = ink.bars && v.research && (!n.known || n.rewardUnitName) ? (n.id === v.research.step ? Math.min(1, v.research.progress / Math.max(1, v.research.cost)) : 0) : null;
+    const sub = bar !== null && n.id === v.research!.step ? `${v.research!.progress}/${v.research!.cost} research` : n.rewardUnitName ? `Repeatable${v.research ? ` · ${n.cost} research` : ''}` : n.known ? 'known' : v.research ? `${n.open ? 'open · ' : ''}${n.cost} research${n.boost?.done ? ' ✧' : ''}` : ponderable.length ? `ponder ${listed(ponderable, 24)}` : `${n.open ? 'open · ' : ''}${land.length ? `from ${land.join(', ')}` : `tier ${n.tier}`}`;
     const pct = (x: number) => x >= 0.995 ? '100%' : x < 0.01 ? '<1%' : `${Math.round(x * 100)}%`;
     const tip = n.odds?.length && !n.known
       ? `${n.name} · ponder to find it: ${n.odds.map(o => `${o.label} ${pct(o.chance)}`).join(', ')}`
@@ -287,6 +289,7 @@ export function atlasSVG(v: PlayerView, goal = '', path: string[] = [], ink: Tre
       <rect x="${p.x}" y="${p.y - BH / 2}" width="${BW}" height="${BH}" rx="5" fill="${n.known ? '#efe2c4' : '#faf3e0'}" stroke="${isGoal || inPath ? '#b08428' : col}" stroke-width="${isGoal ? 3.5 : inPath ? 2.4 : n.open ? 2 : 1}" ${n.known || n.open || isGoal ? '' : 'stroke-dasharray="4 3"'}/>
       ${ink.inked ? (glyph ? roundel(p.x + 15, p.y, col, glyph, n.known) : `${roundel(p.x + 15, p.y, col, '', n.known)}<g transform="translate(${p.x + 8},${p.y - 7})">${resourceSVG(0, 14)}</g>`) : glyph ? `<text x="${p.x + 18}" y="${p.y + 5}" text-anchor="middle" font-size="14" fill="${col}">${glyph}</text>` : `<g transform="translate(${p.x + 11},${p.y - 7})">${resourceSVG(0, 14)}</g>`}
       <text x="${p.x + 32}" y="${p.y - 2}" font-size="13" fill="#2a1d12" font-family="Georgia,serif">${esc(label)}${isGoal ? ' ★' : ''}</text>
+${bar !== null ? `<g class="tbar" stroke-linecap="round" stroke-width="3.5"><line x1="${p.x + 33}" y1="${p.y + 18}" x2="${p.x + BW - 11}" y2="${p.y + 18}" stroke="rgba(107,74,43,.25)"/>${bar > 0 ? `<line x1="${p.x + 33}" y1="${p.y + 18}" x2="${(p.x + 33 + (BW - 44) * bar).toFixed(1)}" y2="${p.y + 18}" stroke="#24406b"/>` : ''}</g>` : ''}
       <text x="${p.x + 32}" y="${p.y + 13}" font-size="10" fill="#6b4a2b" font-style="italic" font-family="Georgia,serif">${esc(sub.length > 34 ? sub.slice(0, 33) + '…' : sub)}</text>
     </g>`);
   }
