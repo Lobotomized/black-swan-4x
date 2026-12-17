@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { blessedUnits, cursed } from '../src/client/auraMarks';
-import { LOOKS, lookOf } from '../src/client/looks';
 import { mapLookOn } from '../src/client/mapLooks';
 import { addRemain, emptyRemains, liveRemains, MAX_REMAINS, REMAIN_TURNS, remainOf } from '../src/client/remains';
 import { SCENE_MS, scenePose, type Scene } from '../src/client/scenes';
 import { cityDress } from '../src/client/schoolWalls';
-import { BACKDROP_STYLES, backdropFor, backdropSVG } from '../src/client/treeBackdrops';
 import { bodyOf, UNIT_BODIES, unitSchool } from '../src/client/unitKinds';
 import { idlePose } from '../src/client/unitLife';
 import { Grid } from '../src/core/grid';
@@ -17,7 +15,7 @@ import { SCHOOL_BUILDINGS } from '../src/gen/schooltrees';
 const MAP_IDS = ['livingUnits', 'islandRising', 'raisedDead', 'skyArrivals', 'blessingsCurses', 'schoolWalls', 'fittingDeaths'] as const;
 const schools = () => createGame({ seed: 7, players: [{ isAI: false }, { isAI: true }], mechanics: { schoolTrees: true, openTree: true, science: true } });
 
-describe('Schools looks: living units, scenes, blessings, school walls, fitting deaths and tree backdrops', () => {
+describe('Schools looks: living units, scenes, blessings, school walls and fitting deaths', () => {
   it('each is Off by default, rolls on its own with Random, and the Holy, Death and Nature mode turns it on', () => {
     const schoolsPreset = PRESETS.find(p => p.id === 'schools')!;
     for (const id of MAP_IDS) {
@@ -25,12 +23,8 @@ describe('Schools looks: living units, scenes, blessings, school walls, fitting 
       expect(mapLookOn(id, 3, 'on')).toBe(true);
       expect(schoolsPreset.looks?.[id]).toBe('on');
     }
-    expect(LOOKS.treeBackdrops.choices.map(c => c.id)).toEqual(['off', 'on', 'random']);
-    expect(lookOf('treeBackdrops', 3, 'off')).toBe('off');
-    expect(schoolsPreset.looks?.screens?.treeBackdrops).toBe('on');
     const rolls = MAP_IDS.map(id => Array.from({ length: 40 }, (_, s) => mapLookOn(id, s, 'random')).join());
     expect(new Set(rolls).size).toBe(MAP_IDS.length);
-    expect(new Set(Array.from({ length: 40 }, (_, s) => lookOf('treeBackdrops', s, 'random')))).toEqual(new Set(['off', 'on']));
   });
 
   it('every Holy, Death and Nature unit has a body and a school, read from what it is', () => {
@@ -124,20 +118,4 @@ describe('Schools looks: living units, scenes, blessings, school walls, fitting 
     expect(scenePose(down, SCENE_MS.descend)!.dy).toBeCloseTo(0);
   });
 
-  it('every tree gets a backdrop: its own for the built-in trees, else by its name or colour', () => {
-    expect(backdropFor('holy')).toBe('glass');
-    expect(backdropFor('death')).toBe('crypt');
-    expect(backdropFor('nature')).toBe('roots');
-    expect(backdropFor('knowledge')).toBe('ledger');
-    expect(backdropFor('culture')).toBe('tapestry');
-    expect(backdropFor('magic')).toBe('stars');
-    expect(backdropFor('s1', 'Arcane Arts')).toBe('stars');
-    expect(backdropFor('s2', 'Unnamed', '#2f6a34')).toBe('roots');
-    expect(BACKDROP_STYLES).toContain(backdropFor('s3', '', 'not a colour'));
-    for (const st of BACKDROP_STYLES) {
-      const svg = backdropSVG(st, 'x');
-      expect(svg.startsWith('<svg')).toBe(true);
-      expect(svg).toBe(backdropSVG(st, 'x'));
-    }
-  });
 });

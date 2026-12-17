@@ -1226,9 +1226,11 @@ export class MapRenderer {
       // Blessings and curses: a soft glow under a unit a friendly aura covers
       const bless = marksOn ? this.blessCache?.blessed.get(u.id) : undefined;
       if (bless) drawBlessing(ctx, at, r, bless, now, u.id, stillNow);
-      // Living units: a standing piece stirs in the way of its body (not while it walks, lunges or is in a scene)
+      // Living units: the selected piece stirs in the way of its body (not while it walks, lunges or is in a scene)
       const body = living ? bodyOf(type) : null, ghost = living && ghostly(type);
-      const pose = body && !lift && !wk && !an && !lg && !sp ? idlePose(body, u.id, now, stillNow, ghost) : null;
+      // it stirs only while it is selected; otherwise it holds still
+      const idleStill = stillNow || u.id !== this.selectedUnit;
+      const pose = body && !lift && !wk && !an && !lg && !sp ? idlePose(body, u.id, now, idleStill, ghost) : null;
       if (body && pose && hovers(body)) drawHoverShadow(ctx, at, r, -pose.dy);
       if (lift) {
         // a hop: a shadow stays on the ground while the seal rises
@@ -1258,7 +1260,7 @@ export class MapRenderer {
         }
         drawSigil(ctx, { x: at.x, y: at.y - r * 0.15 }, r, withToken(sigilSpec({ ...type, attack: u.attack, defense: u.defense, movement: u.movement }), type, tokens), v.players[u.owner].color);
         ctx.restore();
-        if (body && pose) drawIdleTouches(ctx, body, unitSchool(type), ghost, u.id, { x: at.x, y: at.y + pose.dy * r }, r, now, px, stillNow);
+        if (body && pose) drawIdleTouches(ctx, body, unitSchool(type), ghost, u.id, { x: at.x, y: at.y + pose.dy * r }, r, now, px, idleStill);
         // a unit still in its scene gets its marks once it has arrived
         if (sp) continue;
       } else drawSigil(ctx, { x: at.x, y: at.y - r * 0.15 }, r, withToken(sigilSpec({ ...type, attack: u.attack, defense: u.defense, movement: u.movement }), type, tokens), v.players[u.owner].color);
