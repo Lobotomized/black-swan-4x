@@ -6,7 +6,7 @@ import { LAND_FILL, TERRAIN_FILL, seeded } from './ink';
 import { reducedMotion } from './motion';
 
 import { ensureMist, mistFills } from './mist';
-export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'menuPainting' | 'mist' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips' | 'typePalette' | 'panelMotion' | 'unitPortraits' | 'eventPages' | 'wonderArt' | 'vignettes' | 'chronicle' | 'rulerPortraits';
+export type LookId = 'panels' | 'dice' | 'flourish' | 'turnSweep' | 'victory' | 'charter' | 'menuCharter' | 'menuPainting' | 'mist' | 'treeInk' | 'citySheet' | 'diploSeals' | 'battleScene' | 'slips' | 'typePalette' | 'panelMotion' | 'unitPortraits' | 'eventPages' | 'wonderArt' | 'vignettes' | 'chronicle' | 'rulerPortraits' | 'treeProgress';
 interface LookChoice { id: string; label: string; now: string }
 interface LookDef { title: string; help: string; salt: number; choices: LookChoice[] }
 
@@ -188,6 +188,14 @@ export const LOOKS: Record<LookId, LookDef> = {
       { id: 'off', label: 'Off', now: 'The Characters panel and family tree show names and stats only, as before.' },
       { id: 'on', label: 'On', now: 'Every member of your family and every rival ruler has an inked portrait in an oval medallion, beside their card, in their box in the family tree and in the list of rival rulers. Each keeps the same face all their life: a child, then grown, then grey and lined with age. Whoever reigns wears a crown in a gilt frame (a smaller crown for those who reigned before), the heir a gold circlet and a regent a plain cap. Their stats show: mail and pauldrons for great Valor, a book for Wisdom, a jewel and a smile for Charisma, a chain of office for Stewardship. Your family wears its house\'s colours, rivals their realm\'s. The dead are drawn faded, with a black mourning band. Nothing shows while Characters is off.' },
       { id: 'random', label: 'Random', now: 'Off or On, decided by the match seed.' },
+    ],
+  },
+  treeProgress: {
+    title: 'Tree progress bars', help: 'A bar on each discovery of a visible tree in Science, Schools trees included, showing how much research has gone into it. Only the look changes.', salt: 0x7b9a,
+    choices: [
+      { id: 'off', label: 'Off', now: 'Research progress is shown only in the side panel, as before.' },
+      { id: 'on', label: 'On', now: 'Every discovery you have not learned on a visible tree carries a bar, filled as far as your research has gone into it, with the step at hand reading research done out of its cost. Only with Science: under Pondering the thought a discovery needs stays hidden, so no bars are drawn.' },
+      { id: 'random', label: 'Random', now: 'On or Off, decided by the match seed.' },
     ],
   },
 };
