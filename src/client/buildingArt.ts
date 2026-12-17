@@ -149,6 +149,9 @@ function styleOf(id: string, name: string, schools: boolean): StyleId | null {
   return null;
 }
 
+/** The school a building belongs to (its own id in the Holy, Death and Nature mode, else the words of its name), for the map. */
+export const buildingSchool = (id: string, name: string): 'holy' | 'death' | 'nature' | null => styleOf(id, name, true) as 'holy' | 'death' | 'nature' | null;
+
 /** Which drawing a building's name asks for: the longest kind its name ends with, else one it names anywhere, else a plain one. */
 export function baseOf(name: string): Base {
   const n = words(name);

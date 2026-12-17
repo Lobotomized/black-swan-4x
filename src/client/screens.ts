@@ -11,6 +11,7 @@ import { knowledgeVignette } from './vignettes';
 import { mapLookOn } from './mapLooks';
 import { armsOf, bannerSvg } from './realmInks';
 import { brokenSealShape, sealIcon, sealShape } from './parchment';
+import { backdropCSS, backdropFor } from './treeBackdrops';
 
 // ---------------------------------------------------------------- full screens: knowledge tree, tech
 export function toggleScreen(which: 'tree' | 'tech' | 'diplo') { if (ui.openScreen === which) closeScreen(); else { ui.openScreen = which; renderScreen(); } }
@@ -28,6 +29,8 @@ export function renderScreen() {
     : '';
   screen.className = ui.openScreen === 'tree' ? `tree-screen lane-${ui.uiLane}${L.color ? ' lane-tree' : ''}` : '';
   if (ui.openScreen === 'tree' && L.color) screen.style.setProperty('--lane', L.color); else screen.style.removeProperty('--lane');
+  // Tree backdrops: a faint picture of the tree's own behind it (a look only)
+  if (ui.openScreen === 'tree' && lookOn('treeBackdrops', v)) { screen.classList.add('tree-backdrop'); screen.style.setProperty('--tree-backdrop', backdropCSS(backdropFor(ui.uiLane, L.name, L.color ?? ''), ui.uiLane)); } else screen.style.removeProperty('--tree-backdrop');
   screen.innerHTML = `<div class="screen-head"><h1>${ui.openScreen === 'tree' && ui.uiLane !== 'knowledge' ? `${L.mark} ` : ''}${title}${ui.openScreen === 'tree' && ui.uiLane === 'knowledge' && lanesHere().length > 1 ? ' tree' : ''}</h1><span class="muted">${sub}</span><button class="ink-btn small" id="s-close">Close</button>${switcher}</div><div class="screen-body"><div class="screen-main" id="s-main"></div><aside class="screen-card" id="s-card" hidden></aside></div>`;
   $('s-close').onclick = closeScreen;
   const head = screen.querySelector<HTMLElement>('.screen-head')!;

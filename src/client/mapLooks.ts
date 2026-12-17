@@ -4,7 +4,7 @@
 import { seeded } from './ink';
 
 export type MapLookChoice = 'off' | 'on' | 'random';
-export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'mapLegend' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode' | 'unitWear' | 'livingBorders' | 'cityLights' | 'inkSplatter' | 'spellFx' | 'mapLight' | 'seasonalMap' | 'realmInks' | 'livingWater' | 'bannerWave' | 'caravans' | 'namedLands' | 'siegeCamps' | 'cityFortunes' | 'scaffolds' | 'shipWakes' | 'inkedDistricts' | 'wildlife';
+export type MapLookId = 'unitTokens' | 'inkedPieces' | 'mapFrame' | 'mapLegend' | 'zoomDetail' | 'quill' | 'minimap' | 'photoMode' | 'unitWear' | 'livingBorders' | 'cityLights' | 'inkSplatter' | 'spellFx' | 'mapLight' | 'seasonalMap' | 'realmInks' | 'livingWater' | 'bannerWave' | 'caravans' | 'namedLands' | 'siegeCamps' | 'cityFortunes' | 'scaffolds' | 'shipWakes' | 'inkedDistricts' | 'wildlife' | 'livingUnits' | 'islandRising' | 'raisedDead' | 'skyArrivals' | 'blessingsCurses' | 'schoolWalls' | 'fittingDeaths';
 
 export interface MapLookDef {
   id: MapLookId;
@@ -248,6 +248,69 @@ export const MAP_LOOKS: MapLookDef[] = [
     now: {
       off: 'No animals on the map, as before.',
       on: 'Small inked deer graze in some of the forests and meadows you can see, lifting their heads now and then, and once in a while a whale surfaces in open sea, blows a spout and dives again with a flick of its tail. Never on a tile with a city, a district, a ruin or a unit, and only where you see now. With Animations off, or reduce motion set on your device, they hold still.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'livingUnits', title: 'Living units', salt: 0x11fe,
+    help: 'Unit pieces stir a little while they stand still, each in its own way. Only the look changes.',
+    now: {
+      off: 'Unit pieces stand still until they move or fight, as before.',
+      on: 'Standing units move a little, by what they are: fliers hover over their shadow, tree-folk such as the Ent sway and drop a leaf now and then, the undead rattle, beasts breathe, ships and swimmers bob, machines glow at the seams and soldiers shift their weight. A unit of a school adds its colour: a halo over a Holy flier such as the Angel, a glitter trail behind the Faeries, a wisp of grave smoke from the Skeletons. Ghosts of things, such as the Ghost Ship, are see-through, carry a green lantern and cast no reflection. With Animations off, or reduce motion set on your device, they hold still.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'islandRising', title: 'Island rising', salt: 0x15a7,
+    help: 'A unit that turns into an island does so in a short scene. Only the look changes.',
+    now: {
+      off: 'The water simply becomes land with the new city on it, as before.',
+      on: 'When a unit with Turn to island (the Giant Sea Turtle) becomes an island, the sea rings out, its shell rises from the water, grass and trees spread over it and the new city appears on it (about two seconds). Afterwards the island keeps a sea turtle\'s head and flippers at its shore. Only where you can see. With Animations off, or reduce motion set on your device, the scene is skipped but the island keeps its shape.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'raisedDead', title: 'Raising the dead', salt: 0x5d3a,
+    help: 'A summoned unit climbs into the world in its school\'s way. Only the look changes.',
+    now: {
+      off: 'A summoned unit simply appears, as before.',
+      on: 'Every summoned unit climbs into the world: for Death (a Necromancer\'s Skeletons) the earth cracks, a bony hand claws up and the Skeleton climbs out, leaving a grave mound for three turns; for Nature roots spread and it rises with a sapling; for the Holy it comes down a column of light; any other comes out of a ring of ink. Only where you can see. With Animations off, or reduce motion set on your device, it simply appears (the grave mound still shows).',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'skyArrivals', title: 'Arrival from the sky', salt: 0xa771,
+    help: 'A unit given by a discovery or found in ruins comes down from the sky. Only the look changes.',
+    now: {
+      off: 'Such a unit simply appears, as before.',
+      on: 'A unit that a discovery gives you each time it is learned (the Angel) or that joins you from ruins comes down a shaft of light onto its city or tile, in its school\'s colour (gold for the Holy), and lands with a puff of dust (under two seconds). Only where you can see. With Animations off, or reduce motion set on your device, it simply appears.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'blessingsCurses', title: 'Blessings and curses', salt: 0xb1e5,
+    help: 'What auras give and lasting curses take, shown on the map all the time. Only the look changes.',
+    now: {
+      off: 'Auras show only while their unit is selected, and curses only in the dice, as before.',
+      on: 'Every unit of yours covered by a friendly aura (a Priest\'s Blessing, a Great General\'s command) has a soft glow under its piece in the colour of the unit giving it: gilt for the Holy, a school\'s own colour, else your realm\'s. Any unit whose dice lost faces for good (the Plague Doctor\'s Last Curse) carries a small mark of green miasma with a struck-out die, on your units and on any rival\'s whose dice you can see. A curse that ends on a set turn shows no mark.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'schoolWalls', title: 'School walls', salt: 0x5c3b,
+    help: 'A city\'s school buildings show on its drawing on the map. Only the look changes.',
+    now: {
+      off: 'School buildings show only in the city panel, as before.',
+      on: 'Each kind of building has its own place on the city, so a city that holds them all shows them all: buildings that raise its defence make the wall ring (a thorn hedge for a Living Wall, bone ramparts for a Bone Fortress, and with both, bone ramparts with thorns growing through them); the building that gives the most school power or faith stands in the middle (a dome for a Temple, a spire for a Church, a bone tower for Death, a great tree for Nature); and the rest sit around the inside (a pool for a Moonwell, a smoking chimney for a Bone Factory, a small banner in its school\'s colour for each School). Works for any building by what it gives and its name, in every mode. When the city is small on screen only the wall and the middle are drawn.',
+      random: 'Off or On, decided by the match seed.',
+    },
+  },
+  {
+    id: 'fittingDeaths', title: 'Fitting deaths', salt: 0xf17d,
+    help: 'A fallen unit leaves something of itself on the map for a few turns. Only the look changes.',
+    now: {
+      off: 'A fallen unit fades away and leaves nothing, as before.',
+      on: 'A unit that falls where you can see leaves something by what it was: the undead and beasts a pile of bones, tree-folk such as the Ent a stump that sprouts a sapling two turns later, fliers such as the Angel a few feathers that drift down, machines such as the Golem broken stones and a cog, ships flotsam, and soldiers a dropped shield in their realm\'s colour. They fade over a few turns. Kept in this browser for the match. With Animations off, or reduce motion set on your device, the feathers simply lie there.',
       random: 'Off or On, decided by the match seed.',
     },
   },

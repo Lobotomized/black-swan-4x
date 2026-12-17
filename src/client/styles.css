@@ -303,6 +303,8 @@ details.online[open] summary { margin-bottom: 10px; }
 .tree-switch-btn[style*="--lane"] { border-color: var(--lane); } .tree-switch-btn[style*="--lane"].on { background: var(--lane); }
 #screen.lane-tree .screen-head { border-bottom: 3px solid var(--lane); } #screen.lane-tree .screen-head h1 { color: var(--lane); }
 #screen.lane-tree .tree-box { background: color-mix(in srgb, var(--lane) 5%, transparent); }
+/* Tree backdrops (a look): a faint picture of the tree's own behind the discoveries */
+#screen.tree-backdrop .tree-box { background: var(--tree-backdrop) center / cover no-repeat, color-mix(in srgb, var(--lane, #6b4a2b) 4%, #f4ecd8); }
 .ink-btn.on-tree { background: var(--ink); color: var(--paper-light); }
 .tree-btns { display: contents; }
 .tree-btn { color: var(--lane); } .tree-btn.on-tree { background: var(--lane); color: #fbf4e2; }
