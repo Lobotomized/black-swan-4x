@@ -7,7 +7,6 @@ import { battleMath, isWaiting, lastBattle, waitUnit, wakeUnit } from './fieldNo
 import { clearTargetTip, drawIdle, focusTile, reachableFrom, showRoute } from './input';
 import { discoveryCities, importantEvents, settlementPreview } from './turnHelp';
 import { type Selection, canOrder, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, found, foundName, goals, instant, laneV, lanesHere, paths, pendingCivics, promoOrder, joinOrder, faithOrder, setLane, shots, workOrder } from './orders';
-import { NECROMANCER_SKILLS } from '../core/mech/schoolTrees';
 import { moodSection } from './panels/amenities';
 import { minorsPanel } from './panels/cityStates';
 import { civicsPanel } from './panels/civics';
@@ -54,7 +53,7 @@ function mapMode(): { hint: string; exit: () => void; preview?: boolean } | unde
   }
   if (ui.marching) return { hint: 'Tap a destination for the group march.', exit: () => { ui.marching = false; } };
   if (ui.unloading !== null) return { hint: 'Unload: tap a highlighted land tile next to the ship to set the unit aboard down there. Any other tile says why it can\'t.', exit: () => { ui.unloading = null; } };
-  if (ui.raising) return { hint: `${NECROMANCER_SKILLS.find(s => s.type === ui.raising?.type)?.label ?? 'Summon'}: choose a highlighted empty tile beside the caster.`, exit: () => { ui.raising = null; } };
+  if (ui.raising) return { hint: `${ui.view?.units.find(x => x.id === ui.raising?.unit)?.raises?.find(s => s.type === ui.raising?.type)?.label ?? 'Summon'}: choose a highlighted empty tile beside the caster.`, exit: () => { ui.raising = null; } };
   if (ui.shooting !== null) return { hint: 'Red rings mark enemies in range. Tap one to attack.', exit: () => { ui.shooting = null; } };
 }
 
@@ -232,8 +231,8 @@ export function unitPanel(u: ViewUnit): string {
   if (p?.length || shots.has(u.id) || ui.raises.has(u.id) || ui.unloads.has(u.id)) h += `<button class="act" id="u-hold"><span class="ic">✋</span>Hold</button>`;
   if (u.raiseTargets) {
     const planned = ui.raises.get(u.id);
-    h += `<p class="muted">${ui.raising ? 'Choose a highlighted tile.' : planned ? `${NECROMANCER_SKILLS.find(s => s.type === planned.type)?.label} on tile ${planned.tile} when the turn ends.` : `Summon ${timing} on an empty adjacent land tile. Uses all movement; the caster must not have moved.`}</p>`;
-    for (const skill of NECROMANCER_SKILLS) h += `<button class="act" data-raise="${skill.type}" aria-pressed="${ui.raising?.type === skill.type}" ${ui.submitted || !u.raiseTargets.length ? 'disabled' : ''}>${skill.label}</button>`;
+    h += `<p class="muted">${ui.raising ? 'Choose a highlighted tile.' : planned ? `${u.raises?.find(s => s.type === planned.type)?.label ?? 'Summon'} on tile ${planned.tile} when the turn ends.` : `Summon ${timing} on an empty adjacent land tile. Uses all movement; the caster must not have moved.`}</p>`;
+    for (const skill of u.raises ?? []) h += `<button class="act" data-raise="${skill.type}" aria-pressed="${ui.raising?.type === skill.type}" ${ui.submitted || !u.raiseTargets.length ? 'disabled' : ''}>${skill.label}</button>`;
   }
   // the Unload skill (a ship's own skill, from the effect grammar): pick it, then the land tile the unit aboard steps onto
   if (u.unload && u.cargo.length) {
