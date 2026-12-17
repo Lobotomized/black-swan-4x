@@ -2,6 +2,7 @@
 import { gridOf, mechanicOn, unitAt } from '../base/helpers';
 import { cityAt } from '../base/world';
 import { isSupport } from '../mech/support';
+import { highGroundHere } from '../mech/highGround';
 import { defineMechanic } from '../rules';
 import type { GameState, Unit } from '../types';
 
@@ -41,8 +42,8 @@ defineMechanic({
   },
   battle: { order: 400, mod: (state, u, ctx) => { const f = ctx.role === 'defense' ? Math.min(2, u.fortified ?? 0) : 0; return f ? { pct: 0.25 * f, why: [`fortified +${25 * f}%`] } : undefined; } },
 });
-// +25% defending on rough ground (not in a city: its walls are its own)
-defineMechanic({ id: 'terrainDefense', on: terrainDefenseOn, battle: { order: 300, mod: (state, u, ctx) => (ctx.role === 'defense' && u.domain !== 'water' && u.carriedBy === undefined && !cityAt(state, u.tile) && roughGround(state, u.tile) ? { pct: ROUGH_GROUND_PCT, why: [`rough ground +${ROUGH_GROUND_PCT * 100}%`] } : undefined) } });
+// +25% defending on rough ground (not in a city: its walls are its own); with Hill and Mountain defence a hill gives that instead, never both
+defineMechanic({ id: 'terrainDefense', on: terrainDefenseOn, battle: { order: 300, mod: (state, u, ctx) => (ctx.role === 'defense' && u.domain !== 'water' && u.carriedBy === undefined && !cityAt(state, u.tile) && roughGround(state, u.tile) && !highGroundHere(state, u) ? { pct: ROUGH_GROUND_PCT, why: [`rough ground +${ROUGH_GROUND_PCT * 100}%`] } : undefined) } });
 // +10% attacking face to face for each other friendly fighter beside the target
 defineMechanic({
   id: 'flanking', on: flankingOn,

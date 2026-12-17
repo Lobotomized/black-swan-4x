@@ -37,6 +37,8 @@ import { MAP_RESOURCES, mapResourceEach, mapResourceGives, mapResourceOn, resour
 
 import { FLYING_DESCRIPTION } from './types';
 import { fightFaces, trimHere } from './base/combat';
+import { type HighGround, highGroundHere, highGroundText } from './mech/highGround';
+import { dieKind, dieOfKind } from './base/effects';
 import { DEPOSIT_YIELD } from './base/yields';
 import { rollAuraStrength } from './base/world';
 import { GENERAL_RADIUS, GENERAL_BONUS } from './mech/generals';
@@ -119,6 +121,8 @@ export interface ViewUnit {
   hp?: number; maxHp?: number; /** Fortifying: rounds dug in */ fortified?: number; /** Great Generals: a general rides with it */ general?: boolean; /** Promotions: experience, the next promotion's mark, those taken, and those it could take now (yours) */ xp?: number; nextXp?: number; promos?: string[]; promoChoices?: { id: string; name: string; text: string }[];
   /** On its home ground (a Wild Boar in a forest): the places of the faces it sets aside in a fight here, and why */
   homeGround?: { attack: number[]; defense: number[]; why: string };
+  /** Hill and Mountain defence: it stands on high ground; the places of the faces of the die it defends with (the Power die with One Power die) set aside defending here (with any of its own home ground), and the bonus to that roll */
+  highGround?: { terrain: HighGround; name: string; defense: number[]; bonus: number; why: string };
   /** The Turn to island skill (your units that have it): the found order turns it into an island with a city on it (canFoundHere and foundBlocked say whether it can now) */
   island?: boolean;
   canFoundHere?: boolean; /** Why it can't found a city here now, if it can't */ foundBlocked?: string; carrySpace?: number;
@@ -610,6 +614,11 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       const aside = (d: Face[]) => { const keep = fightFaces(d, trim.faces); return d.map((_, i) => i).filter(i => !keep.includes(i)); };
       const where = (state.land ? LAND_NAMES[state.land[u.tile]] : state.terrain[u.tile])?.toLowerCase();
       vu.homeGround = { attack: aside(u.attack), defense: aside(u.defense), why: `${trim.names.join(', ')}${where ? ` (${where})` : ''}` };
+    }
+    const high = highGroundHere(state, u);
+    if (high) {
+      const d = dieOfKind(u, dieKind(state, 'defense')), keep = fightFaces(d, (trim?.faces ?? 0) + high.faces);
+      vu.highGround = { terrain: high.terrain, name: high.name, defense: d.map((_, i) => i).filter(i => !keep.includes(i)), bonus: high.bonus, why: highGroundText(high.terrain) };
     }
     if (civiliansOn(state)) { if (isGuarded(state, u)) vu.guarded = true; const g = guardedBy(state, u); if (g && (mine || everything || unitSeenBy(state, g, pid, vis))) vu.guards = g.id; }
     if (healthOn(state)) { vu.hp = unitHp(state, u); vu.maxHp = maxHp(state, u); }
