@@ -253,10 +253,10 @@ export const MAP_LOOKS: MapLookDef[] = [
   },
   {
     id: 'livingUnits', title: 'Living units', salt: 0x11fe,
-    help: 'Unit pieces stir a little while they stand still, each in its own way. Only the look changes.',
+    help: 'The unit you select stirs a little, each in its own way. Only the look changes.',
     now: {
       off: 'Unit pieces stand still until they move or fight, as before.',
-      on: 'Standing units move a little, by what they are: fliers hover over their shadow, tree-folk such as the Ent sway and drop a leaf now and then, the undead rattle, beasts breathe, ships and swimmers bob, machines glow at the seams and soldiers shift their weight. A unit of a school adds its colour: a halo over a Holy flier such as the Angel, a glitter trail behind the Faeries, a wisp of grave smoke from the Skeletons. Ghosts of things, such as the Ghost Ship, are see-through, carry a green lantern and cast no reflection. With Animations off, or reduce motion set on your device, they hold still.',
+      on: 'The unit you select moves a little, by what it is (the others hold still): fliers hover over their shadow, tree-folk such as the Ent sway and drop a leaf now and then, the undead rattle, beasts breathe, ships and swimmers bob, machines glow at the seams and soldiers shift their weight. A unit of a school adds its colour: a halo over a Holy flier such as the Angel, a glitter trail behind the Faeries, a wisp of grave smoke from the Skeletons. Ghosts of things, such as the Ghost Ship, are see-through, carry a green lantern and cast no reflection. With Animations off, or reduce motion set on your device, they hold still.',
       random: 'Off or On, decided by the match seed.',
     },
   },

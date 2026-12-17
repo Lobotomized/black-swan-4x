@@ -1,4 +1,4 @@
-// Living units (start menu, Map section): unit pieces stir while they stand still, each in the way of its body (see
+// Living units (start menu, Map section): the selected unit's piece stirs, each in the way of its body (see
 // unitKinds.ts): fliers hover over their shadow, tree-folk sway and drop a leaf now and then, the undead rattle, beasts
 // breathe, ships and swimmers bob, machines glow at the seams, and soldiers shift their weight. A unit of a school adds
 // its colour: a halo over a Holy flier, a glitter trail behind a Nature one, a wisp of smoke from the Death. A ghost of
