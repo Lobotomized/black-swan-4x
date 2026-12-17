@@ -908,6 +908,8 @@ export interface Mechanics {
   altarDeath: boolean;
   /** Altar of Holiness (a map resource, with Holy, Death and Nature): each one in a city's territory gives its realm +1 Holy a turn */
   altarHoly: boolean;
+  /** Hill and Mountain defence (dice battles; on in the Holy, Death and Nature mode): a unit defending on a hill sets aside the weakest face of its defence die; on a mountain it also gets +1 to the roll */
+  highGround: boolean;
   /** Name your cities: a player types the name of each city they found (the rolled name is offered); bots keep rolled names */
   cityNames: boolean;
 }
@@ -920,7 +922,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
   cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civ6Civics: false, civ6Governments: false, loyalty: false, governors: false, ages: false, envoys: false, grievances: false, alliances: false, emergencies: false, corps: false, traderRoads: false, tileWonders: false, winReligion: false, theology: false, disasters: false, climate: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false, civilians: false, starterTree: false, winWonder: false, diceClassBonus: false, schoolTrees: false,
-  shootAfterMove: false, botPersonalities: true, unitVision: true, stone: false, altarNature: false, altarDeath: false, altarHoly: false, cityNames: false,
+  shootAfterMove: false, botPersonalities: true, unitVision: true, stone: false, altarNature: false, altarDeath: false, altarHoly: false, cityNames: false, highGround: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */

@@ -42,7 +42,7 @@ const played = (s: GameState) => hash(JSON.stringify({ ...s, settings: undefined
 const QUIET = new Set<MechanicId>([
   'winConquest', 'winStock', 'winScience', 'winCulture', 'winReligion', 'cityCap', 'razeCities',
   'realtime', 'instantMoves', 'shootAfterMove', 'openTree',
-  'civCombat', 'civ6Combat', 'terrainDefense', 'flanking', 'promotions',
+  'civCombat', 'civ6Combat', 'terrainDefense', 'highGround', 'flanking', 'promotions',
   'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'civDeficit', 'builderCharges', 'grievances', 'emergencies', 'corps', 'diceClassBonus',
   // Unit vision only matters for unit types that set a vision of their own; the generated roster sets none
   'unitVision',

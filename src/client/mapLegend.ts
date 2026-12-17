@@ -8,6 +8,7 @@ import type { PlayerView } from '../core/view';
 import { drawFood, drawInkedGlyph, drawMapResource, drawResource, drawTerrainGlyph, INK, PAPER_LIGHT, SEPIA, seeded, TERRAIN_FILL, WATER_INK } from './ink';
 import { drawInkedFood, drawInkedMapResource } from './inkedPieces';
 import { ROUGH_GROUND_PCT } from '../core/mech/battleMods';
+import { highGroundText } from '../core/mech/highGround';
 import { TILE_YIELD } from '../core/mech/population';
 
 export type LegendSide = 'right' | 'below';
@@ -168,7 +169,9 @@ export function legendNote(v: PlayerView, e: LegendEntry): string[] {
     if (t === 'water') out.push(`Only ships${types.some(u => u.domain === 'amphibious') ? ' and amphibious units' : ''} can enter it${types.some(u => u.carry) ? '; land units cross it aboard a ship' : ''}.`);
     else out.push(`Land units can enter it; ships cannot${types.some(u => u.domain === 'amphibious') ? ' (amphibious units go anywhere)' : ''}.`);
     if (v.mechanics.population && TILE_YIELD[t]) { const [f, p] = TILE_YIELD[t]; out.push(`A citizen working it gets ${f} Food and ${p} production.`); }
-    if (v.mechanics.terrainDefense && (t === 'hills' || t === 'forest')) out.push(`A unit defending here (outside a city) is ${ROUGH_GROUND_PCT * 100}% stronger.`);
+    if (v.mechanics.terrainDefense && (t === 'forest' || (t === 'hills' && !v.mechanics.highGround))) out.push(`A unit defending here (outside a city) is ${ROUGH_GROUND_PCT * 100}% stronger.`);
+    // Hill and Mountain defence
+    if (v.mechanics.highGround && (t === 'hills' || t === 'mountains')) out.push(highGroundText(t), 'Its card shows the changed die while it stands here.');
     if (v.mechanics.districts && t === 'mountains') out.push('No districts can be built on it.');
     const res = Object.values(v.resources).filter(r => r.terrains.includes(t)).map(r => r.name);
     if (res.length) out.push(`Deposits found here: ${list(res)}.`);

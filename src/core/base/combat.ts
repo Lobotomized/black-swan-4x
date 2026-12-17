@@ -8,6 +8,7 @@ import { converts, lastRites, teleportHome } from '../base/verbs';
 import { civDominationOn, conquestOn, destroyCapital, endRealm } from '../base/victory';
 import { citiesOf, cityAt, elementPenalty, passives, rollAuraStrength } from '../base/world';
 import { acted } from '../mech/battleMods';
+import { highGroundHere } from '../mech/highGround';
 import { valorOf } from '../mech/characters';
 import { civCombatOn, civDamage, civStrength } from '../mech/civCombat';
 import { callAllies } from '../mech/civPacts';
@@ -86,6 +87,9 @@ const fightDie = (die: Die, u: Unit, flags: CombatFlags): Die => fightFaces(die,
 /** One combatant's roll with this fight's modifiers: swapped dice, set-aside faces, rerolls, exploding top faces. */
 export function combatRoll(state: GameState, u: Unit, kind: DieKind, flags: CombatFlags, own?: Die): Roll & { die: DieKind } {
   const d: DieKind = dieKind(state, flags.swapDice.has(u.id) ? (kind === 'attack' ? 'defense' : 'attack') : kind);
+  // Hill and Mountain defence: defending on high ground, its weakest face is set aside for this fight (and +1 on a mountain)
+  const high = kind === 'defense' ? highGroundHere(state, u) : undefined;
+  if (high) flags.trim.set(u.id, (flags.trim.get(u.id) ?? 0) + high.faces);
   // (own: a die of its own for this roll, such as a shooter's Ranged die)
   const full = own ?? dieOfKind(u, d), places = fightFaces(full, flags.trim.get(u.id)), die = places.map(i => full[i]), bonus = rollAuraBonus(state, u);
   let r = unitRoll(state, u, die, bonus);
@@ -93,6 +97,7 @@ export function combatRoll(state: GameState, u: Unit, kind: DieKind, flags: Comb
   if (keep) { const r2 = unitRoll(state, u, die, bonus); if (keep === 'best' ? r2.value > r.value : r2.value < r.value) r = r2; }
   // passive explode: the top face rolls again and adds
   if (passives(state, u.type, 'explode').length && r.face.value >= Math.max(...die.map(f => f.value))) r = { ...r, value: r.value + unitRoll(state, u, die, bonus).value };
+  if (high?.bonus) r = { ...r, value: r.value + high.bonus };
   // the place of the rolled face on the unit's own die (what the players see)
   return { ...r, index: places[r.index], die: d };
 }

@@ -31,6 +31,8 @@ export const MECHANIC_RULES: Partial<Record<MechanicId, MechanicRule>> = {
   civTree: { requires: ['civTech'] },
   starterTree: { requires: ['science'], excludedBy: ['civTech'] },
   diceClassBonus: { requires: ['starterTree'], excludedBy: ['civCombat'] },
+  // high ground works on the dice: not with Strength battles
+  highGround: { excludedBy: ['civCombat'] },
   schoolTrees: { requires: ['science'], excludedBy: ['civTech', 'starterTree'] },
   // map resources that feed the Holy, Death and Nature trees
   altarNature: { requires: ['schoolTrees'] },
