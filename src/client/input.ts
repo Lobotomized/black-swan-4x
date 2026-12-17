@@ -310,7 +310,7 @@ export function onTap(tile: number) {
     if (ui.submitted || ui.selection?.kind !== 'unit' || ui.selection.id !== id || !caster) {
       ui.raising = null; renderPanel(); return;
     }
-    if (!caster.raiseTargets?.includes(tile)) { toast('Choose a highlighted empty land tile next to the Necromancer, or press Esc.', 3000); return; }
+    if (!caster.raiseTargets?.includes(tile)) { toast('Choose a highlighted empty land tile next to the summoner, or press Esc.', 3000); return; }
     if (!canOrder(id)) return;
     ui.raising = null; hideToast(); wakeUnit(v.me, id);
     paths.delete(id); goals.delete(id); shots.delete(id); found.delete(id);

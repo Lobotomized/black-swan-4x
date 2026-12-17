@@ -29,7 +29,7 @@ import type { KnowledgeBonus, Unit } from './types';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
-import { raiseTargets } from './mech/schoolTrees';
+import { raiseSkills, raiseTargets } from './mech/schoolTrees';
 import { canUnload, unloadBlocker, unloadCargo, unloadTargets } from './base/unload';
 import { canIsland, foundProblem } from './base/island';
 import { STONE_PRODUCTION, stoneOn, stonesIn } from './mech/stone';
@@ -103,6 +103,8 @@ function unloadView(state: GameState, ship: Unit): NonNullable<ViewUnit['unload'
 export interface ViewUnit {
   auras?: ViewAura[];
   raiseTargets?: number[];
+  /** its raise skills (the `raise` verb): the unit each summons and the skill's name */
+  raises?: { type: string; label: string }[];
   /** The Unload skill (your ships that have it): the unit aboard that would step off, the land tiles next to the ship it can step onto now, and why each other tile next to it can't take it (or why none can) */
   unload?: { cargo?: number; targets: number[]; blocked: Record<number, string>; why?: string };
   sightRadius?: number; breach?: number;
@@ -602,7 +604,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       upgrades: mine || everything ? u.upgrades : 0, carriedBy: u.carriedBy, penalty: elementPenalty(state, u),
       cargo: mine || everything ? cargoOf(state, u).map(x => x.id) : [],
       ...(mine && state.spentNow?.[u.id] !== undefined ? { movesLeft: movesLeftNow(state, u) } : {}),
-      ...(mine && u.type === 'hdnNecromancer' ? { raiseTargets: raiseTargets(state, u) } : {}),
+      ...(mine && raiseSkills(state, u.type).length ? { raiseTargets: raiseTargets(state, u), raises: raiseSkills(state, u.type) } : {}),
       ...(mine && canUnload(state, u.type) ? { unload: unloadView(state, u) } : {}),
     };
     const trim = trimHere(state, u);
