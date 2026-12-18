@@ -13,6 +13,7 @@ import { cityAt, elementPenalty, isCoastal, isNaval, passives } from '../base/wo
 import { diploOn } from '../mech/diplomacy';
 import { foodSpare } from '../mech/food';
 import { cityHp, cityMaxHp, healUnit, healthOn, maxHp, scaleDmg, unitHp, wound } from '../mech/health';
+import { canPayMana, payMana } from '../mech/mana';
 import { beckon } from '../mech/monsters';
 import { adoptedCount, policiesOn } from '../mech/policies';
 import { currentSeason, seasonsOn } from '../mech/seasons';
@@ -123,7 +124,10 @@ export function fire(state: GameState, trigger: Trigger, ctx: Ctx, only?: Effect
   for (const eff of list) {
     if (eff.trigger !== trigger) continue;
     if (!eff.conditions.every(c => checkCondition(state, ctx, c))) continue;
+    // Mana: a unit without the mana for it can't use the ability; it pays only when the ability works
+    if (!canPayMana(state, ctx.unit, eff)) continue;
     if (eff.chance < 1 && !withRng(state, r => r.chance(eff.chance))) continue;
+    payMana(state, ctx.unit, eff);
     applyEffect(state, eff, { ...ctx, trigger });
   }
 }

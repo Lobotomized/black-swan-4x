@@ -2,7 +2,7 @@
 import { MECHANIC_RULES } from '../core/mechanics';
 import { SCHOOL_TREES } from '../gen/schooltrees';
 import { type MapResourceId, mapResourceDef } from '../core/mech/mapResources';
-import { DISASTER_RANGE, STONE_RANGE, MAP_RESOURCE_RANGE, BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_STATES_RANGE, CULTURE_BRANCHES_RANGE, DEPTH_RANGE, DIPLO_TURNS_RANGE, DOMINION_RANGE, DRAFT_RANGE, FOOD_RANGE, FREE_UNITS_RANGE, HOLD_RANGE, MAP_SIZE_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type Mechanics, SCIENCE_PCT_RANGE, SCORE_TURNS_RANGE, SEASON_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, STRATEGIC_RANGE, SURPLUS_RANGE, type SettingChoice, TICK_RANGE, type VictorySettings, WIDE_COST_RANGE, RULE_RANGES, DEFAULT_RULES } from '../core/types';
+import { MANA_COSTS_RANGE, MANA_POOL_RANGE, MANA_REGEN_RANGE, MANA_UNITS_RANGE, DISASTER_RANGE, STONE_RANGE, MAP_RESOURCE_RANGE, BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_STATES_RANGE, CULTURE_BRANCHES_RANGE, DEPTH_RANGE, DIPLO_TURNS_RANGE, DOMINION_RANGE, DRAFT_RANGE, FOOD_RANGE, FREE_UNITS_RANGE, HOLD_RANGE, MAP_SIZE_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type Mechanics, SCIENCE_PCT_RANGE, SCORE_TURNS_RANGE, SEASON_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, STRATEGIC_RANGE, SURPLUS_RANGE, type SettingChoice, TICK_RANGE, type VictorySettings, WIDE_COST_RANGE, RULE_RANGES, DEFAULT_RULES } from '../core/types';
 
 /**
  * Start-screen settings. Each is a preset (a range the match rolls inside: a "soft" choice),
@@ -36,7 +36,47 @@ function resourceToggle(id: MapResourceId): { title: string; help: string; off: 
   };
 }
 const TREE_NAME: Record<string, string> = Object.fromEntries(SCHOOL_TREES.map(t => [t.id, t.name]));
-export const SETTINGS: Record<'foodPerCity' | 'foodPerDeposit' | 'buildingSlots' | 'freeUnits' | 'disasters' | 'stone' | 'altarNature' | 'altarDeath' | 'altarHoly' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+export const SETTINGS: Record<'manaPool' | 'manaRegen' | 'manaUnits' | 'manaCosts' | 'foodPerCity' | 'foodPerDeposit' | 'buildingSlots' | 'freeUnits' | 'disasters' | 'stone' | 'altarNature' | 'altarDeath' | 'altarHoly' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+  manaPool: {
+    key: 'manaPool', title: 'Mana per unit', help: 'The most mana a unit with mana holds (it starts full). A unit in a custom set with a Mana of its own keeps it.',
+    presets: [
+      { label: 'Little', value: [2, 4], tip: '2-4' },
+      { label: 'Standard', value: 6, tip: '6' },
+      { label: 'Plenty', value: [9, 14], tip: '9-14' },
+    ],
+    full: MANA_POOL_RANGE, step: 1, dflt: 6, fmt: n => `${n} mana`, range: (a, b) => `${a}-${b}`,
+  },
+  manaRegen: {
+    key: 'manaRegen', title: 'Mana regen', help: 'Mana a unit gets back at the start of each turn, up to its most. None: spent mana never comes back. A unit in a custom set with a Mana regen of its own keeps it.',
+    presets: [
+      { label: 'None', value: 0, tip: '0 a turn' },
+      { label: 'Slow', value: 1, tip: '1 a turn' },
+      { label: 'Steady', value: [2, 3], tip: '2-3 a turn' },
+      { label: 'Fast', value: [4, 6], tip: '4-6 a turn' },
+    ],
+    full: MANA_REGEN_RANGE, step: 1, dflt: 1, fmt: n => `${n} a turn`, range: (a, b) => `${a}-${b} a turn`,
+  },
+  manaUnits: {
+    key: 'manaUnits', title: 'Units with mana', help: 'The share of the kinds of unit (with at least one ability, monsters never) that have mana, picked from the seed, the same for every realm. None: no unit has mana unless a custom set gives it some.',
+    presets: [
+      { label: 'None', value: 0, tip: '0%' },
+      { label: 'Few', value: [20, 40], tip: '20-40%' },
+      { label: 'Half', value: 50, tip: '50%' },
+      { label: 'Most', value: [60, 85], tip: '60-85%' },
+      { label: 'All', value: 100, tip: '100%' },
+    ],
+    full: MANA_UNITS_RANGE, step: 5, dflt: 100, fmt: n => `${n}% of kinds`, range: (a, b) => `${a}-${b}%`,
+  },
+  manaCosts: {
+    key: 'manaCosts', title: 'Abilities with a mana cost', help: 'The share of the abilities of units with mana that cost mana, picked from the seed. Each costs 1 up to half the unit\'s most mana. Always-on abilities never cost mana; skills (shooting, Unload, Turn to island) cost it each time they are used. An ability in a custom set with a cost of its own keeps it.',
+    presets: [
+      { label: 'None', value: 0, tip: '0%' },
+      { label: 'Few', value: [20, 40], tip: '20-40%' },
+      { label: 'Half', value: 50, tip: '50%' },
+      { label: 'All', value: 100, tip: '100%' },
+    ],
+    full: MANA_COSTS_RANGE, step: 5, dflt: 50, fmt: n => `${n}% of abilities`, range: (a, b) => `${a}-${b}%`,
+  },
   draftCards: {
     key: 'draftCards', title: 'Cards dealt', help: 'How many mechanics the deal hands out.',
     presets: [
@@ -460,6 +500,7 @@ export const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off
   altarDeath: resourceToggle('altarDeath'),
   altarHoly: resourceToggle('altarHoly'),
   highGround: { title: 'Hill and Mountain defence', help: 'In dice battles: a unit defending on a hill sets aside the weakest face of its defence die for that fight (a die keeps at least 2 faces). On a mountain it does that and also gets +1 to its roll. Only the defender, and only while it stands there; its card shows the changed die. With Terrain defence also on, a hill gives this instead of +25%.', off: 'Off: hills and mountains make no difference to the dice, as before.', on: 'On: defending on a hill drops the weakest face; on a mountain also +1 to the roll.' },
+  unitMana: { title: 'Mana', help: 'Units can hold mana. A kind of unit with mana starts full, spends it when its abilities work (a triggered ability, or a skill such as shooting, Unload or Turn to island, each time it is used) and gets some back at the start of each turn, up to its most. An ability that costs more mana than the unit holds does not work. The settings below set, for this match, how much mana a unit holds, how much it regains, which kinds of unit have mana and which of their abilities cost it; a custom set can also give each unit its own Mana and Mana regen and each ability its own cost (blank: rolled from these settings, 0: none). Unit cards show the mana and each ability\'s cost.', off: 'Off: units have no mana and abilities cost none, as before.', on: 'On: units hold mana, spend it on their abilities and regain it each turn.' },
   cityNames: { title: 'Name your cities', help: 'When one of your settlers founds a city, you type its name. The usual rolled name is filled in, so you can just confirm it. Computer players keep rolled names.', off: 'Off: every city gets a rolled name, as before.', on: 'On: you name each city you found (the rolled name is offered).' },
   botPersonalities: { title: 'Bot personalities', help: 'Each computer player gets a personality: warlord, builder, expander or scholar, a favourite tree, and tastes of its own, so bots build differently. You are not told which is which.', off: 'Off: every computer player weighs its choices the same way, so they tend to build alike.', on: 'On: every computer player has its own personality.' },
   diceClassBonus: { title: 'Class bonuses with dice', help: 'With the Starter tree\'s army in dice battles (not Strength battles, which count them already): a unit\'s class bonuses scale its rolls. Spearmen roll +100% against mounted units (every face doubled), Catapults +200% when attacking a city, Horsemen −33% when attacking a city. Its card lists them.', off: 'Off: dice battles ignore class bonuses.' },

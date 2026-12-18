@@ -5,6 +5,7 @@
 import { cargoOf, gridOf, isWater, naturalAt, terrainOk, unitAt } from './helpers';
 import { validPath } from './orders';
 import { cityAt, moveAllowance, passives } from './world';
+import { skillManaProblem, spendSkill } from '../mech/mana';
 import type { GameState, Unit, UnitOrder } from '../types';
 
 /** Does this kind of unit have the Unload skill? */
@@ -20,6 +21,8 @@ const nameOf = (state: GameState, u: Unit) => state.content.units[u.type]?.name 
 export function unloadBlocker(state: GameState, ship: Unit, tile: number): string | null {
   const shipName = nameOf(state, ship);
   if (!canUnload(state, ship.type)) return `The ${shipName} has no Unload skill.`;
+  const mana = skillManaProblem(state, ship, 'unload');
+  if (mana) return mana;
   const aboard = cargoOf(state, ship);
   if (!aboard.length) return `Nothing is aboard the ${shipName}.`;
   const cargo = unloadCargo(state, ship);
@@ -57,6 +60,7 @@ export function withUnloads(state: GameState, pid: number, units: UnitOrder[]): 
     const ship = state.units[uo.unit];
     if (uo.unload === undefined || !ship || ship.owner !== pid || unloadBlocker(state, ship, uo.unload) !== null) continue;
     steps.set(unloadCargo(state, ship)!.id, uo.unload);
+    spendSkill(state, ship, 'unload');
   }
   const out = units.filter(uo => !steps.has(uo.unit)).map(uo => (uo.unload === undefined ? uo : { ...uo, unload: undefined }));
   for (const [unit, tile] of steps) out.push({ unit, path: [tile] });

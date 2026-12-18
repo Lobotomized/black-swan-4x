@@ -6,7 +6,7 @@
 // To change the trees, edit the lists below. A unit: name, its dice, speed, production and Food; `range` and `shot`
 // make it shoot (with Ranged attacks); `basic: true` lets any city build it from turn 1 with no skill (no skill below
 // should unlock it); `domain: 'water'` makes it a ship (only coastal cities build it), `carry` lets it carry land
-// units and `unload` gives it the Unload skill (set the unit aboard down on land next to it). A building: name, production, and what it gives. A discovery: its tree, level
+// units and `unload` gives it the Unload skill (set the unit aboard down on land next to it); `mana` and `manaRegen` set its Mana (only with the Mana option). A building: name, production, and what it gives. A discovery: its tree, level
 // (column), row, research cost, what it comes from (all of them are needed), and what it unlocks or improves.
 import type { BuildingDef, Content, Die, Domain, Effect, KnowledgeBonus, KnowledgeDef, SkillTree, Terrain, UnitTypeDef } from '../core/types';
 import { SCIENCE_FACTOR } from '../core/mech/science';
@@ -37,6 +37,8 @@ export interface SchoolUnit {
   flying?: boolean;
   /** Unit vision: how many tiles around it the unit sees (absent: the standard sight radius) */
   vision?: number;
+  /** Mana (with the Mana option only): the most mana it holds (0: none) and what it regains each turn; absent: rolled from the start menu's Mana settings */
+  mana?: number; manaRegen?: number;
   /** the Turn to island skill: it turns into an island with a city of yours on it, where it stands on the water */
   island?: boolean;
   id: string; name: string; attack: number[]; defense: number[]; mv: number; cost: number; food: number;
@@ -255,6 +257,7 @@ export function applySchoolTrees(c0: Content): Content {
       id: s.id, name: s.name, attack: die(s.attack), defense: die(s.defense), movement: s.mv, ponderPower: 0, canFound: false, domain: s.domain ?? 'land',
       ...(s.flying ? { flying: true } : {}), ...(s.basic ? { basic: true } : {}),
       ...(s.vision !== undefined ? { vision: s.vision } : {}),
+      ...(c0.mechanics?.unitMana && s.mana !== undefined ? { mana: s.mana } : {}), ...(c0.mechanics?.unitMana && s.manaRegen !== undefined ? { manaRegen: s.manaRegen } : {}),
       cost: s.cost, resources: {}, food: s.food, tags, effects, tier: levelOf('unit', s.id), sigil: 4400 + i * 37, icon: schoolIcons[s.id],
       ...(ranged && s.shot ? { shot: die(s.shot) } : {}),
     };

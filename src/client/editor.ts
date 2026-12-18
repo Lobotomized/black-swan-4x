@@ -6,6 +6,7 @@ import { DEFAULT_MECHANICS, FX_KINDS, FX_MOTIONS, MECHANIC_IDS, SEASONS, TERRAIN
 import { ACTION_TEMPLATES, CONDITION_TEMPLATES, TARGETS, TRIGGERS, checkCustomSet, effectText, freshId, newCustomSet, parseCustomSet, trialRun, type Check, type CustomSet } from '../gen/custom';
 import { createGame, resolveSetup, type NewGameOptions } from '../gen/game';
 import { validateEffect } from '../gen/effects';
+import { MANA_SKILLS } from '../gen/mana';
 import { decideOrders } from '../ai/ai';
 import { esc } from './cards';
 import { TREE_DEFS } from '../core/treeDefs';
@@ -289,7 +290,7 @@ function formFor(t: ListTab, id: string): string {
       ], true, 'opt')}</div>
       ${u.icon ? '<div class="setting-help">Three example rolls. Each match seed draws its own version of this motif.</div>' : ''}
       <div class="ed-grid">${txt('Name', ['units', id, 'name'])}${num('Tier', ['units', id, 'tier'])}${pick('Domain', ['units', id, 'domain'], ['land', 'water', 'amphibious'], true)}${u.domain === 'amphibious' ? pick('At home on', ['units', id, 'home'], [['', '(either)'], 'land', 'water'], false, 'opt') : ''}
-      ${num('Movement', ['units', id, 'movement'])}${num('Cost (production)', ['units', id, 'cost'])}${num('Food eaten', ['units', id, 'food'])}${num('Ponder power', ['units', id, 'ponderPower'])}${optNum('Vision (tiles)', ['units', id, 'vision'], 'standard (2)')}</div>
+      ${num('Movement', ['units', id, 'movement'])}${num('Cost (production)', ['units', id, 'cost'])}${num('Food eaten', ['units', id, 'food'])}${num('Ponder power', ['units', id, 'ponderPower'])}${optNum('Vision (tiles)', ['units', id, 'vision'], 'standard (2)')}${c.mechanics?.unitMana ? `${optNum('Mana (most it holds)', ['units', id, 'mana'], 'rolled (0: none)')}${optNum('Mana regen (a turn)', ['units', id, 'manaRegen'], "the match's")}` : ''}</div>
       <div class="chips tight">${chk('Flying (land and water)', ['units', id, 'flying'])}${chk('Can found cities', ['units', id, 'canFound'])}${chk('Support unit', ['units', id, 'support'])}${chk('Monster', ['units', id, 'monster'])}</div>
       ${field('Tags (comma separated)', `<input class="ink" data-path="${P(['units', id, 'tags'])}" data-type="csv" value="${esc(u.tags.join(', '))}" />`, true)}
       ${dieEditor(id, 'attack')}${dieEditor(id, 'defense')}
@@ -320,7 +321,7 @@ function formFor(t: ListTab, id: string): string {
     const probs = [...new Set(hostsOf(id).flatMap(([h, d]) => validateEffect(e, h, d).map(p => `as a ${h === 'global' ? 'discovery' : h} ability: ${p}`)))];
     const used = usedBy(id);
     return `<h3>${esc(e.name)} <small>${esc(id)}</small></h3>
-      <div class="ed-grid">${txt('Name', ['effects', id, 'name'])}${pick('When (trigger)', ['effects', id, 'trigger'], [...TRIGGERS], true)}${pick('On whom (target)', ['effects', id, 'target'], [...TARGETS], true)}${e.target === 'unitsOfType' ? pick('Unit type', ['effects', id, 'unitType'], listOf(c.units), true) : ''}${num('Chance (0-1)', ['effects', id, 'chance'], 0.05)}${num('Power cost (for the AI)', ['effects', id, 'cost'], 0.05)}</div>
+      <div class="ed-grid">${txt('Name', ['effects', id, 'name'])}${pick('When (trigger)', ['effects', id, 'trigger'], [...TRIGGERS], true)}${pick('On whom (target)', ['effects', id, 'target'], [...TARGETS], true)}${e.target === 'unitsOfType' ? pick('Unit type', ['effects', id, 'unitType'], listOf(c.units), true) : ''}${num('Chance (0-1)', ['effects', id, 'chance'], 0.05)}${num('Power cost (for the AI)', ['effects', id, 'cost'], 0.05)}${c.mechanics?.unitMana && (e.trigger !== 'passive' || MANA_SKILLS.includes(e.action.kind)) ? optNum('Mana cost', ['effects', id, 'mana'], 'rolled (0: free)') : ''}</div>
       <div class="ed-sub"><b>What it does</b><div class="ed-grid">${verbFields(['effects', id, 'action'], ACTION_TEMPLATES.map(a => a.kind), 'verb')}</div></div>
       <div class="ed-sub"><b>Only if</b>${e.conditions.map((_, i) => `<div class="ed-grid ed-cond">${verbFields(['effects', id, 'conditions', i], CONDITION_TEMPLATES.map(x => x.kind), 'condition')}<button class="ed-x" data-cond-del="${i}" title="Remove condition">×</button></div>`).join('') || '<i>always</i>'}
         <select class="ink tiny-sel" data-cond-add="1"><option value="">+ condition</option>${opts(CONDITION_TEMPLATES.map(x => x.kind), '')}</select></div>

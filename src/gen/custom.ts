@@ -85,6 +85,11 @@ export function checkCustomSet(set: CustomSet): Check {
       if (f.effect) { eff(f.effect, `a face of ${w}`); if (c.effects[f.effect]) for (const p of validateEffect(c.effects[f.effect], 'face', u.domain)) warnings.push(`face ability ${c.effects[f.effect].name} on ${u.name}: ${p}`); }
     }
     for (const id of u.effects) { eff(id, w); if (c.effects[id]) for (const p of validateEffect(c.effects[id], 'unit', u.domain)) warnings.push(`ability ${c.effects[id].name} on ${u.name}: ${p}`); }
+    // Mana: an ability that costs more mana than its unit can hold never works
+    if (c.mechanics?.unitMana && u.mana !== undefined) for (const id of new Set([...u.effects, ...[...(u.attack ?? []), ...(u.defense ?? [])].map(f => f.effect).filter((x): x is string => !!x)])) {
+      const cost = c.effects[id]?.mana ?? 0;
+      if (cost > u.mana) warnings.push(`ability ${c.effects[id].name} on ${u.name} costs ${cost} mana, but ${u.name} holds ${u.mana ? `at most ${u.mana}` : 'none'}: it never works`);
+    }
     for (const r of Object.keys(u.resources)) res(r, w);
   }
   for (const b of Object.values(c.buildings)) {

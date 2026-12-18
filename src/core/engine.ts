@@ -29,6 +29,7 @@ export * from './mech/actionPoints';
 export * from './mech/amenities';
 export * from './mech/battleMods';
 export * from './mech/highGround';
+export * from './mech/mana';
 export * from './mech/borderGrowth';
 export * from './mech/characters';
 export * from './mech/cityStates';

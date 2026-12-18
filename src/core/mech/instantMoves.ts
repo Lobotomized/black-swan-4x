@@ -5,6 +5,7 @@ import { visibleTiles } from '../base/sight';
 import { act, settle } from '../base/turn';
 import { cityAt, moveAllowance } from '../base/world';
 import { rangedShot } from '../base/combat';
+import { skillReady } from './mana';
 import { actionPointsOn, affordableOrders } from '../mech/actionPoints';
 import { buyTile, goldOn } from '../mech/gold';
 import { acted } from '../mech/battleMods';
@@ -150,7 +151,7 @@ function shootNow(state: GameState, pid: number, o: Orders): boolean {
   };
   for (const uo of [...(o.units ?? [])].sort((a, b) => a.unit - b.unit)) {
     const u = state.units[uo.unit];
-    if (uo.shoot === undefined || !u || u.owner !== pid || u.carriedBy !== undefined || !mayShootNow(state, u)) continue;
+    if (uo.shoot === undefined || !u || u.owner !== pid || u.carriedBy !== undefined || !mayShootNow(state, u) || !skillReady(state, u, 'ranged')) continue;
     const range = unitRange(state, u);
     if (range <= 0 || !shotTargets(state, pid, u.tile, range, vis, cityOnly(state, u)).includes(uo.shoot)) continue;
     if (actionPointsOn(state) && !affordableOrders(state, pid, [{ unit: u.id, shoot: uo.shoot }]).has(u.id)) continue;

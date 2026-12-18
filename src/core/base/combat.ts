@@ -9,6 +9,7 @@ import { civDominationOn, conquestOn, destroyCapital, endRealm } from '../base/v
 import { citiesOf, cityAt, elementPenalty, passives, rollAuraStrength } from '../base/world';
 import { acted } from '../mech/battleMods';
 import { highGroundHere } from '../mech/highGround';
+import { skillReady, spendSkill } from '../mech/mana';
 import { valorOf } from '../mech/characters';
 import { civCombatOn, civDamage, civStrength } from '../mech/civCombat';
 import { callAllies } from '../mech/civPacts';
@@ -378,6 +379,8 @@ export function strike(state: GameState, a: Unit, b: Unit) {
 export const shotDie = (state: GameState, u: Unit): Die | undefined => state.content.units[u.type]?.shot;
 export function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit, fromCity?: City) {
   const pa = state.players[pid];
+  // Mana: a shooter whose shot costs mana needs it, and spends it on the shot
+  if (shooter) { if (!skillReady(state, shooter, 'ranged')) return; spendSkill(state, shooter, 'ranged'); }
   const who = shooter ? `${state.content.units[shooter.type].name} (${pa.name})` : `${fromCity!.name} (${pa.name})`;
   const target = unitAt(state, tile), city = cityAt(state, tile);
   if (target || city) callAllies(state, pid, (target ?? city)!.owner);

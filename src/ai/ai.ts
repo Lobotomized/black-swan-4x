@@ -13,7 +13,7 @@ import { districtsOn, districtProblem, districtSites, districtAdjacency, maxHp, 
   alliancesOn, casusBelli,
   envoysOn, freeEnvoys, envoysAt, envoyProblem, SUZERAIN_AT,
   governorsOn, freeTitles, corpsOn, joinTargets, wonderBuild, theologyOn, followerCities, religiousBuyProblem, religiousChoices, GOVERNOR_MAX_RANK, type GovernorId,
-  policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
+  policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, skillReady, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { BuildingDef, SpellCast, CivicDef, City, CityOrder, DealTerms, PactKind, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
 import { TERRAINS } from '../core/types';
@@ -92,7 +92,7 @@ function aimShots(state: GameState, pid: number, o: Orders) {
   const best = (ts: number[]) => [...ts].sort((a, b) => score(a) - score(b) || a - b)[0];
   for (const u of unitsOf(state, pid)) {
     const r = unitRange(state, u);
-    if (!r || u.carriedBy !== undefined) continue;
+    if (!r || u.carriedBy !== undefined || !skillReady(state, u, 'ranged')) continue;
     // a city worn to its last (health) or to its weakest walls gains nothing more from shots: leave it to an assault
     const ts = shotTargets(state, pid, u.tile, r, vis, cityOnly(state, u)).filter(t => { const c = !unitAt(state, t) && cityAt(state, t); return !c || (healthOn(state) ? cityHp(state, c) > 1 : c.defense.length > 3); });
     if (!ts.length) continue;

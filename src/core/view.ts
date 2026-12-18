@@ -3,7 +3,7 @@ import { unitSight, isBlind, sightRadius, unitTypeVision, fogOn } from './base/s
 import { breachOf } from './mech/siege';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyOn, RELIGIOUS, religiousBuyProblem, isReligious, religiousChoices, religiousKind, chargesOf, zealOf, needsSite, wonderSites, tileWondersOn, traderRoadsOn, landWay, isWater, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
-  unitRange, cityRange, shotTargets, rangedOn, cityOnly,
+  unitRange, cityRange, shotTargets, rangedOn, cityOnly, skillReady, maxMana, unitMana, manaRegenOf, manaCost, manaOn,
   spellsOn, mechanicOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, foundSiteProblem, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
@@ -71,6 +71,8 @@ export interface ViewUnitType {
   carry?: number;
   strikesWater?: boolean;
   waterMove?: number;
+  /** Mana: the most mana this kind holds and what it regains each turn (absent: no mana, or Mana is off) */
+  mana?: number; manaRegen?: number;
 }
 /** A unit's class on the map: each has its own token outline, so units read at a glance. */
 export type UnitClass = 'melee' | 'ranged' | 'mounted' | 'siege' | 'armor' | 'recon' | 'naval' | 'civilian';
@@ -108,6 +110,8 @@ export interface ViewUnit {
   /** The Unload skill (your ships that have it): the unit aboard that would step off, the land tiles next to the ship it can step onto now, and why each other tile next to it can't take it (or why none can) */
   unload?: { cargo?: number; targets: number[]; blocked: Record<number, string>; why?: string };
   sightRadius?: number; breach?: number;
+  /** Mana (your units): the mana it holds now */
+  mana?: number;
   id: number; owner: number; type: string; tile: number; movement: number; shield: number; moved: boolean; domain: Domain;
   attack: (ViewFace | null)[]; defense: (ViewFace | null)[]; mine: boolean;
   upgrades: number; carriedBy?: number; cargo: number[]; penalty: number;
@@ -287,6 +291,8 @@ export interface ViewResource {
 }
 export interface ViewEffect extends Pick<Effect, 'id' | 'name' | 'text'> {
   kind: string;
+  /** Mana: what the ability costs the unit each time it works (absent: free, or Mana is off) */
+  mana?: number;
   /** knowledge / resources whose discovery revealed this effect's text */
   gatedBy: string[];
 }
@@ -568,6 +574,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       cost: own ? d.cost : undefined, resources: own ? d.resources : undefined, food: foodOn(state) ? d.food : 0,
     };
     if (d.shot) vt.shot = viewDie(d.shot, undefined, true, canSee);
+    if (maxMana(state, id) && (full || studied.includes(id))) { vt.mana = maxMana(state, id); vt.manaRegen = manaRegenOf(state, id); }
     if (fogOn(state)) vt.vision = unitTypeVision(state, id);
     const bonuses = civUnitText(state, d);
     if (bonuses.length) vt.bonuses = bonuses;
@@ -622,6 +629,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     }
     if (civiliansOn(state)) { if (isGuarded(state, u)) vu.guarded = true; const g = guardedBy(state, u); if (g && (mine || everything || unitSeenBy(state, g, pid, vis))) vu.guards = g.id; }
     if (healthOn(state)) { vu.hp = unitHp(state, u); vu.maxHp = maxHp(state, u); }
+    if ((mine || everything) && maxMana(state, u.type)) vu.mana = unitMana(state, u);
     if (u.fortified && fortifyingOn(state)) vu.fortified = u.fortified;
     if (u.general && generalsOn(state)) vu.general = true;
     if (isReligious(state, u)) { const ch = mine ? religiousChoices(state, u) : undefined; vu.religious = { kind: religiousKind(state, u)!, charges: chargesOf(state, u), zeal: zealOf(u), ...(ch?.spread.length ? { spread: ch.spread } : {}), ...(ch?.debate.length ? { debate: ch.debate } : {}) }; }
@@ -670,7 +678,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       const cap = carryCapacity(state, u);
       if (cap) vu.carrySpace = cap - vu.cargo.length;
       const r = unitRange(state, u);
-      if (r && p.alive) { vu.range = r; vu.targets = u.carriedBy === undefined && mayShootNow(state, u) ? shotTargets(state, pid, u.tile, r, vis, cityOnly(state, u)) : []; }
+      if (r && p.alive) { vu.range = r; vu.targets = u.carriedBy === undefined && mayShootNow(state, u) && skillReady(state, u, 'ranged') ? shotTargets(state, pid, u.tile, r, vis, cityOnly(state, u)) : []; }
       if (supportOn(state)) { if (isSupport(state, u)) vu.support = true; const es = escortsOf(state, u)[0]; if (es) vu.escort = es.id; }
       for (const f of [...u.attack, ...u.defense]) if (f.effect && canSee(f.effect)) effectIds.add(f.effect);
     }
@@ -873,7 +881,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
   });
   for (const e of p.globalEffects) if (canSee(e)) effectIds.add(e);
   const effects: PlayerView['effects'] = {};
-  for (const id of effectIds) { const e = c.effects[id]; if (e) effects[id] = { id, name: e.name, text: e.text, kind: e.action.kind, gatedBy: gatedBy(state, e) }; }
+  for (const id of effectIds) { const e = c.effects[id]; if (e) effects[id] = { id, name: e.name, text: e.text, kind: e.action.kind, gatedBy: gatedBy(state, e), ...(manaCost(state, e) ? { mana: manaCost(state, e) } : {}) }; }
 
   const terrain: (Terrain | null)[] = state.terrain.map((t, i) => (explored(i) ? t : null));
   const landView = state.land ? { land: state.land.map((k, i) => (explored(i) ? k : null)), landYield: LAND_YIELD, landNames: LAND_NAMES } : {};

@@ -224,6 +224,8 @@ export interface Effect {
   cost: number; // power-budget cost, used by generator/AI
   text: string; // generated description
   name: string;
+  /** Mana (only with the Mana option): the mana the unit spends each time this ability works (a skill: each time it is used). Absent: rolled at match start; 0: free. */
+  mana?: number;
 }
 
 export interface Face { value: number; effect?: string; /** temporary face: removed at the start of this turn */ until?: number }
@@ -275,6 +277,10 @@ export interface UnitTypeDef {
   movement: number;
   /** Unit vision: how many tiles around it this unit sees (absent: the standard sight radius, `settings.vision`). Only with fog of war and Unit vision on. */
   vision?: number;
+  /** Mana (only with the Mana option): the most mana this unit holds (it starts full). Absent: rolled at match start; 0: no mana. */
+  mana?: number;
+  /** Mana (only with the Mana option): mana it gets back each turn, up to its most. Absent: the match's regen. */
+  manaRegen?: number;
   /** ponder power modifier while this unit lives (may be negative: a drawback) */
   ponderPower: number;
   canFound: boolean;
@@ -912,6 +918,8 @@ export interface Mechanics {
   highGround: boolean;
   /** Name your cities: a player types the name of each city they found (the rolled name is offered); bots keep rolled names */
   cityNames: boolean;
+  /** Mana: units may hold mana, spent by their abilities and regained each turn (how much, which units and which abilities: the Mana settings, and each unit and ability in a set) */
+  unitMana: boolean;
 }
 /** Civ 5 roster: barbarians and cities are on the generated scale; on the roster's scale they are this much stronger. */
 export const CIV_SCALE = 2.5;
@@ -922,7 +930,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
   cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civ6Civics: false, civ6Governments: false, loyalty: false, governors: false, ages: false, envoys: false, grievances: false, alliances: false, emergencies: false, corps: false, traderRoads: false, tileWonders: false, winReligion: false, theology: false, disasters: false, climate: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false, civilians: false, starterTree: false, winWonder: false, diceClassBonus: false, schoolTrees: false,
-  shootAfterMove: false, botPersonalities: true, unitVision: true, stone: false, altarNature: false, altarDeath: false, altarHoly: false, cityNames: false, highGround: false,
+  shootAfterMove: false, botPersonalities: true, unitVision: true, stone: false, altarNature: false, altarDeath: false, altarHoly: false, cityNames: false, highGround: false, unitMana: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -955,8 +963,13 @@ export const DISASTER_RANGE: [number, number] = [1, 4];
 export const STONE_RANGE: [number, number] = [0.2, 3];
 /** Map resources (Stone, the Altars): how much of each the map gets, as a multiple of its standard */
 export const MAP_RESOURCE_RANGE = STONE_RANGE;
-export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number; disasters: number; stone: number; altarNature: number; altarDeath: number; altarHoly: number }
-export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2, disasters: 2, stone: 1, altarNature: 1, altarDeath: 1, altarHoly: 1 };
+/** Mana: the most mana a unit holds, the mana it regains each turn, the share (%) of unit kinds with mana, and the share (%) of their abilities that cost mana */
+export const MANA_POOL_RANGE: [number, number] = [1, 20];
+export const MANA_REGEN_RANGE: [number, number] = [0, 10];
+export const MANA_UNITS_RANGE: [number, number] = [0, 100];
+export const MANA_COSTS_RANGE: [number, number] = [0, 100];
+export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number; disasters: number; stone: number; altarNature: number; altarDeath: number; altarHoly: number; manaPool: number; manaRegen: number; manaUnits: number; manaCosts: number }
+export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2, disasters: 2, stone: 1, altarNature: 1, altarDeath: 1, altarHoly: 1, manaPool: 6, manaRegen: 1, manaUnits: 100, manaCosts: 50 };
 /**
  * Core rule numbers that each mode (preset) and the start menu may set for a match. A key here is a number in
  * GameSettings; left unset it keeps its standard value (DEFAULT_RULES). To make another core number settable
@@ -1169,6 +1182,8 @@ export interface Unit {
   /** Fog of war: blinded until this turn (sees only its own tile) */
   /** Health battles: current health (missing = full) */
   hp?: number;
+  /** Mana: the mana it holds now (missing = full) */
+  mana?: number;
   blindUntil?: number;
   /** a split copy: cannot split again */
   noSplit?: boolean;
@@ -1393,6 +1408,8 @@ export interface GameSettings {
   freeUnits?: number;
   /** Natural disasters: their intensity (1-4) */
   disasters?: number;
+  /** Mana: what the match rolled (the most mana, regen a turn, % of unit kinds with mana, % of their abilities with a cost) */
+  mana?: { pool: number; regen: number; units: number; costs: number };
   /** Stone: how much stone the map got (×1 = about one land tile in 12; absent = ×1) */
   stoneAmount?: number;
   /** Map resources besides Stone: how much of each the map got, where not ×1 */
