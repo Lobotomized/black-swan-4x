@@ -48,6 +48,8 @@ const QUIET = new Set<MechanicId>([
   'unitVision',
   // Name your cities only changes the names a human player types; AI matches play and name their cities the same
   'cityNames',
+  // Level-up choice and Experience from need Unit levels: alone they are switched off
+  'levelChoice', 'levelShared',
 ]);
 
 describe('every option on its own', () => {

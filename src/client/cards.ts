@@ -160,7 +160,10 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
   if (unit?.general) h += `<p class="stats"><b>✠ A Great General rides with it:</b> your units within 2 tiles fight 15% stronger.</p>`;
   if (unit?.fortified) h += `<p class="stats">Fortified: defends ${25 * unit.fortified}% stronger.</p>`;
   // Mana: what it holds now (your units) and its most, and what it regains each turn
-  if (t.mana) h += `<p class="stats mana-line"><b>✧ Mana</b> ${unit?.mana !== undefined ? `${unit.mana} of ${t.mana}` : `up to ${t.mana}`} · regains ${t.manaRegen ?? 0} a turn</p>`;
+  if (t.mana) h += `<p class="stats mana-line"><b>✧ Mana</b> ${unit?.mana !== undefined ? `${unit.mana} of ${unit.manaMax ?? t.mana}` : `up to ${t.mana}`} · regains ${t.manaRegen ?? 0} a turn</p>`;
+  // Unit levels: its level and experience, what its levels gave and taught
+  const lv = unit?.level;
+  if (lv) h += `<p class="stats level-line"><b>⬆ Level ${lv.level}</b> of ${lv.max} · ${lv.next === null ? `experience ${lv.xp} (the last level)` : `experience ${lv.xp}/${lv.next}`}${lv.choices?.length ? ' · <b>a level is waiting: pick its gain</b>' : ''}${lv.gains.length ? ` · from its levels: ${esc(lv.gains.join(', '))}` : ''}</p>${lv.skills.length ? `<ul class="abilities">${lv.skills.map(s => `<li>${esc(s.name)}: ${esc(s.text)} <span class="gate">learned by levelling</span></li>`).join('')}</ul>` : ''}`;
   if (unit?.penalty) h += `<p class="warn">Out of its element here: −${unit.penalty} on every face.</p>`;
   // On its home ground (a Wild Boar in a forest): the faces it sets aside in a fight here are struck out, and the die says it is upgraded
   const home = unit?.homeGround;
@@ -187,6 +190,7 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
   const faceEffects = [...attack, ...defense].filter(f => f?.effect).map(f => f!.effect!);
   const abil = [...t.effects, ...new Set(faceEffects)].filter(e => v.effects[e]);
   if (abil.length) h += `<h3>Abilities</h3><ul class="abilities">${abil.map(e => `<li>${esc(effectText(v, e))}${v.effects[e].mana ? ` <span class="gate mana-cost" title="Mana it spends each time it works">✧ ${v.effects[e].mana} mana</span>` : ''}${v.effects[e].gatedBy.length ? ` <span class="gate">revealed by ${esc(v.effects[e].gatedBy.map(k => v.knowledge.find(x => x.id === k)?.name ?? '').filter(Boolean).join(', '))}</span>` : ''}</li>`).join('')}</ul>`;
+  if (t.levels?.length) h += `<h3>Levels</h3><ol class="abilities levels">${t.levels.map((st, i) => `<li${lv && i < lv.level ? ' class="done"' : ''}>${st.length > 1 && v.mechanics.levelChoice ? 'one of: ' : ''}${esc((v.mechanics.levelChoice ? st : st.slice(0, 1)).join(' or '))}</li>`).join('')}</ol>`;
   if (t.bonuses?.length) h += `<h3>Bonuses</h3><ul class="abilities">${t.bonuses.map(b => `<li>${esc(b)}</li>`).join('')}</ul>`;
   if (!mine) {
     const hidden = [...attack, ...(v.mechanics.onePower ? [] : defense)].filter(f => !f).length;

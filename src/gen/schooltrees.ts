@@ -39,6 +39,8 @@ export interface SchoolUnit {
   vision?: number;
   /** Mana (with the Mana option only): the most mana it holds (0: none) and what it regains each turn; absent: rolled from the start menu's Mana settings */
   mana?: number; manaRegen?: number;
+  /** Unit levels (with the Unit levels option only): its level progression (one step a level, the gains to pick from); absent: rolled from the start menu's Unit levels settings, []: no levels */
+  levels?: import('../core/types').LevelStep[];
   /** the Turn to island skill: it turns into an island with a city of yours on it, where it stands on the water */
   island?: boolean;
   id: string; name: string; attack: number[]; defense: number[]; mv: number; cost: number; food: number;
@@ -257,7 +259,7 @@ export function applySchoolTrees(c0: Content): Content {
       id: s.id, name: s.name, attack: die(s.attack), defense: die(s.defense), movement: s.mv, ponderPower: 0, canFound: false, domain: s.domain ?? 'land',
       ...(s.flying ? { flying: true } : {}), ...(s.basic ? { basic: true } : {}),
       ...(s.vision !== undefined ? { vision: s.vision } : {}),
-      ...(c0.mechanics?.unitMana && s.mana !== undefined ? { mana: s.mana } : {}), ...(c0.mechanics?.unitMana && s.manaRegen !== undefined ? { manaRegen: s.manaRegen } : {}),
+      ...(c0.mechanics?.unitMana && s.mana !== undefined ? { mana: s.mana } : {}), ...(c0.mechanics?.unitMana && s.manaRegen !== undefined ? { manaRegen: s.manaRegen } : {}), ...(c0.mechanics?.unitLevels && s.levels !== undefined ? { levels: s.levels } : {}),
       cost: s.cost, resources: {}, food: s.food, tags, effects, tier: levelOf('unit', s.id), sigil: 4400 + i * 37, icon: schoolIcons[s.id],
       ...(ranged && s.shot ? { shot: die(s.shot) } : {}),
     };

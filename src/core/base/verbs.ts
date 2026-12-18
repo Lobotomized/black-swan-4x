@@ -116,7 +116,7 @@ export function converts(state: GameState, winOwner: number, tile: number): bool
   for (const n of [tile, ...gridOf(state).neighbors(tile)]) {
     const o = unitAt(state, n);
     if (!o || o.owner !== winOwner) continue;
-    for (const a of passives(state, o.type, 'convert')) if (a.kind === 'convert' && withRng(state, r => r.chance(a.chance))) return true;
+    for (const a of passives(state, o, 'convert')) if (a.kind === 'convert' && withRng(state, r => r.chance(a.chance))) return true;
   }
   return false;
 }

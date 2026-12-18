@@ -3,7 +3,7 @@ import { unitSight, isBlind, sightRadius, unitTypeVision, fogOn } from './base/s
 import { breachOf } from './mech/siege';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyOn, RELIGIOUS, religiousBuyProblem, isReligious, religiousChoices, religiousKind, chargesOf, zealOf, needsSite, wonderSites, tileWondersOn, traderRoadsOn, landWay, isWater, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
-  unitRange, cityRange, shotTargets, rangedOn, cityOnly, skillReady, maxMana, unitMana, manaRegenOf, manaCost, manaOn,
+  unitRange, cityRange, shotTargets, rangedOn, cityOnly, skillReady, maxMana, unitMana, unitMaxMana, manaRegenOf, manaCost, manaOn, hasLevels, progressionOf, gainText, nextLevelXp, levelChoiceOn, levelChoices,
   spellsOn, mechanicOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, foundSiteProblem, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
@@ -25,7 +25,7 @@ import { civTechOn } from './mech/science';
 import { civFactsOn } from './mech/civBuildings';
 import { describeTreeIncome } from './treeDefs';
 import { bonusesOf } from './mech/treeBonuses';
-import type { KnowledgeBonus, Unit } from './types';
+import type { KnowledgeBonus, LevelStat, Unit } from './types';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
@@ -73,6 +73,8 @@ export interface ViewUnitType {
   waterMove?: number;
   /** Mana: the most mana this kind holds and what it regains each turn (absent: no mana, or Mana is off) */
   mana?: number; manaRegen?: number;
+  /** Unit levels: its level progression, each level's gains in words (absent: no levels, or Unit levels is off) */
+  levels?: string[][];
 }
 /** A unit's class on the map: each has its own token outline, so units read at a glance. */
 export type UnitClass = 'melee' | 'ranged' | 'mounted' | 'siege' | 'armor' | 'recon' | 'naval' | 'civilian';
@@ -123,6 +125,11 @@ export interface ViewUnit {
   guards?: number; guarded?: boolean;
   /** health battles only */
   hp?: number; maxHp?: number; /** Fortifying: rounds dug in */ fortified?: number; /** Great Generals: a general rides with it */ general?: boolean; /** Promotions: experience, the next promotion's mark, those taken, and those it could take now (yours) */ xp?: number; nextXp?: number; promos?: string[]; promoChoices?: { id: string; name: string; text: string }[];
+  /** Unit levels: its level, experience, what the next level needs (null: the last level reached), its most level,
+   *  what its levels gave and taught, and (yours, with Level-up choice) the gains its waiting level offers */
+  level?: { level: number; xp: number; next: number | null; max: number; gains: string[]; skills: { name: string; text: string }[]; choices?: { i: number; text: string }[] };
+  /** Mana with Unit levels: the most mana it holds, when its levels raised it */
+  manaMax?: number;
   /** On its home ground (a Wild Boar in a forest): the places of the faces it sets aside in a fight here, and why */
   homeGround?: { attack: number[]; defense: number[]; why: string };
   /** Hill and Mountain defence: it stands on high ground; the places of the faces of the die it defends with (the Power die with One Power die) set aside defending here (with any of its own home ground), and the bonus to that roll */
@@ -575,6 +582,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     };
     if (d.shot) vt.shot = viewDie(d.shot, undefined, true, canSee);
     if (maxMana(state, id) && (full || studied.includes(id))) { vt.mana = maxMana(state, id); vt.manaRegen = manaRegenOf(state, id); }
+    if (hasLevels(state, id) && (full || studied.includes(id))) vt.levels = progressionOf(state, id).map(st => st.map(g => gainText(state, g)));
     if (fogOn(state)) vt.vision = unitTypeVision(state, id);
     const bonuses = civUnitText(state, d);
     if (bonuses.length) vt.bonuses = bonuses;
@@ -629,7 +637,13 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     }
     if (civiliansOn(state)) { if (isGuarded(state, u)) vu.guarded = true; const g = guardedBy(state, u); if (g && (mine || everything || unitSeenBy(state, g, pid, vis))) vu.guards = g.id; }
     if (healthOn(state)) { vu.hp = unitHp(state, u); vu.maxHp = maxHp(state, u); }
-    if ((mine || everything) && maxMana(state, u.type)) vu.mana = unitMana(state, u);
+    if ((mine || everything) && maxMana(state, u.type)) { vu.mana = unitMana(state, u); if (unitMaxMana(state, u) !== maxMana(state, u.type)) vu.manaMax = unitMaxMana(state, u); }
+    if (hasLevels(state, u.type)) {
+      const steps = progressionOf(state, u.type), lv = u.level ?? 0;
+      const gains = Object.entries(u.levelGains ?? {}).filter(([, n]) => n).map(([s, n]) => gainText(state, { stat: s as LevelStat, amount: n! }).replace(/ \(.*\)$/, ''));
+      vu.level = { level: lv, xp: u.levelXp ?? 0, next: lv < steps.length ? nextLevelXp(state, u) : null, max: steps.length, gains, skills: (u.skills ?? []).filter(id => c.effects[id]).map(id => ({ name: c.effects[id].name, text: c.effects[id].text })) };
+      if (mine && levelChoiceOn(state)) { const st = steps[lv] ?? []; const ch = levelChoices(state, u).map(g => ({ i: st.indexOf(g), text: gainText(state, g) })); if (ch.length) vu.level.choices = ch; }
+    }
     if (u.fortified && fortifyingOn(state)) vu.fortified = u.fortified;
     if (u.general && generalsOn(state)) vu.general = true;
     if (isReligious(state, u)) { const ch = mine ? religiousChoices(state, u) : undefined; vu.religious = { kind: religiousKind(state, u)!, charges: chargesOf(state, u), zeal: zealOf(u), ...(ch?.spread.length ? { spread: ch.spread } : {}), ...(ch?.debate.length ? { debate: ch.debate } : {}) }; }

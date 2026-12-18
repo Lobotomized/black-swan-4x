@@ -15,6 +15,8 @@ export const foundName = new Map<number, string>();
 export const workOrder = new Map<number, string>();
 /** Promotions: the promotion picked for a unit (sent with the orders, or at once with moves at once) */
 export const promoOrder = new Map<number, string>();
+/** Unit levels: the gain picked for a unit's waiting level (its index in the level), sent with the orders or at once with moves at once */
+export const levelOrder = new Map<number, number>();
 /** Corps and armies: the unit each unit joins this turn */
 export const joinOrder = new Map<number, number>();
 /** Religious units: the city each spreads its religion to, or the foe it challenges, this turn */

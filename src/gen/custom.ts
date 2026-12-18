@@ -85,6 +85,8 @@ export function checkCustomSet(set: CustomSet): Check {
       if (f.effect) { eff(f.effect, `a face of ${w}`); if (c.effects[f.effect]) for (const p of validateEffect(c.effects[f.effect], 'face', u.domain)) warnings.push(`face ability ${c.effects[f.effect].name} on ${u.name}: ${p}`); }
     }
     for (const id of u.effects) { eff(id, w); if (c.effects[id]) for (const p of validateEffect(c.effects[id], 'unit', u.domain)) warnings.push(`ability ${c.effects[id].name} on ${u.name}: ${p}`); }
+    // Unit levels: a level that teaches an ability the set does not have teaches nothing
+    if (c.mechanics?.unitLevels) for (const step of u.levels ?? []) for (const g of step) if ('skill' in g && !c.effects[g.skill]) warnings.push(`a level of ${u.name} teaches ${g.skill}, which is not an ability of this set: that gain does nothing`);
     // Mana: an ability that costs more mana than its unit can hold never works
     if (c.mechanics?.unitMana && u.mana !== undefined) for (const id of new Set([...u.effects, ...[...(u.attack ?? []), ...(u.defense ?? [])].map(f => f.effect).filter((x): x is string => !!x)])) {
       const cost = c.effects[id]?.mana ?? 0;

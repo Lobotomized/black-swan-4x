@@ -2,7 +2,7 @@
 import { MECHANIC_RULES } from '../core/mechanics';
 import { SCHOOL_TREES } from '../gen/schooltrees';
 import { type MapResourceId, mapResourceDef } from '../core/mech/mapResources';
-import { MANA_COSTS_RANGE, MANA_POOL_RANGE, MANA_REGEN_RANGE, MANA_UNITS_RANGE, DISASTER_RANGE, STONE_RANGE, MAP_RESOURCE_RANGE, BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_STATES_RANGE, CULTURE_BRANCHES_RANGE, DEPTH_RANGE, DIPLO_TURNS_RANGE, DOMINION_RANGE, DRAFT_RANGE, FOOD_RANGE, FREE_UNITS_RANGE, HOLD_RANGE, MAP_SIZE_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type Mechanics, SCIENCE_PCT_RANGE, SCORE_TURNS_RANGE, SEASON_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, STRATEGIC_RANGE, SURPLUS_RANGE, type SettingChoice, TICK_RANGE, type VictorySettings, WIDE_COST_RANGE, RULE_RANGES, DEFAULT_RULES } from '../core/types';
+import { LEVEL_KILLS_RANGE, LEVEL_MAX_RANGE, LEVEL_UNITS_RANGE, MANA_COSTS_RANGE, MANA_POOL_RANGE, MANA_REGEN_RANGE, MANA_UNITS_RANGE, DISASTER_RANGE, STONE_RANGE, MAP_RESOURCE_RANGE, BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_STATES_RANGE, CULTURE_BRANCHES_RANGE, DEPTH_RANGE, DIPLO_TURNS_RANGE, DOMINION_RANGE, DRAFT_RANGE, FOOD_RANGE, FREE_UNITS_RANGE, HOLD_RANGE, MAP_SIZE_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type Mechanics, SCIENCE_PCT_RANGE, SCORE_TURNS_RANGE, SEASON_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, STRATEGIC_RANGE, SURPLUS_RANGE, type SettingChoice, TICK_RANGE, type VictorySettings, WIDE_COST_RANGE, RULE_RANGES, DEFAULT_RULES } from '../core/types';
 
 /**
  * Start-screen settings. Each is a preset (a range the match rolls inside: a "soft" choice),
@@ -36,7 +36,36 @@ function resourceToggle(id: MapResourceId): { title: string; help: string; off: 
   };
 }
 const TREE_NAME: Record<string, string> = Object.fromEntries(SCHOOL_TREES.map(t => [t.id, t.name]));
-export const SETTINGS: Record<'manaPool' | 'manaRegen' | 'manaUnits' | 'manaCosts' | 'foodPerCity' | 'foodPerDeposit' | 'buildingSlots' | 'freeUnits' | 'disasters' | 'stone' | 'altarNature' | 'altarDeath' | 'altarHoly' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+export const SETTINGS: Record<'levelUnits' | 'levelMax' | 'levelKills' | 'manaPool' | 'manaRegen' | 'manaUnits' | 'manaCosts' | 'foodPerCity' | 'foodPerDeposit' | 'buildingSlots' | 'freeUnits' | 'disasters' | 'stone' | 'altarNature' | 'altarDeath' | 'altarHoly' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+  levelUnits: {
+    key: 'levelUnits', title: 'Units with levels', help: 'The share of the kinds of unit (those that fight; never settlers, workers or monsters) that have levels, picked from the seed, the same for every realm. A unit in a custom set with a progression of its own keeps it.',
+    presets: [
+      { label: 'None', value: 0, tip: '0%' },
+      { label: 'Few', value: [20, 40], tip: '20-40%' },
+      { label: 'Half', value: 50, tip: '50%' },
+      { label: 'Most', value: [60, 85], tip: '60-85%' },
+      { label: 'All', value: 100, tip: '100%' },
+    ],
+    full: LEVEL_UNITS_RANGE, step: 5, dflt: 100, fmt: n => `${n}% of kinds`, range: (a, b) => `${a}-${b}%`,
+  },
+  levelMax: {
+    key: 'levelMax', title: 'Most levels', help: 'How many levels a unit can reach (the length of each kind\'s progression).',
+    presets: [
+      { label: 'Few', value: 3, tip: '3' },
+      { label: 'Standard', value: 5, tip: '5' },
+      { label: 'Many', value: [7, 10], tip: '7-10' },
+    ],
+    full: LEVEL_MAX_RANGE, step: 1, dflt: 5, fmt: n => `${n} levels`, range: (a, b) => `${a}-${b} levels`,
+  },
+  levelKills: {
+    key: 'levelKills', title: 'Kills a level', help: 'How much experience each level takes: a unit gains 1 for each kill, and needs this many for its first level, as many more for the next, and so on.',
+    presets: [
+      { label: 'Quick', value: 1, tip: '1 kill' },
+      { label: 'Standard', value: 2, tip: '2 kills' },
+      { label: 'Slow', value: [3, 4], tip: '3-4 kills' },
+    ],
+    full: LEVEL_KILLS_RANGE, step: 1, dflt: 2, fmt: n => `${n} ${n === 1 ? 'kill' : 'kills'}`, range: (a, b) => `${a}-${b} kills`,
+  },
   manaPool: {
     key: 'manaPool', title: 'Mana per unit', help: 'The most mana a unit with mana holds (it starts full). A unit in a custom set with a Mana of its own keeps it.',
     presets: [
@@ -500,6 +529,9 @@ export const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off
   altarDeath: resourceToggle('altarDeath'),
   altarHoly: resourceToggle('altarHoly'),
   highGround: { title: 'Hill and Mountain defence', help: 'In dice battles: a unit defending on a hill sets aside the weakest face of its defence die for that fight (a die keeps at least 2 faces). On a mountain it does that and also gets +1 to its roll. Only the defender, and only while it stands there; its card shows the changed die. With Terrain defence also on, a hill gives this instead of +25%.', off: 'Off: hills and mountains make no difference to the dice, as before.', on: 'On: defending on a hill drops the weakest face; on a mountain also +1 to the roll.' },
+  unitLevels: { title: 'Unit levels', help: 'Units gain experience by killing other units and rise in levels. Each kind of unit has its own level progression: every level raises one of the stats in play in this match (Attack or Defense, its lowest face; Movement; Health with health battles; Vision with Unit vision; Mana for a unit with mana), and some levels teach a new ability. The settings below set which kinds of unit have levels, how many levels and how many kills a level takes; a custom set can also give each unit its own progression. Unit cards show the level, the experience and the progression.', off: 'Off: units gain no experience and have no levels, as before.', on: 'On: units gain levels from kills, each kind along its own progression.' },
+  levelChoice: { title: 'Level-up choice', help: 'When one of your units reaches a level, you pick what it gains from that level\'s choices (usually three) on the unit\'s panel. Computer players pick their own.', off: 'Off: each level gives the first gain of the kind\'s progression at once.', on: 'On: you pick each level\'s gain.' },
+  levelShared: { title: 'Experience from', help: 'Where experience comes from: only a unit\'s own kills, or every kill made by any unit of your realm (then all your units with levels gain from it).', off: 'Own kills: a unit gains experience only when it kills.', on: 'Any kill by your realm: all your units with levels gain experience.', labels: ['Own kills', 'Any kill'] },
   unitMana: { title: 'Mana', help: 'Units can hold mana. A kind of unit with mana starts full, spends it when its abilities work (a triggered ability, or a skill such as shooting, Unload or Turn to island, each time it is used) and gets some back at the start of each turn, up to its most. An ability that costs more mana than the unit holds does not work. The settings below set, for this match, how much mana a unit holds, how much it regains, which kinds of unit have mana and which of their abilities cost it; a custom set can also give each unit its own Mana and Mana regen and each ability its own cost (blank: rolled from these settings, 0: none). Unit cards show the mana and each ability\'s cost.', off: 'Off: units have no mana and abilities cost none, as before.', on: 'On: units hold mana, spend it on their abilities and regain it each turn.' },
   cityNames: { title: 'Name your cities', help: 'When one of your settlers founds a city, you type its name. The usual rolled name is filled in, so you can just confirm it. Computer players keep rolled names.', off: 'Off: every city gets a rolled name, as before.', on: 'On: you name each city you found (the rolled name is offered).' },
   botPersonalities: { title: 'Bot personalities', help: 'Each computer player gets a personality: warlord, builder, expander or scholar, a favourite tree, and tastes of its own, so bots build differently. You are not told which is which.', off: 'Off: every computer player weighs its choices the same way, so they tend to build alike.', on: 'On: every computer player has its own personality.' },

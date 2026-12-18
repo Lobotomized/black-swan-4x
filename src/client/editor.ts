@@ -7,6 +7,7 @@ import { ACTION_TEMPLATES, CONDITION_TEMPLATES, TARGETS, TRIGGERS, checkCustomSe
 import { createGame, resolveSetup, type NewGameOptions } from '../gen/game';
 import { validateEffect } from '../gen/effects';
 import { MANA_SKILLS } from '../gen/mana';
+import { formatProgression, parseProgression } from '../gen/levels';
 import { decideOrders } from '../ai/ai';
 import { esc } from './cards';
 import { TREE_DEFS } from '../core/treeDefs';
@@ -291,6 +292,7 @@ function formFor(t: ListTab, id: string): string {
       ${u.icon ? '<div class="setting-help">Three example rolls. Each match seed draws its own version of this motif.</div>' : ''}
       <div class="ed-grid">${txt('Name', ['units', id, 'name'])}${num('Tier', ['units', id, 'tier'])}${pick('Domain', ['units', id, 'domain'], ['land', 'water', 'amphibious'], true)}${u.domain === 'amphibious' ? pick('At home on', ['units', id, 'home'], [['', '(either)'], 'land', 'water'], false, 'opt') : ''}
       ${num('Movement', ['units', id, 'movement'])}${num('Cost (production)', ['units', id, 'cost'])}${num('Food eaten', ['units', id, 'food'])}${num('Ponder power', ['units', id, 'ponderPower'])}${optNum('Vision (tiles)', ['units', id, 'vision'], 'standard (2)')}${c.mechanics?.unitMana ? `${optNum('Mana (most it holds)', ['units', id, 'mana'], 'rolled (0: none)')}${optNum('Mana regen (a turn)', ['units', id, 'manaRegen'], "the match's")}` : ''}</div>
+      ${c.mechanics?.unitLevels ? `${field('Level progression', `<input class="ink" data-path="${P(['units', id, 'levels'])}" data-type="levels" placeholder="rolled (none: no levels)" value="${esc(formatProgression(u.levels))}" />`, true)}<div class="setting-help">One level after another, split by <b>;</b>, each level's gains split by <b>|</b> (the first is taken without Level-up choice): attack+1, defense+1, movement+1, health+2, vision+1, mana+2, or skill:<i>ability id</i>. Blank: rolled from the match's settings; none: no levels.</div>` : ''}
       <div class="chips tight">${chk('Flying (land and water)', ['units', id, 'flying'])}${chk('Can found cities', ['units', id, 'canFound'])}${chk('Support unit', ['units', id, 'support'])}${chk('Monster', ['units', id, 'monster'])}</div>
       ${field('Tags (comma separated)', `<input class="ink" data-path="${P(['units', id, 'tags'])}" data-type="csv" value="${esc(u.tags.join(', '))}" />`, true)}
       ${dieEditor(id, 'attack')}${dieEditor(id, 'defense')}
@@ -531,6 +533,7 @@ function wire() {
       if (type === 'optnum') { const n = Number(v); if (v === '') v = undefined; else if (!Number.isFinite(n) || n < 0) return; else v = Math.round(n); }
       if (type === 'bool') v = (inp as HTMLInputElement).checked;
       if (type === 'csv') v = String(v).split(',').map(x => x.trim()).filter(Boolean);
+      if (type === 'levels') v = parseProgression(String(v));
       if (type === 'opt' && v === '') v = undefined;
       if (path[0] === 'tree') v = path[1] === 'depth' ? Math.max(2, Math.min(8, Math.round(v as number))) : Math.max(0.5, Math.min(3, v as number));
       setAt(path, v);

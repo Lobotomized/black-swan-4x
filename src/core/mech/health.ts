@@ -4,6 +4,7 @@ import { atWar } from '../base/movement';
 import { cityAt, passives, territory } from '../base/world';
 import { CIV_CITY_HP, CIV_HP_SCALE, civCombatOn } from '../mech/civCombat';
 import { defineMechanic } from '../rules';
+import { levelBonus } from '../mech/levels';
 import { CITY_HP, type City, type GameState, UNIT_HP, type Unit } from '../types';
 
 // ---------------------------------------------------------------- health battles (optional, turn by turn only)
@@ -11,7 +12,8 @@ import { CITY_HP, type City, type GameState, UNIT_HP, type Unit } from '../types
 export const healthOn = (state: GameState) => mechanicOn(state, 'health');
 export function maxHp(state: GameState, u: Unit | { type: string }): number {
   let hp = UNIT_HP;
-  for (const a of passives(state, u.type, 'toughness')) if (a.kind === 'toughness') hp += a.amount;
+  for (const a of passives(state, 'id' in u ? u : u.type, 'toughness')) if (a.kind === 'toughness') hp += a.amount;
+  hp += levelBonus(state, u, 'health');
   return civCombatOn(state) ? Math.round(hp * CIV_HP_SCALE) : hp;
 }
 /** Other damage (spells, raids) on the strength-battle scale. */
@@ -20,7 +22,7 @@ export const unitHp = (state: GameState, u: Unit) => Math.min(u.hp ?? maxHp(stat
 export const cityMaxHp = (state: GameState, _c: City) => civCombatOn(state) ? CIV_CITY_HP : CITY_HP;
 export const cityHp = (state: GameState, c: City) => Math.min(c.hp ?? cityMaxHp(state, c), cityMaxHp(state, c));
 export function pierceOf(state: GameState, u: Unit): number {
-  return passives(state, u.type, 'pierce').reduce((s, a) => s + (a.kind === 'pierce' ? a.amount : 0), 0);
+  return passives(state, u, 'pierce').reduce((s, a) => s + (a.kind === 'pierce' ? a.amount : 0), 0);
 }
 export function healUnit(state: GameState, u: Unit, n: number) { const m = maxHp(state, u); u.hp = Math.min(m, unitHp(state, u) + n); if (u.hp >= m) delete u.hp; }
 export function healCity(state: GameState, c: City, n: number) { const m = cityMaxHp(state, c); c.hp = Math.min(m, cityHp(state, c) + n); if (c.hp >= m) delete c.hp; }
@@ -30,7 +32,7 @@ export function healAll(state: GameState) {
   const grid = gridOf(state);
   const besieged = (tile: number, owner: number) => grid.neighbors(tile).some(n => { const u = unitAt(state, n); return !!u && u.owner !== owner && atWar(state, u.owner, owner); });
   for (const u of Object.values(state.units)) {
-    for (const a of passives(state, u.type, 'regenerate')) if (a.kind === 'regenerate') healUnit(state, u, scaleDmg(state, a.amount));
+    for (const a of passives(state, u, 'regenerate')) if (a.kind === 'regenerate') healUnit(state, u, scaleDmg(state, a.amount));
     if (besieged(u.tile, u.owner)) continue; // no rest with a foe next to you
     const c = cityAt(state, u.tile), land = terr[u.tile] >= 0 ? state.cities[terr[u.tile]] : undefined;
     if (civCombatOn(state)) healUnit(state, u, c && c.owner === u.owner ? 20 : land && land.owner === u.owner ? 15 : 10);
