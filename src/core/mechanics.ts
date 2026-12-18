@@ -33,6 +33,9 @@ export const MECHANIC_RULES: Partial<Record<MechanicId, MechanicRule>> = {
   diceClassBonus: { requires: ['starterTree'], excludedBy: ['civCombat'] },
   // high ground works on the dice: not with Strength battles
   highGround: { excludedBy: ['civCombat'] },
+  // unit levels: the choice and shared experience only mean something with levels
+  levelChoice: { requires: ['unitLevels'] },
+  levelShared: { requires: ['unitLevels'] },
   schoolTrees: { requires: ['science'], excludedBy: ['civTech', 'starterTree'] },
   // map resources that feed the Holy, Death and Nature trees
   altarNature: { requires: ['schoolTrees'] },

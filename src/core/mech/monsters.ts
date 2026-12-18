@@ -20,13 +20,13 @@ export const isMonster = (state: GameState, u: Unit) => state.wild !== undefined
 export function baneOf(state: GameState, u: Unit, foe: Unit): number {
   if (!isMonster(state, foe) || isMonster(state, u)) return 0;
   let n = 0;
-  for (const a of passives(state, u.type, 'bane')) if (a.kind === 'bane') n += a.amount;
+  for (const a of passives(state, u, 'bane')) if (a.kind === 'bane') n += a.amount;
   for (const e of FOOD_PASSIVE(state, state.players[u.owner].globalEffects, 'bane')) if (e.action.kind === 'bane') n += e.action.amount;
   return n;
 }
 /** Passive tame: a monster beaten by this unit joins its side. */
 export function tames(state: GameState, win: Unit, lose: Unit): boolean {
-  return isMonster(state, lose) && !isMonster(state, win) && passives(state, win.type, 'tame').length > 0;
+  return isMonster(state, lose) && !isMonster(state, win) && passives(state, win, 'tame').length > 0;
 }
 /** Beckon: the nearest monster within reach leaves the Wilds and joins this realm. */
 export function beckon(state: GameState, owner: number, tile: number, reach: number) {
@@ -43,7 +43,7 @@ export function beckon(state: GameState, owner: number, tile: number, reach: num
 export function collectBounty(state: GameState, win: Unit) {
   const p = state.players[win.owner];
   let n = 0;
-  for (const a of passives(state, win.type, 'bounty')) if (a.kind === 'bounty') n += a.amount;
+  for (const a of passives(state, win, 'bounty')) if (a.kind === 'bounty') n += a.amount;
   for (const e of FOOD_PASSIVE(state, p.globalEffects, 'bounty')) if (e.action.kind === 'bounty') n += e.action.amount;
   if (n > 0 && p.ponderTopic) addPonder(state, p, p.ponderTopic, n);
 }

@@ -10,6 +10,7 @@ import { citiesOf, cityAt, elementPenalty, passives, rollAuraStrength } from '..
 import { acted } from '../mech/battleMods';
 import { highGroundHere } from '../mech/highGround';
 import { skillReady, spendSkill } from '../mech/mana';
+import { creditKill } from '../mech/levels';
 import { valorOf } from '../mech/characters';
 import { civCombatOn, civDamage, civStrength } from '../mech/civCombat';
 import { callAllies } from '../mech/civPacts';
@@ -97,7 +98,7 @@ export function combatRoll(state: GameState, u: Unit, kind: DieKind, flags: Comb
   const keep = flags.reroll.get(u.id);
   if (keep) { const r2 = unitRoll(state, u, die, bonus); if (keep === 'best' ? r2.value > r.value : r2.value < r.value) r = r2; }
   // passive explode: the top face rolls again and adds
-  if (passives(state, u.type, 'explode').length && r.face.value >= Math.max(...die.map(f => f.value))) r = { ...r, value: r.value + unitRoll(state, u, die, bonus).value };
+  if (passives(state, u, 'explode').length && r.face.value >= Math.max(...die.map(f => f.value))) r = { ...r, value: r.value + unitRoll(state, u, die, bonus).value };
   if (high?.bonus) r = { ...r, value: r.value + high.bonus };
   // the place of the rolled face on the unit's own die (what the players see)
   return { ...r, index: places[r.index], die: d };
@@ -120,12 +121,14 @@ export function tileBeyond(state: GameState, u: Unit, tile: number, from: number
   opts.sort((x, y) => along(y) - along(x) || x - y);
   return opts[0];
 }
-export function killUnit(state: GameState, u: Unit) {
+/** A unit dies (`by`: the unit that killed it, which gains experience with Unit levels). */
+export function killUnit(state: GameState, u: Unit, by?: Unit) {
   if (supportOn(state)) for (const e of escortsOf(state, u)) { e.carriedBy = undefined; e.tile = u.tile; }
   // Civilians stack: the civilian it guarded is left standing alone
   if (civiliansOn(state)) { const g = guardedBy(state, u); if (g) { g.carriedBy = undefined; g.tile = u.tile; } }
   delete state.units[u.id];
   for (const c of cargoOf(state, u)) delete state.units[c.id]; // cargo goes down with its carrier
+  if (by) creditKill(state, by, u);
 }
 export type Outcome = 'a' | 'b' | 'tie' | 'escape';
 /**
@@ -138,14 +141,14 @@ export function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | '
   const pa = state.players[a.owner], pb = state.players[b.owner];
   for (const p of [pa, pb]) for (const u of [a, b]) if (!p.seenUnitTypes.includes(u.type)) p.seenUnitTypes.push(u.type);
   // ambush: a unit holding still strikes first at whoever walks in
-  if (mode === 'assault' && !b.moved && passives(state, b.type, 'ambush').length) {
+  if (mode === 'assault' && !b.moved && passives(state, b, 'ambush').length) {
     const sa = unitRoll(state, b, b.attack), sd = unitRoll(state, a, a.defense);
     diceVs(state, sa, b.type, a.type); diceVs(state, sd, a.type, b.type);
     if (sa.value > sd.value) {
       const who = state.content.units[a.type].name;
       const data = { a: a.id, b: b.id, ...rollPair(sd, sa), out: 'b', mode: 'ambush' };
       if (a.shield > 0) { a.shield--; bounce(state, a, prevA); event(state, 'combat', `${state.content.units[b.type].name} (${pb.name}) ambushed ${who}: ${sa.value} vs ${sd.value}; a ward saved it.`, [a.owner, b.owner], b.tile, data); return 'b'; }
-      killUnit(state, a);
+      killUnit(state, a, b);
       event(state, 'combat', `${state.content.units[b.type].name} (${pb.name}) ambushed ${who} (${pa.name}): ${sa.value} vs ${sd.value}. ${who} was destroyed.`, [a.owner, b.owner], b.tile, data);
       return 'b';
     }
@@ -284,9 +287,9 @@ export function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | '
   } else {
     const rites = lastRites(state, lose, flags, prevLose);
     if (rites) fate = rites;
-    else killUnit(state, lose);
+    else killUnit(state, lose, win);
   }
-  if (state.units[lose.id] && lose.tile === win.tile) killUnit(state, lose);
+  if (state.units[lose.id] && lose.tile === win.tile) killUnit(state, lose, win);
   event(state, 'combat', `${names}: ${rollText}. ${state.content.units[lose.type].name} ${fate}.`, [a.owner, b.owner], tile, { ...data, out });
   if (isMonster(state, lose) && !state.units[lose.id] && !isMonster(state, win)) collectBounty(state, win);
   return out;
@@ -342,7 +345,7 @@ export function strike(state: GameState, a: Unit, b: Unit) {
     fire(state, 'combatLose', { player: b.owner, unit: b, enemy: a, combat: flags, depth: 0 });
     if (!state.units[b.id]) return;
     const rites = lastRites(state, b, flags, b.tile);
-    if (!rites) killUnit(state, b);
+    if (!rites) killUnit(state, b, a);
     event(state, 'combat', `${names}: strength ${sA.toFixed(1)} vs ${sB.toFixed(1)}${mt}. ${state.content.units[b.type].name} ${rites ?? 'was destroyed'}.`, [a.owner, b.owner], b.tile, { ...data, out: 'a', dmg: dDef });
     return;
   }
@@ -356,7 +359,7 @@ export function strike(state: GameState, a: Unit, b: Unit) {
     if (b.shield > 0) { b.shield -= 1; event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}${mt}; a ward took the blow.`, [a.owner, b.owner], b.tile, { ...data, out: 'a', dmg: 0 }); return; }
     if (!wound(state, b, dmg)) { event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}${mt}. ${state.content.units[b.type].name} took ${dmg} damage (${unitHp(state, b)}/${maxHp(state, b)} health left).`, [a.owner, b.owner], b.tile, { ...data, out: 'a', dmg }); return; }
     const rites = lastRites(state, b, flags, b.tile);
-    if (!rites) killUnit(state, b);
+    if (!rites) killUnit(state, b, a);
     event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}${mt}. ${state.content.units[b.type].name} ${rites ?? 'was destroyed'}.`, [a.owner, b.owner], b.tile, { ...data, out: 'a', dmg });
     return;
   }
@@ -366,7 +369,7 @@ export function strike(state: GameState, a: Unit, b: Unit) {
   let fate = 'was destroyed';
   if (!state.units[lose.id]) fate = 'is gone';
   else if (lose.shield > 0) { lose.shield -= 1; fate = 'was spared by a ward'; }
-  else { const rites = lastRites(state, lose, flags, lose.tile); if (rites) fate = rites; else killUnit(state, lose); }
+  else { const rites = lastRites(state, lose, flags, lose.tile); if (rites) fate = rites; else killUnit(state, lose, win); }
   event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}${mt}. ${state.content.units[lose.type].name} ${fate}.`, [a.owner, b.owner], b.tile, { ...data, out: aWins ? 'a' : 'b' });
 }
 /**
@@ -417,7 +420,7 @@ export function rangedShot(state: GameState, pid: number, tile: number, shooter?
       if (shooter) fire(state, 'combatWin', { player: pid, unit: shooter, enemy: target, combat: flags, depth: 0 });
       if (!state.units[target.id]) return;
       const rites = lastRites(state, target, flags, tile);
-      if (!rites) killUnit(state, target);
+      if (!rites) killUnit(state, target, shooter);
       event(state, 'combat', `${names}: strength ${sA.toFixed(1)} vs ${sB.toFixed(1)}${mt}. ${state.content.units[target.type].name} ${rites ?? 'was destroyed'}.`, [pid, target.owner], tile, { ...data, out: 'a', dmg });
       if (shooter && isMonster(state, target) && !state.units[target.id]) collectBounty(state, shooter);
       return;
@@ -431,7 +434,7 @@ export function rangedShot(state: GameState, pid: number, tile: number, shooter?
       if (!wound(state, target, dmg)) { event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}${mt}. ${state.content.units[target.type].name} took ${dmg} damage (${unitHp(state, target)}/${maxHp(state, target)} health left).`, [pid, target.owner], tile, { ...data, out: 'a', dmg }); return; }
     }
     const rites = lastRites(state, target, flags, tile);
-    if (!rites) killUnit(state, target);
+    if (!rites) killUnit(state, target, shooter);
     event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}${mt}. ${state.content.units[target.type].name} ${rites ?? 'was destroyed'}.`, [pid, target.owner], tile, { ...data, out: 'a' });
     if (shooter && isMonster(state, target) && !state.units[target.id]) collectBounty(state, shooter);
     return;

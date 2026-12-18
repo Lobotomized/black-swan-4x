@@ -14,6 +14,7 @@ import { diploOn } from '../mech/diplomacy';
 import { foodSpare } from '../mech/food';
 import { cityHp, cityMaxHp, healUnit, healthOn, maxHp, scaleDmg, unitHp, wound } from '../mech/health';
 import { canPayMana, payMana } from '../mech/mana';
+import { levelsOn } from '../mech/levels';
 import { beckon } from '../mech/monsters';
 import { adoptedCount, policiesOn } from '../mech/policies';
 import { currentSeason, seasonsOn } from '../mech/seasons';
@@ -64,6 +65,8 @@ export function effectsForCtx(state: GameState, ctx: Ctx, trigger?: Trigger): Ef
     : ctx.unit ? UNIT_SCOPE : ctx.city ? new Set([...CITY_SCOPE, 'owner', 'allCities']) : PLAYER_SCOPE;
   for (const id of p.globalEffects) { const e = c.effects[id]; if (e && scope.has(e.target)) out.push(e); }
   if (ctx.unit) for (const id of c.units[ctx.unit.type].effects) out.push(c.effects[id]);
+  // Unit levels: the abilities its levels taught it
+  if (ctx.unit?.skills?.length && levelsOn(state)) for (const id of ctx.unit.skills) if (c.effects[id]) out.push(c.effects[id]);
   if (ctx.unit && supportOn(state)) for (const e of escortsOf(state, ctx.unit)) for (const id of c.units[e.type].effects) if (c.effects[id]?.trigger !== 'passive') out.push(c.effects[id]);
   if (ctx.city) for (const b of ctx.city.buildings) for (const id of c.buildings[b].effects) out.push(c.effects[id]);
   return out;
@@ -100,7 +103,7 @@ export function checkCondition(state: GameState, ctx: Ctx, cond: Condition): boo
     }
     case 'nearCentre': return state.centreTile !== undefined && winOn(state, 'winCentre') && tile !== undefined && gridOf(state).distance(tile, state.centreTile) <= 1;
     case 'nearWork': return tile !== undefined && worksOn(state) && [tile, ...grid.neighbors(tile)].some(n => !!workAt(state, n) && landCity(state, n)?.owner === p.id);
-    case 'season': return seasonsOn(state) && (currentSeason(state) === cond.season || (!!ctx.unit && passives(state, ctx.unit.type, 'perennial').length > 0));
+    case 'season': return seasonsOn(state) && (currentSeason(state) === cond.season || (!!ctx.unit && passives(state, ctx.unit, 'perennial').length > 0));
     case 'policiesAtLeast': return policiesOn(state) && adoptedCount(p) >= cond.amount;
     case 'nearMonster': return tile !== undefined && state.wild !== undefined && Object.values(state.units).some(u => u.owner === state.wild && grid.distance(u.tile, tile) <= 2);
     case 'atPeace': return diploOn(state, 'peace') && Object.values(p.truces).some(t => t > state.turn);

@@ -228,6 +228,14 @@ export interface Effect {
   mana?: number;
 }
 
+/** Unit levels: the stats a level can raise (only those in play in the match are rolled) */
+export type LevelStat = 'attack' | 'defense' | 'movement' | 'health' | 'vision' | 'mana';
+export const LEVEL_STATS: LevelStat[] = ['attack', 'defense', 'movement', 'health', 'vision', 'mana'];
+/** Unit levels: one gain of a level: a stat raised by an amount, or a new ability (an effect id) */
+export type LevelGain = { stat: LevelStat; amount: number } | { skill: string };
+/** Unit levels: one level of a progression: the gains to pick from (the first is taken when there is no choice) */
+export type LevelStep = LevelGain[];
+
 export interface Face { value: number; effect?: string; /** temporary face: removed at the start of this turn */ until?: number }
 export type Die = Face[];
 
@@ -281,6 +289,8 @@ export interface UnitTypeDef {
   mana?: number;
   /** Mana (only with the Mana option): mana it gets back each turn, up to its most. Absent: the match's regen. */
   manaRegen?: number;
+  /** Unit levels (only with the Unit levels option): its level progression, one step a level (each step: the gains to pick from; the first is taken when there is no choice). Absent: rolled at match start; []: no levels. */
+  levels?: LevelStep[];
   /** ponder power modifier while this unit lives (may be negative: a drawback) */
   ponderPower: number;
   canFound: boolean;
@@ -920,6 +930,12 @@ export interface Mechanics {
   cityNames: boolean;
   /** Mana: units may hold mana, spent by their abilities and regained each turn (how much, which units and which abilities: the Mana settings, and each unit and ability in a set) */
   unitMana: boolean;
+  /** Unit levels: units gain experience from kills and rise in levels, each level giving what its kind's level progression says (stats allowed in the match, or a new ability) */
+  unitLevels: boolean;
+  /** Unit levels: on a level-up the owner picks one of the level's gains (off: the first one is taken) */
+  levelChoice: boolean;
+  /** Unit levels: every unit with levels gains experience whenever any unit of its realm kills (off: only the killer) */
+  levelShared: boolean;
 }
 /** Civ 5 roster: barbarians and cities are on the generated scale; on the roster's scale they are this much stronger. */
 export const CIV_SCALE = 2.5;
@@ -930,7 +946,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
   cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civ6Civics: false, civ6Governments: false, loyalty: false, governors: false, ages: false, envoys: false, grievances: false, alliances: false, emergencies: false, corps: false, traderRoads: false, tileWonders: false, winReligion: false, theology: false, disasters: false, climate: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false, civilians: false, starterTree: false, winWonder: false, diceClassBonus: false, schoolTrees: false,
-  shootAfterMove: false, botPersonalities: true, unitVision: true, stone: false, altarNature: false, altarDeath: false, altarHoly: false, cityNames: false, highGround: false, unitMana: false,
+  shootAfterMove: false, botPersonalities: true, unitVision: true, stone: false, altarNature: false, altarDeath: false, altarHoly: false, cityNames: false, highGround: false, unitMana: false, unitLevels: false, levelChoice: false, levelShared: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -968,8 +984,12 @@ export const MANA_POOL_RANGE: [number, number] = [1, 20];
 export const MANA_REGEN_RANGE: [number, number] = [0, 10];
 export const MANA_UNITS_RANGE: [number, number] = [0, 100];
 export const MANA_COSTS_RANGE: [number, number] = [0, 100];
-export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number; disasters: number; stone: number; altarNature: number; altarDeath: number; altarHoly: number; manaPool: number; manaRegen: number; manaUnits: number; manaCosts: number }
-export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2, disasters: 2, stone: 1, altarNature: 1, altarDeath: 1, altarHoly: 1, manaPool: 6, manaRegen: 1, manaUnits: 100, manaCosts: 50 };
+/** Unit levels: the share (%) of unit kinds with levels, the most levels a unit reaches, and the kills a level takes */
+export const LEVEL_UNITS_RANGE: [number, number] = [0, 100];
+export const LEVEL_MAX_RANGE: [number, number] = [1, 10];
+export const LEVEL_KILLS_RANGE: [number, number] = [1, 8];
+export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number; disasters: number; stone: number; altarNature: number; altarDeath: number; altarHoly: number; manaPool: number; manaRegen: number; manaUnits: number; manaCosts: number; levelUnits: number; levelMax: number; levelKills: number }
+export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2, disasters: 2, stone: 1, altarNature: 1, altarDeath: 1, altarHoly: 1, manaPool: 6, manaRegen: 1, manaUnits: 100, manaCosts: 50, levelUnits: 100, levelMax: 5, levelKills: 2 };
 /**
  * Core rule numbers that each mode (preset) and the start menu may set for a match. A key here is a number in
  * GameSettings; left unset it keeps its standard value (DEFAULT_RULES). To make another core number settable
@@ -1184,6 +1204,11 @@ export interface Unit {
   hp?: number;
   /** Mana: the mana it holds now (missing = full) */
   mana?: number;
+  /** Unit levels: experience (kills counted), the level reached, what the levels gave, and the abilities they taught */
+  levelXp?: number;
+  level?: number;
+  levelGains?: Partial<Record<LevelStat, number>>;
+  skills?: string[];
   blindUntil?: number;
   /** a split copy: cannot split again */
   noSplit?: boolean;
@@ -1410,6 +1435,8 @@ export interface GameSettings {
   disasters?: number;
   /** Mana: what the match rolled (the most mana, regen a turn, % of unit kinds with mana, % of their abilities with a cost) */
   mana?: { pool: number; regen: number; units: number; costs: number };
+  /** Unit levels: what the match rolled (% of unit kinds with levels, the most levels, kills a level takes) */
+  levels?: { units: number; max: number; kills: number };
   /** Stone: how much stone the map got (×1 = about one land tile in 12; absent = ×1) */
   stoneAmount?: number;
   /** Map resources besides Stone: how much of each the map got, where not ×1 */
@@ -1422,6 +1449,6 @@ export interface GameSettings {
 }
 
 // ---------------- orders ----------------
-export interface UnitOrder { unit: number; raise?: { type: string; tile: number }; /** The Unload skill (ships): set the unit aboard down on this land tile next to the ship */ unload?: number; /** Promotions: the promotion to take (applied before anything else) */ promote?: string; path?: number[]; found?: boolean; /** Name your cities: the name for the city it founds (ignored with the option off) */ name?: string; /** Workers: the work to raise where it stands ('' stops) */ work?: string; /** Ranged attacks: the tile to shoot at this turn (instead of moving) */ shoot?: number; /** Corps and armies: the unit this one joins (next to it, same type) */ join?: number; /** Religious units: the city to spread the religion to, or the foe's religious unit to challenge */ spread?: number; debate?: number }
+export interface UnitOrder { unit: number; raise?: { type: string; tile: number }; /** The Unload skill (ships): set the unit aboard down on this land tile next to the ship */ unload?: number; /** Promotions: the promotion to take (applied before anything else) */ promote?: string; /** Unit levels: the gain picked for its waiting level (its index in the level's step) */ levelPick?: number; path?: number[]; found?: boolean; /** Name your cities: the name for the city it founds (ignored with the option off) */ name?: string; /** Workers: the work to raise where it stands ('' stops) */ work?: string; /** Ranged attacks: the tile to shoot at this turn (instead of moving) */ shoot?: number; /** Corps and armies: the unit this one joins (next to it, same type) */ join?: number; /** Religious units: the city to spread the religion to, or the foe's religious unit to challenge */ spread?: number; debate?: number }
 export interface CityOrder { city: number; buildQueue?: string[]; nextBuild?: string | null; /** Gold: buy what the city is building now (it is done this turn), and/or buy a tile for its land */ buy?: boolean; buyTile?: number; /** Ranged attacks: the tile a city with walls shoots at this turn */ shoot?: number; build?: string | null; /** Population: what the citizens favour */ focus?: CityFocus }
 export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; /** City-states: gold given to them this turn */ gifts?: { to: number; gold: number }[]; /** City-states: the ones this realm goes to war with */ war?: number[]; /** Religion: the pantheon to take, or the religion to found, with its gift */ religion?: { pantheon?: Gift; found?: Gift; /** Religious units: bought with faith in a follower city */ buy?: { unit: 'missionary' | 'apostle'; city: number }[] }; /** Great people: the ones used this turn (an architect works in a city) */ greats?: { kind: GreatKind; city?: number }[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Governments: a government to take, and/or the cards to sit in its slots */ government?: { id?: string; cards?: string[] }; /** Envoys: the city-states this realm sends an envoy to this turn (one each entry) */ envoys?: number[]; /** Governors: titles spent (appoint, promote) and governors sent to cities this turn */ governors?: { appoint?: string; promote?: string; assign?: { id: string; city: number } }[]; /** Civics: the options picked this turn */ civics?: { id: string; choice: 0 | 1 }[]; /** Trees: the topic to ponder or the research goal in each tree besides Knowledge, by tree id */ lanes?: Record<string, { ponder?: Topic; research?: string }> }

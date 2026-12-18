@@ -6,6 +6,7 @@
 // Off: units hold no mana and abilities cost nothing, as before.
 import { mechanicOn } from '../base/helpers';
 import { defineMechanic } from '../rules';
+import { levelBonus } from './levels';
 import type { Action, Effect, GameState, Unit } from '../types';
 
 export const manaOn = (state: GameState) => mechanicOn(state, 'unitMana');
@@ -19,9 +20,14 @@ export function manaRegenOf(state: GameState, type: string): number {
   if (!maxMana(state, type)) return 0;
   return Math.max(0, state.content.units[type]?.manaRegen ?? state.settings.mana?.regen ?? 0);
 }
+/** The most mana this unit holds (its kind's, and with Unit levels what its levels added). */
+export function unitMaxMana(state: GameState, u: Unit): number {
+  const most = maxMana(state, u.type);
+  return most ? most + levelBonus(state, u, 'mana') : 0;
+}
 /** The mana a unit holds now. */
 export function unitMana(state: GameState, u: Unit): number {
-  const most = maxMana(state, u.type);
+  const most = unitMaxMana(state, u);
   return most ? Math.max(0, Math.min(most, u.mana ?? most)) : 0;
 }
 /** What an ability costs in mana (0: free, or Mana is off). */
@@ -66,7 +72,7 @@ export function spendSkill(state: GameState, u: Unit, kind: Action['kind']): voi
 export function regainMana(state: GameState): void {
   for (const u of Object.values(state.units)) {
     if (u.mana === undefined) continue;
-    const most = maxMana(state, u.type);
+    const most = unitMaxMana(state, u);
     const now = Math.min(most, u.mana + manaRegenOf(state, u.type));
     if (now >= most) delete u.mana;
     else u.mana = now;

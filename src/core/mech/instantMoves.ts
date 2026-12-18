@@ -14,6 +14,7 @@ import { cityOnly } from '../mech/siege';
 import { mayShootNow } from '../mech/shootAfterMove';
 import { cityRange, rangedOn, shotTargets, unitRange } from '../mech/ranged';
 import { promoteUnit, promotionsOn } from '../mech/promotions';
+import { levelChoiceOn, levelUp } from './levels';
 import { activePlayer } from '../mech/sequential';
 import { raiseUndead } from './schoolTrees';
 import { withUnloads } from '../base/unload';
@@ -46,6 +47,8 @@ export function moveNow(state: GameState, o: Orders): boolean {
   // Promotions: taken at once
   let promoted = false;
   if (promotionsOn(state)) for (const uo of o.units ?? []) if (uo.promote && promoteUnit(state, pid, uo.unit, uo.promote)) { promoted = true; uo.promote = undefined; }
+  // Unit levels: a level's gain, taken at once
+  if (levelChoiceOn(state)) for (const uo of o.units ?? []) if (typeof uo.levelPick === 'number' && levelUp(state, pid, uo.unit, uo.levelPick)) { promoted = true; uo.levelPick = undefined; }
   // Gold: a tile bought for a city joins its land at once
   let bought = false;
   if (goldOn(state)) for (const co of o.cities ?? []) {

@@ -1,15 +1,18 @@
 // The core game: world. Split from engine.ts; engine.ts re-exports everything.
-import { cargoOf, gridOf, isWater } from '../base/helpers';
+import { cargoOf, gridOf, isWater, mechanicOn } from '../base/helpers';
 import { embarks } from '../mech/civEmbark';
 import { cityOnly } from '../mech/siege';
 import type { Action, City, Die, Domain, GameState, PlayerState, Unit, UnitTypeDef } from '../types';
 
 // ---------------------------------------------------------------- passive abilities
 
-export function passives(state: GameState, typeId: string, kind: Action['kind']): Action[] {
+/** The always-on abilities of this kind (of a unit: with Unit levels, also the abilities its levels taught it). */
+export function passives(state: GameState, who: string | { type: string; skills?: string[] }, kind: Action['kind']): Action[] {
+  const typeId = typeof who === 'string' ? who : who.type;
   const def = state.content.units[typeId];
   if (!def) return [];
-  return def.effects.map(id => state.content.effects[id]).filter(e => e && e.trigger === 'passive' && e.action.kind === kind).map(e => e.action);
+  const ids = typeof who !== 'string' && who.skills?.length && mechanicOn(state, 'unitLevels') ? [...def.effects, ...who.skills] : def.effects;
+  return ids.map(id => state.content.effects[id]).filter(e => e && e.trigger === 'passive' && e.action.kind === kind).map(e => e.action);
 }
 export const typeOf = (u: Unit | UnitTypeDef | { type: string }) => ('type' in u ? u.type : u.id);
 export function rollAuraStrength(state: GameState, type: string): number {
@@ -22,10 +25,10 @@ export function carrySpace(state: GameState, u: Unit): number {
   return carryCapacity(state, u) - cargoOf(state, u).length;
 }
 export function canStrikeWater(state: GameState, u: { type: string }): boolean {
-  return passives(state, u.type, 'canAttackWater').length > 0 && !cityOnly(state, u);
+  return passives(state, u, 'canAttackWater').length > 0 && !cityOnly(state, u);
 }
 export function waterMoveBonus(state: GameState, u: { type: string }): number {
-  return passives(state, u.type, 'waterMovement').reduce((s, a) => s + (a.kind === 'waterMovement' ? a.amount : 0), 0);
+  return passives(state, u, 'waterMovement').reduce((s, a) => s + (a.kind === 'waterMovement' ? a.amount : 0), 0);
 }
 /** Movement this turn, including temporary and water bonuses. */
 export function moveAllowance(state: GameState, u: Unit): number {

@@ -6,7 +6,7 @@ import { resourceSVG } from './ink';
 import { battleMath, isWaiting, lastBattle, waitUnit, wakeUnit } from './fieldNotes';
 import { clearTargetTip, drawIdle, focusTile, reachableFrom, showRoute } from './input';
 import { discoveryCities, importantEvents, settlementPreview } from './turnHelp';
-import { type Selection, canOrder, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, found, foundName, goals, instant, laneV, lanesHere, paths, pendingCivics, promoOrder, joinOrder, faithOrder, setLane, shots, workOrder } from './orders';
+import { type Selection, canOrder, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, found, foundName, goals, instant, laneV, lanesHere, paths, pendingCivics, promoOrder, levelOrder, joinOrder, faithOrder, setLane, shots, workOrder } from './orders';
 import { NECROMANCER_SKILLS } from '../core/mech/schoolTrees';
 import { moodSection } from './panels/amenities';
 import { minorsPanel } from './panels/cityStates';
@@ -261,6 +261,12 @@ export function unitPanel(u: ViewUnit): string {
     h += `<p class="small">Promotions take effect ${instant() ? 'now' : 'at turn end'}.</p>`;
     const picked = promoOrder.get(u.id);
     h += `</div><p class="muted">${picked ? `Will take ${esc(u.promoChoices.find(x => x.id === picked)?.name ?? picked)} when the turn ends (tap it again to undo).` : 'A promotion is ready: pick one.'}</p><div class="opts">` + u.promoChoices.map(c => `<div class="opt ${picked === c.id ? 'sel' : ''}"><button class="pick" data-promo="${esc(c.id)}"><span class="nm">★ ${esc(c.name)}</span><span class="why">${esc(c.text)}</span></button></div>`).join('') + `</div><div class="row">`;
+  }
+  // Unit levels: pick the gain of a waiting level (Level-up choice)
+  if (u.level?.choices?.length) {
+    h += `<p class="small">Level gains take effect ${instant() ? 'now' : 'at turn end'}.</p>`;
+    const picked = levelOrder.get(u.id);
+    h += `</div><p class="muted">${picked !== undefined ? `Will take ${esc(u.level.choices.find(x => x.i === picked)?.text ?? '')} when the turn ends (tap it again to undo).` : `Level ${u.level.level + 1} is waiting: pick what it gains.`}</p><div class="opts">` + u.level.choices.map(c => `<div class="opt ${picked === c.i ? 'sel' : ''}"><button class="pick" data-level-pick="${c.i}"><span class="nm">⬆ ${esc(c.text)}</span></button></div>`).join('') + `</div><div class="row">`;
   }
   // Religious units: spread the religion to a city next to it, or challenge a foe's religious unit
   if (u.religious?.spread?.length || u.religious?.debate?.length) {
@@ -689,6 +695,13 @@ export function wirePanel() {
     // moves at once: a promotion is taken at once too
     if (instant()) { ui.session!.move!({ player: ui.view!.me, units: [{ unit: id, promote: pr }], cities: [] }); return; }
     if (promoOrder.get(id) === pr) promoOrder.delete(id); else promoOrder.set(id, pr);
+    renderPanel();
+  }; }); }
+  if (ui.selection?.kind === 'unit') { const id = ui.selection.id; panel.querySelectorAll<HTMLButtonElement>('[data-level-pick]').forEach(b => { b.onclick = () => {
+    const i = Number(b.dataset.levelPick);
+    // moves at once: a level's gain is taken at once too
+    if (instant()) { ui.session!.move!({ player: ui.view!.me, units: [{ unit: id, levelPick: i }], cities: [] }); return; }
+    if (levelOrder.get(id) === i) levelOrder.delete(id); else levelOrder.set(id, i);
     renderPanel();
   }; }); }
   if (ui.selection?.kind === 'unit') { const id = ui.selection.id; panel.querySelectorAll<HTMLButtonElement>('[data-join]').forEach(b => { b.onclick = () => {

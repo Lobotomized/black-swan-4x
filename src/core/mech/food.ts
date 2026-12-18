@@ -42,7 +42,7 @@ export function cityFood(state: GameState, c: City, terr = territory(state)): { 
   for (const n of gridOf(state).neighbors(c.tile)) {
     const u = unitAt(state, n);
     if (!u || !atWar(state, u.owner, c.owner)) continue;
-    for (const a of passives(state, u.type, 'siege')) if (a.kind === 'siege') siege += a.amount;
+    for (const a of passives(state, u, 'siege')) if (a.kind === 'siege') siege += a.amount;
   }
   // works and neighbourhood bonuses
   const nearby = worksOn(state) || neighbourhoodOn(state) ? extraOf(cityExtras(state, c, cityTiles(state, c, terr)), 'food') : 0;
@@ -65,7 +65,7 @@ export function foodBreakdown(state: GameState, pid: number, terr = territory(st
   const group = new Map<string, number>();
   const addG = (label: string, n: number) => { if (n) group.set(label, (group.get(label) ?? 0) + n); };
   const byType = new Map<string, number>();
-  for (const u of unitsOf(state, pid)) for (const a of passives(state, u.type, 'harvest')) if (a.kind === 'harvest') byType.set(u.type, (byType.get(u.type) ?? 0) + a.amount);
+  for (const u of unitsOf(state, pid)) for (const a of passives(state, u, 'harvest')) if (a.kind === 'harvest') byType.set(u.type, (byType.get(u.type) ?? 0) + a.amount);
   for (const [t, n] of [...byType].sort()) addG(c.units[t].name, n);
   for (const e of FOOD_PASSIVE(state, p.globalEffects, 'harvest')) if (e.action.kind === 'harvest') addG(e.name, e.action.amount);
   bonusFood(state, p, addG);
@@ -83,7 +83,7 @@ export function typeFood(state: GameState, typeId: string): number {
 /** Food this unit eats right now. Summoned units are free; foragers eat nothing outside your territory. */
 export function unitFood(state: GameState, u: Unit, terr = territory(state)): number {
   if (u.expires !== undefined) return 0;
-  if (passives(state, u.type, 'forage').length) {
+  if (passives(state, u, 'forage').length) {
     const cid = terr[u.tile];
     if (cid < 0 || state.cities[cid]?.owner !== u.owner) return 0;
   }

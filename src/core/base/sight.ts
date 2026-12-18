@@ -4,6 +4,7 @@ import { FOOD_PASSIVE } from '../base/effects';
 import { gridOf, mechanicOn, unitAt } from '../base/helpers';
 import { citiesOf, cityAt, passives, unitsOf } from '../base/world';
 import { worksWith } from '../mech/works';
+import { levelBonus } from '../mech/levels';
 import type { City, GameState, Unit } from '../types';
 
 /** Is fog of war in play? Off: everyone sees the whole map. */
@@ -12,7 +13,8 @@ export const fogOn = (state: GameState) => state.settings.mechanics?.fog !== fal
 export function unitSight(state: GameState, u: Unit): number {
   if (!fogOn(state)) return 0;
   let s = 0;
-  for (const a of passives(state, u.type, 'sight')) if (a.kind === 'sight') s += a.amount;
+  for (const a of passives(state, u, 'sight')) if (a.kind === 'sight') s += a.amount;
+  s += levelBonus(state, u, 'vision');
   for (const e of FOOD_PASSIVE(state, state.players[u.owner].globalEffects, 'sight')) if (e.action.kind === 'sight') s += e.action.amount;
   return s;
 }
@@ -34,7 +36,7 @@ export function sightRadius(state: GameState, u: Unit): number {
   return unitTypeVision(state, u.type) + unitSight(state, u);
 }
 export const isBlind = (state: GameState, u: Unit) => fogOn(state) && (u.blindUntil ?? 0) > state.turn;
-export const isVeiled = (state: GameState, u: Unit) => fogOn(state) && passives(state, u.type, 'veil').length > 0;
+export const isVeiled = (state: GameState, u: Unit) => fogOn(state) && passives(state, u, 'veil').length > 0;
 export function visibleTiles(state: GameState, playerId: number): Set<number> {
   const vis = ownVisibleTiles(state, playerId);
   // Alliances: allies see what each other sees
