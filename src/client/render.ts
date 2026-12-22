@@ -54,7 +54,7 @@ import { type CityDress, cityDress, drawCityDress, dressed } from './schoolWalls
 /** A phone-width screen (as `narrowScreen` in phone.ts, kept here so the renderer does not import the page's state). */
 const narrowScreen = () => typeof window !== 'undefined' && window.innerWidth <= 760;
 import { drawSplatter, splatterSites, type SplatterSites } from './inkSplatter';
-import { drawFx, type Fx, fxDone, type FxHook, MAX_FX, resolveFx, unitFx } from './spellFx';
+import { drawFx, type Fx, fxDone, type FxHook, MAX_FX, resolveFx, SCHOOL_FX, unitFx } from './spellFx';
 import type { FxRecipe } from '../core/types';
 import { drawWonderMarks } from './wonderArt';
 import { ageStage, bridgeTiles, drawRivers, drawWashes, newWashes, paintAging, type River, riversFor, type Wash } from './chartLooks';
@@ -423,17 +423,20 @@ export class MapRenderer {
   private eventFx(e: PlayerView['events'][number], v: PlayerView, prev: PlayerView | undefined, now: number) {
     if (e.kind === 'spell') {
       const sp = v.spells?.find(s => e.text.endsWith(`cast ${s.name}.`));
-      const recipe = resolveFx(sp?.fx);
+      // (Holy, Death and Nature: a spell looks like its school, whoever casts it)
+      const inSchool = v.spellSchools?.find(b => b.spells.some(s => e.text.endsWith(`cast ${s.name}.`)));
+      const target = sp?.target ?? inSchool?.spells.find(s => e.text.endsWith(`cast ${s.name}.`))?.target;
+      const recipe = resolveFx(sp?.fx, inSchool ? SCHOOL_FX[inSchool.id] : undefined);
       if (e.tile !== undefined) {
         this.addFx('cast', e.tile, recipe, now);
         const u = v.units.find(x => x.tile === e.tile && x.carriedBy === undefined);
-        if (u && this.lively(v) && sp?.target === 'foeUnit') this.shakes.set(u.id, now + 200);
+        if (u && this.lively(v) && target === 'foeUnit') this.shakes.set(u.id, now + 200);
       } else if (e.players.length === 0 || e.players.includes(v.me)) {
         // a mass spell: on every unit of the caster's in sight (an army spell), or over its capital
         const caster = v.players.findIndex(p => e.text.startsWith(`${p.name} cast`));
-        if (sp?.target === 'army' || !sp) for (const u of v.units.filter(x => x.owner === caster && x.carriedBy === undefined).slice(0, 12)) this.addFx('buff', u.tile, recipe, now + Math.random() * 200);
+        if (target === 'army' || !target) for (const u of v.units.filter(x => x.owner === caster && x.carriedBy === undefined).slice(0, 12)) this.addFx('buff', u.tile, recipe, now + Math.random() * 200);
         const cap = v.cities.find(c => c.owner === caster && c.capital);
-        if (cap && sp?.target !== 'army') this.addFx('cast', cap.tile, recipe, now);
+        if (cap && target !== 'army') this.addFx('cast', cap.tile, recipe, now);
       }
     } else if (e.kind === 'summon' && e.tile !== undefined) {
       const u = v.units.find(x => x.tile === e.tile);

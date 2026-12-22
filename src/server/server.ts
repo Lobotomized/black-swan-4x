@@ -137,6 +137,9 @@ function resolveNow(room: Room) {
   schedule(room);
   sendViews(room);
 }
+function cleanCasts(casts: Orders['casts']): Orders['casts'] {
+  return Array.isArray(casts) ? casts.slice(0, 8).filter(c => c && typeof c.spell === 'string' && (c.tile === undefined || Number.isInteger(c.tile))).map(c => ({ spell: c.spell, ...(c.tile !== undefined ? { tile: c.tile } : {}) })) : undefined;
+}
 function cleanOrders(seat: number, o: Orders): Orders {
   return { player: seat, units: Array.isArray(o.units) ? o.units : [], cities: Array.isArray(o.cities) ? o.cities : [], ponder: typeof o.ponder === 'string' ? o.ponder : undefined, diplomacy: cleanDiplomacy(o.diplomacy),
     research: typeof o.research === 'string' ? o.research : undefined,
@@ -156,7 +159,7 @@ function cleanOrders(seat: number, o: Orders): Orders {
       ...(typeof o.lanes![l]!.ponder === 'string' ? { ponder: o.lanes![l]!.ponder } : {}),
       ...(typeof o.lanes![l]!.research === 'string' ? { research: o.lanes![l]!.research } : {}),
     }])) : undefined,
-    casts: Array.isArray(o.casts) ? o.casts.slice(0, 8).filter(c => c && typeof c.spell === 'string' && (c.tile === undefined || Number.isInteger(c.tile))).map(c => ({ spell: c.spell, ...(c.tile !== undefined ? { tile: c.tile } : {}) })) : undefined };
+    casts: cleanCasts(o.casts) };
 }
 
 function maybeStart(room: Room) {
@@ -269,7 +272,7 @@ function onMessage(ws: WebSocket, raw: string) {
     // Gold: a tile bought for a city, and (Ranged attacks) a walled city's shot, also at once
     const cities = (Array.isArray(o.cities) ? o.cities : []).slice(0, 50).filter(c => c && Number.isInteger(c.city) && (Number.isInteger(c.buyTile) || Number.isInteger(c.shoot)))
       .map(c => Number.isInteger(c.shoot) ? { city: c.city, shoot: c.shoot } : { city: c.city, buyTile: c.buyTile });
-    if (!moveNow(room.state, { player: s.seat, units, cities })) return;
+    if (!moveNow(room.state, { player: s.seat, units, cities, casts: cleanCasts(o.casts) })) return;
     saveRoom(room);
     return sendViews(room);
   }

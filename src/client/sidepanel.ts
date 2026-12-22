@@ -43,7 +43,7 @@ export function openCard(key: string) {
 }
 function mapMode(): { hint: string; exit: () => void; preview?: boolean } | undefined {
   if (ui.sitePreview) return { hint: 'Highlighted tiles show the proposed city territory. Tap another tile to compare; no city is founded.', preview: true, exit: () => { ui.sitePreview = null; } };
-  if (ui.aiming) return { hint: `Choose a target for ${ui.view?.spells?.find(s => s.id === ui.aiming)?.name ?? 'the spell'}. It will be cast at turn end.`, exit: () => { ui.aiming = null; ui.selection = { kind: 'spells' }; } };
+  if (ui.aiming) return { hint: `Choose a target for ${ui.view?.spells?.find(s => s.id === ui.aiming)?.name ?? 'the spell'}. It will be cast ${instant() ? 'at once' : 'at turn end'}.`, exit: () => { ui.aiming = null; ui.selection = { kind: 'spells' }; } };
   if (ui.placing) {
     const { city, next } = ui.placing;
     return { hint: `Tap a highlighted site for the ${next ? 'queued' : 'current'} project.`, exit: () => { ui.placing = null; ui.selection = { kind: 'city', id: city }; } };

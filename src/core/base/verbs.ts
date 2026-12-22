@@ -69,9 +69,9 @@ export function addFog(state: GameState, owner: number, tile: number, radius: nu
   (state.fog ??= []).push({ owner, tile, radius, until: state.turn + turns });
 }
 /** The cheapest unit type this realm can train that can stand near the tile. */
-export function summonNear(state: GameState, owner: number, tile: number, turns: number, onTile = false) {
+export function summonNear(state: GameState, owner: number, tile: number, turns: number, onTile = false, unit?: string) {
   const p = state.players[owner];
-  const types = Object.values(state.content.units).filter(t => t.id !== state.content.settler && canBuildUnit(state, p, t.id)).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id));
+  const types = unit ? [state.content.units[unit]].filter(Boolean) : Object.values(state.content.units).filter(t => t.id !== state.content.settler && canBuildUnit(state, p, t.id)).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id));
   for (const t of types) {
     const at = freeTileNear(state, tile, { id: -1, owner, domain: t.domain }, 2);
     if (at === undefined || (at === tile && !onTile)) continue;

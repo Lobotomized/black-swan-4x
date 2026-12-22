@@ -78,6 +78,15 @@ export interface PresetLooks {
   fittingDeaths?: 'off' | 'on' | 'random';
 }
 
+/** Holy, Death and Nature: what the mode sets, shared with its spellbook version. */
+const SCHOOLS: Pick<Preset, 'mechanics' | 'settings' | 'tree' | 'looks' | 'shapes'> = {
+  mechanics: { ranged: true, sequential: true,shootAfterMove:true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true, settlerStart: true, stone: true, altarNature: true, altarDeath: true, altarHoly: true, cityNames: true, highGround: true },
+  settings: { mapSize: 1, food:2, foodPerCity: 0, foodPerDeposit: 2, stone: 1, altarNature:0.5,altarDeath:0.5,altarHoly:0.5 },
+  tree: 'schools',
+  looks: { fogStyle: 'sketch', mapStyle: 'inked', cityStyle: 'inked', cityPlacement: 'blended', motion: 'on', ambient: 'on', surface: { blend: 'on', schoolMarks: 'on', roads: 'on', weather: 'on', reflections: 'on', dayTint: 'on', scars: 'on', rivers: 'on', fogWash: 'on', aging: 'on' }, screens: { panels: 'on', dice: 'bone', flourish: 'on', turnSweep: 'ink', victory: 'on', charter: 'on', menuCharter: 'on', treeInk: 'on', citySheet: 'on', diploSeals: 'on', battleScene: 'on', slips: 'on', typePalette: 'on', panelMotion: 'unfurl', unitPortraits: 'on', eventPages: 'on', wonderArt: 'on', vignettes: 'on', chronicle: 'on', rulerPortraits: 'on', treeProgress: 'on' }, unitTokens: 'on', inkedPieces: 'on', mapFrame: 'on', mapLegend: 'on', zoomDetail: 'on', quill: 'on', minimap: 'on', photoMode: 'on', unitWear: 'on', livingBorders: 'on', cityLights: 'on', inkSplatter: 'on', spellFx: 'on', mapLight: 'on', seasonalMap: 'on', realmInks: 'on', livingWater: 'on', bannerWave: 'on', caravans: 'on', namedLands: 'on', siegeCamps: 'on', cityFortunes: 'on', scaffolds: 'on', shipWakes: 'on', inkedDistricts: 'on', wildlife: 'on', livingUnits: 'on', islandRising: 'on', raisedDead: 'on', skyArrivals: 'on', blessingsCurses: 'on', schoolWalls: 'on', fittingDeaths: 'on' },
+  shapes: ['square', 'hex', 'pent', 'hept', 'oct'],
+};
+
 export const PRESETS: Preset[] = [
   {
     id: 'starter', name: 'Starter',
@@ -89,11 +98,12 @@ export const PRESETS: Preset[] = [
   {
     id: 'schools', name: 'Holy, Death and Nature',
     blurb: 'The Starter game with the knowledge tree taken away: three hand-made trees instead, Holy, Death and Nature, each researched with its own power on the visible tree. Cities make none of it and defend with a 3-4-5-6 die; any city can build the Schools of Holy, Death and Nature from the start (each +2 of its own power) and the Settler, and coastal cities the Ship (a 1-6 die, carries one unit). Every realm starts with a single settler and founds its capital itself, and you name every city you found. Abundant stone on the map (+1 production to the city whose land holds it), and Altars of Nature, Death and Holiness (each +1 a turn of its own power to the realm whose land holds it). Turn by turn with moves at once, Food and fog of war, simple dice battles with ranged attacks (a unit defending on a hill drops its weakest face, on a mountain also +1 to its roll), and Conquest the way to win.',
-    mechanics: { ranged: true, sequential: true,shootAfterMove:true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true, settlerStart: true, stone: true, altarNature: true, altarDeath: true, altarHoly: true, cityNames: true, highGround: true },
-    settings: { mapSize: 1, food:2, foodPerCity: 0, foodPerDeposit: 2, stone: 1, altarNature:0.5,altarDeath:0.5,altarHoly:0.5 },
-    tree: 'schools',
-    looks: { fogStyle: 'sketch', mapStyle: 'inked', cityStyle: 'inked', cityPlacement: 'blended', motion: 'on', ambient: 'on', surface: { blend: 'on', schoolMarks: 'on', roads: 'on', weather: 'on', reflections: 'on', dayTint: 'on', scars: 'on', rivers: 'on', fogWash: 'on', aging: 'on' }, screens: { panels: 'on', dice: 'bone', flourish: 'on', turnSweep: 'ink', victory: 'on', charter: 'on', menuCharter: 'on', treeInk: 'on', citySheet: 'on', diploSeals: 'on', battleScene: 'on', slips: 'on', typePalette: 'on', panelMotion: 'unfurl', unitPortraits: 'on', eventPages: 'on', wonderArt: 'on', vignettes: 'on', chronicle: 'on', rulerPortraits: 'on', treeProgress: 'on' }, unitTokens: 'on', inkedPieces: 'on', mapFrame: 'on', mapLegend: 'on', zoomDetail: 'on', quill: 'on', minimap: 'on', photoMode: 'on', unitWear: 'on', livingBorders: 'on', cityLights: 'on', inkSplatter: 'on', spellFx: 'on', mapLight: 'on', seasonalMap: 'on', realmInks: 'on', livingWater: 'on', bannerWave: 'on', caravans: 'on', namedLands: 'on', siegeCamps: 'on', cityFortunes: 'on', scaffolds: 'on', shipWakes: 'on', inkedDistricts: 'on', wildlife: 'on', livingUnits: 'on', islandRising: 'on', raisedDead: 'on', skyArrivals: 'on', blessingsCurses: 'on', schoolWalls: 'on', fittingDeaths: 'on' },
-    shapes: ['square', 'hex', 'pent', 'hept', 'oct'],
+    ...SCHOOLS,
+  },
+  {
+    id: 'schoolspells', name: 'Holy, Death and Nature: Spellbook',
+    blurb: 'The same game with a spellbook. Each of the three trees also teaches four spells: Holy wards, speeds up and smites (Shield of Faith, Holy March, Smite, Sanctuary), Death weakens foes and raises the dead (Wither, Raise Dead, Pestilence, Word of Death), Nature strengthens, grows forests, feeds and calls an Ent (Barkskin, Overgrowth, Harvest Moon, Call of the Wild). Learn a spell on its tree, then cast it from the Spells button on your turn; it works at once. A cast is paid with the power its tree has gathered toward its next discovery, so every spell slows that tree down, and then it rests for a few turns. Everything else is as in Holy, Death and Nature.',
+    ...SCHOOLS, mechanics: { ...SCHOOLS.mechanics, spells: true },
   },
   {
     id: 'classic', name: 'Classic',

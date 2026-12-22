@@ -15,6 +15,7 @@ import { mayShootNow } from '../mech/shootAfterMove';
 import { cityRange, rangedOn, shotTargets, unitRange } from '../mech/ranged';
 import { promoteUnit, promotionsOn } from '../mech/promotions';
 import { levelChoiceOn, levelUp } from './levels';
+import { castNow } from './spells';
 import { activePlayer } from '../mech/sequential';
 import { raiseUndead } from './schoolTrees';
 import { withUnloads } from '../base/unload';
@@ -35,7 +36,7 @@ export function movesLeftNow(state: GameState, u: Unit): number {
  * border) keeps what it did not spend. A tile bought with gold joins the city's land at once too, and a settler
  * with moves left founds its city at once (one with none left founds it when the turn ends, as before). A shot
  * (Ranged attacks) is fired at once too: by a unit that has not acted this turn (the shot ends its turn), or by a
- * walled city once a turn. Everything else still waits for the end of the turn.
+ * walled city once a turn. A spell is cast at once as well. Everything else still waits for the end of the turn.
  * Returns whether anything happened.
  */
 export function moveNow(state: GameState, o: Orders): boolean {
@@ -49,6 +50,8 @@ export function moveNow(state: GameState, o: Orders): boolean {
   if (promotionsOn(state)) for (const uo of o.units ?? []) if (uo.promote && promoteUnit(state, pid, uo.unit, uo.promote)) { promoted = true; uo.promote = undefined; }
   // Unit levels: a level's gain, taken at once
   if (levelChoiceOn(state)) for (const uo of o.units ?? []) if (typeof uo.levelPick === 'number' && levelUp(state, pid, uo.unit, uo.levelPick)) { promoted = true; uo.levelPick = undefined; }
+  // Spells: cast at once
+  const cast = !!o.casts?.length && castNow(state, pid, o.casts);
   // Gold: a tile bought for a city joins its land at once
   let bought = false;
   if (goldOn(state)) for (const co of o.cities ?? []) {
@@ -105,7 +108,7 @@ export function moveNow(state: GameState, o: Orders): boolean {
   }
   const paid = affordableOrders(state, pid, plans.map(x => ({ unit: x.u.id, path: x.path })));
   const go = actionPointsOn(state) ? plans.filter(x => paid.has(x.u.id)) : plans;
-  if (!go.length) return promoted || bought || founded || shot || raised;
+  if (!go.length) return promoted || bought || founded || shot || raised || cast;
   const from = new Map(go.map(x => [x.u.id, { tile: x.u.tile, carrier: x.u.carriedBy }]));
   // a unit thrown back goes to where this move began, not to where its turn began
   for (const x of go) { x.u.startTile = x.u.tile; x.u.startCarrier = x.u.carriedBy; acted(state, x.u); }

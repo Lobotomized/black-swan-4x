@@ -4,7 +4,7 @@ import { breachOf } from './mech/siege';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyOn, RELIGIOUS, religiousBuyProblem, isReligious, religiousChoices, religiousKind, chargesOf, zealOf, needsSite, wonderSites, tileWondersOn, traderRoadsOn, landWay, isWater, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
   unitRange, cityRange, shotTargets, rangedOn, cityOnly, skillReady, maxMana, unitMana, unitMaxMana, manaRegenOf, manaCost, manaOn, hasLevels, progressionOf, gainText, nextLevelXp, levelChoiceOn, levelChoices,
-  spellsOn, mechanicOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
+  spellsOn, mechanicOn, knownSpells, spellFor, gatheredPower, castShortfall, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, foundSiteProblem, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, civFoodOn, civSupply, civRoadsOn, roadProblem, ROAD_WORKS, ROAD_COST, RAIL_COST, civWorkerActionsOn, clearingAt, builderChargesOn, chargesLeft, boostsOn, boostView, governorsOn, governorsView, agesOn, ageView, alliancesOn, civ6DiploView, grievancesOn, emergenciesOn, envoysOn, freeEnvoys, envoysAt, envoyProblem, ENVOY_EVERY, clearProblem, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
@@ -236,6 +236,8 @@ export interface ViewSpell {
   /** Skill trees: the spellbook it is in (absent = the Spellbook) */
   book?: string;
   cost: Record<string, number>; cooldown: number; radius: number;
+  /** Holy, Death and Nature: the tree it is learned in and paid from */
+  school?: Lane;
   /** the cost in words (names every resource, known or not) */
   costText: string;
   /** turns until it can be cast again (0 = ready) */
@@ -395,6 +397,8 @@ export interface PlayerView {
   victory: VictoryCondition[];
   /** Global Effects: the spells you know (null when spells are off) */
   spells: null | ViewSpell[];
+  /** Holy, Death and Nature with spells: the spellbook by school: the power gathered (what its spells are paid from), and every spell in it, learned or not */
+  spellSchools?: { id: Lane; name: string; mark: string; color: string; power: number; gain: number; spells: { id: string; name: string; target: SpellTarget; text: string; costText: string; cooldown: number; known: boolean; discovery: string }[] }[];
   /** Skill trees: the spellbooks in play, when a tree has one of its own ('Spellbook' is the Knowledge tree's); absent = one book */
   spellbooks?: string[];
   /** Visible knowledge tree: every discovery in the match (null when the tree is hidden) */
@@ -935,13 +939,20 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     victory: victoryConditions(state),
     atlas: openTreeOn(state) ? atlasView(state, p) : null,
     ...(state.settings.trees?.some(t => t.spells) ? { spellbooks: [...(mechanicOn(state, 'spells') ? ['Spellbook'] : []), ...state.settings.trees.filter(t => t.spells).map(t => t.spellbook!)] } : {}),
+    ...(spellsOn(state) && Object.values(c.spells!).some(s => s.treeCost) ? { spellSchools: (state.settings.trees ?? []).filter(t => Object.values(c.spells!).some(s => s.treeCost && s.tree === t.id)).map(t => ({
+      id: t.id, name: t.name, mark: t.mark ?? '', color: t.color ?? '', power: gatheredPower(p, t.id), gain: lanePower(state, p, t.id).total,
+      spells: Object.values(c.spells!).filter(s => s.treeCost && s.tree === t.id).map(s => {
+        const k = Object.values(c.knowledge).find(x => x.unlocks.spell === s.id)!;
+        return { id: s.id, name: s.name, target: s.target, text: s.text, costText: `${s.treeCost} ${t.name}`, cooldown: s.cooldown, known: p.known.includes(k.id), discovery: k.id };
+      }),
+    })) } : {}),
     spells: spellsOn(state) ? knownSpells(state, p).map(id => {
       const sp = c.spells![id], f = spellFor(state, p, id);
       const wait = Math.max(0, (p.spellReady?.[id] ?? 0) - state.turn);
-      const short = Object.entries(f.cost).find(([r, n]) => (p.resources[r] ?? 0) < n);
-      return { id, name: sp.name, ...(sp.tree ? { book: state.settings.trees?.find(t => t.id === sp.tree)?.spellbook } : {}), tier: sp.tier, target: sp.target, text: describeSpell(state, sp.target, f.action, sp.text), cost: f.cost, cooldown: f.cooldown, radius: f.radius, wait,
-        costText: Object.entries(f.cost).map(([r, n]) => `${n} ${c.resources[r]?.name ?? r}${p.known.some(k => c.knowledge[k].unlocks.resource === r) ? '' : ' (not yet known to you)'}`).join(' and '),
-        problem: wait ? `ready in ${wait} ${wait === 1 ? 'turn' : 'turns'}` : short ? `needs ${short[1]} ${c.resources[short[0]]?.name ?? short[0]}` : '',
+      const treeName = state.settings.trees?.find(t => t.id === sp.tree)?.name;
+      return { id, name: sp.name, ...(f.treeCost ? { school: sp.tree } : {}), ...(sp.tree ? { book: state.settings.trees?.find(t => t.id === sp.tree)?.spellbook } : {}), tier: sp.tier, target: sp.target, text: describeSpell(state, sp.target, f.action, sp.text), cost: f.cost, cooldown: f.cooldown, radius: f.radius, wait,
+        costText: [...(f.treeCost ? [`${f.treeCost} ${treeName}`] : []), ...Object.entries(f.cost).map(([r, n]) => `${n} ${c.resources[r]?.name ?? r}${p.known.some(k => c.knowledge[k].unlocks.resource === r) ? '' : ' (not yet known to you)'}`)].join(' and '),
+        problem: wait ? `ready in ${wait} ${wait === 1 ? 'turn' : 'turns'}` : castShortfall(state, p, id),
         refined: p.spellMods?.[id] ?? { power: 0, cheaper: 0, radius: 0, quicker: 0 }, ...(sp.fx ?? treeFx(state, sp.tree) ? { fx: sp.fx ?? treeFx(state, sp.tree) } : {}) };
     }) : null,
     research: scienceOn(state) ? researchView(state, p) : null,
@@ -1139,7 +1150,7 @@ function describeSpell(state: GameState, target: SpellTarget, a: Action, base: s
   const aim = base.split(':')[0];
   const n = { resource: (id: string) => state.content.resources[id]?.name ?? id, unit: (id: string) => state.content.units[id]?.name ?? id, knowledge: (id: string) => state.content.knowledge[id]?.name ?? id };
   const tgt = { foeUnit: "the foe's unit", ownUnit: 'your unit', army: 'every unit of yours', tile: 'there', foeCity: 'you', realm: 'you' }[target];
-  const body = a.kind === 'summon' ? `a unit answers your call there for ${a.turns} turns` : a.kind === 'fog' ? `fog covers the land there for ${a.turns} turns` : a.kind === 'reveal' ? 'the land around it is revealed' : a.kind === 'razeTerrain' ? `the land there becomes ${a.to}` : actionText(a, tgt, n);
+  const body = a.kind === 'summon' ? `${a.unit ? `one ${n.unit(a.unit)}` : 'a unit'} answers your call there for ${a.turns} turns` : a.kind === 'fog' ? `fog covers the land there for ${a.turns} turns` : a.kind === 'reveal' ? 'the land around it is revealed' : a.kind === 'razeTerrain' ? `the land there becomes ${a.to}` : actionText(a, tgt, n);
   return `${aim}: ${body}.`;
 }
 /** Shared by the city card and the atlas. Callers supply only the effects their view can reveal. */

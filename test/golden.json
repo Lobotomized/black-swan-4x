@@ -128,6 +128,28 @@
   "end turn 61 winner null 9129a4be",
   "views cc9535c2 38451251 a77d13f0"
  ],
+ "preset schoolspells": [
+  "content a9f8435f",
+  "start 91dc1afa",
+  "step 10 turn 4 5e674011",
+  "step 20 turn 7 682c5481",
+  "step 30 turn 11 652b8b65",
+  "step 40 turn 14 6710d98e",
+  "step 50 turn 17 268a4534",
+  "step 60 turn 21 e8c1c35b",
+  "step 70 turn 24 9535bea7",
+  "step 80 turn 27 5ebf68e7",
+  "step 90 turn 31 bfbf4043",
+  "step 100 turn 34 f2b7cbe0",
+  "step 110 turn 37 78cafc61",
+  "step 120 turn 41 88a9de6d",
+  "step 130 turn 44 50668bfb",
+  "step 140 turn 47 a32c76e3",
+  "step 150 turn 52 c64dfbc0",
+  "step 160 turn 57 410ca1f7",
+  "end turn 61 winner null 951fbead",
+  "views 5c347e46 9e846514 25796a7a"
+ ],
  "preset classic": [
   "content 035a3317",
   "start c814750d",

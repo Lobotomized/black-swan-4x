@@ -88,6 +88,6 @@ describe('name your cities', () => {
     expect(createGame({ seed: 4, players: [{ isAI: false }, { isAI: true }] }).events[0].text).not.toContain('name the cities');
   });
   it('the Holy, Death and Nature mode turns it on; the other modes leave it off', () => {
-    for (const p of PRESETS) expect(!!p.mechanics.cityNames, p.id).toBe(p.id === 'schools');
+    for (const p of PRESETS) expect(!!p.mechanics.cityNames, p.id).toBe(['schools', 'schoolspells'].includes(p.id));
   });
 });

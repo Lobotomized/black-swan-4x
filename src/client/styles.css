@@ -1349,3 +1349,8 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .person-card.with-portrait > .pc-body { flex: 1; min-width: 0; }
 .rival-row { display: flex; gap: 6px; align-items: center; }
 .abilities.levels li.done { opacity: 0.55; }
+
+/* The spellbook: one card a spell, by school in Holy, Death and Nature */
+.deal.spell { display: block; margin: 6px 0; }
+.deal.spell.unlearned { opacity: .72; border-style: dashed; }
+.spell-school small { font-weight: normal; margin-left: 4px; }

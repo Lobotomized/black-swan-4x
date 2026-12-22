@@ -26,7 +26,7 @@ describe('Inked rivers, watercolour fog and the aging map', () => {
     }
     const schools = PRESETS.find(p => p.id === 'schools')!;
     expect(schools.looks?.surface).toMatchObject({ rivers: 'on', fogWash: 'on', aging: 'on' });
-    for (const p of PRESETS.filter(p => p.id !== 'schools')) for (const id of ['rivers', 'fogWash', 'aging']) expect(p.looks?.surface?.[id]).toBeUndefined();
+    for (const p of PRESETS.filter(p => !['schools', 'schoolspells'].includes(p.id))) for (const id of ['rivers', 'fogWash', 'aging']) expect(p.looks?.surface?.[id]).toBeUndefined();
   });
 
   it('rivers run downhill across shared edges, the same for every player, and show only on land the player knows', () => {

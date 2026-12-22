@@ -278,7 +278,7 @@ export function presetRow(): string {
   </div>`;
 }
 /** The modes the main menu shows; every other mode and option is under Advanced. */
-export const MAIN_MODES = ['schools'];
+export const MAIN_MODES = ['schools', 'schoolspells'];
 export function mainModeRow(): string {
   const on = activePreset();
   const modes = PRESETS.filter(p => MAIN_MODES.includes(p.id));

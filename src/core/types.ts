@@ -192,7 +192,7 @@ export type Action =
   | { kind: 'winMatch' } // Wonder victory: you win the match (counted at the end of the round)
   // ---- units and cities
   | { kind: 'split' } // on death leaves a weaker copy behind (once)
-  | { kind: 'summon'; turns: number } // a temporary unit appears next to it
+  | { kind: 'summon'; turns: number; unit?: string } // a temporary unit appears next to it (`unit`, spells only: always this kind; absent: the cheapest its owner can train)
   | { kind: 'convert'; chance: number } // passive: foes beaten next to it may join you
   | { kind: 'sacrifice' } // on death its best faces pass to an adjacent friend
   | { kind: 'upkeep'; amount: number } // passive drawback: costs its build resource every turn
@@ -617,6 +617,8 @@ export interface SpellDef {
   action: Action;
   /** resources spent on each cast */
   cost: Record<string, number>;
+  /** Holy, Death and Nature: power of its own tree spent on each cast, out of what the tree has gathered toward its research */
+  treeCost?: number;
   /** turns before it can be cast again */
   cooldown: number;
   /** foeUnit / ownUnit: also strikes every such unit this many tiles around the target */

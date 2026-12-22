@@ -895,6 +895,12 @@ function chooseCast(state: GameState, p: PlayerState, enemies: Unit[], myCities:
       case 'ownUnit': tile = unitsOf(state, p.id).find(u => threats.some(e => grid.distance(e.tile, u.tile) <= 2))?.tile; break;
       case 'army': if (!threats.some(e => near(e.tile, 4))) continue; break;
       case 'tile': {
+        if (sp.action.kind === 'razeTerrain') {
+          // land a unit of ours fights better on, under it, with a foe about
+          const to = sp.action.to;
+          tile = unitsOf(state, p.id).find(u => state.terrain[u.tile] !== to && state.content.units[u.type].effects.some(e => state.content.effects[e]?.conditions.some(c => c.kind === 'terrain' && c.terrain === to)) && threats.some(e => grid.distance(e.tile, u.tile) <= 2))?.tile;
+          break;
+        }
         if (sp.action.kind !== 'summon') continue;
         const t = threats.find(e => near(e.tile, 3));
         if (!t) continue;

@@ -58,8 +58,9 @@ describe('preset modes', () => {
 });
 
 describe('preset looks', () => {
-  it('Holy, Death and Nature picks the new looks; no other mode names any', () => {
+  it('Holy, Death and Nature and its Spellbook version pick the new looks; no other mode names any', () => {
     expect(PRESETS.find(p => p.id === 'schools')!.looks).toEqual({ fogStyle: 'sketch', mapStyle: 'inked', cityStyle: 'inked', motion: 'on', ambient: 'on', surface: { blend: 'on', schoolMarks: 'on', roads: 'on', weather: 'on', reflections: 'on', dayTint: 'on', scars: 'on' }, screens: { panels: 'on', dice: 'bone', flourish: 'on', turnSweep: 'ink', victory: 'on', charter: 'on' }, unitTokens: 'on', inkedPieces: 'on', mapFrame: 'on', mapLegend: 'on', zoomDetail: 'on', quill: 'on' });
-    for (const p of PRESETS) if (p.id !== 'schools') expect(p.looks, p.id).toBeUndefined();
+    expect(PRESETS.find(p => p.id === 'schoolspells')!.looks).toEqual(PRESETS.find(p => p.id === 'schools')!.looks);
+    for (const p of PRESETS) if (!['schools', 'schoolspells'].includes(p.id)) expect(p.looks, p.id).toBeUndefined();
   });
 });
