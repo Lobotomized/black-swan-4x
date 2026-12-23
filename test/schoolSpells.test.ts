@@ -158,7 +158,7 @@ describe('Holy, Death and Nature: Spellbook', () => {
     s.turn += 4; startOfTurnUpkeep(s); expect(values(c.defense)).toEqual(before[i].map(n => n + 3));
     s.turn += 1; startOfTurnUpkeep(s); expect(values(c.defense)).toEqual(before[i]); expect(c.wards).toBeUndefined();
   });
-  it('3 fishes and 3 breads: +20 Food for 5 turns, the one it is cast in included', () => {
+  it('5 loaves of bread and 2 fish: +20 Food for 5 turns, the one it is cast in included', () => {
     const s = mage(game()), cap = foodCap(s, 0);
     expect(cast(s, 'hdnFishesBreads')).toBe(true);
     expect(s.players[0].schoolMana!.holy).toBe(70);

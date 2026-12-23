@@ -1402,7 +1402,7 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .sb-spell-art { display: block; box-sizing: border-box; margin: 0 0 6px; }
 .sb-spell-art img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 1; object-fit: cover; }
 /* (room to scroll the last spell's button clear of the folded corner) */
-.sb-pages:has(~ .sb-folds .next) .sb-list:has(.sb-spell-art) { padding-bottom: 62px; }
+.sb-pages:has(~ .sb-folds .next) .sb-list:has(.sb-spell-art) { padding-bottom: 84px; }
 .sb-spell.unlearned > .sb-spell-art img { filter: grayscale(.8) brightness(.9); }
 .sb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; }
 #app #panel.spellbook .sb-head h3 { margin: 0; }
@@ -1421,18 +1421,18 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 #app #panel.spellbook .sb-spell .ink-btn:hover:not(:disabled) { filter: brightness(1.15); }
 .sb-spell.unlearned > :is(h3, p:not(.sb-why)) { opacity: .85; }
 .sb-spell.unlearned > .sb-spell-mark { filter: grayscale(.85) opacity(.6); }
-/* the folded corners at the foot of the pages: a curl of this page, with the next one showing under it */
-.sb-fold { position: absolute; bottom: 29px; width: 74px; height: 74px; padding: 0; border: 0; background: none; cursor: pointer; clip-path: polygon(100% 0, 100% 100%, 0 100%, 0 90%, 10% 10%, 90% 0); transform-origin: 100% 100%; transition: transform .18s ease-out; }
-.sb-fold.next { right: 29px; }
-.sb-fold.prev { left: 29px; transform: scaleX(-1); transform-origin: 50% 100%; }
-.sb-fold:hover, .sb-fold:focus-visible { transform: scale(1.18); }
-.sb-fold.prev:hover, .sb-fold.prev:focus-visible { transform: translateX(9%) scale(-1.18, 1.18); }
-.sb-under { position: absolute; inset: 0; clip-path: polygon(100% 0, 100% 100%, 0 100%); background: linear-gradient(135deg, rgba(0,0,0,.6) 50%, rgba(0,0,0,.12) 72%, transparent), var(--page); }
-.sb-under.sb-look-death { background: linear-gradient(135deg, rgba(0,0,0,.75) 50%, rgba(0,0,0,.15) 72%, transparent), #4a3a26; }
-.sb-fold svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(1px 2px 3px rgba(30,14,4,.55)); }
-.sb-flap { fill: var(--page); stroke: rgba(70,42,12,.55); stroke-width: .8; }
-.sb-fold:focus-visible { outline: none; }
-.sb-fold:focus-visible .sb-flap { stroke: #f0c667; stroke-width: 3; }
+/* the curled corners at the foot of the pages (public/art/frames/*-fold.webp: the left and the right one side by side, with their shadows): this page rolled back, and the one it turns to under it */
+.sb-folds { --curl: url('/art/frames/page-fold.webp'); }
+.sb-folds.sb-look-holy { --curl: url('/art/frames/holy-fold.webp'); } .sb-folds.sb-look-death { --curl: url('/art/frames/death-fold.webp'); } .sb-folds.sb-look-nature { --curl: url('/art/frames/nature-fold.webp'); }
+.sb-fold { position: absolute; bottom: var(--in, 25px); width: var(--roll, 128px); height: var(--roll, 128px); padding: 0; border: 0; background: none; cursor: pointer; transition: transform .22s ease-out; }
+.sb-fold.next { right: var(--in, 25px); clip-path: polygon(100% 28%, 100% 100%, 16% 100%, 40% 34%); transform-origin: 97% 97%; }
+.sb-fold.prev { left: var(--in, 25px); clip-path: polygon(0 28%, 0 100%, 84% 100%, 60% 34%); transform-origin: 3% 97%; }
+.sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) { --in: 34px; } .sb-folds.sb-look-nature { --in: 25px; }
+.sb-fold:hover, .sb-fold:focus-visible { transform: scale(1.13); }
+.sb-fold:focus-visible { outline: none; } .sb-fold:focus-visible .sb-curl { filter: drop-shadow(0 0 3px #f0c667) drop-shadow(0 0 2px #f0c667); }
+.sb-curl, .sb-under { position: absolute; inset: 0; }
+.sb-curl { background: var(--curl) 100% 0 / 200% 100% no-repeat; } .prev > .sb-curl { background-position: 0 0; }
+.sb-under { background: var(--age) var(--page); clip-path: polygon(25% 97%, 97% 36%, 97% 97%); } .prev > .sb-under { clip-path: polygon(75% 97%, 3% 36%, 3% 97%); }
 @media (prefers-reduced-motion: reduce) { .sb-fold { transition: none; } }
 /* a silk ribbon, in the colour of the open school, hanging from the spine */
 .sb-ribbon { position: absolute; left: calc(50% - 9px); top: calc(100% - 52px); width: 18px; height: 82px; pointer-events: none; background: linear-gradient(90deg, rgba(0,0,0,.3), rgba(255,255,255,.22) 35%, transparent 60%, rgba(0,0,0,.3)), var(--ribbon, var(--school)); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 86%, 0 100%); }
@@ -1466,7 +1466,6 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .sb-pages.sb-look-death { box-shadow: -2px 1px 0 #4b3d2b, -3px 2px 0 #1b130b, -5px 3px 0 #4b3d2b, -6px 4px 0 #1b130b, 2px 1px 0 #4b3d2b, 3px 2px 0 #1b130b, 5px 3px 0 #4b3d2b, 6px 4px 0 #1b130b, 0 0 14px 6px rgba(20,6,2,.4); }
 .sb-pages.sb-look-death .sb-title { background-image: linear-gradient(270deg, rgba(0,0,0,.75), transparent 16%), radial-gradient(ellipse at 45% 35%, rgba(150,105,50,.3), transparent 65%), var(--age); }
 .sb-pages.sb-look-death .sb-list { background-image: linear-gradient(90deg, rgba(0,0,0,.75), transparent 16%), radial-gradient(ellipse at 60% 40%, rgba(150,105,50,.2), transparent 65%), var(--age); }
-.sb-look-death .sb-leaf { background: linear-gradient(90deg, rgba(0,0,0,.6), transparent 22%), var(--age) #1f1914; }
 .sb-tab.on.sb-look-death { color: #e6d9ba; background: linear-gradient(90deg, #2b231a, #17130f); }
 /* Nature, after Morning in a Pine Forest: gold mist above, moss below, bark for the words and amber for the ribbon */
 .sb-look-nature { --page: #ece6c8; --school: #4b612c; --title: #435a26; --ribbon: #b17a26; --quiet: #5a4c30; }
@@ -1481,7 +1480,6 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .sb-framed.sb-look-holy { --frame: url('/art/frames/holy.webp'); } .sb-framed.sb-look-death { --frame: url('/art/frames/death.webp'); } .sb-framed.sb-look-nature { --frame: url('/art/frames/nature.webp'); }
 #app #panel.spellbook:has(> .sb-framed) > .close { top: 84px; left: calc(100% + 14px); }
 #panel:has(> .sb-framed) > .sb-tabs { right: calc(100% + 14px); }
-.sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-fold { bottom: 39px; width: 86px; height: 86px; } .sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) .next { right: 39px; } .sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) .prev { left: 39px; }
 /* its pictures hang in the same frames, small */
 .sb-look-holy { --small: url('/art/frames/holy-small.webp'); } .sb-look-death { --small: url('/art/frames/death-small.webp'); } .sb-look-nature { --small: url('/art/frames/nature-small.webp'); }
 :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-frame { padding: 0; gap: 9px; border: 15px solid transparent; border-image: var(--small) 42 round; background: #33230f content-box; border-radius: 0; box-shadow: 0 4px 12px rgba(30,14,4,.5); }
@@ -1506,11 +1504,20 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .sb-table:has(+ #panel.spellbook:not([hidden])) { opacity: 1; animation: sb-candle 5s ease-in-out .4s infinite; }
 @keyframes sb-candle { 0%, 100% { opacity: 1; } 18% { opacity: .965; } 27% { opacity: .99; } 41% { opacity: .95; } 55% { opacity: 1; } 72% { opacity: .97; } }
 @media (prefers-reduced-motion: reduce) { .sb-table { transition: none; } .sb-table:has(+ #panel.spellbook:not([hidden])) { animation: none; } }
-/* a leaf turning over as another tab is opened */
-.sb-leaf { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; pointer-events: none; transform-origin: left center; background: linear-gradient(90deg, rgba(74,44,16,.4), transparent 22%), var(--age) #f0e1ba; border: 1px solid rgba(90,60,25,.35); visibility: hidden; animation: sb-turn .5s ease-in-out; }
-.sb-leaf.back { animation-direction: reverse; }
-@keyframes sb-turn { from { transform: rotateY(0); visibility: visible; } to { transform: rotateY(-180deg); visibility: visible; } }
-@media (prefers-reduced-motion: reduce) { .sb-leaf { animation: none; } }
+/* a leaf turning over as another school is opened (panels/spellTurn.ts), with the old page on its front and the new one on its back; it passes under the frame, which changes with it */
+.sb-turn { position: absolute; inset: 27px 29px 29px; pointer-events: none; overflow: hidden; perspective: 3600px; }
+.sb-sheet { position: absolute; top: 0; bottom: 0; left: 0; right: 0; overflow: hidden; } .sb-sheet.left { right: 50%; } .sb-sheet.right { left: 50%; }
+.sb-sheet > .sb-pages { width: 100%; box-shadow: none; } .sb-sheet:is(.left, .right) > .sb-pages { display: block; } .sb-sheet:is(.left, .right) .sb-page { height: 100%; box-sizing: border-box; }
+.sb-leaf { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 50% 50%; animation: sb-turn .85s cubic-bezier(.45,.05,.35,1) both; }
+.sb-leaf.back { animation-direction: reverse; animation-timing-function: cubic-bezier(.65,0,.55,.95); }
+.sb-leaf > .sb-sheet { backface-visibility: hidden; } .sb-leaf > .behind { transform: rotateY(180deg); left: 50%; right: 0; }
+.sb-leaf > .sb-sheet::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(20,10,2,.75), rgba(20,10,2,.25) 45%, rgba(255,244,214,.12) 70%, rgba(20,10,2,.35)); animation: sb-shade .85s both; } .sb-leaf > .behind::after { transform: scaleX(-1); }
+@keyframes sb-turn { from { transform: rotateY(0); } to { transform: rotateY(-180deg); } }
+@keyframes sb-shade { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+.sb-leaf.single { transform-origin: 0 50%; animation-name: sb-swing; animation-duration: .6s; }
+@keyframes sb-swing { from { transform: rotateY(0); } to { transform: rotateY(-94deg); } }
+.sb-corners.sb-leaving { animation: sb-leave .7s ease-in both; }
+@keyframes sb-leave { 0%, 25% { opacity: 1; } to { opacity: 0; } }
 /* a low window: the whole painting only, without the detail under it, so the page still fits */
 #panel.sb-low .sb-frame img + img { display: none; }
 @media (max-width: 760px) {
@@ -1524,7 +1531,7 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
   .sb-corners.sb-framed::before { inset: -5.5px; }
   .sb-framed.sb-look-holy { --frame: url('/art/frames/holy-tall.webp'); } .sb-framed.sb-look-death { --frame: url('/art/frames/death-tall.webp'); } .sb-framed.sb-look-nature { --frame: url('/art/frames/nature-tall.webp'); }
   #panel:has(> .sb-framed) > .sb-tabs { right: calc(100% + 2px); }
-  .sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-fold { bottom: 17px; width: 68px; height: 68px; } .sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) .next { right: 17px; } .sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) .prev { left: 17px; }
+  .sb-folds { --in: 9px; --roll: 104px; } .sb-folds:is(.sb-look-holy, .sb-look-death) { --in: 14px; } .sb-folds.sb-look-nature { --in: 9px; }
   :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-frame { border-width: 11px; } :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-spell-art { border-width: 8px; }
   .sb-motes { inset: 12px; width: calc(100% - 24px); height: calc(100% - 24px); }
   .sb-pages { display: block; overflow-y: auto; border: solid transparent; border-width: 40px 0 30px; background-origin: border-box; background-color: var(--page); background-image: var(--orn, linear-gradient(transparent, transparent)), linear-gradient(90deg, rgba(74,44,16,.35), transparent 8%), var(--age); background-position: var(--orn-at, 0 0); background-size: var(--orn-size, auto); background-repeat: var(--orn-tile, repeat); }
@@ -1546,14 +1553,13 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
   .sb-note { min-width: 0; font-size: 15px; text-wrap: balance; align-self: start; background-size: 100% 12px; }
   .sb-list { padding-top: 14px; padding-bottom: 46px; }
   .sb-help { justify-self: center; } .sb-help > div { bottom: auto; top: 38px; width: min(270px, 70vw); }
-  .sb-fold { bottom: 12px; width: 64px; height: 64px; } .sb-fold.next { right: 12px; } .sb-fold.prev { left: 12px; }
   .sb-spell { padding-left: 66px; }
   .sb-spell-mark { width: 56px; height: 56px; }
   .sb-spell-art img { height: auto; aspect-ratio: 5 / 2; }
-  .sb-list { padding-bottom: 70px; }
+  .sb-list { padding-bottom: 88px; }
   .sb-ribbon { display: none; }
   .sb-tabs { top: 34px; }
   .sb-tab { width: 42px; min-height: 76px; padding: 6px 1px; } .sb-tab:hover { width: 42px; } .sb-tab.on { width: 45px; }
   .sb-tab-name { font-size: 10.5px; letter-spacing: 0; overflow-wrap: normal; }
-  .sb-leaf { left: 0; width: 100%; }
+  .sb-turn { inset: 12px; perspective: 1800px; }
 }

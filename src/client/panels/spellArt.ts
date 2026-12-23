@@ -67,7 +67,7 @@ export function loadFrames() {
   if (framesLoaded) return;
   framesLoaded = true;
   const tall = matchMedia('(max-width: 760px)').matches ? '-tall' : '';
-  for (const id of Object.keys(PAINTINGS)) for (const kind of [tall, '-small', '-face', '-gem']) new Image().src = `/art/frames/${id}${kind}.webp`;
+  for (const id of Object.keys(PAINTINGS)) for (const kind of [tall, '-small', '-face', '-gem', '-fold']) new Image().src = `/art/frames/${id}${kind}.webp`;
 }
 let starPlate = '';
 /** The picture of a school: its painting in a gilt frame; any other spellbook gets a drawn plate of stars. */

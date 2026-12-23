@@ -7,6 +7,7 @@ import { hideToast, toast } from '../toast';
 import { drawTop } from '../topbar';
 import { burnSpell, isBurning, livePages } from './spellLife';
 import { loadFrames, pageLook, spellEmblem, spellPlate } from './spellArt';
+import { keepPages, turnPage } from './spellTurn';
 import { coverArt, pageBorder, versal } from './spellOrnament';
 
 export const AIM_WORD: Record<string, string> = { foeUnit: "a foe's unit", ownUnit: 'one of your units', tile: 'a tile', foeCity: "a foe's city", ownCity: 'one of your cities' };
@@ -15,8 +16,8 @@ const aimWord = (sp?: { target: string; land?: string }) => (sp?.land === 'food'
 type BookSpell = NonNullable<NonNullable<typeof ui.view>['spells']>[number];
 /** A chapter of the book: a school (Holy, Death and Nature), or a spellbook of its own (Skill trees, or the one Spellbook). */
 interface Chapter { id: string; name: string; mark: string; color: string; note: string; spells: string }
-/** Which chapter the book is open at, and the way its page is turning (only as it is drawn right after a tab is pressed). */
-let openAt: string | null = null, turning: 'on' | 'back' | null = null;
+/** Which chapter the book is open at. */
+let openAt: string | null = null;
 /** Open the book at this school (the mana chips in the top bar). */
 export function openSchool(id: string) { openAt = id; }
 
@@ -54,10 +55,10 @@ function chapters(): Chapter[] {
       spells: of.map(entry).join('') || `<p class="sb-why">You know no spells ${books.length > 1 ? 'of this book ' : ''}yet. They are discoveries: ${v.research ? 'set one as your research goal on the knowledge tree' : 'ponder to find them'}.</p>` }));
   return [...schools, ...others];
 }
-/** The folded corners at the foot of the book: the right one shows there is a page after this one, the left one a page before it. A press turns to it. */
+/** The curled corners at the foot of the book: the right one shows there is a page after this one, the left one a page before it, with a little of it under the curl. A press turns to it. */
 function folds(all: Chapter[], at: Chapter): string {
   const i = all.indexOf(at);
-  const fold = (to: Chapter | undefined, way: 'next' | 'prev') => to ? `<button class="sb-fold ${way}" data-chapter="${esc(to.id)}" title="${esc(to.name)}" aria-label="${way === 'next' ? 'Next' : 'Previous'} page: ${esc(to.name)}"><span class="sb-under${pageLook(to.id)}"></span><svg viewBox="0 0 72 72" aria-hidden="true"><defs><linearGradient id="sb-curl-${way}" x1=".1" y1=".1" x2=".62" y2=".62"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".45" stop-color="#fff" stop-opacity=".12"/><stop offset=".8" stop-color="#000" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".42"/></linearGradient></defs><path class="sb-flap" d="M72 0Q46 17 13 13Q17 46 0 72Z"/><path d="M72 0Q46 17 13 13Q17 46 0 72Z" fill="url(#sb-curl-${way})"/></svg></button>` : '';
+  const fold = (to: Chapter | undefined, way: 'next' | 'prev') => to ? `<button class="sb-fold ${way}" data-chapter="${esc(to.id)}" title="${esc(to.name)}" aria-label="${way === 'next' ? 'Next' : 'Previous'} page: ${esc(to.name)}"><span class="sb-under${pageLook(to.id)}"></span><span class="sb-curl"></span></button>` : '';
   return `<div class="sb-folds${pageLook(at.id)}">${fold(all[i - 1], 'prev')}${fold(all[i + 1], 'next')}</div>`;
 }
 /** The spellbook, as an open book: a tab on its left edge for each school, its title page on the left and its spells on the right. */
@@ -69,11 +70,9 @@ export function spellPanel(): string {
   const aiming = ui.aiming ? `<p class="warn">Pick ${aimWord(book.find(x => x.id === ui.aiming))} on the map for ${name(ui.aiming)}. <button class="ink-btn small" id="sp-cancel">Cancel</button></p>` : '';
   const how = schools ? schools.every(s => s.mana) ? 'Learned on the trees; a cast costs mana of its school, won from its shrines.' : schools.some(s => s.mana) ? 'Learned on the trees; a cast costs mana of its school, or the power its tree has gathered.' : 'Learned on the trees; a cast is paid with the power its tree has gathered.' : 'Spells are learned like any discovery and refined like any tech; casting spends resources.';
   if (schools) loadFrames();
-  const leaf = turning ? `<div class="sb-leaf ${turning}" aria-hidden="true"></div>` : '';
-  turning = null;
   return `${tabs}<div class="sb-pages${pageLook(at.id)}" ${pageLook(at.id) ? '' : `style="${esc(pageBorder())};--school:${esc(at.color)}"`}>
     <section class="sb-page sb-title">${spellPlate(at.id)}<h2>${versal(at.name, at.id)}</h2><p class="sb-note">${esc(at.note)}</p>${aiming}${queued}${howSpellsWork(how)}</section>
-    <section class="sb-page sb-list" id="sb-spells"${tabs ? ' role="tabpanel"' : ''} aria-label="${esc(at.name)} spells">${at.spells}</section>${leaf}</div>${folds(all, at)}<span class="sb-corners${pageLook(at.id)}${pageLook(at.id) && ' sb-framed'}" aria-hidden="true" style="${esc(coverArt())}${pageLook(at.id) ? '' : `;--school:${esc(at.color)}`}"><i></i><i></i><i></i><i></i><span class="sb-ribbon" aria-hidden="true"></span></span>`;
+    <section class="sb-page sb-list" id="sb-spells"${tabs ? ' role="tabpanel"' : ''} aria-label="${esc(at.name)} spells">${at.spells}</section></div>${folds(all, at)}<span class="sb-corners${pageLook(at.id)}${pageLook(at.id) && ' sb-framed'}" aria-hidden="true" style="${esc(coverArt())}${pageLook(at.id) ? '' : `;--school:${esc(at.color)}`}"><i></i><i></i><i></i><i></i><span class="sb-ribbon" aria-hidden="true"></span></span>`;
 }
 /** The book as it is laid out before it is scaled up to the window, in pixels. */
 const BOOK = { w: 960, h: 690, maxW: 1120, maxH: 800, tab: 74 };
@@ -123,7 +122,7 @@ export function wireSpells() {
     const fold = b.classList.contains('next') ? '.sb-fold.next' : b.classList.contains('prev') ? '.sb-fold.prev' : '.sb-tab.on';
     const ids = [...panel.querySelectorAll<HTMLElement>('.sb-tab')].map(x => x.dataset.chapter!), from = ids.findIndex(id => panel.querySelector('.sb-tab.on')?.getAttribute('data-chapter') === id), to = ids.indexOf(b.dataset.chapter!);
     if (from === to) return;
-    openAt = ids[to]; turning = to > from ? 'on' : 'back'; renderPanel();
+    const old = keepPages(); openAt = ids[to]; renderPanel(); turnPage(old, to > from);
     (panel.querySelector<HTMLButtonElement>(fold) ?? panel.querySelector<HTMLButtonElement>('.sb-tab.on'))?.focus();
   }; });
   const c = document.getElementById('sp-cancel'); if (c) c.onclick = () => { ui.aiming = null; hideToast(); renderPanel(); };
