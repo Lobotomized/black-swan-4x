@@ -6,6 +6,7 @@ import { panel, ui } from '../state';
 import { hideToast, toast } from '../toast';
 import { drawTop } from '../topbar';
 import { pageLook, spellEmblem, spellPlate } from './spellArt';
+import { coverArt, pageBorder, versal } from './spellOrnament';
 
 export const AIM_WORD: Record<string, string> = { foeUnit: "a foe's unit", ownUnit: 'one of your units', tile: 'a tile', foeCity: "a foe's city", ownCity: 'one of your cities' };
 /** What to tap for this spell. */
@@ -65,12 +66,12 @@ export function spellPanel(): string {
   const how = schools ? schools.every(s => s.mana) ? 'Learned on the trees; a cast costs mana of its school, won from its shrines.' : schools.some(s => s.mana) ? 'Learned on the trees; a cast costs mana of its school, or the power its tree has gathered.' : 'Learned on the trees; a cast is paid with the power its tree has gathered.' : 'Spells are learned like any discovery and refined like any tech; casting spends resources.';
   const leaf = turning ? `<div class="sb-leaf ${turning}" aria-hidden="true"></div>` : '';
   turning = null;
-  return `${tabs}<div class="sb-pages${pageLook(at.id)}"${pageLook(at.id) ? '' : ` style="--school:${esc(at.color)}"`}>
-    <section class="sb-page sb-title">${spellPlate(at.id)}<h2>${esc(at.name)}</h2><p class="sb-note">${esc(at.note)}</p>${aiming}${queued}<p class="sb-how">${how}</p>${howSpellsWork()}</section>
-    <section class="sb-page sb-list" id="sb-spells"${tabs ? ' role="tabpanel"' : ''} aria-label="${esc(at.name)} spells">${at.spells}</section>${leaf}<span class="sb-ribbon" aria-hidden="true"></span></div>${folds(all, at)}<span class="sb-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`;
+  return `${tabs}<div class="sb-pages${pageLook(at.id)}" style="${esc(pageBorder(at.id))}${pageLook(at.id) ? '' : `;--school:${esc(at.color)}`}">
+    <section class="sb-page sb-title">${spellPlate(at.id)}<h2>${versal(at.name, at.id)}</h2><p class="sb-note">${esc(at.note)}</p>${aiming}${queued}<p class="sb-how">${how}</p>${howSpellsWork()}</section>
+    <section class="sb-page sb-list" id="sb-spells"${tabs ? ' role="tabpanel"' : ''} aria-label="${esc(at.name)} spells">${at.spells}</section>${leaf}</div>${folds(all, at)}<span class="sb-corners${pageLook(at.id)}" aria-hidden="true" style="${esc(coverArt())}${pageLook(at.id) ? '' : `;--school:${esc(at.color)}`}"><i></i><i></i><i></i><i></i><span class="sb-ribbon" aria-hidden="true"></span></span>`;
 }
 /** The book as it is laid out before it is scaled up to the window, in pixels. */
-const BOOK = { w: 900, h: 640, maxW: 1060, maxH: 760, tab: 62 };
+const BOOK = { w: 960, h: 690, maxW: 1120, maxH: 800, tab: 62 };
 /** Size the open book to fill the window: everything in it grows together. In a low window it also covers the top bar. (Phones: the stylesheet does it.) */
 export function sizeBook() {
   const open = panel.classList.contains('spellbook'), W = innerWidth, H = innerHeight, set = (k: string, v: string) => panel.style.setProperty(k, v);
@@ -80,7 +81,7 @@ export function sizeBook() {
   const zoom = Math.max(1, Math.min(1.8, roomH / BOOK.h, roomW / (BOOK.w + 2 * BOOK.tab)));
   const w = Math.min(BOOK.maxW, roomW / zoom - 2 * BOOK.tab), h = Math.min(BOOK.maxH, roomH / zoom);
   set('--sb-zoom', zoom.toFixed(3)); set('--sb-top', `${(top / zoom).toFixed(1)}px`); set('--sb-w', `${Math.floor(w)}px`); set('--sb-h', `${Math.floor(h)}px`);
-  panel.classList.toggle('sb-low', h < 610);
+  panel.classList.toggle('sb-low', h < 660);
 }
 addEventListener('resize', sizeBook);
 /** The small print under the title page. */
