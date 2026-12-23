@@ -1,5 +1,6 @@
 // The client: the turning page of the spellbook. As another school is opened, the old page lifts off and swings over the spine with the new one on its back; on a phone, where one page shows at a time, it swings away from (or back onto) the book's left edge.
 import { panel } from '../state';
+import { drawable } from './spellReady';
 
 /** The open pages taken out of the book before a turn (the very ones on the screen, so that they can cover it until the turn is ready), and how far they were scrolled. */
 export interface OldPages { pages: HTMLElement; cover: HTMLElement | null; at: number[] }
@@ -21,11 +22,6 @@ export function keepPages(): OldPages | null {
   pages.remove(); cover?.remove();
   return { pages, cover, at };
 }
-/** Every picture in these is decoded and can be drawn at once (or has had long enough). */
-const drawable = (...roots: Element[]) => Promise.race([
-  Promise.all(roots.flatMap(x => [...x.querySelectorAll('img')]).map(x => x.decode().catch(() => {}))),
-  new Promise(ok => setTimeout(ok, 400)),
-]);
 /** Dark (or, where the paper catches the light, bright) over a piece of the sheet that stands at this angle: 0 lies on the right page, half a turn on the left. The light comes from above, a little from the left. */
 function shade(angle: number, back: boolean): string {
   const lit = (0.42 * Math.sin(angle) + 0.9 * Math.cos(angle)) * (back ? -1 : 1) + (back ? 0.84 * Math.sin(angle) * 0.35 : 0), off = 0.9 - lit;

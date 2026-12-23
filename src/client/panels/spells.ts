@@ -6,7 +6,8 @@ import { panel, ui } from '../state';
 import { hideToast, toast } from '../toast';
 import { drawTop } from '../topbar';
 import { burnSpell, isBurning, livePages } from './spellLife';
-import { loadFrames, pageLook, spellEmblem, spellPlate } from './spellArt';
+import { pageLook, spellEmblem, spellPlate } from './spellArt';
+import { firstOpening } from './spellReady';
 import { keepPages, turnPage } from './spellTurn';
 import { coverArt, pageBorder, versal } from './spellOrnament';
 
@@ -70,6 +71,10 @@ function folds(all: Chapter[], at: Chapter): string {
   const fold = (to: Chapter | undefined, way: 'next' | 'prev') => to ? `<button class="sb-fold ${way}" data-chapter="${esc(to.id)}" title="${esc(to.name)}" aria-label="${way === 'next' ? 'Next' : 'Previous'} page: ${esc(to.name)}">${under(to, way)}<span class="sb-curl"></span></button>` : '';
   return `<div class="sb-folds${pageLook(at.id)}">${fold(all[i - 1], 'prev')}${fold(all[i + 1], 'next')}</div>`;
 }
+/** The two pages of a chapter: its title page (`more` goes at its foot) and its spells. */
+const pagesOf = (at: Chapter, more = '', tabbed = false) => `<div class="sb-pages${pageLook(at.id)}" ${pageLook(at.id) ? '' : `style="${esc(pageBorder())};--school:${esc(at.color)}"`}>
+    <section class="sb-page sb-title">${spellPlate(at.id)}<h2>${versal(at.name, at.id)}</h2><p class="sb-note">${esc(at.note)}</p>${more}</section>
+    <section class="sb-page sb-list" id="sb-spells"${tabbed ? ' role="tabpanel"' : ''} aria-label="${esc(at.name)} spells">${at.spells}</section></div>`;
 /** The spellbook, as an open book: a tab on its left edge for each school, its title page on the left and its spells on the right. */
 export function spellPanel(): string {
   const v = ui.view!, schools = v.spellSchools, book = v.spells ?? [], all = chapters();
@@ -78,10 +83,7 @@ export function spellPanel(): string {
   const queued = ui.pendingCasts.length ? `<div class="sb-queued"><h3>Cast when you end the turn</h3>${ui.pendingCasts.map((c, i) => `<p>${name(c.spell)}${c.tile !== undefined ? ' <span class="muted">(on the map)</span>' : ''} <button class="ink-btn small" data-uncast="${i}">Remove</button></p>`).join('')}</div>` : '';
   const aiming = ui.aiming ? `<p class="warn">Pick ${aimWord(book.find(x => x.id === ui.aiming))} on the map for ${name(ui.aiming)}. <button class="ink-btn small" id="sp-cancel">Cancel</button></p>` : '';
   const how = schools ? schools.every(s => s.mana) ? 'Learned on the trees; a cast costs mana of its school, won from its shrines.' : schools.some(s => s.mana) ? 'Learned on the trees; a cast costs mana of its school, or the power its tree has gathered.' : 'Learned on the trees; a cast is paid with the power its tree has gathered.' : 'Spells are learned like any discovery and refined like any tech; casting spends resources.';
-  if (schools) loadFrames();
-  return `${tabs}<div class="sb-pages${pageLook(at.id)}" ${pageLook(at.id) ? '' : `style="${esc(pageBorder())};--school:${esc(at.color)}"`}>
-    <section class="sb-page sb-title">${spellPlate(at.id)}<h2>${versal(at.name, at.id)}</h2><p class="sb-note">${esc(at.note)}</p>${aiming}${queued}${howSpellsWork(how)}</section>
-    <section class="sb-page sb-list" id="sb-spells"${tabs ? ' role="tabpanel"' : ''} aria-label="${esc(at.name)} spells">${at.spells}</section></div>${folds(all, at)}<span class="sb-corners${pageLook(at.id)}${pageLook(at.id) && ' sb-framed'}" aria-hidden="true" style="${esc(coverArt())}${pageLook(at.id) ? '' : `;--school:${esc(at.color)}`}"><i></i><i></i><i></i><i></i><span class="sb-ribbon" aria-hidden="true"></span></span>`;
+  return `${tabs}${pagesOf(at, aiming + queued + howSpellsWork(how), !!tabs)}${folds(all, at)}<span class="sb-corners${pageLook(at.id)}${pageLook(at.id) && ' sb-framed'}" aria-hidden="true" style="${esc(coverArt())}${pageLook(at.id) ? '' : `;--school:${esc(at.color)}`}"><i></i><i></i><i></i><i></i><span class="sb-ribbon" aria-hidden="true"></span></span>`;
 }
 /** The book as it is laid out before it is scaled up to the window, in pixels. */
 const BOOK = { w: 960, h: 690, maxW: 1120, maxH: 800, tab: 74 };
@@ -112,6 +114,7 @@ function castOrQueue(cast: { spell: string; tile?: number }) {
   ui.pendingCasts.push(cast);
 }
 export function wireSpells() {
+  void firstOpening(() => { const all = chapters(), at = all.find(c => c.id === openAt) ?? all[0]; return all.filter(c => c !== at).map(c => pagesOf(c)).join('') + all.map(c => folds(all, c)).join(''); });
   livePages(panel.querySelector('.sb-pages[class*="sb-look-"]')?.className.match(/sb-look-(\w+)/)?.[1] ?? '');
   panel.querySelectorAll<HTMLButtonElement>('[data-cast]').forEach(b => { b.onclick = () => {
     if (isBurning()) return;

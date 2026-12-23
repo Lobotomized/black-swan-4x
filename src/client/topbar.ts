@@ -1,4 +1,5 @@
 // The client: the top bar.
+import { loadFrames } from './panels/spellArt';
 import { openSchool } from './panels/spells';
 import { photoAllowed } from './photo';
 import { lookOn } from './looks';
@@ -58,6 +59,7 @@ export function drawRules() {
 export function drawTop() {
   drawRules();
   if (!ui.view) return;
+  if (ui.view.spellSchools) loadFrames();
   const me = ui.view.players[ui.view.me];
   $('turn').innerHTML = `${esc(me.name)} · turn ${ui.view.turn}`;
   $('turn').style.color = me.color;

@@ -1,6 +1,7 @@
 // The client: the painted parts of the spellbook, a picture for each school (a classic painting, or a plate of stars drawn as SVG) and a painting or a star for each spell.
 import { Rng } from '../../core/rng';
 import { esc } from '../cards';
+import { fetchPicture } from './spellReady';
 
 const GOLD = '#d9ab45', PALE = '#f8e3a0', DARK_GOLD = '#8a6418', INK = '#1c1210';
 const n = (x: number) => Math.round(x * 10) / 10;
@@ -61,13 +62,14 @@ const PAINTINGS: Record<string, { credit: string; pictures: { src: string; alt: 
 };
 /** The look of a school's page when it follows a painting. */
 export const pageLook = (school: string) => (PAINTINGS[school] ? ` sb-look-${school}` : '');
-const loaded: HTMLImageElement[] = [];
-/** Fetch and decode every picture of the book as it is opened, and keep them, so that none is still missing (and blinks) when its page is turned to. */
+let fetched = false;
+/** Fetch and decode every picture of the book as the match is shown, so that none is still missing (and blinks) when the book opens or its page is turned to. */
 export function loadFrames() {
-  if (loaded.length) return;
+  if (fetched) return;
+  fetched = true;
   const tall = matchMedia('(max-width: 760px)').matches ? '-tall' : '', ids = Object.keys(PAINTINGS);
   const files = [`/art/frames/book${tall}.webp`, ...ids.flatMap(id => ['-small', '-face', '-gem', '-fold'].map(kind => `/art/frames/${id}${kind}.webp`)), ...ids.flatMap(id => PAINTINGS[id].pictures.map(p => p.src)), ...Object.values(SPELL_ART).map(a => `/art/spells/${a.file}.jpg`)];
-  for (const src of files) { const img = new Image(); img.src = src; void img.decode().catch(() => {}); loaded.push(img); }
+  for (const src of files) void fetchPicture(src);
 }
 let starPlate = '';
 /** The picture of a school: its painting in a gilt frame; any other spellbook gets a drawn plate of stars. */
