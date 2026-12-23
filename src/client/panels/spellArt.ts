@@ -1,4 +1,4 @@
-// The client: the painted parts of the spellbook, all drawn as SVG: a plate for each school and an emblem for each spell.
+// The client: the painted parts of the spellbook, a picture for each school (a classic painting, or a plate drawn as SVG) and a drawn emblem for each spell.
 import { Rng } from '../../core/rng';
 
 const GOLD = '#d9ab45', PALE = '#f8e3a0', DARK_GOLD = '#8a6418', INK = '#1c1210';
@@ -6,8 +6,6 @@ const n = (x: number) => Math.round(x * 10) / 10;
 /** The colours of a plate: its sky from top to horizon, the ground, and the panel around the arch. */
 interface Palette { sky: [string, string, string]; ground: string; panel: string }
 const PALETTES: Record<string, Palette> = {
-  holy: { sky: ['#1d3a74', '#6b8fc4', '#fbe3a6'], ground: '#2c3a5c', panel: '#7a1f22' },
-  death: { sky: ['#150f24', '#4b3868', '#b892a4'], ground: '#17101f', panel: '#2b1d3a' },
   nature: { sky: ['#12463a', '#5f9d5c', '#f4e6a0'], ground: '#17351f', panel: '#1d4a2a' },
   arcane: { sky: ['#0e1a3a', '#2c4478', '#7a86b8'], ground: '#101a34', panel: '#5a2a16' },
 };
@@ -48,53 +46,6 @@ function wing(fill: string, line: string): string {
     }
   }
   return out;
-}
-
-function holyScene(rng: Rng): string {
-  let clouds = '';
-  for (let i = 0; i < 26; i++) {
-    const x = 14 + i * 11 + rng.next() * 6, side = Math.abs(x - 150) / 150, r = 11 + side * 12 + rng.next() * 6;
-    clouds += `<circle cx="${n(x)}" cy="${n(236 - side * 26 + rng.next() * 8)}" r="${n(r)}" fill="${i % 3 ? '#fdf3d6' : '#f2dcae'}"/>`;
-  }
-  const spire = (x: number, w: number, top: number, roof: number) => `<path d="M${x - w} 340V${top}L${x} ${top - roof}L${x + w} ${top}V340Z"/><path d="M${x} ${top - roof - 13}V${top - roof + 2}M${x - 4} ${top - roof - 8}H${x + 4}" stroke="${PALE}" stroke-width="1.8" fill="none"/>`;
-  const lancet = (x: number, y: number, h: number) => `<path d="M${x - 3} ${y + h}V${y}Q${x - 3} ${y - 5} ${x} ${y - 8}Q${x + 3} ${y - 5} ${x + 3} ${y}V${y + h}Z" fill="#ffd873"/>`;
-  return `${stars(rng, 22, PALE, 90)}${rays(150, 122, 30, 210, 28, '#fff0b8', 0.42)}
-    <circle cx="150" cy="122" r="66" fill="#fff3c4" opacity=".35"/><circle cx="150" cy="122" r="47" fill="#ffe9a4" opacity=".6"/>
-    <circle cx="150" cy="122" r="56" fill="none" stroke="${GOLD}" stroke-width="2"/><circle cx="150" cy="122" r="61" fill="none" stroke="${GOLD}" stroke-width="1.2" stroke-dasharray="1 4.5" stroke-linecap="round"/>
-    <g transform="translate(158 124)">${wing('#fffaf0', '#a98a52')}</g><g transform="translate(142 124) scale(-1 1)">${wing('#fffaf0', '#a98a52')}</g>
-    <path d="M144 70H156L154 104H176V116H154L157 190H143L146 116H124V104H146Z" fill="url(#sb-gold)" stroke="${DARK_GOLD}" stroke-width="1.6"/><circle cx="150" cy="110" r="5" fill="#b3262c" stroke="${PALE}" stroke-width="1.2"/>
-    ${clouds}
-    <g fill="#33466f" stroke="#1c2946" stroke-width="1.2">${spire(74, 9, 268, 30)}${spire(226, 9, 268, 30)}${spire(108, 13, 250, 40)}${spire(192, 13, 250, 40)}<path d="M121 340V262L150 226L179 262V340Z"/></g>
-    <circle cx="150" cy="264" r="12" fill="#ffd873" stroke="#1c2946" stroke-width="1.5"/><path d="M150 252V276M138 264H162M141.500 255.5L158.500 272.5M158.500 255.5L141.500 272.5" stroke="#33466f" stroke-width="1.5"/>
-    ${lancet(108, 274, 14)}${lancet(192, 274, 14)}${lancet(74, 288, 11)}${lancet(226, 288, 11)}${lancet(134, 294, 14)}${lancet(166, 294, 14)}
-    <path d="M141 340V304Q141 294 150 288Q159 294 159 304V340Z" fill="#ffe9a4" stroke="#1c2946" stroke-width="1.5"/>
-    <path d="M10 340V318Q60 304 118 326H182Q240 304 290 318V340Z" fill="#2c3a5c"/>`;
-}
-
-function deathScene(rng: Rng): string {
-  // bare branches reaching in from both sides
-  const branch = (x: number, y: number, a: number, len: number, w: number): string => {
-    if (w < 0.7) return '';
-    const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
-    const own = `<path d="M${n(x)} ${n(y)}Q${n((x + x2) / 2 + (rng.next() - 0.5) * 10)} ${n((y + y2) / 2 + (rng.next() - 0.5) * 10)} ${n(x2)} ${n(y2)}" stroke-width="${n(w)}"/>`;
-    return own + branch(x2, y2, a - 0.25 - rng.next() * 0.4, len * 0.76, w * 0.64) + branch(x2, y2, a + 0.2 + rng.next() * 0.5, len * 0.7, w * 0.6);
-  };
-  const bat = (x: number, y: number, s: number) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 -2L2 -5L3 -1Q9 -9 20 -6Q15 -2 15 3Q10 0 7 4Q3 2 0 7Q-3 2 -7 4Q-10 0 -15 3Q-15 -2 -20 -6Q-9 -9 -3 -1L-2 -5Z" fill="${INK}"/>`;
-  const stone = (x: number, y: number, h: number, tilt: number) => `<g transform="translate(${x} ${y}) rotate(${tilt})"><path d="M-10 0V${-h}Q-10 ${-h - 11} 0 ${-h - 11}Q10 ${-h - 11} 10 ${-h}V0Z" fill="#5f5374" stroke="${INK}" stroke-width="1.4"/><path d="M0 ${-h - 5}V${-h + 8}M-4 ${-h - 1}H4" stroke="${INK}" stroke-width="1.6"/></g>`;
-  const cross = (x: number, y: number, tilt: number) => `<path transform="translate(${x} ${y}) rotate(${tilt})" d="M-3 0V-22H-11V-28H-3V-38H3V-28H11V-22H3V0Z" fill="#4d4163" stroke="${INK}" stroke-width="1.4"/>`;
-  const bone = (turn: number) => `<g transform="translate(150 146) rotate(${turn})"><path d="M-78 -6A8 8 0 1 0 -84 4A8 8 0 1 0 -74 8L74 6A8 8 0 1 0 84 4A8 8 0 1 0 78 -6Z" fill="#e9dcc0" stroke="${INK}" stroke-width="1.8"/></g>`;
-  return `${stars(rng, 30, '#e9dcf4', 150)}<circle cx="150" cy="128" r="94" fill="#cdb7d6" opacity=".16"/><circle cx="150" cy="128" r="80" fill="#f3e6d2"/><circle cx="150" cy="128" r="80" fill="url(#sb-moon)"/>
-    <g fill="#bda6b4" opacity=".45"><circle cx="104" cy="96" r="9"/><circle cx="196" cy="86" r="7"/><circle cx="208" cy="142" r="10"/><circle cx="96" cy="152" r="6"/></g>
-    ${bone(24)}${bone(-24)}
-    <path d="M150 74C114 74 100 98 102 124C103 137 110 143 115 149C118 153 118 160 120 166Q121 171 128 171V181Q150 191 172 181V171Q179 171 180 166C182 160 182 153 185 149C190 143 197 137 198 124C200 98 186 74 150 74Z" fill="#fbf3df" stroke="${INK}" stroke-width="2.4"/>
-    <path d="M112 100Q122 82 142 80M190 128Q188 140 180 147" fill="none" stroke="#b9a27c" stroke-width="2.2" stroke-linecap="round"/>
-    <path d="M114 128Q118 115 132 118Q143 122 141 135Q137 147 125 146Q113 142 114 128ZM186 128Q182 115 168 118Q157 122 159 135Q163 147 175 146Q187 142 186 128Z" fill="${INK}"/><circle cx="129" cy="132" r="3.6" fill="#b98cf0"/><circle cx="171" cy="132" r="3.6" fill="#b98cf0"/>
-    <path d="M150 143L142 159Q146 162 150 157Q154 162 158 159Z" fill="${INK}"/><path d="M128 171Q150 178 172 171M135 173V184M142.500 175V186M150 175V187M157.500 175V186M165 173V184" fill="none" stroke="${INK}" stroke-width="1.8"/>
-    ${bat(66, 74, 0.8)}${bat(238, 62, 0.65)}${bat(222, 194, 0.55)}
-    <g stroke="${INK}" fill="none" stroke-linecap="round">${branch(12, 300, -1.25, 48, 9)}${branch(288, 300, -1.9, 48, 9)}</g>
-    <path d="M10 340V276Q70 250 150 268Q230 250 290 276V340Z" fill="#33274a"/>${cross(112, 270, -6)}${stone(196, 272, 16, 5)}
-    <path d="M10 340V300Q80 278 160 300Q230 282 290 304V340Z" fill="#17101f"/>${stone(76, 304, 20, -7)}${cross(232, 304, 8)}${stone(150, 312, 22, 2)}
-    <path d="M10 306Q80 292 150 306T290 304" fill="none" stroke="#c9b4d8" stroke-width="7" opacity=".22" stroke-linecap="round"/><path d="M10 324Q90 312 170 324T290 322" fill="none" stroke="#c9b4d8" stroke-width="9" opacity=".18"/>`;
 }
 
 function natureScene(rng: Rng): string {
@@ -147,17 +98,28 @@ function frame(p: Palette): string {
     <path d="M20 322V130Q20 20 150 20Q280 20 280 130V322Z" fill="none" stroke="url(#sb-gold)" stroke-width="4"/><path d="M24 318V130Q24 24 150 24Q276 24 276 130V318Z" fill="none" stroke="${INK}" stroke-width="1" opacity=".6"/>
     <rect x="1" y="1" width="298" height="338" fill="none" stroke="url(#sb-gold)" stroke-width="2"/><rect x="9" y="9" width="282" height="322" fill="none" stroke="url(#sb-gold)" stroke-width="1.3"/><g fill="${PALE}">${beads}</g>`;
 }
+/** The schools whose page hangs a classic painting (public domain, bundled in public/art) and takes its colours from it. */
+const PAINTINGS: Record<string, { credit: string; pictures: { src: string; alt: string; w: number; h: number }[] }> = {
+  holy: { credit: 'Michelangelo, The Creation of Adam, about 1511', pictures: [
+    { src: '/art/adam.jpg', alt: 'The Creation of Adam: God, borne by angels, reaches out to Adam', w: 1000, h: 454 },
+    { src: '/art/adam-hands.jpg', alt: 'The two hands, almost touching', w: 760, h: 352 }] },
+  death: { credit: 'Francisco Goya, Saturn Devouring His Son, about 1820', pictures: [
+    { src: '/art/saturn.jpg', alt: 'Saturn Devouring His Son: a wild-eyed giant eats a body out of the dark', w: 620, h: 1139 }] },
+};
+/** The look of a school's page when it follows a painting. */
+export const pageLook = (school: string) => (PAINTINGS[school] ? ` sb-look-${school}` : '');
 const plates = new Map<string, string>();
-/** The painted plate of a school (any other spellbook gets the stars). */
+/** The picture of a school: its painting in a gilt frame, or a drawn plate (any other spellbook gets the stars). */
 export function spellPlate(school: string): string {
+  const hung = PAINTINGS[school];
+  if (hung) return `<figure class="sb-painting"><div class="sb-frame">${hung.pictures.map(p => `<img src="${p.src}" alt="${p.alt}" width="${p.w}" height="${p.h}">`).join('')}</div><figcaption>${hung.credit}</figcaption></figure>`;
   const id = PALETTES[school] ? school : 'arcane';
   let svg = plates.get(id);
   if (!svg) {
-    const p = PALETTES[id], rng = new Rng(77), scene = { holy: holyScene, death: deathScene, nature: natureScene }[id] ?? arcaneScene;
+    const p = PALETTES[id], rng = new Rng(77), scene = id === 'nature' ? natureScene : arcaneScene;
     svg = `<svg class="sb-plate" viewBox="0 0 300 340" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs>
       <linearGradient id="sb-sky" x1="0" y1="0" x2="0" y2="1">${p.sky.map((c, i) => `<stop offset="${i * 0.42}" stop-color="${c}"/>`).join('')}</linearGradient>
       <linearGradient id="sb-gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="300" y2="340"><stop offset="0" stop-color="${PALE}"/><stop offset=".3" stop-color="${GOLD}"/><stop offset=".5" stop-color="#fff0bd"/><stop offset=".7" stop-color="${GOLD}"/><stop offset="1" stop-color="#b07f28"/></linearGradient>
-      <radialGradient id="sb-moon"><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#a98cae" stop-opacity=".5"/></radialGradient>
       <clipPath id="sb-arch"><path d="M20 322V130Q20 20 150 20Q280 20 280 130V322Z"/></clipPath></defs>
       <g clip-path="url(#sb-arch)"><rect width="300" height="340" fill="url(#sb-sky)"/>${scene(rng)}</g>${frame(p)}</svg>`;
     plates.set(id, svg);

@@ -5,7 +5,7 @@ import { renderPanel } from '../sidepanel';
 import { panel, ui } from '../state';
 import { hideToast, toast } from '../toast';
 import { drawTop } from '../topbar';
-import { spellEmblem, spellPlate } from './spellArt';
+import { pageLook, spellEmblem, spellPlate } from './spellArt';
 
 export const AIM_WORD: Record<string, string> = { foeUnit: "a foe's unit", ownUnit: 'one of your units', tile: 'a tile', foeCity: "a foe's city" };
 /** What to tap for this spell. */
@@ -53,13 +53,13 @@ function chapters(): Chapter[] {
 export function spellPanel(): string {
   const v = ui.view!, schools = v.spellSchools, book = v.spells ?? [], all = chapters();
   const at = all.find(c => c.id === openAt) ?? all[0], name = (id: string) => esc(book.find(x => x.id === id)?.name ?? id);
-  const tabs = all.length > 1 ? `<div class="sb-tabs" role="tablist" aria-label="Pages of the spellbook">${all.map(c => `<button role="tab" class="sb-tab${c === at ? ' on' : ''}" aria-selected="${c === at}" aria-controls="sb-spells" data-chapter="${esc(c.id)}" style="--school:${esc(c.color)}" title="${esc(c.name)}"><span class="sb-tab-mark">${esc(c.mark)}</span><span class="sb-tab-name">${esc(c.name)}</span></button>`).join('')}</div>` : '';
+  const tabs = all.length > 1 ? `<div class="sb-tabs" role="tablist" aria-label="Pages of the spellbook">${all.map(c => `<button role="tab" class="sb-tab${c === at ? ' on' : ''}${pageLook(c.id)}" aria-selected="${c === at}" aria-controls="sb-spells" data-chapter="${esc(c.id)}" style="--school:${esc(c.color)}" title="${esc(c.name)}"><span class="sb-tab-mark">${esc(c.mark)}</span><span class="sb-tab-name">${esc(c.name)}</span></button>`).join('')}</div>` : '';
   const queued = ui.pendingCasts.length ? `<div class="sb-queued"><h3>Cast when you end the turn</h3>${ui.pendingCasts.map((c, i) => `<p>${name(c.spell)}${c.tile !== undefined ? ' <span class="muted">(on the map)</span>' : ''} <button class="ink-btn small" data-uncast="${i}">Remove</button></p>`).join('')}</div>` : '';
   const aiming = ui.aiming ? `<p class="warn">Pick ${aimWord(book.find(x => x.id === ui.aiming))} on the map for ${name(ui.aiming)}. <button class="ink-btn small" id="sp-cancel">Cancel</button></p>` : '';
   const how = schools ? schools.every(s => s.mana) ? 'Learned on the trees; a cast costs mana of its school, won from its shrines.' : schools.some(s => s.mana) ? 'Learned on the trees; a cast costs mana of its school, or the power its tree has gathered.' : 'Learned on the trees; a cast is paid with the power its tree has gathered.' : 'Spells are learned like any discovery and refined like any tech; casting spends resources.';
   const leaf = turning ? `<div class="sb-leaf ${turning}" aria-hidden="true"></div>` : '';
   turning = null;
-  return `${tabs}<div class="sb-pages" style="--school:${esc(at.color)}">
+  return `${tabs}<div class="sb-pages${pageLook(at.id)}"${pageLook(at.id) ? '' : ` style="--school:${esc(at.color)}"`}>
     <section class="sb-page sb-title">${spellPlate(at.id)}<h2>${esc(at.name)}</h2><p class="sb-note">${esc(at.note)}</p>${aiming}${queued}<p class="sb-how">${how}</p>${howSpellsWork()}</section>
     <section class="sb-page sb-list" id="sb-spells"${tabs ? ' role="tabpanel"' : ''} aria-label="${esc(at.name)} spells">${at.spells}</section>${leaf}<span class="sb-ribbon" aria-hidden="true"></span></div><span class="sb-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`;
 }
