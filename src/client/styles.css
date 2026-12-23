@@ -1358,12 +1358,13 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .08 0 0 0 0 .03 0 0 0 0 .01 0 0 0 1.6 -.62'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E"), linear-gradient(90deg, #4a1712, #7a2a1f 5%, #6a2219 46%, #30100b 49%, #521a13 50%, #30100b 51%, #6a2219 54%, #7a2a1f 95%, #4a1712);
   box-shadow: inset 0 1px 0 rgba(255,214,170,.35), inset 0 0 0 3px rgba(0,0,0,.22), inset 0 0 26px rgba(20,4,0,.55), 0 3px 0 #2a0f0a, 0 5px 0 #14060a, 0 22px 50px rgba(20,10,4,.65), 0 0 90px 24px rgba(24,14,8,.4);
 }
-/* a blob of sealing wax shuts the book */
-#app #panel.spellbook > .close { top: 38px; right: 40px; z-index: 4; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; color: #ffe9d2; font-size: 17px; text-shadow: 0 1px 1px rgba(60,0,0,.8); border: 0; border-radius: 47% 53% 52% 48% / 52% 47% 53% 48%; background: radial-gradient(circle at 50% 50%, transparent 52%, rgba(70,4,4,.5) 56%, transparent 63%), radial-gradient(circle at 34% 28%, #e2604c, #a8241b 48%, #6e100e); box-shadow: inset 0 1px 2px rgba(255,200,180,.6), 0 2px 5px rgba(40,8,2,.55); }
+/* the way out: a small tab of red leather on the right edge, across from the schools' tabs, tucked under the frame like them */
+#app #panel.spellbook > .close { top: 62px; right: auto; left: calc(100% - 2px); z-index: 0; width: 42px; height: 54px; padding: 0; display: grid; place-items: center; color: #fbe9b4; font-size: 25px; line-height: 1; text-shadow: 0 1px 1px rgba(0,0,0,.6); border: 1.5px solid #1f0d06; border-left: 0; border-radius: 0 10px 10px 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .08 0 0 0 0 .03 0 0 0 0 .01 0 0 0 1.6 -.62'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E"), linear-gradient(270deg, rgba(255,255,255,.18), transparent 40%, rgba(0,0,0,.4)), #7a2419; box-shadow: inset -3px 0 0 -1px rgba(240,208,120,.8), inset 0 2px 0 -1px rgba(240,208,120,.8), inset 0 -2px 0 -1px rgba(240,208,120,.8), 3px 4px 7px rgba(20,10,4,.45); }
+#app #panel.spellbook > .close:focus-visible { outline: 2px solid #f0c667; outline-offset: 1px; }
 #app #panel.spellbook > .close:hover { filter: brightness(1.15); }
 #panel.spellbook .sheet-grip { display: none; }
 /* the cover's gold tooling, and a pierced brass plate on each corner */
-.sb-corners { position: absolute; inset: 0; pointer-events: none; }
+.sb-corners { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .sb-corners::before { content: ''; position: absolute; inset: 5px; border: 17px solid transparent; border-image: var(--band) 24 round; }
 .sb-corners i { position: absolute; width: 88px; height: 88px; background: radial-gradient(circle at 21.3% 21%, rgba(255,255,255,.75) 1.6%, transparent 4%), radial-gradient(circle at 22.4% 22.4%, var(--school, #7a3b16) 5.6%, rgba(0,0,0,.65) 7.4%, transparent 8%), var(--plate) center / contain no-repeat; filter: drop-shadow(0 2px 3px rgba(20,8,2,.65)); }
 .sb-corners i:nth-child(1) { left: -5px; top: -5px; }
@@ -1458,12 +1459,12 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .sb-pages.sb-look-nature .sb-list { background-image: linear-gradient(90deg, rgba(74,40,12,.5), rgba(74,44,16,.12) 7%, transparent 18%), radial-gradient(ellipse at 60% -5%, rgba(238,196,92,.42), transparent 60%), radial-gradient(ellipse at 60% 108%, rgba(78,98,42,.5), transparent 50%), var(--age); }
 .sb-pages.sb-look-nature .sb-title { background-image: linear-gradient(270deg, rgba(74,40,12,.5), rgba(74,44,16,.12) 7%, transparent 18%), radial-gradient(ellipse at 40% -5%, rgba(238,196,92,.42), transparent 60%), radial-gradient(ellipse at 40% 108%, rgba(78,98,42,.5), transparent 50%), var(--age); }
 /* A school with a painting: the book is bound in a frame made after it, laid over the edges of the pages (public/art/frames, 16px out from the panel and 42px in; the -tall ones for phones, 4px out and 20px in).
-   Holy is the painted stone and gilding of Michelangelo's ceiling with four of its faces, Death Goya's bones out of the dark, Nature logs of Shishkin's own bark and one of his bears. */
+   Holy is the painted stone and gilding of Michelangelo's ceiling with four of its faces, Death a worn, blackened gilt carving with the face, hands and eyes of Goya's Saturn, Nature logs of Shishkin's own bark and one of his bears. */
 #app #panel.spellbook:has(> .sb-framed) { border-color: transparent; background: none; box-shadow: 0 22px 50px rgba(20,10,4,.65), 0 0 90px 24px rgba(24,14,8,.4); }
 .sb-corners.sb-framed::before { inset: -17.5px; border: 0; background: var(--frame) center / 100% 100% no-repeat; }
 .sb-framed > i { display: none; }
 .sb-framed.sb-look-holy { --frame: url('/art/frames/holy.webp'); } .sb-framed.sb-look-death { --frame: url('/art/frames/death.webp'); } .sb-framed.sb-look-nature { --frame: url('/art/frames/nature.webp'); }
-#app #panel.spellbook:has(> .sb-framed) > .close { top: -4px; right: 92px; }
+#app #panel.spellbook:has(> .sb-framed) > .close { top: 84px; left: calc(100% + 14px); }
 #panel:has(> .sb-framed) > .sb-tabs { right: calc(100% + 14px); }
 .sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-fold { bottom: 39px; width: 86px; height: 86px; } .sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) .next { right: 39px; } .sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) .prev { left: 39px; }
 /* its pictures hang in the same frames, small */
@@ -1481,16 +1482,17 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 @media (max-width: 760px) {
   /* one page at a time: the plate heads the page, the spells follow, and the tabs keep to the left edge */
   #app #panel.spellbook { zoom: 1; z-index: 8; left: 47px; right: 5px; top: 8px; bottom: 8px; width: auto; height: auto; margin: 0; padding: 12px; }
-  #app #panel.spellbook > .close { top: 3px; right: 3px; width: 44px; height: 44px; font-size: 20px; }
+  /* no room beside the book: the X is written in the page's own top margin */
+  #app #panel.spellbook > .close, #app #panel.spellbook:has(> .sb-framed) > .close { top: 13px; left: auto; right: 17px; z-index: 2; width: 44px; height: 44px; font-size: 27px; color: #6b2a1c; text-shadow: 0 0 3px #f3ead0, 0 0 3px #f3ead0; background: none; border: 0; box-shadow: none; }
+  #app #panel.spellbook:has(> .sb-look-death) > .close { color: #e6c98c; text-shadow: 0 0 3px #000, 0 0 3px #000; }
   .sb-corners::before { inset: 1px; border-width: 10px; }
   .sb-corners i { width: 54px; height: 54px; }
   .sb-corners.sb-framed::before { inset: -5.5px; }
   .sb-framed.sb-look-holy { --frame: url('/art/frames/holy-tall.webp'); } .sb-framed.sb-look-death { --frame: url('/art/frames/death-tall.webp'); } .sb-framed.sb-look-nature { --frame: url('/art/frames/nature-tall.webp'); }
-  #app #panel.spellbook:has(> .sb-framed) > .close { top: 3px; right: 3px; }
   #panel:has(> .sb-framed) > .sb-tabs { right: calc(100% + 2px); }
   .sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-fold { bottom: 17px; width: 68px; height: 68px; } .sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) .next { right: 17px; } .sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) .prev { left: 17px; }
   :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-frame { border-width: 11px; } :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-spell-art { border-width: 7px; }
-  .sb-pages { display: block; overflow-y: auto; border: solid transparent; border-width: 30px 0; background-origin: border-box; background-color: var(--page); background-image: var(--orn, linear-gradient(transparent, transparent)), linear-gradient(90deg, rgba(74,44,16,.35), transparent 8%), var(--age); background-position: var(--orn-at, 0 0); background-size: var(--orn-size, auto); background-repeat: var(--orn-tile, repeat); }
+  .sb-pages { display: block; overflow-y: auto; border: solid transparent; border-width: 40px 0 30px; background-origin: border-box; background-color: var(--page); background-image: var(--orn, linear-gradient(transparent, transparent)), linear-gradient(90deg, rgba(74,44,16,.35), transparent 8%), var(--age); background-position: var(--orn-at, 0 0); background-size: var(--orn-size, auto); background-repeat: var(--orn-tile, repeat); }
   .sb-page { overflow: visible; border: 0; padding: 4px 28px; border-radius: 0; }
   .sb-title, .sb-list, .sb-pages:is(.sb-look-holy, .sb-look-death, .sb-look-nature) :is(.sb-title, .sb-list) { background: none; }
   .sb-painting { margin-bottom: 0; }
