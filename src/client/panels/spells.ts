@@ -9,35 +9,59 @@ import { drawTop } from '../topbar';
 export const AIM_WORD: Record<string, string> = { foeUnit: "a foe's unit", ownUnit: 'one of your units', tile: 'a tile', foeCity: "a foe's city" };
 /** What to tap for this spell. */
 const aimWord = (sp?: { target: string; land?: string }) => (sp?.land === 'food' ? 'a Food resource' : sp?.land ? `a free ${sp.land} tile` : AIM_WORD[sp?.target ?? 'tile']);
-/** The spellbook: spells you know, what they cost, and casting. */
-export function spellPanel(): string {
-  const v = ui.view!, schools = v.spellSchools, book = v.spells ?? [], books = v.spellbooks ?? ['Spellbook'];
-  let h = `<h2>${esc(books.length === 1 ? books[0] : 'Spellbooks')}</h2><div class="meta">${schools ? schools.every(s => s.mana) ? 'learned on the trees; a cast costs mana of its school, won from its shrines' : schools.some(s => s.mana) ? 'learned on the trees; a cast costs mana of its school, or the power its tree has gathered' : 'learned on the trees; a cast is paid with the power its tree has gathered' : 'spells are learned like any discovery and refined like any tech; casting spends resources'}</div>`;
-  if (ui.aiming) h += `<p class="warn">Pick ${aimWord(book.find(x => x.id === ui.aiming))} on the map for ${esc(book.find(x => x.id === ui.aiming)?.name ?? '')}. <button class="ink-btn small" id="sp-cancel">Cancel</button></p>`;
-  if (ui.pendingCasts.length) h += `<h3>Cast when you end the turn</h3>${ui.pendingCasts.map((c, i) => `<p>${esc(book.find(x => x.id === c.spell)?.name ?? c.spell)}${c.tile !== undefined ? ' <span class="muted">(on the map)</span>' : ''} <button class="ink-btn small" data-uncast="${i}">Remove</button></p>`).join('')}`;
-  if (!book.length && !schools) h += `<p class="muted">You know no spells yet. They are discoveries: ${v.research ? 'set one as your research goal on the knowledge tree' : 'ponder to find them'}.</p>`;
-  // Skill trees: with several spellbooks, each under its own name
-  const order: { sp: NonNullable<typeof v.spells>[number]; head: string }[] = schools ? book.filter(sp => !sp.school).map(sp => ({ sp, head: '' })) : books.length > 1 ? books.flatMap(b => book.filter(sp => (sp.book ?? 'Spellbook') === b).map((sp, i) => ({ sp, head: i === 0 ? b : '' }))) : book.map(sp => ({ sp, head: '' }));
-  const card = (sp: NonNullable<typeof v.spells>[number]) => {
-    const queued = ui.pendingCasts.some(c => c.spell === sp.id);
-    const ref = sp.refined, refs = [ref.power && `power +${ref.power}`, ref.cheaper && `cost −${ref.cheaper * 25}%`, ref.radius && `reach +${ref.radius}`, ref.quicker && `cooldown −${ref.quicker}`].filter(Boolean).join(', ');
-    return `<div class="deal spell"><p><b>${esc(sp.name)}</b> <span class="muted">tier ${sp.tier}${refs ? ` · refined: ${refs}` : ''}</span></p><p>${esc(sp.text)}</p>
-      <p class="muted small">Costs ${esc(sp.costText)}${sp.cooldown > 1 ? ` · cooldown ${sp.cooldown} turns` : ' · once a turn'}${sp.radius ? ` · reach ${sp.radius}` : ''}</p>
-      ${sp.problem ? `<p class="muted small">${esc(sp.problem)}</p>` : queued ? '<p class="muted small">Cast this turn.</p>' : `<button class="ink-btn small primary" data-cast="${esc(sp.id)}" ${ui.submitted ? 'disabled' : ''}>${sp.target === 'realm' || sp.target === 'army' ? 'Cast' : 'Cast… (pick a target)'}</button>`}</div>`;
-  };
-  // Holy, Death and Nature: the book by school, with the mana (or gathered power) each has; spells not learned yet are listed too
-  for (const s of schools ?? []) {
-    h += `<h3 class="spell-school"><span style="color:${esc(s.color)}">${esc(s.mark)}</span> ${esc(s.name)} <small>${s.power} ${s.mana ? 'mana' : 'gathered'}, +${s.gain} a turn</small></h3>`;
-    for (const x of s.spells) {
+type BookSpell = NonNullable<NonNullable<typeof ui.view>['spells']>[number];
+/** A chapter of the book: a school (Holy, Death and Nature), or a spellbook of its own (Skill trees, or the one Spellbook). */
+interface Chapter { id: string; name: string; mark: string; color: string; note: string; spells: string }
+/** Which chapter the book is open at, and the way its page is turning (only as it is drawn right after a tab is pressed). */
+let openAt: string | null = null, turning: 'on' | 'back' | null = null;
+/** Open the book at this school (the mana chips in the top bar). */
+export function openSchool(id: string) { openAt = id; }
+
+/** One spell as an entry on the page. */
+function entry(sp: BookSpell): string {
+  const queued = ui.pendingCasts.some(c => c.spell === sp.id);
+  const ref = sp.refined, refs = [ref.power && `power +${ref.power}`, ref.cheaper && `cost −${ref.cheaper * 25}%`, ref.radius && `reach +${ref.radius}`, ref.quicker && `cooldown −${ref.quicker}`].filter(Boolean).join(', ');
+  return `<article class="sb-spell"><h3>${esc(sp.name)}</h3><p>${esc(sp.text)}</p>
+    <p class="sb-cost">Costs ${esc(sp.costText)}${sp.cooldown > 1 ? ` · cooldown ${sp.cooldown} turns` : ' · once a turn'}${sp.radius ? ` · reach ${sp.radius}` : ''} · tier ${sp.tier}${refs ? ` · refined: ${refs}` : ''}</p>
+    ${sp.problem ? `<p class="sb-why">${esc(sp.problem)}</p>` : queued ? '<p class="sb-why">Cast this turn.</p>' : `<button class="ink-btn small primary" data-cast="${esc(sp.id)}" ${ui.submitted ? 'disabled' : ''}>${sp.target === 'realm' || sp.target === 'army' ? 'Cast' : 'Cast… (pick a target)'}</button>`}</article>`;
+}
+/** The book's chapters, in the order of its tabs. */
+function chapters(): Chapter[] {
+  const v = ui.view!, book = v.spells ?? [], books = v.spellbooks ?? ['Spellbook'];
+  const schools = (v.spellSchools ?? []).map(s => ({
+    id: s.id, name: s.name, mark: s.mark, color: s.color, note: `${s.power} ${s.mana ? 'mana' : 'gathered'}, +${s.gain} a turn`,
+    // every spell of the school is written in the book, learned or not
+    spells: s.spells.map(x => {
       const mine = book.find(b => b.id === x.id);
-      h += mine ? card(mine) : `<div class="deal spell unlearned"><p><b>${esc(x.name)}</b> <span class="muted">not learned yet</span></p><p>${esc(x.text)}</p>
-      <p class="muted small">Costs ${esc(x.costText)}${x.cooldown > 1 ? ` · cooldown ${x.cooldown} turns` : ' · once a turn'} · learn it on the ${esc(s.name)} tree</p></div>`;
-    }
-  }
-  for (const { sp, head } of order) h += `${head ? `<h3>${esc(head)}</h3>` : ''}${card(sp)}`;
+      return mine ? entry(mine) : `<article class="sb-spell unlearned"><h3>${esc(x.name)}</h3><p>${esc(x.text)}</p>
+        <p class="sb-cost">Costs ${esc(x.costText)}${x.cooldown > 1 ? ` · cooldown ${x.cooldown} turns` : ' · once a turn'}</p><p class="sb-why">Not learned yet: learn it on the ${esc(s.name)} tree.</p></article>`;
+    }).join(''),
+  }));
+  const rest = book.filter(sp => !sp.school);
+  const others = books.map(b => ({ b, of: books.length > 1 ? rest.filter(sp => (sp.book ?? 'Spellbook') === b) : rest })).filter(x => x.of.length || !schools.length)
+    .map(({ b, of }) => ({ id: `book:${b}`, name: b, mark: '✦', color: '#7a3b16', note: `${of.length} ${of.length === 1 ? 'spell' : 'spells'} known`,
+      spells: of.map(entry).join('') || `<p class="sb-why">You know no spells ${books.length > 1 ? 'of this book ' : ''}yet. They are discoveries: ${v.research ? 'set one as your research goal on the knowledge tree' : 'ponder to find them'}.</p>` }));
+  return [...schools, ...others];
+}
+/** The spellbook, as an open book: a tab on its left edge for each school, its title page on the left and its spells on the right. */
+export function spellPanel(): string {
+  const v = ui.view!, schools = v.spellSchools, book = v.spells ?? [], all = chapters();
+  const at = all.find(c => c.id === openAt) ?? all[0], name = (id: string) => esc(book.find(x => x.id === id)?.name ?? id);
+  const tabs = all.length > 1 ? `<div class="sb-tabs" role="tablist" aria-label="Pages of the spellbook">${all.map(c => `<button role="tab" class="sb-tab${c === at ? ' on' : ''}" aria-selected="${c === at}" aria-controls="sb-spells" data-chapter="${esc(c.id)}" style="--school:${esc(c.color)}" title="${esc(c.name)}"><span class="sb-tab-mark">${esc(c.mark)}</span><span class="sb-tab-name">${esc(c.name)}</span></button>`).join('')}</div>` : '';
+  const queued = ui.pendingCasts.length ? `<div class="sb-queued"><h3>Cast when you end the turn</h3>${ui.pendingCasts.map((c, i) => `<p>${name(c.spell)}${c.tile !== undefined ? ' <span class="muted">(on the map)</span>' : ''} <button class="ink-btn small" data-uncast="${i}">Remove</button></p>`).join('')}</div>` : '';
+  const aiming = ui.aiming ? `<p class="warn">Pick ${aimWord(book.find(x => x.id === ui.aiming))} on the map for ${name(ui.aiming)}. <button class="ink-btn small" id="sp-cancel">Cancel</button></p>` : '';
+  const how = schools ? schools.every(s => s.mana) ? 'Learned on the trees; a cast costs mana of its school, won from its shrines.' : schools.some(s => s.mana) ? 'Learned on the trees; a cast costs mana of its school, or the power its tree has gathered.' : 'Learned on the trees; a cast is paid with the power its tree has gathered.' : 'Spells are learned like any discovery and refined like any tech; casting spends resources.';
+  const leaf = turning ? `<div class="sb-leaf ${turning}" aria-hidden="true"></div>` : '';
+  turning = null;
+  return `${tabs}<div class="sb-pages" style="--school:${esc(at.color)}">
+    <section class="sb-page sb-title"><div class="sb-emblem" aria-hidden="true">${esc(at.mark)}</div><h2>${esc(at.name)}</h2><p class="sb-note">${esc(at.note)}</p>${aiming}${queued}<p class="sb-how">${how}</p>${howSpellsWork()}</section>
+    <section class="sb-page sb-list" id="sb-spells"${tabs ? ' role="tabpanel"' : ''} aria-label="${esc(at.name)} spells">${at.spells}</section>${leaf}</div>`;
+}
+/** The small print under the title page. */
+function howSpellsWork(): string {
+  const v = ui.view!, schools = v.spellSchools;
   const when = instant() ? 'It is cast at once, on your turn: the cost is spent' : 'The cast happens when you end the turn, before anyone moves: the resources are spent then';
-  h += `<details class="how"><summary>How spells work</summary><p>Choose a spell; if it needs a target, tap it on the map (you must be able to see it, unless the spell says you need only have explored there). ${when}, and the spell rests for its cooldown. Each spell can be cast once a turn.</p>${schools ? `<p>${schools.some(s => s.mana) ? `${schools.filter(s => s.mana).map(s => s.name).join(', ')} spells cost mana of their own school. Each ${schools.filter(s => s.mana).map(s => `${s.name} Shrine`).join(', ')} on the map gives +${v.mapResources?.find(r => r.id.startsWith('shrine'))?.each.amount ?? 2} of its mana a turn while it lies in one of your cities' land; unspent mana is kept. ` : ''}${schools.some(s => !s.mana) ? `${schools.filter(s => !s.mana).map(s => s.name).join(', ')} spells are paid with the power their tree has gathered toward its next discovery, so a cast sets that discovery back. ` : ''}A unit called up by a spell acts from your next turn.</p></details>` : `<p>Pondering a spell you know (or, with Science, picking a refinement) makes it stronger, cheaper, quicker or farther-reaching.</p></details>`}`;
-  return h;
+  return `<details class="how"><summary>How spells work</summary><p>Choose a spell; if it needs a target, tap it on the map (you must be able to see it, unless the spell says you need only have explored there). ${when}, and the spell rests for its cooldown. Each spell can be cast once a turn.</p>${schools ? `<p>${schools.some(s => s.mana) ? `${schools.filter(s => s.mana).map(s => s.name).join(', ')} spells cost mana of their own school. Each ${schools.filter(s => s.mana).map(s => `${s.name} Shrine`).join(', ')} on the map gives +${v.mapResources?.find(r => r.id.startsWith('shrine'))?.each.amount ?? 2} of its mana a turn while it lies in one of your cities' land; unspent mana is kept. ` : ''}${schools.some(s => !s.mana) ? `${schools.filter(s => !s.mana).map(s => s.name).join(', ')} spells are paid with the power their tree has gathered toward its next discovery, so a cast sets that discovery back. ` : ''}A unit called up by a spell acts from your next turn.</p></details>` : `<p>Pondering a spell you know (or, with Science, picking a refinement) makes it stronger, cheaper, quicker or farther-reaching.</p></details>`}`;
 }
 /** Moves at once: a spell is cast right away; otherwise it waits for the end of the turn. */
 function castOrQueue(cast: { spell: string; tile?: number }) {
@@ -53,6 +77,12 @@ export function wireSpells() {
     ui.aiming = sp.id; toast(`Pick ${aimWord(sp)} for ${sp.name}. Esc to cancel.`, 8000); ui.selection = null; renderPanel();
   }; });
   panel.querySelectorAll<HTMLButtonElement>('[data-uncast]').forEach(b => { b.onclick = () => { ui.pendingCasts.splice(Number(b.dataset.uncast), 1); drawTop(); renderPanel(); }; });
+  panel.querySelectorAll<HTMLButtonElement>('[data-chapter]').forEach(b => { b.onclick = () => {
+    const ids = [...panel.querySelectorAll<HTMLElement>('[data-chapter]')].map(x => x.dataset.chapter!), from = ids.findIndex(id => panel.querySelector('.sb-tab.on')?.getAttribute('data-chapter') === id), to = ids.indexOf(b.dataset.chapter!);
+    if (from === to) return;
+    openAt = ids[to]; turning = to > from ? 'on' : 'back'; renderPanel();
+    panel.querySelector<HTMLButtonElement>('.sb-tab.on')?.focus();
+  }; });
   const c = document.getElementById('sp-cancel'); if (c) c.onclick = () => { ui.aiming = null; hideToast(); renderPanel(); };
 }
 /** A tap while a spell waits for its target. */

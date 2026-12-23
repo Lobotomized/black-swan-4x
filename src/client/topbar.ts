@@ -1,4 +1,5 @@
 // The client: the top bar.
+import { openSchool } from './panels/spells';
 import { photoAllowed } from './photo';
 import { lookOn } from './looks';
 import { GREAT_KINDS, MECHANIC_IDS, type Mechanics, type Orders, type Topic } from '../core/types';
@@ -96,7 +97,7 @@ export function drawTop() {
     (res || '<span class="chip"><i>no resources known yet</i></span>') + '</span>';
   $('resources').querySelectorAll<HTMLButtonElement>('[data-res]').forEach(b => { b.onclick = () => openCard(`res:${b.dataset.res}`); });
   $('resources').querySelectorAll<HTMLButtonElement>('[data-lane-chip]').forEach(b => { b.onclick = () => { const l = b.dataset.laneChip as UILane; ui.selection = ui.selection?.kind === 'ponder' && ui.uiLane === l ? null : { kind: 'ponder' }; setLane(l); drawTop(); renderPanel(); }; });
-  $('resources').querySelectorAll<HTMLButtonElement>('[data-mana]').forEach(b => { b.onclick = () => { ui.selection = ui.selection?.kind === 'spells' ? null : { kind: 'spells' }; renderPanel(); }; });
+  $('resources').querySelectorAll<HTMLButtonElement>('[data-mana]').forEach(b => { b.onclick = () => { openSchool(b.dataset.mana!); ui.selection = { kind: 'spells' }; renderPanel(); }; });
   const cc = document.getElementById('chip-culture');
   if (cc) cc.onclick = () => { ui.selection = ui.selection?.kind === 'policies' ? null : { kind: 'policies' }; renderPanel(); };
   const cm = document.getElementById('chip-minors');

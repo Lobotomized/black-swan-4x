@@ -96,6 +96,7 @@ export function renderPanel() {
     const sc = ui.view?.cities.find(x => x.id === (ui.selection as { id: number }).id);
     if (sc?.pop) renderer.sites = new Set(sc.pop.plans[cityFocus.get(sc.id) ?? sc.pop.focus].worked);
   }
+  panel.classList.toggle('spellbook', !!ui.view && ui.selection?.kind === 'spells');
   if (!ui.view || !ui.selection) {
     const idle = ui.view && !ui.submitted && !ui.openScreen && !ui.placing && !ui.buyingTile && !ui.aiming && !ui.marching && ui.view.winner === null;
     const hint = idle && lanesHere().includes(ui.uiLane) && currentTopic() ? incomeNotice() : '';
