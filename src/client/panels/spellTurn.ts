@@ -3,7 +3,7 @@ import { panel } from '../state';
 import { drawable } from './spellReady';
 
 /** The open pages taken out of the book before a turn (the very ones on the screen, so that they can cover it until the turn is ready), and how far they were scrolled. */
-export interface OldPages { pages: HTMLElement; cover: HTMLElement | null; at: number[] }
+export interface OldPages { pages: HTMLElement; cover: HTMLElement | null; folds: HTMLElement | null; at: number[] }
 const PARTS = ['.sb-title', '.sb-list'];
 const scrolls = (pages: Element) => [pages, ...PARTS.map(p => pages.querySelector(p)!)].map(x => x.scrollTop);
 /** A lifeless copy, for show only. */
@@ -14,13 +14,14 @@ function copy(el: Element): HTMLElement {
 }
 /** Take the open pages out of the book (call it before the book is drawn at its new page). */
 export function keepPages(): OldPages | null {
-  const pages = panel.querySelector<HTMLElement>('.sb-pages'), cover = panel.querySelector<HTMLElement>('.sb-corners');
+  const pages = panel.querySelector<HTMLElement>('.sb-pages'), cover = panel.querySelector<HTMLElement>('.sb-corners'), folds = panel.querySelector<HTMLElement>('.sb-folds');
   if (!pages || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
   const at = scrolls(pages);
   const ribbon = cover?.querySelector<HTMLElement>('.sb-ribbon');
   if (ribbon) ribbon.style.background = getComputedStyle(ribbon).background; // (it keeps its colour in the next page's cover)
-  pages.remove(); cover?.remove();
-  return { pages, cover, at };
+  folds?.querySelectorAll('.sb-fold').forEach(x => x.classList.remove('rising', 'flat')); // (or they would curl up once more)
+  pages.remove(); cover?.remove(); folds?.remove();
+  return { pages, cover, folds, at };
 }
 /** Dark (or, where the paper catches the light, bright) over a piece of the sheet that stands at this angle: 0 lies on the right page, half a turn on the left. The light comes from above, a little from the left. */
 function shade(angle: number, back: boolean): string {
@@ -31,9 +32,9 @@ const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const smooth = (p: number) => p * p * p * (p * (p * 6 - 15) + 10);
 /** Turn from the kept pages to the ones now drawn: `on` to a later page, else back to an earlier one. The sheet is cut in upright strips, each at its own angle, so that it bends: its free edge lifts first and comes down last. */
 export function turnPage(old: OldPages | null, on: boolean) {
-  const now = panel.querySelector<HTMLElement>('.sb-pages'), corners = panel.querySelector<HTMLElement>('.sb-corners');
+  const now = panel.querySelector<HTMLElement>('.sb-pages'), corners = panel.querySelector<HTMLElement>('.sb-corners'), curls = [...panel.querySelectorAll<HTMLElement>('.sb-folds > .sb-fold')];
   if (!old || !now || !corners) return;
-  const next: OldPages = { pages: copy(now), cover: null, at: scrolls(now) }, single = innerWidth <= 760, later: (() => void)[] = [];
+  const next: OldPages = { pages: copy(now), cover: null, folds: null, at: scrolls(now) }, single = innerWidth <= 760, later: (() => void)[] = [];
   const div = (cls: string, into?: Element) => { const d = document.createElement('div'); d.className = cls; into?.append(d); return d; };
   // under the frame: the old page the sheet comes down on, and the sheet's shadow; over it: the sheet itself, lifting off the book
   const under = div('sb-turn'), over = div(`sb-turn over${corners.classList.contains('sb-framed') ? ' framed' : ''}`);
@@ -46,6 +47,9 @@ export function turnPage(old: OldPages | null, on: boolean) {
     later.push(() => { pages.scrollTop = from.at[0]; PARTS.forEach((p, i) => { const el = pages.querySelector(p); if (el) el.scrollTop = from.at[i + 1]; }); });
   };
   if (!single) sheet(old, on ? 0 : 1, div(`sb-still ${on ? 'left' : 'right'}`, under)); else if (!on) sheet(old, null, div('sb-still', under));
+  // the page that is not turned keeps its curled corner, until the sheet comes down on it
+  const lifted = (x: Element) => (single ? on : x.classList.contains(on ? 'next' : 'prev'));
+  if (old.folds) { const kept = copy(old.folds); kept.querySelectorAll('.sb-fold').forEach(x => { if (lifted(x)) x.remove(); }); under.append(kept); }
   const cast = div('sb-cast', under);
   corners.before(under); corners.after(over);
   // the book's frame stays as it is, and only its ribbon changes colour
@@ -57,6 +61,7 @@ export function turnPage(old: OldPages | null, on: boolean) {
   if (old.cover && !same) { old.cover.classList.add('sb-leaving'); corners.after(old.cover); }
   // until everything is ready to be drawn, the pages that were on the screen stay there, over it all
   const hold = div('sb-turn hold'); hold.setAttribute('aria-hidden', 'true'); hold.inert = true; hold.append(old.pages); over.after(hold);
+  if (old.folds) { old.folds.querySelectorAll('.sb-fold').forEach(x => { if (lifted(x)) x.classList.add('going'); }); hold.append(old.folds); }
   later.push(() => { old.pages.scrollTop = old.at[0]; PARTS.forEach((p, i) => { const el = old.pages.querySelector(p); if (el) el.scrollTop = old.at[i + 1]; }); });
 
   const W = over.clientWidth / (single ? 1 : 2), full = under.clientWidth / (single ? 1 : 2), trim = full - W, count = single ? 9 : 14, w = W / count, LAP = 1.6; // (the strips overlap a little, so that no seam shows)
@@ -102,10 +107,10 @@ export function turnPage(old: OldPages | null, on: boolean) {
     if (topNew) topNew.style.opacity = String(clamp((q - 0.84) / 0.12));
   };
   pose(on ? 0 : reach); frames(0);
-  // the corners of the new pages lie flat until the sheet is down, then curl up
-  const folds = panel.querySelector('.sb-folds');
-  folds?.classList.add('flat');
-  const clear = () => { folds?.classList.replace('flat', 'rising'); corners.style.opacity = ''; for (const x of [under, over, hold, was, old.cover, topOld, topNew]) x?.remove(); };
+  // of the new pages, the one that comes down with the sheet lies flat until then, and its corner curls up; the one under the sheet is curled already
+  const landing = curls.filter(x => (single ? !on : x.classList.contains(on ? 'prev' : 'next')));
+  landing.forEach(x => x.classList.add('flat'));
+  const clear = () => { landing.forEach(x => x.classList.replace('flat', 'rising')); corners.style.opacity = ''; for (const x of [under, over, hold, was, old.cover, topOld, topNew]) x?.remove(); };
   let start = 0, drawn = 0;
   const step = (t: number) => {
     if (!over.isConnected) return;
