@@ -24,10 +24,18 @@ export function keepPages(): OldPages | null {
   pages.remove(); cover?.remove(); folds?.remove();
   return { pages, cover, folds, motes, at };
 }
-/** Dark (or, where the paper catches the light, bright) over a piece of the sheet that stands at this angle: 0 lies on the right page, half a turn on the left. The light comes from above, a little from the left. */
-function shade(angle: number, back: boolean): string {
+/** How dark (or, below nothing, how bright: where the paper catches the light) a piece of the sheet is that stands at this angle: 0 lies on the right page, half a turn on the left. The light comes from above, a little from the left. */
+function shade(angle: number, back: boolean): number {
   const lit = (0.42 * Math.sin(angle) + 0.9 * Math.cos(angle)) * (back ? -1 : 1) + (back ? 0.84 * Math.sin(angle) * 0.35 : 0), off = 0.9 - lit;
-  return off < 0 ? `rgba(255,248,226,${Math.min(0.16, -off * 1.2).toFixed(3)})` : `rgba(18,9,2,${Math.min(0.72, off * 0.55).toFixed(3)})`;
+  return off < 0 ? Math.max(-0.16, off * 1.2) : Math.min(0.72, off * 0.55);
+}
+/** The shade over one face of a strip: painted once, and only faded from then on, because a face painted anew for every frame makes the turn slow, and so jumpy. An even dark, a dark that grows to the left or to the right, and a light. */
+interface Shade { even: HTMLElement; left: HTMLElement; right: HTMLElement; light: HTMLElement }
+/** Shade a face from `a` at its left edge to `b` at its right. */
+function shadeFace(f: Shade, a: number, b: number) {
+  const da = Math.max(0, a), db = Math.max(0, b), least = Math.min(da, db), more = 1 - (1 - Math.max(da, db)) / (1 - least);
+  const set = (el: HTMLElement, o: number) => { el.style.opacity = o.toFixed(3); };
+  set(f.even, least); set(f.left, da > db ? more : 0); set(f.right, db > da ? more : 0); set(f.light, Math.max(0, -(a + b) / 2));
 }
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const smooth = (p: number) => p * p * p * (p * (p * 6 - 15) + 10);
@@ -77,27 +85,30 @@ export function turnPage(old: OldPages | null, on: boolean) {
       if (front) sheet(on ? old : next, single ? null : 1, page);
       else if (!single) sheet(on ? next : old, 0, page);
       else page.className += ` blank${(on ? old : next).pages.className.replace('sb-pages', '')}`;
-      return div('sb-shade', face);
+      const tone = (kind: string) => div(`sb-shade ${kind}`, face);
+      return { even: tone('even'), left: tone('left'), right: tone('right'), light: tone('light') };
     });
     return { strip, faces };
   });
   later.forEach(f => f());
   const reach = single ? 0.52 : 1; // (on a phone the sheet stands on its edge there, and only its blank back would follow)
   const LAST = single ? 700 : 1000, hinge = single ? 0 : W;
+  // the sheet is straight for a moment between leading with its free edge and trailing it: a little before it stands upright, or it would be seen edge-on, and so not at all (on a phone that is where it leaves the screen)
+  const straight = single ? 0.5 : on ? 0.43 : 0.57, curl = (p: number) => 1.25 * Math.sin(Math.PI * (p < straight ? p / straight : 1 + (p - straight) / (1 - straight)));
   const pose = (p: number) => {
-    const turned = Math.PI * smooth(p), bend = 1.25 * Math.sin(2 * Math.PI * p) * smooth(clamp(Math.min(p, 1 - p) / 0.25)), at = (u: number) => Math.max(0, Math.min(Math.PI, turned + bend * u * u ** 0.4));
+    const turned = Math.PI * smooth(p), bend = curl(p) * smooth(clamp(Math.min(p, 1 - p) / 0.25)), at = (u: number) => Math.max(0, Math.min(Math.PI, turned + bend * u * u ** 0.4));
     let x = 0, z = 0;
     strips.forEach(({ strip, faces }, i) => {
       const a = at((i + 0.5) / count), a0 = at(i / count), a1 = at((i + 1) / count);
       strip.style.transform = `translate3d(${(hinge + x).toFixed(2)}px,0,${(z + 0.5).toFixed(2)}px) rotateY(${-a}rad)`;
-      faces[0].style.background = `linear-gradient(90deg,${shade(a0, false)},${shade(a1, false)})`;
-      faces[1].style.background = `linear-gradient(270deg,${shade(a0, true)},${shade(a1, true)})`;
+      shadeFace(faces[0], shade(a0, false), shade(a1, false));
+      shadeFace(faces[1], shade(a1, true), shade(a0, true)); // (the back is seen from the other side)
       x += w * Math.cos(a); z += w * Math.sin(a);
     });
-    // the shadow under the sheet reaches a little past its free edge, and fades as that edge rises
-    const mid = single ? 0 : full, tip = mid + x, soft = 24 + z * 0.35, dark = 0.5 * Math.min(1, Math.sin(Math.PI * p) * 2.2) * (1 - (z / W) * 0.45);
-    const [a, b] = x > 0 ? [mid, tip + soft] : [tip - soft, mid];
-    cast.style.cssText = `left:${a}px;width:${b - a}px;background:linear-gradient(${x > 0 ? 90 : 270}deg,rgba(14,6,0,${dark}),rgba(14,6,0,${dark * 0.8}) ${100 * Math.max(0, 1 - (2 * soft) / (b - a))}%,transparent)`;
+    // the shadow under the sheet reaches a little past its free edge, and fades as that edge rises; over the spine it goes out, as it passes from one page to the other
+    const mid = single ? 0 : full, tip = mid + x, soft = 24 + z * 0.35, dark = 0.5 * Math.min(1, Math.sin(Math.PI * p) * 2.2) * (1 - (z / W) * 0.45) * smooth(clamp(Math.abs(x) / (W * 0.4)));
+    cast.style.transform = `translateX(${mid.toFixed(1)}px) scaleX(${((tip - mid + (x > 0 ? soft : -soft)) / 100).toFixed(4)})`;
+    cast.style.opacity = dark.toFixed(3);
     // on a phone the sheet leaves the screen on the left
     if (single) over.style.opacity = String(1 - Math.max(0, Math.min(1, (p - 0.46) / 0.05)));
   };
@@ -120,12 +131,20 @@ export function turnPage(old: OldPages | null, on: boolean) {
   const landing = curls.filter(x => (single ? !on : x.classList.contains(on ? 'prev' : 'next')));
   landing.forEach(x => x.classList.add('flat'));
   const clear = () => { landing.forEach(x => x.classList.replace('flat', 'rising')); corners.style.opacity = ''; hideMotes(false); for (const x of [old.motes, under, over, hold, was, old.cover, topOld, topNew]) x?.remove(); };
-  let start = 0, drawn = 0;
+  let gone = 0, last = 0, drawn = 0;
   const step = (t: number) => {
     if (!over.isConnected) return;
-    if (++drawn < 4) { requestAnimationFrame(step); return; } // (drawn once under the old pages)
-    if (!start) { start = t; hold.remove(); }
-    const q = Math.min(1, (t - start) / LAST);
+    // both sides of the sheet are painted under the old pages, before it moves: a side painted only as it comes into sight stops the turn halfway
+    if (++drawn < 7) {
+      const far = drawn === 3 || drawn === 4;
+      if (!single) pose(on !== far ? 0 : 1);
+      requestAnimationFrame(step); return;
+    }
+    if (!last) hold.remove();
+    // after a slow frame the sheet goes on from where it was seen last, instead of leaping ahead: the first frames, with everything new to draw, are the slowest
+    else gone += Math.min(t - last, drawn < 12 ? 17 : 67);
+    last = t;
+    const q = Math.min(1, gone / LAST);
     if (q === 1) { clear(); return; }
     pose(reach * (on ? q : 1 - q)); frames(q); requestAnimationFrame(step);
   };
