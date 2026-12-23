@@ -1430,6 +1430,8 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) { --in: 34px; } .sb-folds.sb-look-nature { --in: 25px; }
 .sb-fold:hover, .sb-fold:focus-visible { transform: scale(1.13); }
 .sb-fold:focus-visible { outline: none; } .sb-fold:focus-visible .sb-curl { filter: drop-shadow(0 0 3px #f0c667) drop-shadow(0 0 2px #f0c667); }
+.sb-folds.flat { opacity: 0; } .sb-folds.rising > .sb-fold { animation: sb-rise .3s ease-out; }
+@keyframes sb-rise { from { transform: scale(0); } }
 .sb-curl, .sb-under { position: absolute; inset: 0; }
 .sb-curl { background: var(--curl) 100% 0 / 200% 100% no-repeat; } .prev > .sb-curl { background-position: 0 0; }
 .sb-under { background: var(--age) var(--page); clip-path: polygon(25% 97%, 97% 36%, 97% 97%); } .prev > .sb-under { clip-path: polygon(75% 97%, 3% 36%, 3% 97%); }
@@ -1504,19 +1506,18 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .sb-table:has(+ #panel.spellbook:not([hidden])) { opacity: 1; animation: sb-candle 5s ease-in-out .4s infinite; }
 @keyframes sb-candle { 0%, 100% { opacity: 1; } 18% { opacity: .965; } 27% { opacity: .99; } 41% { opacity: .95; } 55% { opacity: 1; } 72% { opacity: .97; } }
 @media (prefers-reduced-motion: reduce) { .sb-table { transition: none; } .sb-table:has(+ #panel.spellbook:not([hidden])) { animation: none; } }
-/* a leaf turning over as another school is opened (panels/spellTurn.ts), with the old page on its front and the new one on its back; it passes under the frame, which changes with it */
-.sb-turn { position: absolute; inset: 27px 29px 29px; pointer-events: none; overflow: hidden; perspective: 3600px; }
-.sb-sheet { position: absolute; top: 0; bottom: 0; left: 0; right: 0; overflow: hidden; } .sb-sheet.left { right: 50%; } .sb-sheet.right { left: 50%; }
-.sb-sheet > .sb-pages { width: 100%; box-shadow: none; } .sb-sheet:is(.left, .right) > .sb-pages { display: block; } .sb-sheet:is(.left, .right) .sb-page { height: 100%; box-sizing: border-box; }
-.sb-leaf { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 50% 50%; animation: sb-turn .85s cubic-bezier(.45,.05,.35,1) both; }
-.sb-leaf.back { animation-direction: reverse; animation-timing-function: cubic-bezier(.65,0,.55,.95); }
-.sb-leaf > .sb-sheet { backface-visibility: hidden; } .sb-leaf > .behind { transform: rotateY(180deg); left: 50%; right: 0; }
-.sb-leaf > .sb-sheet::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(20,10,2,.75), rgba(20,10,2,.25) 45%, rgba(255,244,214,.12) 70%, rgba(20,10,2,.35)); animation: sb-shade .85s both; } .sb-leaf > .behind::after { transform: scaleX(-1); }
-@keyframes sb-turn { from { transform: rotateY(0); } to { transform: rotateY(-180deg); } }
-@keyframes sb-shade { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
-.sb-leaf.single { transform-origin: 0 50%; animation-name: sb-swing; animation-duration: .6s; }
-@keyframes sb-swing { from { transform: rotateY(0); } to { transform: rotateY(-94deg); } }
-.sb-corners.sb-leaving { animation: sb-leave .7s ease-in both; }
+/* a sheet turning over as another school is opened (panels/spellTurn.ts), with the old page on its front and the new one on its back. It is bent out of upright strips and lifts over the frame, which changes with it; the page it comes down on and its shadow lie under the frame. */
+.sb-turn { position: absolute; inset: 27px 29px 29px; pointer-events: none; overflow: hidden; }
+.sb-turn.over { z-index: 2; overflow: visible; perspective: 2600px; perspective-origin: 50% 45%; } .sb-turn.over.framed { inset: 38px 40px 40px; }
+.sb-still { position: absolute; inset: 0; overflow: hidden; } .sb-still.left { right: 50%; } .sb-still.right { left: 50%; }
+.sb-cast { position: absolute; top: 0; bottom: 0; }
+.sb-strip { position: absolute; top: 0; bottom: 0; left: 0; transform-origin: 0 50%; transform-style: preserve-3d; will-change: transform; }
+.sb-face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; } .sb-face.behind { transform: rotateY(180deg); }
+.sb-print { position: absolute; } .sb-print.blank { background: var(--age) var(--page); }
+.sb-shade { position: absolute; inset: 0; }
+.sb-turn .sb-pages { width: 100%; box-shadow: none; } .sb-turn .sb-pages, .sb-turn .sb-page { overflow: hidden; }
+.sb-turn :is(.sb-still.left, .sb-still.right, .sb-print) > .sb-pages { display: block; } .sb-turn :is(.sb-still.left, .sb-still.right, .sb-print) .sb-page { height: 100%; box-sizing: border-box; }
+.sb-corners.sb-leaving { animation: sb-leave .8s ease-in both; }
 @keyframes sb-leave { 0%, 25% { opacity: 1; } to { opacity: 0; } }
 /* a low window: the whole painting only, without the detail under it, so the page still fits */
 #panel.sb-low .sb-frame img + img { display: none; }
@@ -1561,5 +1562,6 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
   .sb-tabs { top: 34px; }
   .sb-tab { width: 42px; min-height: 76px; padding: 6px 1px; } .sb-tab:hover { width: 42px; } .sb-tab.on { width: 45px; }
   .sb-tab-name { font-size: 10.5px; letter-spacing: 0; overflow-wrap: normal; }
-  .sb-turn { inset: 12px; perspective: 1800px; }
+  .sb-turn { inset: 12px; } .sb-turn.over { perspective: 1500px; } .sb-turn.over.framed { inset: 18px; }
+  .sb-turn .sb-page { height: auto !important; }
 }
