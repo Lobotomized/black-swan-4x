@@ -927,6 +927,12 @@ function chooseCast(state: GameState, p: PlayerState, enemies: Unit[], myCities:
         break;
       }
       case 'foeCity': tile = Object.values(state.cities).find(c => c.owner !== p.id && vis.has(c.tile) && atWar(state, p.id, c.owner))?.tile; break;
+      case 'ownCity': {
+        // the city a foe stands closest to, unless this spell guards it already
+        const risk = (c: typeof myCities[number]) => Math.min(...threats.map(e => grid.distance(c.tile, e.tile)));
+        tile = myCities.filter(c => risk(c) <= 3 && !c.wards?.some(w => w.name === sp.name)).sort((a, b) => risk(a) - risk(b) || a.id - b.id)[0]?.tile;
+        break;
+      }
       case 'realm': if (sp.action.kind === 'cityWard' && !threats.some(e => near(e.tile, 3))) continue; if ((sp.action.kind === 'blessAll' || sp.action.kind === 'curseFoes') && !threats.length) continue; if (sp.treeCost && sp.action.kind === 'harvest' && foodSpare(state, p.id) > 1) continue; break;
     }
     const cast: SpellCast = { spell: sp.id, ...(tile !== undefined ? { tile } : {}) };

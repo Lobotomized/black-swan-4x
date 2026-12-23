@@ -10,7 +10,7 @@ import { freeTileNear } from '../base/placement';
 import { withRng } from '../base/random';
 import { defineMechanic } from '../rules';
 import { manaPaid, schoolMana } from './shrines';
-import type { Action, GameState, PlayerState, SpellCast, SpellMods } from '../types';
+import type { Action, GameState, City, PlayerState, SpellCast, SpellMods } from '../types';
 
 // ---------------------------------------------------------------- Global Effects: the spellbook (optional)
 
@@ -69,14 +69,14 @@ export function castProblem(state: GameState, p: PlayerState, c: SpellCast, vis?
   if (sp.target === 'ownUnit' && !(u && u.owner === p.id)) return 'needs one of your units';
   if (sp.action.kind === 'shiftFaces' && sp.action.die === 'attack' && !u?.attack.length) return 'that unit has no Attack die';
   if (sp.target === 'foeCity' && !(city && city.owner !== p.id && atWar(state, p.id, city.owner))) return 'needs a foe\'s city';
+  if (sp.target === 'ownCity' && city?.owner !== p.id) return 'needs one of your cities';
   if (sp.target === 'tile' && sp.action.kind === 'summon' && city && city.owner !== p.id) return 'not in a foe\'s city';
   if (sp.action.kind === 'summon' && sp.action.unit && freeTileNear(state, c.tile, { id: -1, owner: p.id, domain: state.content.units[sp.action.unit].domain }, 2) === undefined) return 'no room there';
   if (sp.action.kind === 'razeTerrain' && (isWater(state, c.tile) || city || state.terrain[c.tile] === sp.action.to)) return `needs open land that is not ${sp.action.to} already`;
   return '';
 }
-/** One of the realm's cities, picked at random: every face of its defence die is raised for some turns (startOfTurnUpkeep takes it back). */
-function wardCity(state: GameState, p: PlayerState, name: string, amount: number, turns: number) {
-  const city = withRng(state, rng => rng.pick(citiesOf(state, p.id)));
+/** A city of the realm's: every face of its defence die is raised for some turns (startOfTurnUpkeep takes it back). */
+function wardCity(state: GameState, p: PlayerState, city: City, name: string, amount: number, turns: number) {
   addWard(city, { amount, until: state.turn + turns, name });
   event(state, 'ward', `${name} guards ${city.name}: +${amount} on every face of its defence die for ${turns} turns.`, [p.id], city.tile);
 }
@@ -113,9 +113,10 @@ export function castSpells(state: GameState, pid: number, casts: SpellCast[]) {
       case 'ownUnit': for (const t of around) { const u = unitAt(state, t); if (u && u.owner === pid) applyToUnit(state, u, f.action, ctx); } break;
       case 'army': for (const u of unitsOf(state, pid)) applyToUnit(state, u, f.action, ctx); break;
       case 'foeCity': { const city = cityAt(state, c.tile!)!; applyToOwner(state, f.action, { ...ctx, enemyCity: city, foe: city.owner }); break; }
+      case 'ownCity': { const city = cityAt(state, c.tile!)!; if (f.action.kind === 'cityWard') wardCity(state, p, city, sp.name, f.action.amount, f.action.turns); break; }
       case 'realm':
         if (f.action.kind === 'harvest') (p.foodMods ??= []).push({ amount: f.action.amount, until: state.turn + Math.max(1, f.action.turns), source: sp.name });
-        else if (f.action.kind === 'cityWard') wardCity(state, p, sp.name, f.action.amount, f.action.turns);
+        else if (f.action.kind === 'cityWard') wardCity(state, p, withRng(state, rng => rng.pick(citiesOf(state, pid))), sp.name, f.action.amount, f.action.turns);
         else if (f.action.kind === 'curseFoes') curseFoes(state, p, sp.name, f.action.amount, f.action.turns);
         else if (f.action.kind === 'blessAll') blessAll(state, p, sp.name, f.action.amount, f.action.turns);
         else applyToOwner(state, f.action, ctx);

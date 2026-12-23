@@ -209,7 +209,7 @@ export const SCHOOL_SPELLS: SchoolSpell[] = [
   { id: 'hdnDeath', name: 'Death', tree: 'death', level: 4, row: 0, research: 90, from: ['hdnReaperK'], target: 'foeUnit', action: { kind: 'slay' }, cost: 60, cooldown: 1, text: 'Cast on any enemy unit you can see: it is destroyed.' },
   // Nature
   { id: 'hdnLifeFromNothing', name: 'Life out of nothing', tree: 'nature', level: 2, row: 4, research: 20, from: ['hdnBoarK'], target: 'tile', land: 'forest', action: { kind: 'summon', turns: 0, unit: 'hdnBoar' }, cost: 10, cooldown: 1, text: 'Cast on any free forest you have explored: a Wild Boar appears there and is yours for good.' },
-  { id: 'hdnWallOfThorns', name: 'Wall of Thorns', tree: 'nature', level: 2, row: 1, research: 60, from: ['hdnLivingWallK'], target: 'realm', action: { kind: 'cityWard', amount: 3, turns: 5 }, cost: 40, cooldown: 1, text: 'Cast on your realm: one of your cities, picked at random, gets +3 on every face of its defence die for 5 turns.' },
+  { id: 'hdnWallOfThorns', name: 'Wall of Thorns', tree: 'nature', level: 2, row: 1, research: 60, from: ['hdnLivingWallK'], target: 'ownCity', action: { kind: 'cityWard', amount: 3, turns: 5 }, cost: 40, cooldown: 1, text: 'Cast on one of your cities: it gets +3 on every face of its defence die for 5 turns.' },
   { id: 'hdnNatureMilitant', name: 'Nature militant', tree: 'nature', level: 4, row: 1, research: 40, from: ['hdnEntK'], target: 'tile', land: 'forest', action: { kind: 'summon', turns: 0, unit: 'hdnEnt', to: 'plains' }, cost: 30, cooldown: 1, text: 'Cast on any free forest you have explored: the forest becomes plains and an Ent rises there, yours for good.' },
 ];
 

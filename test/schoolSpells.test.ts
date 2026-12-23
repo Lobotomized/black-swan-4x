@@ -142,11 +142,15 @@ describe('Holy, Death and Nature: Spellbook', () => {
     expect(unitAt(s, t)).toMatchObject({ type: 'hdnEnt', owner: 0 }); expect(unitAt(s, t)!.expires).toBeUndefined();
     expect(s.players[0].schoolMana!.nature).toBe(70);
   });
-  it('Wall of Thorns: +3 on every face of a random city of yours for 5 turns, then back', () => {
+  it('Wall of Thorns: +3 on every face of the city of yours you pick for 5 turns, then back', () => {
     const s = mage(game()), mine = citiesOf(s, 0), before = mine.map(c => values(c.defense));
     const foes = JSON.stringify(citiesOf(s, 1).map(c => c.defense));
-    expect(cast(s, 'hdnWallOfThorns')).toBe(true);
-    const i = mine.findIndex(c => c.wards), c = mine[i];
+    const problem = (tile?: number) => castProblem(s, s.players[0], { spell: 'hdnWallOfThorns', ...(tile === undefined ? {} : { tile }) });
+    expect(problem()).toBe('needs a target');
+    expect(problem(freeNear(s))).toBe('needs one of your cities');
+    const i = mine.length - 1, c = mine[i];
+    expect(cast(s, 'hdnWallOfThorns', c.tile)).toBe(true);
+    expect(mine.filter(x => x.wards)).toEqual([c]);
     expect(values(c.defense)).toEqual(before[i].map(n => n + 3));
     expect(JSON.stringify(citiesOf(s, 1).map(x => x.defense))).toBe(foes);
     expect(viewFor(s, 0).cities.find(x => x.id === c.id)!.wards).toEqual([{ amount: 3, until: s.turn + 5, name: 'Wall of Thorns' }]);

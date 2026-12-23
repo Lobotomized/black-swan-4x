@@ -193,7 +193,7 @@ export type Action =
   // ---- units and cities
   | { kind: 'split' } // on death leaves a weaker copy behind (once)
   | { kind: 'summon'; turns: number; unit?: string; to?: Terrain } // a temporary unit appears next to it (spells only: `unit`: always this kind, absent: the cheapest its owner can train; `turns` 0: it stays for good; `to`: the land there first becomes this)
-  | { kind: 'cityWard'; amount: number; turns: number } // spells only: +amount on every face of the defence die of one of the caster's cities, picked at random, for some turns
+  | { kind: 'cityWard'; amount: number; turns: number } // spells only: +amount on every face of the defence die of the caster's city it is cast on, for some turns (on the realm: one picked at random)
   | { kind: 'spoilFood' } // spells only: the Food resource on the target tile is destroyed
   | { kind: 'curseFoes'; amount: number; turns: number } // spells only: -amount on every face of the Defense die of every unit the caster is at war with, for some turns
   | { kind: 'slay' } // spells only: the target unit is destroyed, with no roll
@@ -610,12 +610,12 @@ export interface BoostFeat { kind: BoostKind; n: number }
 
 /**
  * Global Effects: a spell in the spellbook. Learned like any discovery, refined like any tech.
- * target: what you click when casting. foeUnit / ownUnit / tile / foeCity need a tile you can see;
+ * target: what you click when casting. foeUnit / ownUnit / tile / foeCity / ownCity need a tile you can see;
  * realm and army need nothing (a mass effect).
  */
 /** A spell's change to every face of the dice, until a turn (`die`: of this one only; negative: a curse). */
 export interface Ward { amount: number; until: number; name: string; die?: DieKind }
-export type SpellTarget = 'foeUnit' | 'ownUnit' | 'tile' | 'foeCity' | 'realm' | 'army';
+export type SpellTarget = 'foeUnit' | 'ownUnit' | 'tile' | 'foeCity' | 'ownCity' | 'realm' | 'army';
 export interface SpellDef {
   id: string; name: string; tier: number; target: SpellTarget;
   /** Skill trees: the tree whose spellbook it is in (none: the Knowledge tree's, or the Magic tree's) */

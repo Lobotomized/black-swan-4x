@@ -336,7 +336,7 @@ function formFor(t: ListTab, id: string): string {
   if (t === 'spells') {
     const sp = c.spells![id];
     return `<h3>${esc(sp.name)} <small>${esc(id)}</small></h3>
-      <div class="ed-grid">${txt('Name', ['spells', id, 'name'])}${num('Tier', ['spells', id, 'tier'])}${pick('Cast on', ['spells', id, 'target'], ['foeUnit', 'ownUnit', 'tile', 'foeCity', 'realm', 'army'])}${num('Cooldown (turns)', ['spells', id, 'cooldown'])}${num('Radius', ['spells', id, 'radius'])}</div>
+      <div class="ed-grid">${txt('Name', ['spells', id, 'name'])}${num('Tier', ['spells', id, 'tier'])}${pick('Cast on', ['spells', id, 'target'], ['foeUnit', 'ownUnit', 'tile', 'foeCity', 'ownCity', 'realm', 'army'])}${num('Cooldown (turns)', ['spells', id, 'cooldown'])}${num('Radius', ['spells', id, 'radius'])}</div>
       <div class="ed-sub"><b>What it does</b><div class="ed-grid">${verbFields(['spells', id, 'action'], ACTION_TEMPLATES.map(a => a.kind), 'verb')}</div></div>
       ${amounts('Cost of each cast', ['spells', id, 'cost'])}
       ${area('Text', ['spells', id, 'text'])}

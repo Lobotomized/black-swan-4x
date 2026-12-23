@@ -1157,7 +1157,7 @@ export { citiesOf };
 function describeSpell(state: GameState, target: SpellTarget, a: Action, base: string): string {
   const aim = base.split(':')[0];
   const n = { resource: (id: string) => state.content.resources[id]?.name ?? id, unit: (id: string) => state.content.units[id]?.name ?? id, knowledge: (id: string) => state.content.knowledge[id]?.name ?? id };
-  const tgt = { foeUnit: "the foe's unit", ownUnit: 'your unit', army: 'every unit of yours', tile: 'there', foeCity: 'you', realm: 'you' }[target];
+  const tgt = { foeUnit: "the foe's unit", ownUnit: 'your unit', army: 'every unit of yours', tile: 'there', foeCity: 'you', ownCity: 'your city', realm: 'you' }[target];
   const body = a.kind === 'summon' ? `${a.unit ? `one ${n.unit(a.unit)}` : 'a unit'} answers your call there for ${a.turns} turns` : a.kind === 'fog' ? `fog covers the land there for ${a.turns} turns` : a.kind === 'reveal' ? 'the land around it is revealed' : a.kind === 'razeTerrain' ? `the land there becomes ${a.to}` : actionText(a, tgt, n);
   return `${aim}: ${body}.`;
 }

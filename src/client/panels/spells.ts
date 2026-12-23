@@ -7,7 +7,7 @@ import { hideToast, toast } from '../toast';
 import { drawTop } from '../topbar';
 import { pageLook, spellEmblem, spellPlate } from './spellArt';
 
-export const AIM_WORD: Record<string, string> = { foeUnit: "a foe's unit", ownUnit: 'one of your units', tile: 'a tile', foeCity: "a foe's city" };
+export const AIM_WORD: Record<string, string> = { foeUnit: "a foe's unit", ownUnit: 'one of your units', tile: 'a tile', foeCity: "a foe's city", ownCity: 'one of your cities' };
 /** What to tap for this spell. */
 const aimWord = (sp?: { target: string; land?: string }) => (sp?.land === 'food' ? 'a Food resource' : sp?.land ? `a free ${sp.land} tile` : AIM_WORD[sp?.target ?? 'tile']);
 type BookSpell = NonNullable<NonNullable<typeof ui.view>['spells']>[number];
@@ -117,8 +117,8 @@ export function aimAt(tile: number) {
   const v = ui.view!, sp = v.spells?.find(x => x.id === ui.aiming);
   if (!sp) { ui.aiming = null; return; }
   const u = v.units.find(x => x.tile === tile && x.carriedBy === undefined), c = v.cities.find(x => x.tile === tile);
-  const okT = sp.land === 'food' ? v.foodDeposits[tile] > 0 : sp.land ? v.terrain[tile] === sp.land && !u && !c : v.visible[tile] && (sp.target === 'foeUnit' ? !!u && !u.mine : sp.target === 'ownUnit' ? !!u && u.mine : sp.target === 'foeCity' ? !!c && !c.mine : true);
-  if (!okT) { toast(`That is not ${aimWord(sp)} ${sp.land ? 'you have explored' : 'you can see'}.`, 2500); return; }
+  const okT = sp.land === 'food' ? v.foodDeposits[tile] > 0 : sp.land ? v.terrain[tile] === sp.land && !u && !c : v.visible[tile] && (sp.target === 'foeUnit' ? !!u && !u.mine : sp.target === 'ownUnit' ? !!u && u.mine : sp.target === 'foeCity' ? !!c && !c.mine : sp.target === 'ownCity' ? !!c && c.mine : true);
+  if (!okT) { toast(`That is not ${aimWord(sp)} ${sp.land ? 'you have explored' : sp.target === 'ownCity' ? '' : 'you can see'}`.trim() + '.', 2500); return; }
   castOrQueue({ spell: sp.id, tile });
   ui.aiming = null; hideToast();
   ui.selection = { kind: 'spells' }; drawTop(); renderPanel();

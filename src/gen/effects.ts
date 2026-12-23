@@ -722,7 +722,7 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'spoilFood': return 'the Food resource there is destroyed';
     case 'curseFoes': return `every enemy unit gets -${a.amount} on every face of its Defense die for ${a.turns} turns`;
     case 'blessAll': return `all your units and cities get +${a.amount} on every face of their dice for ${a.turns} turns`;
-    case 'cityWard': return `one of your cities gets +${a.amount} on every face of its defence die for ${a.turns} turns`;
+    case 'cityWard': return `that city gets +${a.amount} on every face of its defence die for ${a.turns} turns`;
     case 'flood': return `a tile next to ${tgt} sinks into water`;
     case 'drain': return `a water tile next to ${tgt} is drained into plains`;
     case 'fog': return `a fog hides the land around ${tgt} from foes for ${a.turns} turns`;
