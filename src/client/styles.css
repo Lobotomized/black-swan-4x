@@ -1399,6 +1399,20 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 #app #panel.spellbook .sb-spell .ink-btn:hover:not(:disabled) { filter: brightness(1.15); }
 .sb-spell.unlearned > :is(h3, p:not(.sb-why)) { opacity: .85; }
 .sb-spell.unlearned > .sb-spell-mark { filter: grayscale(.85) opacity(.6); }
+/* the folded corners at the foot of the pages: a curl of this page, with the next one showing under it */
+.sb-fold { position: absolute; bottom: 20px; width: 74px; height: 74px; padding: 0; border: 0; background: none; cursor: pointer; clip-path: polygon(100% 0, 100% 100%, 0 100%, 0 90%, 10% 10%, 90% 0); transform-origin: 100% 100%; transition: transform .18s ease-out; }
+.sb-fold.next { right: 20px; }
+.sb-fold.prev { left: 20px; transform: scaleX(-1); transform-origin: 50% 100%; }
+.sb-fold:hover, .sb-fold:focus-visible { transform: scale(1.18); }
+.sb-fold.prev:hover, .sb-fold.prev:focus-visible { transform: translateX(9%) scale(-1.18, 1.18); }
+.sb-under { position: absolute; inset: 0; clip-path: polygon(100% 0, 100% 100%, 0 100%); background: linear-gradient(135deg, rgba(0,0,0,.6) 50%, rgba(0,0,0,.12) 72%, transparent), var(--page); }
+.sb-under.sb-look-death { background: linear-gradient(135deg, rgba(0,0,0,.75) 50%, rgba(0,0,0,.15) 72%, transparent), #4a3a26; }
+.sb-pages:has(~ .sb-folds .prev) .sb-title .how { margin-left: 52px; margin-right: 52px; }
+.sb-fold svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(1px 2px 3px rgba(30,14,4,.55)); }
+.sb-flap { fill: var(--page); stroke: rgba(70,42,12,.55); stroke-width: .8; }
+.sb-fold:focus-visible { outline: none; }
+.sb-fold:focus-visible .sb-flap { stroke: #f0c667; stroke-width: 3; }
+@media (prefers-reduced-motion: reduce) { .sb-fold { transition: none; } }
 /* a silk ribbon, in the colour of the open school, hanging from the spine */
 .sb-ribbon { position: absolute; left: calc(50% - 9px); top: calc(100% - 26px); width: 18px; height: 78px; z-index: 2; pointer-events: none; background: linear-gradient(90deg, rgba(0,0,0,.3), rgba(255,255,255,.22) 35%, transparent 60%, rgba(0,0,0,.3)), var(--ribbon, var(--school)); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 86%, 0 100%); }
 /* the index: tabs of coloured leather, the open one drawn out and joined to its page */
@@ -1464,7 +1478,9 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
   .sb-title > :is(h2, .sb-note) { grid-column: 2; }
   #app #panel.spellbook .sb-title h2 { font-size: 30px; letter-spacing: 1px; align-self: end; }
   .sb-note { min-width: 0; font-size: 15px; text-wrap: balance; align-self: start; background-size: 100% 12px; }
-  .sb-list { padding-top: 14px; padding-bottom: 20px; }
+  .sb-list { padding-top: 14px; padding-bottom: 76px; }
+  .sb-pages:has(~ .sb-folds .prev) .sb-title .how { margin-left: 0; margin-right: 0; }
+  .sb-fold { bottom: 12px; width: 64px; height: 64px; } .sb-fold.next { right: 12px; } .sb-fold.prev { left: 12px; }
   .sb-spell { padding-left: 66px; }
   .sb-spell .sb-cost { font-size: 12.5px; letter-spacing: -.1px; }
   .sb-spell-mark { width: 56px; height: 56px; }

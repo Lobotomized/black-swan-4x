@@ -49,6 +49,12 @@ function chapters(): Chapter[] {
       spells: of.map(entry).join('') || `<p class="sb-why">You know no spells ${books.length > 1 ? 'of this book ' : ''}yet. They are discoveries: ${v.research ? 'set one as your research goal on the knowledge tree' : 'ponder to find them'}.</p>` }));
   return [...schools, ...others];
 }
+/** The folded corners at the foot of the book: the right one shows there is a page after this one, the left one a page before it. A press turns to it. */
+function folds(all: Chapter[], at: Chapter): string {
+  const i = all.indexOf(at);
+  const fold = (to: Chapter | undefined, way: 'next' | 'prev') => to ? `<button class="sb-fold ${way}" data-chapter="${esc(to.id)}" title="${esc(to.name)}" aria-label="${way === 'next' ? 'Next' : 'Previous'} page: ${esc(to.name)}"><span class="sb-under${pageLook(to.id)}"></span><svg viewBox="0 0 72 72" aria-hidden="true"><defs><linearGradient id="sb-curl-${way}" x1=".1" y1=".1" x2=".62" y2=".62"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".45" stop-color="#fff" stop-opacity=".12"/><stop offset=".8" stop-color="#000" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".42"/></linearGradient></defs><path class="sb-flap" d="M72 0Q46 17 13 13Q17 46 0 72Z"/><path d="M72 0Q46 17 13 13Q17 46 0 72Z" fill="url(#sb-curl-${way})"/></svg></button>` : '';
+  return `<div class="sb-folds${pageLook(at.id)}">${fold(all[i - 1], 'prev')}${fold(all[i + 1], 'next')}</div>`;
+}
 /** The spellbook, as an open book: a tab on its left edge for each school, its title page on the left and its spells on the right. */
 export function spellPanel(): string {
   const v = ui.view!, schools = v.spellSchools, book = v.spells ?? [], all = chapters();
@@ -61,7 +67,7 @@ export function spellPanel(): string {
   turning = null;
   return `${tabs}<div class="sb-pages${pageLook(at.id)}"${pageLook(at.id) ? '' : ` style="--school:${esc(at.color)}"`}>
     <section class="sb-page sb-title">${spellPlate(at.id)}<h2>${esc(at.name)}</h2><p class="sb-note">${esc(at.note)}</p>${aiming}${queued}<p class="sb-how">${how}</p>${howSpellsWork()}</section>
-    <section class="sb-page sb-list" id="sb-spells"${tabs ? ' role="tabpanel"' : ''} aria-label="${esc(at.name)} spells">${at.spells}</section>${leaf}<span class="sb-ribbon" aria-hidden="true"></span></div><span class="sb-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`;
+    <section class="sb-page sb-list" id="sb-spells"${tabs ? ' role="tabpanel"' : ''} aria-label="${esc(at.name)} spells">${at.spells}</section>${leaf}<span class="sb-ribbon" aria-hidden="true"></span></div>${folds(all, at)}<span class="sb-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`;
 }
 /** The book as it is laid out before it is scaled up to the window, in pixels. */
 const BOOK = { w: 900, h: 640, maxW: 1060, maxH: 760, tab: 62 };
@@ -98,10 +104,11 @@ export function wireSpells() {
   }; });
   panel.querySelectorAll<HTMLButtonElement>('[data-uncast]').forEach(b => { b.onclick = () => { ui.pendingCasts.splice(Number(b.dataset.uncast), 1); drawTop(); renderPanel(); }; });
   panel.querySelectorAll<HTMLButtonElement>('[data-chapter]').forEach(b => { b.onclick = () => {
-    const ids = [...panel.querySelectorAll<HTMLElement>('[data-chapter]')].map(x => x.dataset.chapter!), from = ids.findIndex(id => panel.querySelector('.sb-tab.on')?.getAttribute('data-chapter') === id), to = ids.indexOf(b.dataset.chapter!);
+    const fold = b.classList.contains('next') ? '.sb-fold.next' : b.classList.contains('prev') ? '.sb-fold.prev' : '.sb-tab.on';
+    const ids = [...panel.querySelectorAll<HTMLElement>('.sb-tab')].map(x => x.dataset.chapter!), from = ids.findIndex(id => panel.querySelector('.sb-tab.on')?.getAttribute('data-chapter') === id), to = ids.indexOf(b.dataset.chapter!);
     if (from === to) return;
     openAt = ids[to]; turning = to > from ? 'on' : 'back'; renderPanel();
-    panel.querySelector<HTMLButtonElement>('.sb-tab.on')?.focus();
+    (panel.querySelector<HTMLButtonElement>(fold) ?? panel.querySelector<HTMLButtonElement>('.sb-tab.on'))?.focus();
   }; });
   const c = document.getElementById('sp-cancel'); if (c) c.onclick = () => { ui.aiming = null; hideToast(); renderPanel(); };
 }
