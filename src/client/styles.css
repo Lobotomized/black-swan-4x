@@ -1428,6 +1428,11 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .sb-look-death .sb-leaf { background: linear-gradient(90deg, rgba(0,0,0,.6), transparent 22%), var(--age) #1f1914; }
 .sb-tab.on.sb-look-death { color: #e6d9ba; background: linear-gradient(90deg, #2b231a, #17130f); }
 #app #panel.spellbook:has(.sb-pages.sb-look-death) > .close { color: #e6d9ba; }
+/* Nature, after Morning in a Pine Forest: gold mist above, moss below, bark for the words and amber for the ribbon */
+.sb-look-nature { --page: #ece6c8; --school: #4b612c; --title: #435a26; --ribbon: #b17a26; --quiet: #5a4c30; }
+.sb-look-nature .sb-frame, .sb-look-nature .sb-frame img { width: 100%; }
+.sb-pages.sb-look-nature .sb-list { background-image: linear-gradient(90deg, rgba(74,40,12,.5), rgba(74,44,16,.12) 7%, transparent 18%), radial-gradient(ellipse at 60% -5%, rgba(238,196,92,.42), transparent 60%), radial-gradient(ellipse at 60% 108%, rgba(78,98,42,.5), transparent 50%), var(--age); }
+.sb-pages.sb-look-nature .sb-title { background-image: linear-gradient(270deg, rgba(74,40,12,.5), rgba(74,44,16,.12) 7%, transparent 18%), radial-gradient(ellipse at 40% -5%, rgba(238,196,92,.42), transparent 60%), radial-gradient(ellipse at 40% 108%, rgba(78,98,42,.5), transparent 50%), var(--age); }
 /* a leaf turning over as another tab is opened */
 .sb-leaf { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; pointer-events: none; transform-origin: left center; background: linear-gradient(90deg, rgba(74,44,16,.4), transparent 22%), var(--age) #f0e1ba; border: 1px solid rgba(90,60,25,.35); visibility: hidden; animation: sb-turn .5s ease-in-out; }
 .sb-leaf.back { animation-direction: reverse; }
@@ -1442,11 +1447,11 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
   .sb-corners i { width: 36px; height: 36px; }
   .sb-pages { display: block; overflow-y: auto; background: linear-gradient(90deg, rgba(74,44,16,.35), transparent 8%), var(--age) var(--page); }
   .sb-page { overflow: visible; padding: 14px 16px 4px 18px; border-radius: 0; }
-  .sb-title, .sb-list, .sb-pages.sb-look-holy :is(.sb-title, .sb-list), .sb-pages.sb-look-death :is(.sb-title, .sb-list) { background: none; }
+  .sb-title, .sb-list, .sb-pages:is(.sb-look-holy, .sb-look-death, .sb-look-nature) :is(.sb-title, .sb-list) { background: none; }
   #app #panel.spellbook:has(.sb-pages.sb-look-death) > .close { color: #2a1d12; }
   .sb-painting { margin-bottom: 0; }
-  .sb-look-holy .sb-title > .sb-painting { grid-column: 1 / -1; grid-row: auto; padding-right: 50px; }
-  .sb-look-holy .sb-title > :is(h2, .sb-note) { grid-column: 1 / -1; }
+  :is(.sb-look-holy, .sb-look-nature) .sb-title > .sb-painting { grid-column: 1 / -1; grid-row: auto; padding-right: 50px; }
+  :is(.sb-look-holy, .sb-look-nature) .sb-title > :is(h2, .sb-note) { grid-column: 1 / -1; }
   .sb-frame img + img { display: none; }
   .sb-look-death .sb-title > .sb-painting { grid-column: 1; grid-row: 1 / 3; }
   .sb-look-death .sb-frame img { width: 100%; height: auto; min-height: 0; }
