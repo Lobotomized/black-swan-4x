@@ -74,9 +74,19 @@ function draw(now: number) {
     g.globalAlpha = 1;
   });
 }
+/** The motes as they are now, on a sheet of their own. */
+export function keepMotes(): HTMLCanvasElement | null {
+  if (!canvas.isConnected || !canvas.width) return null;
+  const c = document.createElement('canvas');
+  c.className = 'sb-motes'; c.width = canvas.width; c.height = canvas.height; c.getContext('2d')!.drawImage(canvas, 0, 0);
+  return c;
+}
+/** Keep the motes out of sight while a page turns; called with false, they drift in again. */
+export const hideMotes = (away: boolean) => { canvas.classList.toggle('away', away); };
 /** Lay the drifting motes of this school over the open pages (called each time the book is drawn; a school without a painting has none). */
 export function livePages(school: string) {
   const pages = panel.querySelector('.sb-pages');
+  canvas.classList.remove('away');
   if (!pages || !COUNT[school] || still()) { canvas.remove(); return; }
   if (kind !== school) { kind = school; motes = []; canvas.getContext('2d')!.clearRect(0, 0, canvas.width, canvas.height); }
   pages.after(canvas);

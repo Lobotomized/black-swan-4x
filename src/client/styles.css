@@ -1515,18 +1515,21 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 @media (prefers-reduced-motion: reduce) { .sb-table { transition: none; } .sb-table:has(+ #panel.spellbook:not([hidden])) { animation: none; } }
 /* a sheet turning over as another school is opened (panels/spellTurn.ts), with the old page on its front and the new one on its back. It is bent out of upright strips and lifts over the frame, which changes with it; the page it comes down on and its shadow lie under the frame. */
 .sb-turn { position: absolute; inset: 27px 29px 29px; pointer-events: none; overflow: hidden; }
-.sb-turn.over { z-index: 2; overflow: visible; perspective: 2600px; perspective-origin: 50% 45%; } .sb-turn.over.framed { inset: 38px 40px 40px; }
+.sb-turn.over { z-index: 2; overflow: visible; perspective: 2600px; perspective-origin: 50% 45%; } .sb-turn.over.framed { inset: 33px 35px 35px; }
 .sb-still { position: absolute; inset: 0; overflow: hidden; } .sb-still.left { right: 50%; } .sb-still.right { left: 50%; }
 .sb-cast { position: absolute; top: 0; bottom: 0; }
 .sb-strip { position: absolute; top: 0; bottom: 0; left: 0; transform-origin: 0 50%; transform-style: preserve-3d; will-change: transform; }
 .sb-face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; } .sb-face.behind { transform: rotateY(180deg); }
 .sb-print { position: absolute; } .sb-print.blank { background: var(--age) var(--page); }
 .sb-shade { position: absolute; inset: 0; }
-.sb-turn .sb-pages { width: 100%; box-shadow: none; } .sb-turn .sb-pages, .sb-turn .sb-page { overflow: hidden; }
+/* (the copies have no scrollbars, but keep the room for them, so that nothing on a page moves as it starts to turn) */
+.sb-list { scrollbar-gutter: stable; }
+.sb-turn .sb-pages { width: 100%; box-shadow: none; } .sb-turn:not(.hold) :is(.sb-pages, .sb-page) { overflow: hidden; }
 .sb-turn :is(.sb-still.left, .sb-still.right, .sb-print) > .sb-pages { display: block; } .sb-turn :is(.sb-still.left, .sb-still.right, .sb-print) .sb-page { height: 100%; box-sizing: border-box; }
 /* the first time, the book stays out of sight until its pictures can be drawn; its other pages are then drawn once, too faint to see */
 #panel.spellbook { transition: opacity .2s; } .sb-wait #panel.spellbook { opacity: 0; transition: none; } .sb-wait .sb-table:has(+ #panel.spellbook) { opacity: 0; animation: none; transition: none; }
 .sb-warm { position: absolute; inset: 27px 29px 29px; opacity: .004; pointer-events: none; overflow: hidden; } .sb-warm > .sb-pages { position: absolute; inset: 0; } .sb-warm > .sb-folds { inset: 0; }
+.sb-motes { transition: opacity .7s; } .sb-motes.away { opacity: 0; transition: none; } .sb-motes.was { z-index: 2; transition: none; }
 .sb-turn.hold { z-index: 1; } .sb-corners.sb-top { z-index: 3; }
 /* a low window: the whole painting only, without the detail under it, so the page still fits */
 #panel.sb-low .sb-frame img + img { display: none; }
@@ -1544,8 +1547,8 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
   .sb-folds { --in: 9px; --roll: 126px; } .sb-folds:is(.sb-look-holy, .sb-look-death) { --in: 14px; } .sb-folds.sb-look-nature { --in: 9px; }
   :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-frame { border-width: 11px; } :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-spell-art { border-width: 8px; }
   .sb-motes { inset: 12px; width: calc(100% - 24px); height: calc(100% - 24px); }
-  .sb-pages { display: block; overflow-y: auto; border: solid transparent; border-width: 40px 0 30px; background-origin: border-box; background-color: var(--page); background-image: var(--orn, linear-gradient(transparent, transparent)), linear-gradient(90deg, rgba(74,44,16,.35), transparent 8%), var(--age); background-position: var(--orn-at, 0 0); background-size: var(--orn-size, auto); background-repeat: var(--orn-tile, repeat); }
-  .sb-page { overflow: visible; border: 0; padding: 4px 28px; border-radius: 0; }
+  .sb-pages { display: block; overflow-y: auto; scrollbar-gutter: stable; border: solid transparent; border-width: 40px 0 30px; background-origin: border-box; background-color: var(--page); background-image: var(--orn, linear-gradient(transparent, transparent)), linear-gradient(90deg, rgba(74,44,16,.35), transparent 8%), var(--age); background-position: var(--orn-at, 0 0); background-size: var(--orn-size, auto); background-repeat: var(--orn-tile, repeat); }
+  .sb-page { overflow: visible; border: 0; padding: 4px 28px; border-radius: 0; } .sb-list { scrollbar-gutter: auto; }
   .sb-title, .sb-list, .sb-pages:is(.sb-look-holy, .sb-look-death, .sb-look-nature) :is(.sb-title, .sb-list) { background: none; }
   .sb-painting { margin-bottom: 0; }
   :is(.sb-look-holy, .sb-look-nature) .sb-title > .sb-painting { grid-column: 1 / -1; grid-row: auto; }
@@ -1573,6 +1576,6 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
   .sb-tab-name { font-size: 10.5px; letter-spacing: 0; overflow-wrap: normal; }
   .sb-under > .sb-pages { width: calc(100vw - 76px); height: calc(100vh - 40px); bottom: calc(12px - var(--in)); border: 0; } .next > .sb-under > .sb-pages { right: calc(12px - var(--in)); } .prev > .sb-under > .sb-pages { left: calc(12px - var(--in)); }
   .sb-peek { width: calc(100vw - 132px); bottom: 6px; } .next .sb-peek { right: 6px; } .prev .sb-peek { left: 6px; } .prev .sb-peek.sb-look-death { bottom: -40px; } .sb-peek.sb-look-death .sb-frame { width: 132px; }
-  .sb-turn { inset: 12px; } .sb-turn > .sb-folds { inset: -12px; } .sb-turn.over { perspective: 1500px; } .sb-turn.over.framed { inset: 18px; }
+  .sb-turn { inset: 12px; } .sb-turn > .sb-folds { inset: -12px; } .sb-turn.over { perspective: 1500px; } .sb-turn.over.framed { inset: 14px; }
   .sb-turn .sb-page { height: auto !important; }
 }
