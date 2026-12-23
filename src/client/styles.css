@@ -1353,7 +1353,7 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 /* The spellbook: an open book over the map. The panel is its leather cover; a tab for each school sticks out of the left edge. */
 #app #panel.spellbook {
   --ink: #2a1d12; --sepia: #6b4a2b; --age: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1100' height='1100'%3E%3Cfilter id='g' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.009' numOctaves='5' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 .62 0 0 0 0 .4 0 0 0 0 .14 0 0 0 .95 -.4'/%3E%3C/filter%3E%3Crect width='1100' height='1100' filter='url(%23g)'/%3E%3C/svg%3E"); --page: #f5e8c6;
-  left: 0; right: 0; margin: 0 auto; width: min(900px, calc(100% - 120px)); height: min(640px, calc(100% - var(--top, 76px) - 24px)); max-height: none; overflow: visible; z-index: 3;
+  left: 0; right: 0; margin: 0 auto; zoom: var(--sb-zoom, 1); top: var(--sb-top, 76px); width: var(--sb-w, 900px); height: var(--sb-h, 640px); max-height: none; overflow: visible; z-index: 3;
   padding: 18px 20px 20px; border: 1.5px solid #1f0d06; border-radius: 11px; color: #2a1d12;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .08 0 0 0 0 .03 0 0 0 0 .01 0 0 0 1.6 -.62'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E"), linear-gradient(90deg, #4a1712, #7a2a1f 5%, #6a2219 46%, #30100b 49%, #521a13 50%, #30100b 51%, #6a2219 54%, #7a2a1f 95%, #4a1712);
   box-shadow: inset 0 1px 0 rgba(255,214,170,.35), inset 0 0 0 5px rgba(0,0,0,.14), inset 0 0 0 6.5px #c9983d, inset 0 0 0 8px rgba(0,0,0,.2), inset 0 0 0 9px rgba(214,170,90,.55), 0 3px 0 #2a0f0a, 0 16px 38px rgba(20,10,4,.6);
@@ -1384,7 +1384,7 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .sb-spell { position: relative; min-height: 78px; padding: 0 0 26px 88px; margin: 0 0 12px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 14'%3E%3Cg fill='none' stroke='%239a7328' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M4 7H92M148 7H236M92 7Q102 -1 108 6Q109 11 104 10M148 7Q138 -1 132 6Q131 11 136 10'/%3E%3C/g%3E%3Cpath d='M120 1L125 7L120 13L115 7Z' fill='%23b98a2e' stroke='%236d4a12'/%3E%3Ccircle cx='4' cy='7' r='1.8' fill='%239a7328'/%3E%3Ccircle cx='236' cy='7' r='1.8' fill='%239a7328'/%3E%3C/svg%3E") bottom / 240px 14px no-repeat; }
 .sb-spell:last-child { background: none; margin-bottom: 0; padding-bottom: 4px; }
 .sb-painting img { user-select: none; }
-.sb-look-death .sb-frame img { height: min(330px, calc(100vh - var(--top, 76px) - 330px)); min-height: 190px; width: auto; }
+.sb-look-death .sb-frame img { height: clamp(190px, calc(var(--sb-h, 640px) - 306px), 420px); width: auto; }
 .sb-spell-mark { position: absolute; left: 0; top: 0; width: 74px; height: 74px; filter: drop-shadow(0 2px 3px rgba(60,30,8,.5)); }
 /* a spell's painting, framed like the big one */
 .sb-spell-art { position: absolute; left: 0; top: 2px; width: 96px; padding: 5px; box-sizing: border-box; border-radius: 2px; background: linear-gradient(135deg, #fbe9ae, #cf9d3c 22%, #8a6418 40%, #f0cf78 55%, #a87a26 75%, #f6dd96); box-shadow: inset 0 0 0 1px #6d4a12, 0 3px 8px rgba(30,14,4,.5); }
@@ -1416,7 +1416,9 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .sb-painting figcaption { margin-top: 5px; font-size: 12px; font-style: italic; color: var(--quiet); }
 /* Holy, after The Creation of Adam: cracked plaster and pale sky, the red of God's cloak, the green of the scarf */
 .sb-look-holy { --page: #ece4d2; --school: #84403a; --title: #7a352f; --ribbon: #4d8a68; --quiet: #57483a; }
-.sb-look-holy .sb-frame { width: 100%; }
+/* (its two pictures leave room under them for the title and the note, unless a low window shows only the first) */
+.sb-look-holy .sb-frame { width: min(100%, calc((var(--sb-h, 640px) - 316px) * 1.09 + 16px)); }
+#panel.sb-low .sb-look-holy .sb-frame { width: 100%; }
 .sb-look-holy .sb-frame img { width: 100%; }
 .sb-pages.sb-look-holy .sb-list { background-image: linear-gradient(90deg, rgba(74,40,12,.5), rgba(74,44,16,.12) 7%, transparent 18%), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='600'%3E%3Cg fill='none' stroke='%23705a40' stroke-width='.9' opacity='.26'%3E%3Cpath d='M318 0L310 34L322 61L301 97L306 128L282 171L288 203L270 236M301 97L334 118L339 141M282 171L256 186M420 402L388 418L371 447L342 455L330 489L301 512L296 560L279 600M371 447L380 482L372 506M330 489L306 482'/%3E%3C/g%3E%3C/svg%3E"), radial-gradient(ellipse at 85% 0, rgba(108,138,186,.34), transparent 55%), radial-gradient(ellipse at 70% 105%, rgba(104,140,96,.26), transparent 45%), var(--age); }
 .sb-pages.sb-look-holy .sb-title { background-image: linear-gradient(270deg, rgba(74,40,12,.5), rgba(74,44,16,.12) 7%, transparent 18%), radial-gradient(ellipse at 10% 0, rgba(108,138,186,.34), transparent 55%), radial-gradient(ellipse at 20% 105%, rgba(104,140,96,.26), transparent 45%), var(--age); }
@@ -1439,10 +1441,10 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 @keyframes sb-turn { from { transform: rotateY(0); visibility: visible; } to { transform: rotateY(-180deg); visibility: visible; } }
 @media (prefers-reduced-motion: reduce) { .sb-leaf { animation: none; } }
 /* a low window: the whole painting only, without the detail under it, so the page still fits */
-@media (max-height: 780px) { .sb-frame img + img { display: none; } }
+#panel.sb-low .sb-frame img + img { display: none; }
 @media (max-width: 760px) {
   /* one page at a time: the plate heads the page, the spells follow, and the tabs keep to the left edge */
-  #app #panel.spellbook { left: 47px; right: 6px; top: var(--top, 60px); bottom: calc(var(--rules-h, 0px) + 6px); width: auto; height: auto; margin: 0; padding: 12px; }
+  #app #panel.spellbook { zoom: 1; z-index: 8; left: 47px; right: 5px; top: 8px; bottom: 8px; width: auto; height: auto; margin: 0; padding: 12px; }
   #app #panel.spellbook > .close { top: 16px; right: 16px; width: 44px; height: 44px; font-size: 20px; color: #2a1d12; background: rgba(250,238,205,.92); border-radius: 50%; }
   .sb-corners i { width: 36px; height: 36px; }
   .sb-pages { display: block; overflow-y: auto; background: linear-gradient(90deg, rgba(74,44,16,.35), transparent 8%), var(--age) var(--page); }

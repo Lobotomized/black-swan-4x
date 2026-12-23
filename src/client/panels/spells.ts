@@ -63,6 +63,20 @@ export function spellPanel(): string {
     <section class="sb-page sb-title">${spellPlate(at.id)}<h2>${esc(at.name)}</h2><p class="sb-note">${esc(at.note)}</p>${aiming}${queued}<p class="sb-how">${how}</p>${howSpellsWork()}</section>
     <section class="sb-page sb-list" id="sb-spells"${tabs ? ' role="tabpanel"' : ''} aria-label="${esc(at.name)} spells">${at.spells}</section>${leaf}<span class="sb-ribbon" aria-hidden="true"></span></div><span class="sb-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`;
 }
+/** The book as it is laid out before it is scaled up to the window, in pixels. */
+const BOOK = { w: 900, h: 640, maxW: 1060, maxH: 760, tab: 62 };
+/** Size the open book to fill the window: everything in it grows together. In a low window it also covers the top bar. (Phones: the stylesheet does it.) */
+export function sizeBook() {
+  const open = panel.classList.contains('spellbook'), W = innerWidth, H = innerHeight, set = (k: string, v: string) => panel.style.setProperty(k, v);
+  if (!open || W <= 760) { panel.classList.remove('sb-low'); return; }
+  const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 76, top = H < 820 ? 12 : bar;
+  const roomW = W - 10, roomH = H - top - 16;
+  const zoom = Math.max(1, Math.min(1.8, roomH / BOOK.h, roomW / (BOOK.w + 2 * BOOK.tab)));
+  const w = Math.min(BOOK.maxW, roomW / zoom - 2 * BOOK.tab), h = Math.min(BOOK.maxH, roomH / zoom);
+  set('--sb-zoom', zoom.toFixed(3)); set('--sb-top', `${(top / zoom).toFixed(1)}px`); set('--sb-w', `${Math.floor(w)}px`); set('--sb-h', `${Math.floor(h)}px`);
+  panel.classList.toggle('sb-low', h < 610);
+}
+addEventListener('resize', sizeBook);
 /** The small print under the title page. */
 function howSpellsWork(): string {
   const v = ui.view!, schools = v.spellSchools;

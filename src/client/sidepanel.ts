@@ -21,7 +21,7 @@ import { greatsPanel } from './panels/greatPeople';
 import { policyPanel } from './panels/policies';
 import { popSection } from './panels/population';
 import { faithPanel } from './panels/religion';
-import { spellPanel, wireSpells } from './panels/spells';
+import { sizeBook, spellPanel, wireSpells } from './panels/spells';
 import { victoryPanel } from './panels/victory';
 import { askCityName, namingCities } from './cityName';
 import { routeTo, specialStep, turnWord, turnsFor } from './pathing';
@@ -97,6 +97,7 @@ export function renderPanel() {
     if (sc?.pop) renderer.sites = new Set(sc.pop.plans[cityFocus.get(sc.id) ?? sc.pop.focus].worked);
   }
   panel.classList.toggle('spellbook', !!ui.view && ui.selection?.kind === 'spells');
+  sizeBook();
   if (!ui.view || !ui.selection) {
     const idle = ui.view && !ui.submitted && !ui.openScreen && !ui.placing && !ui.buyingTile && !ui.aiming && !ui.marching && ui.view.winner === null;
     const hint = idle && lanesHere().includes(ui.uiLane) && currentTopic() ? incomeNotice() : '';
