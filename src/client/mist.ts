@@ -7,6 +7,8 @@
  * Strong accents (realm colours, reds, golds, greens) are left as they are, so meaning carried by colour is kept.
  */
 const COLOUR_PROP = /color|background|border|outline|shadow|fill|stroke|^--/;
+/** The spellbook keeps its leather and parchment. */
+const OWN_COLOURS = /\.spellbook|\.sb-/;
 const COLOUR = /#[0-9a-f]{6}\b|#[0-9a-f]{3}\b|rgba?\([^)]*\)/gi;
 
 function rgbOf(c: string): [number, number, number, number] | null {
@@ -88,7 +90,7 @@ function copyRules(rules: CSSRuleList, out: string[]) {
       for (const d of declarations(rule.style.cssText)) {
         const at = d.indexOf(':');
         if (at < 0 || !COLOUR_PROP.test(d.slice(0, at).trim())) continue;
-        decl.push(d.replace(COLOUR, mistColour));
+        decl.push(OWN_COLOURS.test(rule.selectorText) ? d : d.replace(COLOUR, mistColour));
       }
       // a rule is copied whenever it sets a colour, changed or not, so that later rules still win over earlier ones
       if (decl.length) out.push(`${scoped(rule.selectorText)} { ${decl.join('; ')} }`);

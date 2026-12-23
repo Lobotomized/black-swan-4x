@@ -5,6 +5,7 @@ import { renderPanel } from '../sidepanel';
 import { panel, ui } from '../state';
 import { hideToast, toast } from '../toast';
 import { drawTop } from '../topbar';
+import { spellEmblem, spellPlate } from './spellArt';
 
 export const AIM_WORD: Record<string, string> = { foeUnit: "a foe's unit", ownUnit: 'one of your units', tile: 'a tile', foeCity: "a foe's city" };
 /** What to tap for this spell. */
@@ -17,12 +18,17 @@ let openAt: string | null = null, turning: 'on' | 'back' | null = null;
 /** Open the book at this school (the mana chips in the top bar). */
 export function openSchool(id: string) { openAt = id; }
 
+/** What a spell costs, its number set in a gem when it is a single power ("30 Holy mana"). */
+function costLine(costText: string): string {
+  const one = costText.match(/^(\d+) ([^()]+)$/);
+  return one && !costText.includes(' and ') ? `<span class="sb-gem">${one[1]}</span> ${esc(one[2])}` : `Costs ${esc(costText)}`;
+}
 /** One spell as an entry on the page. */
 function entry(sp: BookSpell): string {
   const queued = ui.pendingCasts.some(c => c.spell === sp.id);
   const ref = sp.refined, refs = [ref.power && `power +${ref.power}`, ref.cheaper && `cost −${ref.cheaper * 25}%`, ref.radius && `reach +${ref.radius}`, ref.quicker && `cooldown −${ref.quicker}`].filter(Boolean).join(', ');
-  return `<article class="sb-spell"><h3>${esc(sp.name)}</h3><p>${esc(sp.text)}</p>
-    <p class="sb-cost">Costs ${esc(sp.costText)}${sp.cooldown > 1 ? ` · cooldown ${sp.cooldown} turns` : ' · once a turn'}${sp.radius ? ` · reach ${sp.radius}` : ''} · tier ${sp.tier}${refs ? ` · refined: ${refs}` : ''}</p>
+  return `<article class="sb-spell">${spellEmblem(sp.id)}<h3>${esc(sp.name)}</h3><p>${esc(sp.text)}</p>
+    <p class="sb-cost">${costLine(sp.costText)}${sp.cooldown > 1 ? ` · cooldown ${sp.cooldown} turns` : ' · once a turn'}${sp.radius ? ` · reach ${sp.radius}` : ''} · tier ${sp.tier}${refs ? ` · refined: ${refs}` : ''}</p>
     ${sp.problem ? `<p class="sb-why">${esc(sp.problem)}</p>` : queued ? '<p class="sb-why">Cast this turn.</p>' : `<button class="ink-btn small primary" data-cast="${esc(sp.id)}" ${ui.submitted ? 'disabled' : ''}>${sp.target === 'realm' || sp.target === 'army' ? 'Cast' : 'Cast… (pick a target)'}</button>`}</article>`;
 }
 /** The book's chapters, in the order of its tabs. */
@@ -33,8 +39,8 @@ function chapters(): Chapter[] {
     // every spell of the school is written in the book, learned or not
     spells: s.spells.map(x => {
       const mine = book.find(b => b.id === x.id);
-      return mine ? entry(mine) : `<article class="sb-spell unlearned"><h3>${esc(x.name)}</h3><p>${esc(x.text)}</p>
-        <p class="sb-cost">Costs ${esc(x.costText)}${x.cooldown > 1 ? ` · cooldown ${x.cooldown} turns` : ' · once a turn'}</p><p class="sb-why">Not learned yet: learn it on the ${esc(s.name)} tree.</p></article>`;
+      return mine ? entry(mine) : `<article class="sb-spell unlearned">${spellEmblem(x.id)}<h3>${esc(x.name)}</h3><p>${esc(x.text)}</p>
+        <p class="sb-cost">${costLine(x.costText)}${x.cooldown > 1 ? ` · cooldown ${x.cooldown} turns` : ' · once a turn'}</p><p class="sb-why">Not learned yet: learn it on the ${esc(s.name)} tree.</p></article>`;
     }).join(''),
   }));
   const rest = book.filter(sp => !sp.school);
@@ -54,8 +60,8 @@ export function spellPanel(): string {
   const leaf = turning ? `<div class="sb-leaf ${turning}" aria-hidden="true"></div>` : '';
   turning = null;
   return `${tabs}<div class="sb-pages" style="--school:${esc(at.color)}">
-    <section class="sb-page sb-title"><div class="sb-emblem" aria-hidden="true">${esc(at.mark)}</div><h2>${esc(at.name)}</h2><p class="sb-note">${esc(at.note)}</p>${aiming}${queued}<p class="sb-how">${how}</p>${howSpellsWork()}</section>
-    <section class="sb-page sb-list" id="sb-spells"${tabs ? ' role="tabpanel"' : ''} aria-label="${esc(at.name)} spells">${at.spells}</section>${leaf}</div>`;
+    <section class="sb-page sb-title">${spellPlate(at.id)}<h2>${esc(at.name)}</h2><p class="sb-note">${esc(at.note)}</p>${aiming}${queued}<p class="sb-how">${how}</p>${howSpellsWork()}</section>
+    <section class="sb-page sb-list" id="sb-spells"${tabs ? ' role="tabpanel"' : ''} aria-label="${esc(at.name)} spells">${at.spells}</section>${leaf}<span class="sb-ribbon" aria-hidden="true"></span></div><span class="sb-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`;
 }
 /** The small print under the title page. */
 function howSpellsWork(): string {
