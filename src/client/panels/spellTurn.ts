@@ -16,6 +16,8 @@ export function keepPages(): OldPages | null {
   const pages = panel.querySelector<HTMLElement>('.sb-pages'), cover = panel.querySelector<HTMLElement>('.sb-corners');
   if (!pages || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
   const at = scrolls(pages);
+  const ribbon = cover?.querySelector<HTMLElement>('.sb-ribbon');
+  if (ribbon) ribbon.style.background = getComputedStyle(ribbon).background; // (it keeps its colour in the next page's cover)
   pages.remove(); cover?.remove();
   return { pages, cover, at };
 }
@@ -50,10 +52,13 @@ export function turnPage(old: OldPages | null, on: boolean) {
   if (!single) sheet(old, on ? 0 : 1, div(`sb-still ${on ? 'left' : 'right'}`, under)); else if (!on) sheet(old, null, div('sb-still', under));
   const cast = div('sb-cast', under);
   corners.before(under); corners.after(over);
-  // the old frame gives way to the new one. While the sheet lies flat it is under the frame: a second copy of the frame lies over it then, and fades as it lifts and comes back as it lands.
+  // the book's frame stays as it is, and only its ribbon changes colour
+  const same = !!old.cover?.classList.contains('sb-framed') && corners.classList.contains('sb-framed'), was = same ? old.cover!.querySelector<HTMLElement>('.sb-ribbon') : null;
+  // (a cover in the school's own colours gives way to the next one instead). While the sheet lies flat it is under the frame: a second copy of the frame lies over it then, and fades as it lifts and comes back as it lands.
   const above = (from: HTMLElement | null, cls: string) => { if (!from) return null; const c = copy(from); c.classList.add(cls); over.after(c); return c; };
-  const topNew = above(corners, 'sb-top'), topOld = above(old.cover, 'sb-top');
-  if (old.cover) { old.cover.classList.add('sb-leaving'); corners.after(old.cover); }
+  if (was) corners.append(was);
+  const topNew = above(corners, 'sb-top'), topOld = same ? null : above(old.cover, 'sb-top'), ribbons = was ? [was, topNew!.querySelector<HTMLElement>('.sb-ribbon:last-child')!] : [];
+  if (old.cover && !same) { old.cover.classList.add('sb-leaving'); corners.after(old.cover); }
   // until everything is ready to be drawn, the pages that were on the screen stay there, over it all
   const hold = div('sb-turn hold'); hold.setAttribute('aria-hidden', 'true'); hold.inert = true; hold.append(old.pages); over.after(hold);
   later.push(() => { old.pages.scrollTop = old.at[0]; PARTS.forEach((p, i) => { const el = old.pages.querySelector(p); if (el) el.scrollTop = old.at[i + 1]; }); });
@@ -93,6 +98,8 @@ export function turnPage(old: OldPages | null, on: boolean) {
   };
   /** The frames, at this share of the turn. */
   const frames = (q: number) => {
+    for (const x of ribbons) x.style.opacity = String(1 - smooth(clamp((q - 0.2) / 0.6)));
+    if (same) { topNew!.style.opacity = String(Math.max(1 - clamp((q - 0.06) / 0.12), clamp((q - 0.84) / 0.12))); return; }
     corners.style.opacity = String(old.cover ? smooth(clamp((q - 0.1) / 0.3)) : 1);
     if (old.cover) old.cover.style.opacity = String(1 - smooth(clamp((q - 0.4) / 0.5)));
     if (topOld) topOld.style.opacity = String(1 - clamp((q - 0.06) / 0.12));
@@ -102,7 +109,7 @@ export function turnPage(old: OldPages | null, on: boolean) {
   // the corners of the new pages lie flat until the sheet is down, then curl up
   const folds = panel.querySelector('.sb-folds');
   folds?.classList.add('flat');
-  const clear = () => { folds?.classList.replace('flat', 'rising'); corners.style.opacity = ''; for (const x of [under, over, hold, old.cover, topOld, topNew]) x?.remove(); };
+  const clear = () => { folds?.classList.replace('flat', 'rising'); corners.style.opacity = ''; for (const x of [under, over, hold, was, old.cover, topOld, topNew]) x?.remove(); };
   let start = 0, drawn = 0;
   const step = (t: number) => {
     if (!over.isConnected) return;

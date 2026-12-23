@@ -66,7 +66,7 @@ const loaded: HTMLImageElement[] = [];
 export function loadFrames() {
   if (loaded.length) return;
   const tall = matchMedia('(max-width: 760px)').matches ? '-tall' : '', ids = Object.keys(PAINTINGS);
-  const files = [...ids.flatMap(id => [tall, '-small', '-face', '-gem', '-fold'].map(kind => `/art/frames/${id}${kind}.webp`)), ...ids.flatMap(id => PAINTINGS[id].pictures.map(p => p.src)), ...Object.values(SPELL_ART).map(a => `/art/spells/${a.file}.jpg`)];
+  const files = [`/art/frames/book${tall}.webp`, ...ids.flatMap(id => ['-small', '-face', '-gem', '-fold'].map(kind => `/art/frames/${id}${kind}.webp`)), ...ids.flatMap(id => PAINTINGS[id].pictures.map(p => p.src)), ...Object.values(SPELL_ART).map(a => `/art/spells/${a.file}.jpg`)];
   for (const src of files) { const img = new Image(); img.src = src; void img.decode().catch(() => {}); loaded.push(img); }
 }
 let starPlate = '';
