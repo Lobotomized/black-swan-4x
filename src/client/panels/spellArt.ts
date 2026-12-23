@@ -61,19 +61,19 @@ const PAINTINGS: Record<string, { credit: string; pictures: { src: string; alt: 
 };
 /** The look of a school's page when it follows a painting. */
 export const pageLook = (school: string) => (PAINTINGS[school] ? ` sb-look-${school}` : '');
-let framesLoaded = false;
-/** Fetch the frames of every school as the book is opened, so that none is still missing when its page is turned to. */
+const loaded: HTMLImageElement[] = [];
+/** Fetch and decode every picture of the book as it is opened, and keep them, so that none is still missing (and blinks) when its page is turned to. */
 export function loadFrames() {
-  if (framesLoaded) return;
-  framesLoaded = true;
-  const tall = matchMedia('(max-width: 760px)').matches ? '-tall' : '';
-  for (const id of Object.keys(PAINTINGS)) for (const kind of [tall, '-small', '-face', '-gem', '-fold']) new Image().src = `/art/frames/${id}${kind}.webp`;
+  if (loaded.length) return;
+  const tall = matchMedia('(max-width: 760px)').matches ? '-tall' : '', ids = Object.keys(PAINTINGS);
+  const files = [...ids.flatMap(id => [tall, '-small', '-face', '-gem', '-fold'].map(kind => `/art/frames/${id}${kind}.webp`)), ...ids.flatMap(id => PAINTINGS[id].pictures.map(p => p.src)), ...Object.values(SPELL_ART).map(a => `/art/spells/${a.file}.jpg`)];
+  for (const src of files) { const img = new Image(); img.src = src; void img.decode().catch(() => {}); loaded.push(img); }
 }
 let starPlate = '';
 /** The picture of a school: its painting in a gilt frame; any other spellbook gets a drawn plate of stars. */
 export function spellPlate(school: string): string {
   const hung = PAINTINGS[school];
-  if (hung) return `<figure class="sb-painting"><div class="sb-frame">${hung.pictures.map(p => `<img src="${p.src}" alt="${p.alt}" width="${p.w}" height="${p.h}">`).join('')}</div><figcaption>${hung.credit}</figcaption></figure>`;
+  if (hung) return `<figure class="sb-painting"><div class="sb-frame">${hung.pictures.map(p => `<img decoding="sync" src="${p.src}" alt="${p.alt}" width="${p.w}" height="${p.h}">`).join('')}</div><figcaption>${hung.credit}</figcaption></figure>`;
   return starPlate ||= `<svg class="sb-plate" viewBox="0 0 300 340" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs>
       <linearGradient id="sb-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e1a3a"/><stop offset=".42" stop-color="#2c4478"/><stop offset=".84" stop-color="#7a86b8"/></linearGradient>
       <linearGradient id="sb-gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="300" y2="340"><stop offset="0" stop-color="${PALE}"/><stop offset=".3" stop-color="${GOLD}"/><stop offset=".5" stop-color="#fff0bd"/><stop offset=".7" stop-color="${GOLD}"/><stop offset="1" stop-color="#b07f28"/></linearGradient>
@@ -97,7 +97,7 @@ const SPELL_ART: Record<string, { file: string; at: string; credit: string }> = 
 /** A spell's picture: its painting in a small gilt frame; any other spell shows a star in a round emblem. */
 export function spellEmblem(id: string): string {
   const art = SPELL_ART[id];
-  if (art) return `<span class="sb-spell-art"><img src="/art/spells/${art.file}.jpg" alt="Detail of ${esc(art.credit)}" title="${esc(art.credit)}" width="1000" height="400" style="object-position:50% ${art.at}"></span>`;
+  if (art) return `<span class="sb-spell-art"><img decoding="sync" src="/art/spells/${art.file}.jpg" alt="Detail of ${esc(art.credit)}" title="${esc(art.credit)}" width="1000" height="400" style="object-position:50% ${art.at}"></span>`;
   let beads = '';
   for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; beads += `<circle cx="${n(32 + Math.cos(a) * 28.8)}" cy="${n(32 + Math.sin(a) * 28.8)}" r="1"/>`; }
   return `<svg class="sb-spell-mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31.2" fill="${GOLD}" stroke="${DARK_GOLD}"/><g fill="#fff3c4">${beads}</g><circle cx="32" cy="32" r="26" fill="var(--school)" stroke="${DARK_GOLD}" stroke-width="1.2"/><circle cx="32" cy="26" r="20" fill="#fff" opacity=".13"/><path d="${star(32, 32, 20, 5, 8)}" fill="#fff0bd" stroke="${INK}"/><circle cx="32" cy="32" r="4" fill="#fffaf0" stroke="${INK}"/></svg>`;

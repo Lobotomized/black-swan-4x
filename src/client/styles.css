@@ -1523,8 +1523,7 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .sb-shade { position: absolute; inset: 0; }
 .sb-turn .sb-pages { width: 100%; box-shadow: none; } .sb-turn .sb-pages, .sb-turn .sb-page { overflow: hidden; }
 .sb-turn :is(.sb-still.left, .sb-still.right, .sb-print) > .sb-pages { display: block; } .sb-turn :is(.sb-still.left, .sb-still.right, .sb-print) .sb-page { height: 100%; box-sizing: border-box; }
-.sb-corners.sb-leaving { animation: sb-leave .8s ease-in both; }
-@keyframes sb-leave { 0%, 25% { opacity: 1; } to { opacity: 0; } }
+.sb-turn.hold { z-index: 1; } .sb-corners.sb-top { z-index: 3; }
 /* a low window: the whole painting only, without the detail under it, so the page still fits */
 #panel.sb-low .sb-frame img + img { display: none; }
 @media (max-width: 760px) {
