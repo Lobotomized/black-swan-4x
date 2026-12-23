@@ -207,7 +207,7 @@ export type Action =
   | { kind: 'forage' } // passive: eats no Food while outside your own territory
   | { kind: 'siege'; amount: number } // passive: enemy cities next to it give this much less Food
   | { kind: 'plague' } // adjacent foes get a 1 face on both dice this turn
-  | { kind: 'shiftFaces'; amount: number; die?: DieKind } // (`die`, spells only: just this die, with no ceiling) every face of the target's Attack and Defense dice moves by this much (down when negative, never below 0), for good (Holy, Death and Nature: War Training, the Plague Doctor's last curse)
+  | { kind: 'shiftFaces'; amount: number; die?: DieKind; turns?: number } // (`die`, spells only: just this die, with no ceiling; `turns`, with it: only for so many turns) every face of the target's Attack and Defense dice moves by this much (down when negative, never below 0), for good (Holy, Death and Nature: War Training, the Plague Doctor's last curse)
   // ---- simultaneous turns
   | { kind: 'ambush' } // passive: a foe moving onto it while it holds still is struck first
   | { kind: 'predict'; turns: number } // you see what foes build and ponder

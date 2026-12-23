@@ -736,7 +736,7 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'regenerate': return `it mends ${a.amount} health every round, wherever it stands`;
     case 'acclaim': return `${tgt === 'you' ? 'your' : tgt + "'s"} score rises by ${a.amount} for good`;
     case 'winMatch': return `${tgt === 'you' ? 'you win' : tgt + ' wins'} the match`;
-    case 'shiftFaces': return `every face of ${tgt === 'you' ? 'your units\'' : tgt + '\'s'} Attack and Defense dice ${a.amount < 0 ? `drops by ${-a.amount}` : `rises by ${a.amount}`}, for good`;
+    case 'shiftFaces': return `every face of ${tgt === 'you' ? 'your units\'' : tgt + '\'s'} ${a.die ? `${a.die === 'attack' ? 'Attack' : 'Defense'} die` : 'Attack and Defense dice'} ${a.amount < 0 ? `drops by ${-a.amount}` : `rises by ${a.amount}`}${a.turns ? ` for ${a.turns} turns` : ', for good'}`;
     case 'bane': return `${tgt === 'you' ? 'your units roll' : tgt + ' rolls'} ${a.amount} higher against monsters`;
     case 'tame': return 'a monster it beats is tamed and joins you';
     case 'eureka': return `a eureka: your current research step is learned at once if it is tier ${a.tier} or lower (otherwise it gains a tier-${a.tier} step's worth)`;

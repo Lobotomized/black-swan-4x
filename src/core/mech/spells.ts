@@ -10,7 +10,7 @@ import { freeTileNear } from '../base/placement';
 import { withRng } from '../base/random';
 import { defineMechanic } from '../rules';
 import { manaPaid, schoolMana } from './shrines';
-import type { Action, GameState, City, PlayerState, SpellCast, SpellMods } from '../types';
+import type { Action, City, DieKind, GameState, PlayerState, SpellCast, SpellMods, Unit } from '../types';
 
 // ---------------------------------------------------------------- Global Effects: the spellbook (optional)
 
@@ -80,6 +80,10 @@ function wardCity(state: GameState, p: PlayerState, city: City, name: string, am
   addWard(city, { amount, until: state.turn + turns, name });
   event(state, 'ward', `${name} guards ${city.name}: +${amount} on every face of its defence die for ${turns} turns.`, [p.id], city.tile);
 }
+/** One unit: every face of one of its dice (both, with no `die`; its one Power die, with that option) is raised for some turns. Each cast adds its own, so they stack and run out one by one. */
+function crusade(state: GameState, u: Unit, name: string, amount: number, turns: number, die?: DieKind) {
+  addWard(u, { amount, until: state.turn + turns, name, ...(die && !mechanicOn(state, 'onePower') ? { die } : {}) });
+}
 /** Every unit and city the realm has now: every face of all their dice is raised for some turns. */
 function blessAll(state: GameState, p: PlayerState, name: string, amount: number, turns: number) {
   const ward = { amount, until: state.turn + turns, name };
@@ -110,7 +114,7 @@ export function castSpells(state: GameState, pid: number, casts: SpellCast[]) {
     const around = c.tile === undefined ? [] : [c.tile, ...grid.within(c.tile, f.radius).filter(t => t !== c.tile)];
     switch (sp.target) {
       case 'foeUnit': for (const t of around) { const u = unitAt(state, t); if (u && u.owner !== pid && atWar(state, pid, u.owner)) applyToUnit(state, u, f.action, { ...ctx, foe: u.owner }); } break;
-      case 'ownUnit': for (const t of around) { const u = unitAt(state, t); if (u && u.owner === pid) applyToUnit(state, u, f.action, ctx); } break;
+      case 'ownUnit': for (const t of around) { const u = unitAt(state, t); if (u && u.owner === pid) { if (f.action.kind === 'shiftFaces' && f.action.turns) crusade(state, u, sp.name, f.action.amount, f.action.turns, f.action.die); else applyToUnit(state, u, f.action, ctx); } } break;
       case 'army': for (const u of unitsOf(state, pid)) applyToUnit(state, u, f.action, ctx); break;
       case 'foeCity': { const city = cityAt(state, c.tile!)!; applyToOwner(state, f.action, { ...ctx, enemyCity: city, foe: city.owner }); break; }
       case 'ownCity': { const city = cityAt(state, c.tile!)!; if (f.action.kind === 'cityWard') wardCity(state, p, city, sp.name, f.action.amount, f.action.turns); break; }

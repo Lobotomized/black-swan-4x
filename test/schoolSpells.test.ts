@@ -178,13 +178,16 @@ describe('Holy, Death and Nature: Spellbook', () => {
     s.turn += 4; startOfTurnUpkeep(s); expect(all()).toEqual(before.map(d => d.map(n => n + 1)));
     s.turn += 1; startOfTurnUpkeep(s); expect(all()).toEqual(before); expect(u.wards).toBeUndefined();
   });
-  it('Holy crusade: +1 on every face of one unit\'s Attack die for good, more with each cast', () => {
+  it('Holy crusade: +1 on every face of one unit\'s Attack die for 5 turns, more with each cast', () => {
     const s = mage(game(), 1000), t = freeNear(s), u = spawnUnit(s, 0, 'hdnCrusader', t), at = values(u.attack), df = values(u.defense);
     for (let i = 1; i <= 12; i++) {
       expect(cast(s, 'hdnHolyCrusade', t)).toBe(true);
-      expect(values(u.attack)).toEqual(at.map(n => n + i)); // no ceiling
+      expect(values(u.attack)).toEqual(at.map(n => n + Math.min(i, 5))); // one cast a turn, each ending 5 turns after it was cast
       s.turn += 1; startOfTurnUpkeep(s);
     }
+    expect(viewFor(s, 0).units.find(x => x.id === u.id)!.wards).toHaveLength(4);
+    for (let left = 3; left >= 0; left--) { s.turn += 1; startOfTurnUpkeep(s); expect(values(u.attack)).toEqual(at.map(n => n + left)); }
+    expect(u.wards).toBeUndefined();
     expect(values(u.defense)).toEqual(df);
     expect(s.players[0].schoolMana!.holy).toBe(1000 - 240);
     const t2 = freeNear(s, 0), v = spawnUnit(s, 0, 'hdnCrusader', t2); v.attack = [];
