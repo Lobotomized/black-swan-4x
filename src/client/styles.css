@@ -1402,7 +1402,7 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .sb-spell-art { display: block; box-sizing: border-box; margin: 0 0 6px; }
 .sb-spell-art img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 1; object-fit: cover; }
 /* (room to scroll the last spell's button clear of the folded corner) */
-.sb-pages:has(~ .sb-folds .next) .sb-list:has(.sb-spell-art) { padding-bottom: 84px; }
+.sb-pages:has(~ .sb-folds .next) .sb-list:has(.sb-spell-art) { padding-bottom: 116px; }
 .sb-spell.unlearned > .sb-spell-art img { filter: grayscale(.8) brightness(.9); }
 .sb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; }
 #app #panel.spellbook .sb-head h3 { margin: 0; }
@@ -1424,7 +1424,7 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 /* the curled corners at the foot of the pages (public/art/frames/*-fold.webp: the left and the right one side by side, with their shadows): this page rolled back, and the one it turns to under it */
 .sb-folds { --curl: url('/art/frames/page-fold.webp'); }
 .sb-folds.sb-look-holy { --curl: url('/art/frames/holy-fold.webp'); } .sb-folds.sb-look-death { --curl: url('/art/frames/death-fold.webp'); } .sb-folds.sb-look-nature { --curl: url('/art/frames/nature-fold.webp'); }
-.sb-fold { position: absolute; bottom: var(--in, 25px); width: var(--roll, 128px); height: var(--roll, 128px); padding: 0; border: 0; background: none; cursor: pointer; transition: transform .22s ease-out; }
+.sb-fold { position: absolute; bottom: var(--in, 25px); width: var(--roll, 166px); height: var(--roll, 166px); padding: 0; border: 0; background: none; cursor: pointer; transition: transform .22s ease-out; }
 .sb-fold.next { right: var(--in, 25px); clip-path: polygon(100% 28%, 100% 100%, 16% 100%, 40% 34%); transform-origin: 97% 97%; }
 .sb-fold.prev { left: var(--in, 25px); clip-path: polygon(0 28%, 0 100%, 84% 100%, 60% 34%); transform-origin: 3% 97%; }
 .sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) { --in: 34px; } .sb-folds.sb-look-nature { --in: 25px; }
@@ -1435,6 +1435,12 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .sb-curl, .sb-under { position: absolute; inset: 0; }
 .sb-curl { background: var(--curl) 100% 0 / 200% 100% no-repeat; } .prev > .sb-curl { background-position: 0 0; }
 .sb-under { background: var(--age) var(--page); clip-path: polygon(25% 97%, 97% 36%, 97% 97%); } .prev > .sb-under { clip-path: polygon(75% 97%, 3% 36%, 3% 97%); }
+/* (the page under the curl, where it lies in the book, and one of its pictures moved out into the corner so that it shows) */
+.sb-under > .sb-pages { position: absolute; bottom: calc(29px - var(--in, 25px)); width: calc((var(--sb-w, 900px) - 58px) / 2); height: calc(var(--sb-h, 640px) - 56px); display: block; overflow: hidden; box-shadow: none; }
+.next > .sb-under > .sb-pages { right: calc(29px - var(--in, 25px)); } .prev > .sb-under > .sb-pages { left: calc(29px - var(--in, 25px)); }
+.sb-under .sb-page { display: block; height: 100%; box-sizing: border-box; overflow: hidden; }
+.sb-peek { position: absolute; bottom: 7px; width: calc((var(--sb-w, 900px) - 226px) / 2); pointer-events: none; } .next .sb-peek { right: 8px; } .prev .sb-peek { left: 8px; } .prev .sb-peek.sb-look-death { bottom: -84px; }
+.sb-peek > * { position: static; margin: 0; } .sb-peek figcaption { display: none; } .sb-peek .sb-frame { margin: 0; } .sb-peek .sb-frame img + img { display: none; } .sb-peek > .sb-spell-mark { display: block; margin-left: auto; }
 @media (prefers-reduced-motion: reduce) { .sb-fold { transition: none; } }
 /* a silk ribbon, in the colour of the open school, hanging from the spine */
 .sb-ribbon { position: absolute; left: calc(50% - 9px); top: calc(100% - 52px); width: 18px; height: 82px; pointer-events: none; background: linear-gradient(90deg, rgba(0,0,0,.3), rgba(255,255,255,.22) 35%, transparent 60%, rgba(0,0,0,.3)), var(--ribbon, var(--school)); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 86%, 0 100%); }
@@ -1532,7 +1538,7 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
   .sb-corners.sb-framed::before { inset: -5.5px; }
   .sb-framed.sb-look-holy { --frame: url('/art/frames/holy-tall.webp'); } .sb-framed.sb-look-death { --frame: url('/art/frames/death-tall.webp'); } .sb-framed.sb-look-nature { --frame: url('/art/frames/nature-tall.webp'); }
   #panel:has(> .sb-framed) > .sb-tabs { right: calc(100% + 2px); }
-  .sb-folds { --in: 9px; --roll: 104px; } .sb-folds:is(.sb-look-holy, .sb-look-death) { --in: 14px; } .sb-folds.sb-look-nature { --in: 9px; }
+  .sb-folds { --in: 9px; --roll: 126px; } .sb-folds:is(.sb-look-holy, .sb-look-death) { --in: 14px; } .sb-folds.sb-look-nature { --in: 9px; }
   :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-frame { border-width: 11px; } :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-spell-art { border-width: 8px; }
   .sb-motes { inset: 12px; width: calc(100% - 24px); height: calc(100% - 24px); }
   .sb-pages { display: block; overflow-y: auto; border: solid transparent; border-width: 40px 0 30px; background-origin: border-box; background-color: var(--page); background-image: var(--orn, linear-gradient(transparent, transparent)), linear-gradient(90deg, rgba(74,44,16,.35), transparent 8%), var(--age); background-position: var(--orn-at, 0 0); background-size: var(--orn-size, auto); background-repeat: var(--orn-tile, repeat); }
@@ -1557,11 +1563,13 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
   .sb-spell { padding-left: 66px; }
   .sb-spell-mark { width: 56px; height: 56px; }
   .sb-spell-art img { height: auto; aspect-ratio: 5 / 2; }
-  .sb-list { padding-bottom: 88px; }
+  .sb-list { padding-bottom: 104px; }
   .sb-ribbon { display: none; }
   .sb-tabs { top: 34px; }
   .sb-tab { width: 42px; min-height: 76px; padding: 6px 1px; } .sb-tab:hover { width: 42px; } .sb-tab.on { width: 45px; }
   .sb-tab-name { font-size: 10.5px; letter-spacing: 0; overflow-wrap: normal; }
+  .sb-under > .sb-pages { width: calc(100vw - 76px); height: calc(100vh - 40px); bottom: calc(12px - var(--in)); border: 0; } .next > .sb-under > .sb-pages { right: calc(12px - var(--in)); } .prev > .sb-under > .sb-pages { left: calc(12px - var(--in)); }
+  .sb-peek { width: calc(100vw - 132px); bottom: 6px; } .next .sb-peek { right: 6px; } .prev .sb-peek { left: 6px; } .prev .sb-peek.sb-look-death { bottom: -40px; } .sb-peek.sb-look-death .sb-frame { width: 132px; }
   .sb-turn { inset: 12px; } .sb-turn.over { perspective: 1500px; } .sb-turn.over.framed { inset: 18px; }
   .sb-turn .sb-page { height: auto !important; }
 }

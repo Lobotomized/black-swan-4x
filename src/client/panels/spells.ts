@@ -15,7 +15,8 @@ export const AIM_WORD: Record<string, string> = { foeUnit: "a foe's unit", ownUn
 const aimWord = (sp?: { target: string; land?: string }) => (sp?.land === 'food' ? 'a Food resource' : sp?.land ? `a free ${sp.land} tile` : AIM_WORD[sp?.target ?? 'tile']);
 type BookSpell = NonNullable<NonNullable<typeof ui.view>['spells']>[number];
 /** A chapter of the book: a school (Holy, Death and Nature), or a spellbook of its own (Skill trees, or the one Spellbook). */
-interface Chapter { id: string; name: string; mark: string; color: string; note: string; spells: string }
+/* (`corner` is the spell whose picture shows under a folded corner that turns to it) */
+interface Chapter { id: string; name: string; mark: string; color: string; note: string; spells: string; corner?: string }
 /** Which chapter the book is open at. */
 let openAt: string | null = null;
 /** Open the book at this school (the mana chips in the top bar). */
@@ -38,11 +39,14 @@ function entry(sp: BookSpell): string {
   return `<article class="sb-spell">${spellEmblem(sp.id)}<div class="sb-ink">${heading(sp)}<div class="sb-foot"><p>${esc(sp.text)}</p>${sp.problem || queued ? '' : `<button class="ink-btn small primary" data-cast="${esc(sp.id)}" ${atOnce ? '' : `title="Pick ${esc(aimWord(sp))} on the map" `}${ui.submitted ? 'disabled' : ''}>${atOnce ? 'Cast' : 'Cast…'}</button>`}</div>
     ${refs ? `<p class="sb-cost">Refined: ${refs}</p>` : ''}${sp.problem ? `<p class="sb-why">${esc(sp.problem)}</p>` : queued ? '<p class="sb-why">Cast this turn.</p>' : ''}</div></article>`;
 }
+/** The spell of each school whose picture is best known by its lower right corner. */
+const CORNER: Record<string, string> = { death: 'hdnPlagueSpell', nature: 'hdnWallOfThorns' };
 /** The book's chapters, in the order of its tabs. */
 function chapters(): Chapter[] {
   const v = ui.view!, book = v.spells ?? [], books = v.spellbooks ?? ['Spellbook'];
   const schools = (v.spellSchools ?? []).map(s => ({
     id: s.id, name: s.name, mark: s.mark, color: s.color, note: `${s.power} ${s.mana ? 'mana' : 'gathered'}, +${s.gain} a turn`,
+    corner: (s.spells.find(x => x.id === CORNER[s.id]) ?? s.spells[0])?.id,
     // every spell of the school is written in the book, learned or not
     spells: s.spells.map(x => {
       const mine = book.find(b => b.id === x.id);
@@ -51,14 +55,19 @@ function chapters(): Chapter[] {
   }));
   const rest = book.filter(sp => !sp.school);
   const others = books.map(b => ({ b, of: books.length > 1 ? rest.filter(sp => (sp.book ?? 'Spellbook') === b) : rest })).filter(x => x.of.length || !schools.length)
-    .map(({ b, of }) => ({ id: `book:${b}`, name: b, mark: '✦', color: '#7a3b16', note: `${of.length} ${of.length === 1 ? 'spell' : 'spells'} known`,
+    .map(({ b, of }) => ({ id: `book:${b}`, name: b, mark: '✦', color: '#7a3b16', note: `${of.length} ${of.length === 1 ? 'spell' : 'spells'} known`, corner: of[0]?.id,
       spells: of.map(entry).join('') || `<p class="sb-why">You know no spells ${books.length > 1 ? 'of this book ' : ''}yet. They are discoveries: ${v.research ? 'set one as your research goal on the knowledge tree' : 'ponder to find them'}.</p>` }));
   return [...schools, ...others];
+}
+/** What shows under a curled corner: the page it turns to, on its own paper, with a picture of that page in the corner (one of its spells' on the right, the school's own on the left). */
+function under(to: Chapter, way: 'next' | 'prev'): string {
+  const look = pageLook(to.id), own = look ? '' : ` style="--school:${esc(to.color)}"`;
+  return `<span class="sb-under${look}" aria-hidden="true"${own}><span class="sb-pages${look}"><span class="sb-page ${way === 'next' ? 'sb-list' : 'sb-title'}"></span></span><span class="sb-peek${look}">${way === 'prev' ? spellPlate(to.id) : to.corner ? spellEmblem(to.corner) : ''}</span></span>`;
 }
 /** The curled corners at the foot of the book: the right one shows there is a page after this one, the left one a page before it, with a little of it under the curl. A press turns to it. */
 function folds(all: Chapter[], at: Chapter): string {
   const i = all.indexOf(at);
-  const fold = (to: Chapter | undefined, way: 'next' | 'prev') => to ? `<button class="sb-fold ${way}" data-chapter="${esc(to.id)}" title="${esc(to.name)}" aria-label="${way === 'next' ? 'Next' : 'Previous'} page: ${esc(to.name)}"><span class="sb-under${pageLook(to.id)}"></span><span class="sb-curl"></span></button>` : '';
+  const fold = (to: Chapter | undefined, way: 'next' | 'prev') => to ? `<button class="sb-fold ${way}" data-chapter="${esc(to.id)}" title="${esc(to.name)}" aria-label="${way === 'next' ? 'Next' : 'Previous'} page: ${esc(to.name)}">${under(to, way)}<span class="sb-curl"></span></button>` : '';
   return `<div class="sb-folds${pageLook(at.id)}">${fold(all[i - 1], 'prev')}${fold(all[i + 1], 'next')}</div>`;
 }
 /** The spellbook, as an open book: a tab on its left edge for each school, its title page on the left and its spells on the right. */
