@@ -466,6 +466,12 @@ const LEAF_PATH = 'M0 0 Q-0.55 -0.45 0 -0.98 Q0.55 -0.45 0 0 Z';
 const SKULL_PATH = 'M-0.21 -0.2 L-0.3 -0.38 A0.34 0.34 0 1 1 0.3 -0.38 L0.21 -0.2 L0.21 0 L-0.21 0 Z';
 const SKULL_EYES = 'M-0.2 -0.5 A0.08 0.08 0 1 0 -0.04 -0.5 A0.08 0.08 0 1 0 -0.2 -0.5 Z M0.04 -0.5 A0.08 0.08 0 1 0 0.2 -0.5 A0.08 0.08 0 1 0 0.04 -0.5 Z';
 const CROSS_PATH = 'M-0.09 -0.98 L0.09 -0.98 L0.09 -0.74 L0.3 -0.74 L0.3 -0.57 L0.09 -0.57 L0.09 0 L-0.09 0 L-0.09 -0.57 L-0.3 -0.57 L-0.3 -0.74 L-0.09 -0.74 Z';
+/** Shrines: a small temple (roof, two pillars, a step) with its school's sign in the doorway (unit coords, -1..1). */
+const SHRINE_WALL = 'M-0.66 -0.26 L0.66 -0.26 L0.66 0.62 L-0.66 0.62 Z';
+const SHRINE_ROOF = 'M-0.9 -0.26 L0 -0.95 L0.9 -0.26 Z M-0.85 0.62 L0.85 0.62 L0.85 0.84 L-0.85 0.84 Z';
+const SHRINE_LEAF = 'M0 0.55 Q-0.5 0.22 0 -0.2 Q0.5 0.22 0 0.55 Z';
+const SHRINE_SKULL = 'M-0.16 0.3 L-0.24 0.18 A0.28 0.28 0 1 1 0.24 0.18 L0.16 0.3 L0.16 0.5 L-0.16 0.5 Z';
+const SHRINE_CROSS = 'M-0.09 -0.18 L0.09 -0.18 L0.09 0.02 L0.28 0.02 L0.28 0.18 L0.09 0.18 L0.09 0.55 L-0.09 0.55 L-0.09 0.18 L-0.28 0.18 L-0.28 0.02 L-0.09 0.02 Z';
 /** How each map resource is drawn: layers of a path and its fill, on a pale disc. Shared by the map and the tooltip. */
 /** Each mark's layers; a layer with fill 'none' is pen lines only, drawn at width `w` (default 0.12). */
 export const MAP_RESOURCE_LOOKS: Record<MapResourceId, { d: string; fill: string; w?: number }[]> = {
@@ -473,6 +479,9 @@ export const MAP_RESOURCE_LOOKS: Record<MapResourceId, { d: string; fill: string
   altarNature: [{ d: ALTAR_PATH, fill: STONE_FILL }, { d: LEAF_PATH, fill: '#3f8a3a' }],
   altarDeath: [{ d: ALTAR_PATH, fill: STONE_FILL }, { d: SKULL_PATH, fill: '#5a4766' }, { d: SKULL_EYES, fill: PAPER_LIGHT }],
   altarHoly: [{ d: ALTAR_PATH, fill: STONE_FILL }, { d: CROSS_PATH, fill: '#d4a520' }],
+  shrineNature: [{ d: SHRINE_WALL, fill: PAPER_LIGHT }, { d: SHRINE_ROOF, fill: '#3f8a3a' }, { d: SHRINE_LEAF, fill: '#3f8a3a', w: 0.08 }],
+  shrineDeath: [{ d: SHRINE_WALL, fill: PAPER_LIGHT }, { d: SHRINE_ROOF, fill: '#5a4766' }, { d: SHRINE_SKULL, fill: '#5a4766', w: 0.08 }],
+  shrineHoly: [{ d: SHRINE_WALL, fill: PAPER_LIGHT }, { d: SHRINE_ROOF, fill: '#d4a520' }, { d: SHRINE_CROSS, fill: '#d4a520', w: 0.08 }],
 };
 export function drawMapResource(ctx: CanvasRenderingContext2D, c: P, r: number, id: MapResourceId) {
   ctx.save();

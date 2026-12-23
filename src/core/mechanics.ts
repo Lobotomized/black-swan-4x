@@ -41,6 +41,10 @@ export const MECHANIC_RULES: Partial<Record<MechanicId, MechanicRule>> = {
   altarNature: { requires: ['schoolTrees'] },
   altarDeath: { requires: ['schoolTrees'] },
   altarHoly: { requires: ['schoolTrees'] },
+  // shrines: mana for those trees' spells
+  shrineNature: { requires: ['schoolTrees', 'spells'] },
+  shrineDeath: { requires: ['schoolTrees', 'spells'] },
+  shrineHoly: { requires: ['schoolTrees', 'spells'] },
   // a unit of the Nature tree
   civTechYields: { requires: ['civTree'] },
   civEmbark: { requires: ['civTree'] },

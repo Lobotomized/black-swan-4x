@@ -192,7 +192,12 @@ export type Action =
   | { kind: 'winMatch' } // Wonder victory: you win the match (counted at the end of the round)
   // ---- units and cities
   | { kind: 'split' } // on death leaves a weaker copy behind (once)
-  | { kind: 'summon'; turns: number; unit?: string } // a temporary unit appears next to it (`unit`, spells only: always this kind; absent: the cheapest its owner can train)
+  | { kind: 'summon'; turns: number; unit?: string; to?: Terrain } // a temporary unit appears next to it (spells only: `unit`: always this kind, absent: the cheapest its owner can train; `turns` 0: it stays for good; `to`: the land there first becomes this)
+  | { kind: 'cityWard'; amount: number; turns: number } // spells only: +amount on every face of the defence die of one of the caster's cities, picked at random, for some turns
+  | { kind: 'spoilFood' } // spells only: the Food resource on the target tile is destroyed
+  | { kind: 'curseFoes'; amount: number; turns: number } // spells only: -amount on every face of the Defense die of every unit the caster is at war with, for some turns
+  | { kind: 'slay' } // spells only: the target unit is destroyed, with no roll
+  | { kind: 'blessAll'; amount: number; turns: number } // spells only: +amount on every face of every die of all the caster's units and cities, for some turns
   | { kind: 'convert'; chance: number } // passive: foes beaten next to it may join you
   | { kind: 'sacrifice' } // on death its best faces pass to an adjacent friend
   | { kind: 'upkeep'; amount: number } // passive drawback: costs its build resource every turn
@@ -202,7 +207,7 @@ export type Action =
   | { kind: 'forage' } // passive: eats no Food while outside your own territory
   | { kind: 'siege'; amount: number } // passive: enemy cities next to it give this much less Food
   | { kind: 'plague' } // adjacent foes get a 1 face on both dice this turn
-  | { kind: 'shiftFaces'; amount: number } // every face of the target's Attack and Defense dice moves by this much (down when negative, never below 0), for good (Holy, Death and Nature: War Training, the Plague Doctor's last curse)
+  | { kind: 'shiftFaces'; amount: number; die?: DieKind } // (`die`, spells only: just this die, with no ceiling) every face of the target's Attack and Defense dice moves by this much (down when negative, never below 0), for good (Holy, Death and Nature: War Training, the Plague Doctor's last curse)
   // ---- simultaneous turns
   | { kind: 'ambush' } // passive: a foe moving onto it while it holds still is struck first
   | { kind: 'predict'; turns: number } // you see what foes build and ponder
@@ -236,7 +241,7 @@ export type LevelGain = { stat: LevelStat; amount: number } | { skill: string };
 /** Unit levels: one level of a progression: the gains to pick from (the first is taken when there is no choice) */
 export type LevelStep = LevelGain[];
 
-export interface Face { value: number; effect?: string; /** temporary face: removed at the start of this turn */ until?: number }
+export interface Face { value: number; effect?: string; /** temporary face: removed at the start of this turn */ until?: number; /** how far a passing curse would have it below 0 (given back before it rises again) */ low?: number }
 export type Die = Face[];
 
 // ---------------- generated content ----------------
@@ -608,6 +613,8 @@ export interface BoostFeat { kind: BoostKind; n: number }
  * target: what you click when casting. foeUnit / ownUnit / tile / foeCity need a tile you can see;
  * realm and army need nothing (a mass effect).
  */
+/** A spell's change to every face of the dice, until a turn (`die`: of this one only; negative: a curse). */
+export interface Ward { amount: number; until: number; name: string; die?: DieKind }
 export type SpellTarget = 'foeUnit' | 'ownUnit' | 'tile' | 'foeCity' | 'realm' | 'army';
 export interface SpellDef {
   id: string; name: string; tier: number; target: SpellTarget;
@@ -615,9 +622,11 @@ export interface SpellDef {
   tree?: string;
   /** what it does, from the effect grammar */
   action: Action;
+  /** target 'tile': only a free tile of this land ('food': any tile with a Food resource), and anywhere the caster has explored (not only what it sees now) */
+  land?: Terrain | 'food';
   /** resources spent on each cast */
   cost: Record<string, number>;
-  /** Holy, Death and Nature: power of its own tree spent on each cast, out of what the tree has gathered toward its research */
+  /** Holy, Death and Nature: what each cast costs of its own school: mana with that school's shrine in play, otherwise power its tree has gathered toward its research */
   treeCost?: number;
   /** turns before it can be cast again */
   cooldown: number;
@@ -938,6 +947,12 @@ export interface Mechanics {
   levelChoice: boolean;
   /** Unit levels: every unit with levels gains experience whenever any unit of its realm kills (off: only the killer) */
   levelShared: boolean;
+  /** Nature Shrine (a map resource, with Holy, Death and Nature and the spellbook): each one in a city's territory gives its realm +2 Nature mana a turn, and Nature spells cost Nature mana (off = they cost the power their tree has gathered) */
+  shrineNature: boolean;
+  /** Death Shrine (a map resource, with Holy, Death and Nature and the spellbook): each one in a city's territory gives its realm +2 Death mana a turn, and Death spells cost Death mana (off = they cost the power their tree has gathered) */
+  shrineDeath: boolean;
+  /** Holy Shrine (a map resource, with Holy, Death and Nature and the spellbook): each one in a city's territory gives its realm +2 Holy mana a turn, and Holy spells cost Holy mana (off = they cost the power their tree has gathered) */
+  shrineHoly: boolean;
 }
 /** Civ 5 roster: barbarians and cities are on the generated scale; on the roster's scale they are this much stronger. */
 export const CIV_SCALE = 2.5;
@@ -948,7 +963,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
   cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civ6Civics: false, civ6Governments: false, loyalty: false, governors: false, ages: false, envoys: false, grievances: false, alliances: false, emergencies: false, corps: false, traderRoads: false, tileWonders: false, winReligion: false, theology: false, disasters: false, climate: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false, civilians: false, starterTree: false, winWonder: false, diceClassBonus: false, schoolTrees: false,
-  shootAfterMove: false, botPersonalities: true, unitVision: true, stone: false, altarNature: false, altarDeath: false, altarHoly: false, cityNames: false, highGround: false, unitMana: false, unitLevels: false, levelChoice: false, levelShared: false,
+  shootAfterMove: false, botPersonalities: true, unitVision: true, stone: false, altarNature: false, altarDeath: false, altarHoly: false, cityNames: false, highGround: false, unitMana: false, unitLevels: false, levelChoice: false, levelShared: false, shrineNature: false, shrineDeath: false, shrineHoly: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -990,8 +1005,8 @@ export const MANA_COSTS_RANGE: [number, number] = [0, 100];
 export const LEVEL_UNITS_RANGE: [number, number] = [0, 100];
 export const LEVEL_MAX_RANGE: [number, number] = [1, 10];
 export const LEVEL_KILLS_RANGE: [number, number] = [1, 8];
-export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number; disasters: number; stone: number; altarNature: number; altarDeath: number; altarHoly: number; manaPool: number; manaRegen: number; manaUnits: number; manaCosts: number; levelUnits: number; levelMax: number; levelKills: number }
-export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2, disasters: 2, stone: 1, altarNature: 1, altarDeath: 1, altarHoly: 1, manaPool: 6, manaRegen: 1, manaUnits: 100, manaCosts: 50, levelUnits: 100, levelMax: 5, levelKills: 2 };
+export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number; disasters: number; stone: number; altarNature: number; altarDeath: number; altarHoly: number; manaPool: number; manaRegen: number; manaUnits: number; manaCosts: number; levelUnits: number; levelMax: number; levelKills: number; shrineNature: number; shrineDeath: number; shrineHoly: number }
+export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2, disasters: 2, stone: 1, altarNature: 1, altarDeath: 1, altarHoly: 1, manaPool: 6, manaRegen: 1, manaUnits: 100, manaCosts: 50, levelUnits: 100, levelMax: 5, levelKills: 2, shrineNature: 1, shrineDeath: 1, shrineHoly: 1 };
 /**
  * Core rule numbers that each mode (preset) and the start menu may set for a match. A key here is a number in
  * GameSettings; left unset it keeps its standard value (DEFAULT_RULES). To make another core number settable
@@ -1165,6 +1180,8 @@ export interface PlayerState {
   /** Global Effects: refinements per spell, and the turn each spell is ready again */
   spellMods?: Record<string, SpellMods>;
   spellReady?: Record<string, number>;
+  /** Holy, Death and Nature Shrines: the mana held of each school (by its tree), spent on that school's spells */
+  schoolMana?: Record<string, number>;
   /** the Wilds: the neutral owner of roaming monsters (never alive, never plays) */
   wild?: boolean;
   truces: Record<number, number>; // other player id → turn truce ends
@@ -1199,6 +1216,8 @@ export interface Unit {
   startCarrier?: number;
   /** techs applied to this unit (names), for display */
   upgrades: number;
+  /** Blessings and curses on it (the blessAll and curseFoes spells): each has changed every face of its dice by this much, until this turn; its ranged die is changed as it is rolled (shotDie) */
+  wards?: Ward[];
   /** summoned: disappears at the start of this turn */
   expires?: number;
   /** Fog of war: blinded until this turn (sees only its own tile) */
@@ -1265,6 +1284,8 @@ export interface City {
   /** Health battles: current health (missing = full) */
   hp?: number;
   defense: Die;
+  /** Wards on its walls (the cityWard and blessAll spells): each has raised every face of its defence die by this much, until this turn */
+  wards?: Ward[];
   founded: number;
   /** +n to wall rolls against attacks from the water */
   coastalDefense: number;

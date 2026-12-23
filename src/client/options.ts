@@ -10,7 +10,7 @@ import { LEVEL_KILLS_RANGE, LEVEL_MAX_RANGE, LEVEL_UNITS_RANGE, MANA_COSTS_RANGE
  */
 export interface Preset { label: string; value: SettingChoice; tip: string }
 export interface SettingDef { key: string; title: string; help: string; presets: Preset[]; full: [number, number]; step: number; dflt: SettingChoice; fmt: (n: number) => string; range: (lo: number, hi: number) => string }
-/** A map resource's amount on the menu (the Altars; Stone has its own words above). */
+/** A map resource's amount on the menu (the Altars and the Shrines; Stone has its own words above). */
 function resourceAmount(id: MapResourceId): SettingDef {
   const r = mapResourceDef(id)!;
   return {
@@ -24,19 +24,19 @@ function resourceAmount(id: MapResourceId): SettingDef {
     full: MAP_RESOURCE_RANGE, step: 0.1, dflt: 1, fmt: n => `×${n}`, range: (a, b) => `×${a}-${b}`,
   };
 }
-/** A map resource's switch on the menu (the Altars). */
+/** A map resource's switch on the menu (the Altars and the Shrines). */
 function resourceToggle(id: MapResourceId): { title: string; help: string; off: string; on: string } {
   const r = mapResourceDef(id)!, g = r.gives;
-  const gives = 'tree' in g ? `gives that city's realm +${g.power} ${TREE_NAME[g.tree] ?? g.tree} a turn (the power that researches the ${TREE_NAME[g.tree] ?? g.tree} tree)` : `gives that city +${g.production} production a turn`;
+  const gives = 'mana' in g ? `gives that city's realm +${g.amount} ${TREE_NAME[g.mana]} mana a turn, and ${TREE_NAME[g.mana]} spells cost ${TREE_NAME[g.mana]} mana` : 'tree' in g ? `gives that city's realm +${g.power} ${TREE_NAME[g.tree] ?? g.tree} a turn (the power that researches the ${TREE_NAME[g.tree] ?? g.tree} tree)` : `gives that city +${g.production} production a turn`;
   return {
     title: r.name,
     help: `${r.plural[0].toUpperCase()}${r.plural.slice(1)} (${r.look}) lie on about one land tile in ${r.per} (set by its amount), never next to another and never on a tile with another resource. Each one in a city's territory ${gives}.`,
-    off: `Off: no ${r.plural} on the map.`,
+    off: `Off: no ${r.plural} on the map.${'mana' in g ? ` ${TREE_NAME[g.mana]} spells cost the power their tree has gathered instead.` : ''}`,
     on: `On: ${r.plural} on the map; each one in a city's territory ${gives}.`,
   };
 }
 const TREE_NAME: Record<string, string> = Object.fromEntries(SCHOOL_TREES.map(t => [t.id, t.name]));
-export const SETTINGS: Record<'levelUnits' | 'levelMax' | 'levelKills' | 'manaPool' | 'manaRegen' | 'manaUnits' | 'manaCosts' | 'foodPerCity' | 'foodPerDeposit' | 'buildingSlots' | 'freeUnits' | 'disasters' | 'stone' | 'altarNature' | 'altarDeath' | 'altarHoly' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+export const SETTINGS: Record<'levelUnits' | 'levelMax' | 'levelKills' | 'manaPool' | 'manaRegen' | 'manaUnits' | 'manaCosts' | 'foodPerCity' | 'foodPerDeposit' | 'buildingSlots' | 'freeUnits' | 'disasters' | 'stone' | 'altarNature' | 'altarDeath' | 'altarHoly' | 'shrineNature' | 'shrineDeath' | 'shrineHoly' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
   levelUnits: {
     key: 'levelUnits', title: 'Units with levels', help: 'The share of the kinds of unit (those that fight; never settlers, workers or monsters) that have levels, picked from the seed, the same for every realm. A unit in a custom set with a progression of its own keeps it.',
     presets: [
@@ -159,6 +159,9 @@ export const SETTINGS: Record<'levelUnits' | 'levelMax' | 'levelKills' | 'manaPo
   altarNature: resourceAmount('altarNature'),
   altarDeath: resourceAmount('altarDeath'),
   altarHoly: resourceAmount('altarHoly'),
+  shrineNature: resourceAmount('shrineNature'),
+  shrineDeath: resourceAmount('shrineDeath'),
+  shrineHoly: resourceAmount('shrineHoly'),
   disasters: {
     key: 'disasters', title: 'Disaster intensity', help: 'How often disasters strike, and so how much they wreck (Civ 6\'s disaster intensity): a 3% chance a round for each step.',
     presets: [
@@ -516,7 +519,7 @@ export const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off
   civics: { title: 'Civics as choices', help: 'In the style of Humankind. As your realm makes discoveries or founds cities, it faces civic decisions between two lasting options. Each pick keeps its effect for good and moves the realm along four ideal axes (Order or Liberty, Tradition or Progress, Homeland or Openness, Community or Ambition); leaning far enough toward a side brings that side\'s ideals, which go if you drift back. Every option and ideal comes from the effect grammar. Adds the sway verb.', off: 'Off: no civic decisions and no ideals.' },
   governments: { title: 'Governments', help: 'Take a government (in the style of Civilization VI): it gives one bonus and slots for military, economic, diplomatic and wildcard policy cards. Fill the slots with cards and swap them any turn; the government can change every 5 turns. Better governments and cards open with more discoveries, and a building adds a wildcard slot. Governments and cards come from the effect grammar. Works with or without Social policies.', off: 'Off: no governments and no policy cards.' },
   policies: { title: 'Social policies', help: 'Cities make culture each turn; spend it on policies in themed branches (in the style of Civilization V). Embrace a branch, adopt its policies one by one, and finish it for its crown. Later branches open with more discoveries; some shut each other out. Every policy comes from the effect grammar.', off: 'Off: no culture and no policies.' },
-  spells: { title: 'Magic (spellbook)', help: 'Spells (Global Effects): spells are discoveries in the knowledge tree, refined like any tech. Cast one by spending resources, on a tile you can see or on your whole realm: bolts, curses, blessings, summons, fog, blight, bounty. With Holy, Death and Nature: 12 hand-made spells instead, four on each of the three trees, cast for the power the tree has gathered.', off: 'Off: no spells.' },
+  spells: { title: 'Magic (spellbook)', help: 'Spells (Global Effects): spells are discoveries in the knowledge tree, refined like any tech. Cast one by spending resources, on a tile you can see or on your whole realm: bolts, curses, blessings, summons, fog, blight, bounty. With Holy, Death and Nature: 9 hand-made spells instead, on the three trees, cast for mana from that school\'s Shrines on the map (with its Shrine off: for the power its tree has gathered).', off: 'Off: no spells.' },
   strictOrder: { title: 'Learn in order', help: 'Nothing can be learned before everything it names: a unit whose ability yields a resource needs that resource first, a spell needs the resources it costs, a discovery that acts on a unit needs that unit. Applies to pondering, research, trades and theft alike.', off: 'Off: a discovery can come before what it names (it simply waits to work).', on: 'On: each discovery waits until everything it names is known.' },
   razeCities: { title: 'Taken cities', help: 'What happens to a city when it falls: it changes hands, or it is destroyed. A fallen capital still ends its realm under Conquest; destroyed, its other cities are destroyed with it.', off: 'Conquer: a taken city joins the attacker.', on: 'Destroy: a taken city is razed to the ground, and its land is free again.', labels: ['Destroy', 'Conquer'] },
   works: { title: 'Buildings outside cities', help: 'Cities raise works on tiles of their land: mines and farms that yield, workshops that add production, forts that help defenders, watchtowers, shrines. Each is a discovery. A foe at war standing on one razes it.', off: 'Off: everything is built inside the city.' },
@@ -528,6 +531,9 @@ export const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off
   altarNature: resourceToggle('altarNature'),
   altarDeath: resourceToggle('altarDeath'),
   altarHoly: resourceToggle('altarHoly'),
+  shrineNature: resourceToggle('shrineNature'),
+  shrineDeath: resourceToggle('shrineDeath'),
+  shrineHoly: resourceToggle('shrineHoly'),
   highGround: { title: 'Hill and Mountain defence', help: 'In dice battles: a unit defending on a hill sets aside the weakest face of its defence die for that fight (a die keeps at least 2 faces). On a mountain it does that and also gets +1 to its roll. Only the defender, and only while it stands there; its card shows the changed die. With Terrain defence also on, a hill gives this instead of +25%.', off: 'Off: hills and mountains make no difference to the dice, as before.', on: 'On: defending on a hill drops the weakest face; on a mountain also +1 to the roll.' },
   unitLevels: { title: 'Unit levels', help: 'Units gain experience by killing other units and rise in levels. Each kind of unit has its own level progression: every level raises one of the stats in play in this match (Attack or Defense, its lowest face; Movement; Health with health battles; Vision with Unit vision; Mana for a unit with mana), and some levels teach a new ability. The settings below set which kinds of unit have levels, how many levels and how many kills a level takes; a custom set can also give each unit its own progression. Unit cards show the level, the experience and the progression.', off: 'Off: units gain no experience and have no levels, as before.', on: 'On: units gain levels from kills, each kind along its own progression.' },
   levelChoice: { title: 'Level-up choice', help: 'When one of your units reaches a level, you pick what it gains from that level\'s choices (usually three) on the unit\'s panel. Computer players pick their own.', off: 'Off: each level gives the first gain of the kind\'s progression at once.', on: 'On: you pick each level\'s gain.' },

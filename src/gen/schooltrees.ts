@@ -9,7 +9,7 @@
 // units and `unload` gives it the Unload skill (set the unit aboard down on land next to it); `mana` and `manaRegen` set its Mana (only with the Mana option). A building: name, production, and what it gives. A discovery: its tree, level
 // (column), row, research cost, what it comes from (all of them are needed), and what it unlocks or improves.
 // A spell (SCHOOL_SPELLS, only with Magic (spellbook) on): the discovery that teaches it, and what each cast does and costs.
-import type { Action, BuildingDef, Content, Die, Domain, Effect, KnowledgeBonus, KnowledgeDef, SkillTree, SpellTarget, Terrain, UnitTypeDef } from '../core/types';
+import type { Action, BuildingDef, Content, Die, Domain, Effect, KnowledgeBonus, KnowledgeDef, SkillTree, SpellDef, SpellTarget, Terrain, UnitTypeDef } from '../core/types';
 import { SCIENCE_FACTOR } from '../core/mech/science';
 import type { UnitIcon } from '../core/unitIcons';
 import { describeEffect, namerOf } from './effects';
@@ -186,33 +186,35 @@ export const SCHOOL_SKILLS: SchoolSkill[] = [
 ];
 
 /**
- * The spellbook (only with Magic (spellbook) on): each spell is a discovery on its tree, on a row of its own under the rest.
- * `research` is what learning it costs, `cost` what each cast takes from the power its tree has gathered toward its
- * research, `cooldown` the turns before it can be cast again, `radius` how far around the target it also strikes.
+ * The spellbook (only with Magic (spellbook) on): each spell is a discovery on its tree, in a free place, after another spell
+ * or a skill (`from`, by its id).
+ * `research` is what learning it costs, `cost` what each cast takes: mana of its school with that school's shrines in play,
+ * otherwise power its tree has gathered toward its research; `cooldown` the turns before it can be cast again, `radius` how far around the target it also strikes. `food` marks one that
+ * only means something with Food in play (left out of a match without it).
  */
 export interface SchoolSpell {
   id: string; name: string; tree: SchoolTree; level: number; row: number; research: number; from?: string[];
-  target: SpellTarget; action: Action; cost: number; cooldown: number; radius?: number;
+  target: SpellTarget; action: Action; cost: number; cooldown: number; radius?: number; land?: SpellDef['land']; food?: boolean;
   text: string;
 }
 export const SCHOOL_SPELLS: SchoolSpell[] = [
   // Holy
-  { id: 'hdnWard', name: 'Shield of Faith', tree: 'holy', level: 1, row: 4, research: 18, target: 'ownUnit', action: { kind: 'shield' }, cost: 6, cooldown: 2, text: 'Cast on one of your units: a ward saves it from the next defeat.' },
-  { id: 'hdnMarch', name: 'Holy March', tree: 'holy', level: 2, row: 4, research: 30, from: ['hdnWard'], target: 'army', action: { kind: 'movement', amount: 2, temporary: true }, cost: 10, cooldown: 4, text: 'Cast on your whole army: every unit of yours gets +2 movement this turn.' },
-  { id: 'hdnSmite', name: 'Smite', tree: 'holy', level: 3, row: 4, research: 45, from: ['hdnMarch'], target: 'foeUnit', action: { kind: 'smite', power: 12 }, cost: 14, cooldown: 3, text: 'Cast on a foe\'s unit you can see: a bolt rolls 1-12 against its Defense die and destroys it if it rolls higher.' },
-  { id: 'hdnSanctuary', name: 'Sanctuary', tree: 'holy', level: 4, row: 4, research: 60, from: ['hdnSmite'], target: 'army', action: { kind: 'shield' }, cost: 30, cooldown: 8, text: 'Cast on your whole army: a ward saves every unit of yours from its next defeat.' },
+  // (harvest counts the turns after the one it is cast in, so 4 makes 5 in all)
+  { id: 'hdnFishesBreads', name: '3 fishes and 3 breads', tree: 'holy', level: 2, row: 3, research: 30, from: ['hdnFarmK'], food: true, target: 'realm', action: { kind: 'harvest', amount: 20, turns: 4 }, cost: 30, cooldown: 1, text: 'Cast on your realm: +20 Food for 5 turns.' },
+  { id: 'hdnHolyCrusade', name: 'Holy crusade', tree: 'holy', level: 3, row: 1, research: 30, from: ['hdnKnighthood'], target: 'ownUnit', action: { kind: 'shiftFaces', amount: 1, die: 'attack' }, cost: 20, cooldown: 1, text: 'Cast on one of your units: +1 on every face of its Attack die, for good. Casting it again on the same unit adds another +1.' },
+  { id: 'hdnAngelBlessing', name: 'Blessing by the angels', tree: 'holy', level: 4, row: 2, research: 30, from: ['hdnChurchK'], target: 'realm', action: { kind: 'blessAll', amount: 1, turns: 5 }, cost: 50, cooldown: 1, text: 'Cast on your realm: every unit and city you have gets +1 on every face of all its dice (Attack, Defense, ranged and city defence) for 5 turns.' },
   // Death
-  { id: 'hdnWither', name: 'Wither', tree: 'death', level: 1, row: 5, research: 18, target: 'foeUnit', action: { kind: 'shiftFaces', amount: -1 }, cost: 6, cooldown: 2, text: 'Cast on a foe\'s unit you can see: every face of its Attack and Defense dice drops by 1, for good.' },
-  { id: 'hdnRaiseDead', name: 'Raise Dead', tree: 'death', level: 2, row: 5, research: 30, from: ['hdnWither'], target: 'tile', action: { kind: 'summon', turns: 5, unit: 'hdnSkeleton' }, cost: 8, cooldown: 2, text: 'Cast on a tile you can see: a Skeleton rises there and serves you for 5 turns.' },
-  { id: 'hdnPestilence', name: 'Pestilence', tree: 'death', level: 3, row: 5, research: 45, from: ['hdnRaiseDead'], target: 'foeUnit', action: { kind: 'shiftFaces', amount: -1 }, radius: 1, cost: 16, cooldown: 4, text: 'Cast on a foe\'s unit you can see: every face of its Attack and Defense dice, and of every foe next to it, drops by 1, for good.' },
-  { id: 'hdnDeathWord', name: 'Word of Death', tree: 'death', level: 4, row: 5, research: 60, from: ['hdnPestilence'], target: 'foeUnit', action: { kind: 'smite', power: 20 }, cost: 28, cooldown: 5, text: 'Cast on a foe\'s unit you can see: a bolt rolls 1-20 against its Defense die and destroys it if it rolls higher.' },
+  { id: 'hdnPlagueSpell', name: 'Plague', tree: 'death', level: 3, row: 2, research: 90, from: ['hdnPlagueK'], target: 'tile', land: 'food', action: { kind: 'spoilFood' }, cost: 50, cooldown: 1, food: true, text: 'Cast on any Food resource you have explored, on land or in water: it is destroyed for good.' },
+  { id: 'hdnHellOnEarth', name: 'Hell on earth', tree: 'death', level: 3, row: 4, research: 50, from: ['hdnCerberosK'], target: 'realm', action: { kind: 'curseFoes', amount: 1, turns: 5 }, cost: 50, cooldown: 1, text: 'Every enemy unit on the map gets -1 on every face of its Defense die for 5 turns.' },
+  { id: 'hdnDeath', name: 'Death', tree: 'death', level: 4, row: 0, research: 90, from: ['hdnReaperK'], target: 'foeUnit', action: { kind: 'slay' }, cost: 60, cooldown: 1, text: 'Cast on any enemy unit you can see: it is destroyed.' },
   // Nature
-  { id: 'hdnBarkskin', name: 'Barkskin', tree: 'nature', level: 1, row: 5, research: 18, target: 'ownUnit', action: { kind: 'improveFace', die: 'defense', amount: 2 }, cost: 8, cooldown: 2, text: 'Cast on one of your units: the weakest face of its Defense die rises by 2, for good.' },
-  { id: 'hdnOvergrowth', name: 'Overgrowth', tree: 'nature', level: 2, row: 5, research: 30, from: ['hdnBarkskin'], target: 'tile', action: { kind: 'razeTerrain', to: 'forest' }, cost: 8, cooldown: 2, text: 'Cast on a land tile you can see, with no city on it: the land there becomes forest, for good.' },
-  { id: 'hdnHarvestMoon', name: 'Harvest Moon', tree: 'nature', level: 3, row: 5, research: 45, from: ['hdnOvergrowth'], target: 'realm', action: { kind: 'harvest', amount: 4, turns: 6 }, cost: 14, cooldown: 8, text: 'Cast on your realm: +4 Food for 6 turns.' },
-  { id: 'hdnCallOfTheWild', name: 'Call of the Wild', tree: 'nature', level: 4, row: 5, research: 60, from: ['hdnHarvestMoon'], target: 'tile', action: { kind: 'summon', turns: 6, unit: 'hdnEnt' }, cost: 28, cooldown: 6, text: 'Cast on a tile you can see: an Ent rises there and fights for you for 6 turns.' },
+  { id: 'hdnLifeFromNothing', name: 'Life out of nothing', tree: 'nature', level: 2, row: 4, research: 20, from: ['hdnBoarK'], target: 'tile', land: 'forest', action: { kind: 'summon', turns: 0, unit: 'hdnBoar' }, cost: 10, cooldown: 1, text: 'Cast on any free forest you have explored: a Wild Boar appears there and is yours for good.' },
+  { id: 'hdnWallOfThorns', name: 'Wall of Thorns', tree: 'nature', level: 2, row: 1, research: 60, from: ['hdnLivingWallK'], target: 'realm', action: { kind: 'cityWard', amount: 3, turns: 5 }, cost: 40, cooldown: 1, text: 'Cast on your realm: one of your cities, picked at random, gets +3 on every face of its defence die for 5 turns.' },
+  { id: 'hdnNatureMilitant', name: 'Nature militant', tree: 'nature', level: 4, row: 1, research: 40, from: ['hdnEntK'], target: 'tile', land: 'forest', action: { kind: 'summon', turns: 0, unit: 'hdnEnt', to: 'plains' }, cost: 30, cooldown: 1, text: 'Cast on any free forest you have explored: the forest becomes plains and an Ent rises there, yours for good.' },
 ];
 
+/** The discovery of a spell (its id and a K) or of a skill (its own id). */
+const skillId = (id: string) => (SCHOOL_SPELLS.some(s => s.id === id) ? `${id}K` : id);
 const die = (faces: number[]): Die => faces.map(value => ({ value }));
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / Math.max(1, xs.length);
 const TREE_NAME: Record<SchoolTree, string> = { holy: 'Holy', death: 'Death', nature: 'Nature' };
@@ -334,13 +336,17 @@ export function applySchoolTrees(c0: Content): Content {
     const taught = new Set(Object.values(c.knowledge).map(k => k.unlocks.spell).filter(Boolean));
     c.spells = Object.fromEntries(Object.entries(c0.spells ?? {}).filter(([id]) => taught.has(id)));
     for (const id of Object.keys(c0.spells ?? {})) if (!taught.has(id)) delete c.techs[`spell:${id}`];
+    const m = c0.mechanics, mana = (t: SchoolTree) => (t === 'holy' ? m.shrineHoly : t === 'death' ? m.shrineDeath : m.shrineNature);
     for (const s of SCHOOL_SPELLS) {
-      const text = `${s.text} Each cast costs ${s.cost} ${TREE_NAME[s.tree]}, then it rests ${s.cooldown} turns.`;
-      c.spells[s.id] = { id: s.id, name: s.name, tier: s.level, target: s.target, tree: s.tree, action: { ...s.action }, cost: {}, treeCost: s.cost, cooldown: s.cooldown, radius: s.radius ?? 0, text: s.text };
+      if (s.food && !m.food) continue;
+      const text = `${s.text} Each cast costs ${s.cost} ${TREE_NAME[s.tree]}${mana(s.tree) ? ' mana' : ''}, then it rests ${s.cooldown} turns.`.replace(', then it rests 1 turns', '');
+      c.spells[s.id] = { id: s.id, name: s.name, tier: s.level, target: s.target, tree: s.tree, action: { ...s.action }, cost: {}, treeCost: s.cost, cooldown: s.cooldown, radius: s.radius ?? 0, ...(s.land ? { land: s.land } : {}), text: s.text };
+      // a skill it follows leads on to it
+      for (const f of s.from ?? []) if (!SCHOOL_SPELLS.some(x => x.id === f)) { const k = c.knowledge[skillId(f)]; k.related = [...k.related, `${s.id}K`]; }
       c.knowledge[`${s.id}K`] = {
         id: `${s.id}K`, name: s.name, tier: s.level, kind: 'spell', tree: s.tree, unlocks: { spell: s.id },
-        related: [...(s.from ?? []), ...SCHOOL_SPELLS.filter(x => x.from?.includes(s.id)).map(x => x.id)].map(x => `${x}K`),
-        sources: s.from?.length ? s.from.map(f => `knowledge:${f}K`) : ['everything'],
+        related: [...(s.from ?? []), ...SCHOOL_SPELLS.filter(x => x.from?.includes(s.id)).map(x => x.id)].map(skillId),
+        sources: s.from?.length ? s.from.map(f => `knowledge:${skillId(f)}`) : ['everything'],
         text, col: s.level - 1, row: s.row, cost: s.research / SCIENCE_FACTOR,
       };
     }

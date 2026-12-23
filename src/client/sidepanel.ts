@@ -311,6 +311,7 @@ export function cityPanel(c: ViewCity): string {
   let h = sheet ? `<div class="cs-head" style="--realm:${owner.color}"><div class="cs-ribbon"><h2>${esc(c.name)}</h2></div>${meta}</div>` : `<h2 style="color:${owner.color}">${esc(c.name)}</h2>${meta}`;
   if (c.maxHp) h += hpBar(c.hp ?? c.maxHp, c.maxHp);
   h += sheet ? `<div class="cs-box"><h3>Walls</h3>${diceRow(v, c.defense)}</div>` : `<h3>Walls</h3>${diceRow(v, c.defense)}`;
+  for (const w of c.wards ?? []) h += `<p class="muted">${esc(w.name)}: +${w.amount} on every face until turn ${w.until}.</p>`;
   h += c.coastalDefense ? `<p class="muted">+${c.coastalDefense} against attacks from the water.</p>` : '';
   if (c.range) {
     const st = cityShots.get(c.id);

@@ -151,7 +151,7 @@ export const MAX_FACE = 12;
 export function improveFace(die: Die, amount: number) {
   let lo = 0;
   for (let i = 1; i < die.length; i++) if (die[i].value < die[lo].value) lo = i;
-  die[lo].value = Math.min(MAX_FACE, die[lo].value + amount);
+  die[lo].value = Math.max(die[lo].value, Math.min(MAX_FACE, die[lo].value + amount));
 }
 export function removeHighest(die: Die) {
   if (die.length <= 2) return;
@@ -204,7 +204,11 @@ export function applyToUnitDice(state: GameState, u: Unit, a: Action, ctx: Ctx) 
       break;
     }
     case 'curseFace': addFace(dieOfKind(u, dieKind(state, a.die)), { value: 1, until: a.turns > 0 ? state.turn + a.turns : undefined }); break;
-    case 'shiftFaces': for (const d of [u.attack, u.defense]) for (const f of d) f.value = Math.max(0, Math.min(MAX_FACE, f.value + a.amount)); break;
+    case 'shiftFaces':
+      // Holy crusade (`die`) raises its one die with no ceiling, so it stacks; nothing else lifts a face past the ceiling, or lowers one already past it
+      if (a.die) { for (const f of dieOfKind(u, dieKind(state, a.die))) f.value = Math.max(0, f.value + a.amount); break; }
+      for (const d of [u.attack, u.defense]) for (const f of d) f.value = a.amount > 0 ? Math.max(f.value, Math.min(MAX_FACE, f.value + a.amount)) : Math.max(0, f.value + a.amount);
+      break;
     case 'growDie': {
       const d = dieOfKind(u, dieKind(state, a.die));
       const mid = [...d].sort((x, y) => x.value - y.value)[Math.floor(d.length / 2)].value;
@@ -229,6 +233,7 @@ export function applyToUnitDice(state: GameState, u: Unit, a: Action, ctx: Ctx) 
     case 'split': ctx.combat?.split.add(u.id); break;
     case 'sacrifice': ctx.combat?.sacrifice.add(u.id); break;
     case 'summon': summonNear(state, u.owner, u.tile, a.turns); break;
+    case 'slay': event(state, 'slain', `${state.content.units[u.type].name} (${state.players[u.owner].name}) was destroyed.`, [ctx.player, u.owner], u.tile); killUnit(state, u); break;
     case 'smite': {
       // a bolt from a caster (ctx.player): 1..power against the unit's defense
       const bolt = withRng(state, r => 1 + r.int(Math.max(1, a.power)));

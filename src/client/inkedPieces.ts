@@ -88,11 +88,37 @@ function drawAltar(ctx: CanvasRenderingContext2D, id: string, rng: Rng) {
   ctx.restore();
 }
 
-/** A map resource (stone, an altar) as a small pen drawing. */
+/** A shrine: a small temple on a step, its roof washed in its school's colour, with the school's sign in the doorway and light spilling out. */
+function drawShrine(ctx: CanvasRenderingContext2D, id: string, rng: Rng) {
+  const school = id.replace('shrine', 'altar'), sign = SIGN[school];
+  groundShadow(ctx, 0.86, 0.9);
+  ctx.lineJoin = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 0.08;
+  // step
+  ctx.beginPath(); ctx.rect(-0.8, 0.66, 1.6, 0.2); ctx.fillStyle = STONE_DARK; ctx.fill(); ctx.stroke();
+  // wall, its right side in shadow
+  const wall = new Path2D(); wall.rect(-0.62, -0.22, 1.24, 0.88);
+  ctx.fillStyle = STONE_WASH; ctx.fill(wall);
+  ctx.save(); ctx.clip(wall); ctx.strokeStyle = STONE_DARK; ctx.lineWidth = 0.045; hatchLines(ctx, 0.4, -0.22, 0.62, 0.66, 4, 0, rng); ctx.restore();
+  ctx.stroke(wall);
+  // doorway
+  ctx.beginPath(); ctx.moveTo(-0.38, 0.66); ctx.lineTo(-0.38, 0.14); ctx.arc(0, 0.14, 0.38, Math.PI, 0); ctx.lineTo(0.38, 0.66); ctx.closePath();
+  ctx.fillStyle = PAPER_LIGHT; ctx.fill(); ctx.stroke();
+  // roof
+  ctx.beginPath(); ctx.moveTo(-0.88, -0.22); ctx.lineTo(0, -0.95); ctx.lineTo(0.88, -0.22); ctx.closePath();
+  ctx.fillStyle = sign.fill; ctx.fill(); ctx.stroke();
+  // the sign in the doorway
+  ctx.save(); ctx.translate(0, 0.62); ctx.scale(0.78, 0.78);
+  ctx.beginPath(); sign.draw(ctx);
+  ctx.fillStyle = sign.fill; ctx.fill(); ctx.lineWidth = 0.07; ctx.stroke();
+  if (school === 'altarDeath') { ctx.beginPath(); ctx.arc(-0.11, -0.5, 0.07, 0, Math.PI * 2); ctx.arc(0.11, -0.5, 0.07, 0, Math.PI * 2); ctx.fillStyle = PAPER_LIGHT; ctx.fill(); }
+  ctx.restore();
+}
+
+/** A map resource (stone, an altar, a shrine) as a small pen drawing. */
 export function drawInkedMapResource(ctx: CanvasRenderingContext2D, c: P, r: number, id: MapResourceId, tile: number) {
   ctx.save(); ctx.translate(c.x, c.y); ctx.scale(r * 1.15, r * 1.15);
   const rng = seeded(tile * 97 + 11);
-  if (id === 'stone') drawBoulders(ctx, rng); else drawAltar(ctx, id, rng);
+  if (id === 'stone') drawBoulders(ctx, rng); else if (id.startsWith('shrine')) drawShrine(ctx, id, rng); else drawAltar(ctx, id, rng);
   ctx.restore();
 }
 

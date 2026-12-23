@@ -65,6 +65,7 @@ export * from './mech/monsters';
 export * from './mech/naturalWonders';
 export * from './mech/stone';
 export * from './mech/mapResources';
+export * from './mech/shrines';
 export * from './mech/policies';
 export * from './mech/population';
 export * from './mech/production';

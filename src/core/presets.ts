@@ -102,8 +102,8 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 'schoolspells', name: 'Holy, Death and Nature: Spellbook',
-    blurb: 'The same game with a spellbook. Each of the three trees also teaches four spells: Holy wards, speeds up and smites (Shield of Faith, Holy March, Smite, Sanctuary), Death weakens foes and raises the dead (Wither, Raise Dead, Pestilence, Word of Death), Nature strengthens, grows forests, feeds and calls an Ent (Barkskin, Overgrowth, Harvest Moon, Call of the Wild). Learn a spell on its tree, then cast it from the Spells button on your turn; it works at once. A cast is paid with the power its tree has gathered toward its next discovery, so every spell slows that tree down, and then it rests for a few turns. Everything else is as in Holy, Death and Nature.',
-    ...SCHOOLS, mechanics: { ...SCHOOLS.mechanics, spells: true },
+    blurb: 'The same game with a spellbook. Each of the three trees also teaches spells: Holy feeds, sharpens and blesses (3 fishes and 3 breads, Holy crusade, Blessing by the angels), Death destroys Food, weakens every enemy and kills outright (Plague, Hell on earth, Death), Nature calls beasts out of the forests and guards cities (Life out of nothing, Wall of Thorns, Nature militant). Learn a spell on its tree, then cast it from the Spells button on your turn; it works at once. A cast costs mana of the spell\'s own school, and each spell can be cast once a turn. The three manas come from Holy, Death and Nature Shrines scattered over the map: each one in your cities\' land gives you +2 mana of its kind a turn. Everything else is as in Holy, Death and Nature.',
+    ...SCHOOLS, mechanics: { ...SCHOOLS.mechanics, spells: true, shrineNature: true, shrineDeath: true, shrineHoly: true },
   },
   {
     id: 'classic', name: 'Classic',

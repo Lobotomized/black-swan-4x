@@ -2,6 +2,7 @@
 // (dice, movement, effect costs) and only uses information its player could know.
 import { isGuarded, standsFree } from '../core/mech/civilians';
 import { winsMatch, wonderBuilders } from '../core/mech/winWonder';
+import { MAP_RESOURCES, mapResourcesIn } from '../core/mech/mapResources';
 import { lanePowerOf, personaOf, type Persona } from '../core/mech/botPersonalities';
 import { laneOf } from '../core/mech/lanes';
 import { districtsOn, districtProblem, districtSites, districtAdjacency, maxHp, minorWarProblem, cityStatesOn, minorsOf, influenceOf, FRIEND_AT, ALLY_AT, GOLD_PER_INFLUENCE, religionOn, faithProblem, greatPeopleOn, buildCost, workersOn, isWorker, tradeRoutesOn, routeTargets, routeProblem, routeYield, actionPointsOn, affordableOrders, spendsAp,
@@ -548,6 +549,7 @@ function pathTo(state: GameState, u: Unit, target: number, pid: number, avoidEne
   return grid.path(u.tile, target, ok(false)) ?? grid.path(u.tile, target, ok(true)) ?? [];
 }
 
+const SHRINE_IDS = MAP_RESOURCES.filter(r => 'mana' in r.gives).map(r => r.id);
 function siteScore(state: GameState, tile: number): number {
   const grid = gridOf(state);
   const around = grid.within(tile, 1);
@@ -556,7 +558,9 @@ function siteScore(state: GameState, tile: number): number {
   const deposits = around.filter(t => state.deposits[t]).length;
   const food = around.reduce((s, t) => s + Math.min(1, (state.foodDeposits?.[t] ?? 0) / 20), 0); // fresh Food counts most
   const coast = around.length - land.length > 0 ? 2.5 : 0;
-  return land.length + kinds.size * 1.5 + deposits * 0.8 + food * 2.5 + coast - (state.terrain[tile] === 'mountains' ? 4 : 0);
+  // shrines within reach of the city's land: mana for spells
+  const shrines = SHRINE_IDS.reduce((s, id) => s + mapResourcesIn(state, id, around), 0);
+  return land.length + shrines * 2 + kinds.size * 1.5 + deposits * 0.8 + food * 2.5 + coast - (state.terrain[tile] === 'mountains' ? 4 : 0);
 }
 
 function bestSite(state: GameState, p: PlayerState, u: Unit, claimed: Set<number>): number | undefined {
@@ -892,7 +896,7 @@ function chooseCast(state: GameState, p: PlayerState, enemies: Unit[], myCities:
     const threats = enemies.filter(e => vis.has(e.tile)).sort((a, b) => Number(near(b.tile, 3)) - Number(near(a.tile, 3)) || a.id - b.id);
     switch (sp.target) {
       case 'foeUnit': tile = threats[0]?.tile; break;
-      case 'ownUnit': tile = unitsOf(state, p.id).find(u => threats.some(e => grid.distance(e.tile, u.tile) <= 2))?.tile; break;
+      case 'ownUnit': tile = unitsOf(state, p.id).find(u => (sp.action.kind !== 'shiftFaces' || u.attack.length > 0) && threats.some(e => grid.distance(e.tile, u.tile) <= 2))?.tile; break;
       case 'army': if (!threats.some(e => near(e.tile, 4))) continue; break;
       case 'tile': {
         if (sp.action.kind === 'razeTerrain') {
@@ -901,14 +905,29 @@ function chooseCast(state: GameState, p: PlayerState, enemies: Unit[], myCities:
           tile = unitsOf(state, p.id).find(u => state.terrain[u.tile] !== to && state.content.units[u.type].effects.some(e => state.content.effects[e]?.conditions.some(c => c.kind === 'terrain' && c.terrain === to)) && threats.some(e => grid.distance(e.tile, u.tile) <= 2))?.tile;
           break;
         }
+        if (sp.action.kind === 'spoilFood') {
+          // the Food a foe's city lives on
+          const terr = territory(state);
+          tile = [...terr.keys()].find(t => p.explored[t] && state.foodDeposits[t] > 0 && terr[t] >= 0 && atWar(state, p.id, state.cities[terr[t]].owner) && state.cities[terr[t]].owner !== p.id);
+          if (tile === undefined) continue;
+          break;
+        }
         if (sp.action.kind !== 'summon') continue;
+        if (sp.land) {
+          // a unit for good, on a free forest: by a threatened city, else near home; not one it cannot feed
+          if (foodOn(state) && sp.action.unit && foodSpare(state, p.id) < typeFood(state, sp.action.unit)) continue;
+          const by = threats.find(e => near(e.tile, 4))?.tile ?? myCities[0]?.tile;
+          if (by === undefined) continue;
+          tile = grid.within(by, 6).filter(t => !castProblem(state, p, { spell: sp.id, tile: t }, vis)).sort((a, b) => grid.distance(a, by) - grid.distance(b, by) || a - b)[0];
+          break;
+        }
         const t = threats.find(e => near(e.tile, 3));
         if (!t) continue;
         tile = myCities.sort((a, b) => grid.distance(a.tile, t.tile) - grid.distance(b.tile, t.tile))[0]?.tile;
         break;
       }
       case 'foeCity': tile = Object.values(state.cities).find(c => c.owner !== p.id && vis.has(c.tile) && atWar(state, p.id, c.owner))?.tile; break;
-      case 'realm': break;
+      case 'realm': if (sp.action.kind === 'cityWard' && !threats.some(e => near(e.tile, 3))) continue; if ((sp.action.kind === 'blessAll' || sp.action.kind === 'curseFoes') && !threats.length) continue; if (sp.treeCost && sp.action.kind === 'harvest' && foodSpare(state, p.id) > 1) continue; break;
     }
     const cast: SpellCast = { spell: sp.id, ...(tile !== undefined ? { tile } : {}) };
     if (!castProblem(state, p, cast, vis)) return cast;

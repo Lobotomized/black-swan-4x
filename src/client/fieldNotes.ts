@@ -54,12 +54,17 @@ export function battleSummary(e: GameEvent) {
 function faces(die: (ViewFace | null)[]) {
   return die.some(Boolean) ? die.map(f => f?.value ?? '?').join(', ') : 'unknown';
 }
+/** A kind's ranged die as this unit rolls it now (Blessing by the angels raises its faces). */
+export function blessedShot(shot: (ViewFace | null)[], unit?: Pick<ViewUnit, 'wards'>): (ViewFace | null)[] {
+  const up = (unit?.wards ?? []).reduce((s, w) => s + (w.die ? 0 : w.amount), 0);
+  return up ? shot.map(f => f && { ...f, value: Math.max(0, f.value + up) }) : shot;
+}
 export function attackPreview(v: PlayerView, actor: ViewUnit | ViewCity, tile: number, shot: boolean) {
   const defender = v.units.find(x => !x.mine && x.tile === tile && x.carriedBy === undefined);
   const city = v.cities.find(c => !c.mine && c.tile === tile);
   if (!defender && !city) return '';
   const u = 'type' in actor ? actor : undefined, type = u && v.unitTypes[u.type];
-  const die = 'type' in actor ? (shot && type?.shot || actor.attack) : actor.defense;
+  const die = 'type' in actor ? (shot && type?.shot ? blessedShot(type.shot, actor) : actor.attack) : actor.defense;
   const defense = v.visible[tile] ? defender?.defense ?? city?.defense ?? [] : [];
   const notes = [city && u?.breach && (!shot || !defender) ? `Breach +${u.breach}` : '', ...(type?.bonuses ?? []),
     defender?.fortified ? `Defender fortified (${defender.fortified} turns)` : '',

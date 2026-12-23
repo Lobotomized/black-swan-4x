@@ -379,7 +379,10 @@ export function strike(state: GameState, a: Unit, b: Unit) {
  * down a city (health) or cracks a wall face; a shot never takes a city.
  */
 /** Holy, Death and Nature: a shooter with a Ranged die of its own rolls it to shoot (the others roll their Attack die). */
-export const shotDie = (state: GameState, u: Unit): Die | undefined => state.content.units[u.type]?.shot;
+export function shotDie(state: GameState, u: Unit): Die | undefined {
+  const die = state.content.units[u.type]?.shot, up = (u.wards ?? []).reduce((s, w) => s + (w.die ? 0 : w.amount), 0);
+  return die && up ? die.map(f => ({ ...f, value: Math.max(0, f.value + up) })) : die;
+}
 export function rangedShot(state: GameState, pid: number, tile: number, shooter?: Unit, fromCity?: City) {
   const pa = state.players[pid];
   // Mana: a shooter whose shot costs mana needs it, and spends it on the shot

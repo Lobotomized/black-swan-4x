@@ -21,10 +21,30 @@ import { beckon, monstersOn } from '../mech/monsters';
 import { eureka } from '../mech/science';
 import { currentSeason, seasonsOn } from '../mech/seasons';
 import { spellsOn } from '../mech/spells';
-import { type Action, type City, type Die, type Effect, type GameState, PEACE_TURNS, type Unit } from '../types';
+import { type Action, type City, type Die, type Effect, type Face, type GameState, PEACE_TURNS, type Unit, type Ward } from '../types';
 
 // ---------------------------------------------------------------- verb helpers
 
+/** Move a face for a while: it never shows less than 0, and gives back what it could not lose. */
+function moveFace(f: Face, by: number) {
+  const v = f.value - (f.low ?? 0) + by;
+  f.value = Math.max(0, v);
+  if (v < 0) f.low = -v; else delete f.low;
+}
+type Warded = { defense: Die; attack?: Die; wards?: Ward[] };
+const wardedDice = (on: Warded, w: Ward): Die[] => (w.die ? [on[w.die]] : [on.attack, on.defense]).filter((d): d is Die => !!d);
+/** A spell on a unit or a city's walls: every face of its dice moves until a turn. */
+export function addWard(on: Warded, ward: Ward) {
+  for (const d of wardedDice(on, ward)) for (const f of d) moveFace(f, ward.amount);
+  on.wards = [...(on.wards ?? []), ward];
+}
+/** Undo the spells that end by this turn. */
+function liftWards(on: Warded, turn: number) {
+  if (!on.wards) return;
+  for (const w of on.wards) if (w.until <= turn) for (const d of wardedDice(on, w)) for (const f of d) moveFace(f, -w.amount);
+  on.wards = on.wards.filter(w => w.until > turn);
+  if (!on.wards.length) delete on.wards;
+}
 /** Things that run out at the start of a turn: temporary faces, summons, fog, decoys, forgotten lore. */
 export function startOfTurnUpkeep(state: GameState) {
   const t = state.turn;
@@ -32,6 +52,8 @@ export function startOfTurnUpkeep(state: GameState) {
     if (u.expires !== undefined && u.expires <= t) { killUnit(state, u); continue; }
     for (const d of [u.attack, u.defense]) for (let i = d.length - 1; i >= 0; i--) if (d[i].until !== undefined && d[i].until! <= t && d.length > 1) d.splice(i, 1); // (a die keeps at least one face)
   }
+  for (const c of Object.values(state.cities)) liftWards(c, t);
+  for (const u of Object.values(state.units)) liftWards(u, t);
   if (state.fog) state.fog = state.fog.filter(f => f.until > t);
   if (state.watches) state.watches = state.watches.filter(w => w.until > t);
   if (state.decoys) state.decoys = state.decoys.filter(d => d.until > t && !unitAt(state, d.tile));
@@ -76,8 +98,8 @@ export function summonNear(state: GameState, owner: number, tile: number, turns:
     const at = freeTileNear(state, tile, { id: -1, owner, domain: t.domain }, 2);
     if (at === undefined || (at === tile && !onTile)) continue;
     const u = spawnUnit(state, owner, t.id, at);
-    u.expires = state.turn + turns;
-    event(state, 'summon', `${t.name} answered ${p.name}'s call for ${turns} turns.`, [owner], at);
+    if (turns) u.expires = state.turn + turns;
+    event(state, 'summon', `${t.name} answered ${p.name}'s call${turns ? ` for ${turns} turns` : ''}.`, [owner], at);
     return;
   }
 }
