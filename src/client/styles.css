@@ -1375,33 +1375,49 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
   /* the edges of the pages underneath */
   box-shadow: -2px 1px 0 #f3dc9c, -3px 2px 0 #9b7327, -5px 3px 0 #e2ba5c, -6px 4px 0 #7d5a1b, 2px 1px 0 #f3dc9c, 3px 2px 0 #9b7327, 5px 3px 0 #e2ba5c, 6px 4px 0 #7d5a1b, 0 1px 12px 8px rgba(16,4,0,.6); }
 .sb-page { position: relative; min-width: 0; overflow-y: auto; border: solid transparent; border-width: 32px 0 28px; padding: 6px 42px 8px; background-origin: border-box; background-color: var(--page); background-position: var(--orn-at, 0 0); background-size: var(--orn-size, auto); background-repeat: var(--orn-tile, repeat); font-size: 14.5px; line-height: 1.4; scrollbar-width: thin; scrollbar-color: #b49a68 transparent; }
-.sb-title { border-radius: 4px 0 0 4px; text-align: center; background-image: var(--orn, linear-gradient(transparent, transparent)), linear-gradient(270deg, rgba(74,40,12,.5), rgba(74,44,16,.12) 7%, transparent 18%), radial-gradient(ellipse at 45% 45%, transparent 58%, rgba(140,88,30,.3)), var(--age); }
+.sb-title { align-content: safe center; border-radius: 4px 0 0 4px; text-align: center; background-image: var(--orn, linear-gradient(transparent, transparent)), linear-gradient(270deg, rgba(74,40,12,.5), rgba(74,44,16,.12) 7%, transparent 18%), radial-gradient(ellipse at 45% 45%, transparent 58%, rgba(140,88,30,.3)), var(--age); }
 .sb-list { border-radius: 0 4px 4px 0; background-image: var(--orn, linear-gradient(transparent, transparent)), linear-gradient(90deg, rgba(74,40,12,.5), rgba(74,44,16,.12) 7%, transparent 18%), radial-gradient(ellipse at 55% 45%, transparent 58%, rgba(140,88,30,.3)), var(--age); }
 .sb-plate { display: block; width: auto; max-width: 100%; height: clamp(170px, calc(100% - 180px), 390px); margin: 0 auto 8px; border-radius: 3px; box-shadow: 0 0 0 1px #6d4a12, 0 3px 9px rgba(60,30,8,.45); }
 #app #panel.spellbook .sb-title h2 { font-family: 'Black Swan Display', Georgia, serif; font-size: 38px; line-height: 1.1; letter-spacing: 3px; color: var(--title, var(--school)); background: none; padding: 0; margin: 0 0 4px; text-shadow: 0 1px 0 var(--glint); }
 .sb-title h2 > span[aria-hidden] { display: flex; justify-content: center; align-items: center; }
 .sb-note { display: inline-block; margin: 2px 0 6px; padding: 0 0 13px; min-width: 240px; font-size: 16px; font-weight: bold; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 14'%3E%3Cg fill='none' stroke='%239a7328' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M4 7H92M148 7H236M92 7Q102 -1 108 6Q109 11 104 10M148 7Q138 -1 132 6Q131 11 136 10'/%3E%3C/g%3E%3Cpath d='M120 1L125 7L120 13L115 7Z' fill='%23b98a2e' stroke='%236d4a12'/%3E%3Ccircle cx='4' cy='7' r='1.8' fill='%239a7328'/%3E%3Ccircle cx='236' cy='7' r='1.8' fill='%239a7328'/%3E%3C/svg%3E") bottom / 240px 12px no-repeat; }
-.sb-how { margin: 2px auto 8px; max-width: 46ch; font-size: 14px; font-style: italic; color: var(--quiet); text-wrap: balance; }
-#app #panel.spellbook .sb-title .how { text-align: left; background: var(--slip); border: 1px solid rgba(154,115,40,.6); color: var(--quiet); }
-.sb-title .how summary { color: var(--quiet); }
+/* how spells work: a question mark at the foot of the title page, its answer on a slip laid over the page */
+.sb-help { position: relative; margin: 0 auto 4px; width: fit-content; }
+.sb-help summary { display: grid; place-items: center; width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; cursor: pointer; list-style: none; font-family: 'Black Swan Display', Georgia, serif; font-size: 19px; line-height: 1; color: var(--title, var(--school)); border: 1.5px solid #b48a36; background: var(--slip); }
+.sb-help summary::-webkit-details-marker { display: none; }
+.sb-help summary:hover, .sb-help[open] summary { background: rgba(200,160,70,.35); }
+.sb-help summary:focus-visible { outline: 2px solid #f0c667; outline-offset: 1px; }
+.sb-help > div { position: absolute; z-index: 3; left: 50%; bottom: 38px; width: 350px; max-height: 380px; overflow-y: auto; box-sizing: border-box; transform: translateX(-50%); padding: 12px 16px; text-align: left; font-size: 13.5px; background: var(--age) var(--page); border: 1px solid #a07a30; border-radius: 3px; box-shadow: 0 6px 18px rgba(20,10,4,.6); scrollbar-width: thin; }
+.sb-help p { margin: 0 0 7px; }
 .sb-queued { text-align: left; border-top: 1px solid rgba(90,60,25,.4); }
 #app #panel.spellbook .sb-page h3 { font-family: 'Black Swan Display', Georgia, serif; font-size: 21px; line-height: 1.15; letter-spacing: .5px; text-transform: none; color: var(--title, var(--school)); margin: 0 0 3px; }
 .sb-list { padding-top: 10px; }
 .sb-spell { position: relative; min-height: 78px; padding: 0 0 26px 88px; margin: 0 0 12px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 14'%3E%3Cg fill='none' stroke='%239a7328' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M4 7H92M148 7H236M92 7Q102 -1 108 6Q109 11 104 10M148 7Q138 -1 132 6Q131 11 136 10'/%3E%3C/g%3E%3Cpath d='M120 1L125 7L120 13L115 7Z' fill='%23b98a2e' stroke='%236d4a12'/%3E%3Ccircle cx='4' cy='7' r='1.8' fill='%239a7328'/%3E%3Ccircle cx='236' cy='7' r='1.8' fill='%239a7328'/%3E%3C/svg%3E") bottom / 240px 14px no-repeat; }
 .sb-spell:last-child { background: none; margin-bottom: 0; padding-bottom: 4px; }
 .sb-painting img { user-select: none; }
-.sb-look-death .sb-frame img { height: clamp(190px, calc(var(--sb-h, 640px) - 384px), 420px); width: auto; }
+.sb-look-death .sb-frame img { height: clamp(190px, calc(var(--sb-h, 640px) - 330px), 470px); width: auto; }
 .sb-spell-mark { position: absolute; left: 0; top: 0; width: 74px; height: 74px; filter: drop-shadow(0 2px 3px rgba(60,30,8,.5)); }
-/* a spell's painting, framed like the big one */
-.sb-spell-art { position: absolute; left: 0; top: 2px; width: 96px; padding: 5px; box-sizing: border-box; border-radius: 2px; background: linear-gradient(135deg, #fbe9ae, #cf9d3c 22%, #8a6418 40%, #f0cf78 55%, #a87a26 75%, #f6dd96); box-shadow: inset 0 0 0 1px #6d4a12, 0 3px 8px rgba(30,14,4,.5); }
-.sb-spell-art img { display: block; width: 100%; height: auto; box-shadow: 0 0 0 1px #3d280a; }
-.sb-spell:has(> .sb-spell-art) { padding-left: 112px; min-height: 144px; }
+/* a painted spell: its picture right across the page, framed like the big one, with its words below */
+.sb-spell:has(> .sb-spell-art) { padding: 0; margin: 0 0 15px; min-height: 0; background: none; }
+.sb-spell-art { display: block; box-sizing: border-box; margin: 0 0 6px; }
+.sb-spell-art img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 1; object-fit: cover; }
+/* (room to scroll the last spell's button clear of the folded corner) */
+.sb-pages:has(~ .sb-folds .next) .sb-list:has(.sb-spell-art) { padding-bottom: 62px; }
 .sb-spell.unlearned > .sb-spell-art img { filter: grayscale(.8) brightness(.9); }
+.sb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; }
+#app #panel.spellbook .sb-head h3 { margin: 0; }
+.sb-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.sb-foot p { flex: 1; text-wrap: pretty; }
+/* the signs beside a spell's name: turns to rest, reach, tier and the cost in its gem */
+.sb-signs { display: flex; align-items: center; gap: 9px; flex: none; color: var(--quiet); }
+.sb-sign { display: inline-flex; align-items: center; gap: 3px; font-size: 13.5px; font-weight: bold; cursor: help; }
+.sb-sign svg { height: 15px; width: auto; }
+.sb-tier { gap: 2px; } .sb-tier i { width: 6px; height: 6px; transform: rotate(45deg); margin: 0 1px; background: currentColor; }
 .sb-spell p { margin: 3px 0; }
 .sb-spell .sb-cost, .sb-why { font-size: 13.5px; font-style: italic; color: var(--quiet); }
 /* the cost, in a cut gem of the school's colour */
-.sb-gem { display: inline-grid; place-items: center; min-width: 32px; height: 26px; padding: 0 7px; margin-right: 2px; font-style: normal; font-weight: bold; font-size: 14px; color: #fff8e2; text-shadow: 0 1px 1px rgba(0,0,0,.6); background: linear-gradient(160deg, rgba(255,255,255,.5), transparent 42%, rgba(0,0,0,.3)), var(--school); clip-path: polygon(24% 0, 76% 0, 100% 50%, 76% 100%, 24% 100%, 0 50%); }
-#app #panel.spellbook .sb-spell .ink-btn { margin-top: 6px; color: #fff6dc; text-shadow: 0 1px 1px rgba(0,0,0,.5); border: 1px solid #6d4a12; border-radius: 4px; background: linear-gradient(rgba(255,255,255,.2), transparent 45%, rgba(0,0,0,.22)), var(--school); box-shadow: inset 0 0 0 1.5px rgba(240,208,120,.75), 0 2px 4px rgba(60,30,8,.4); }
+.sb-gem { justify-content: center; min-width: 32px; height: 26px; padding: 0 7px; font-style: normal; font-weight: bold; font-size: 14px; color: #fff8e2; text-shadow: 0 1px 1px rgba(0,0,0,.6); background: linear-gradient(160deg, rgba(255,255,255,.5), transparent 42%, rgba(0,0,0,.3)), var(--school); clip-path: polygon(24% 0, 76% 0, 100% 50%, 76% 100%, 24% 100%, 0 50%); }
+#app #panel.spellbook .sb-spell .ink-btn { flex: none; margin-top: 4px; color: #fff6dc; text-shadow: 0 1px 1px rgba(0,0,0,.5); border: 1px solid #6d4a12; border-radius: 4px; background: linear-gradient(rgba(255,255,255,.2), transparent 45%, rgba(0,0,0,.22)), var(--school); box-shadow: inset 0 0 0 1.5px rgba(240,208,120,.75), 0 2px 4px rgba(60,30,8,.4); }
 #app #panel.spellbook .sb-spell .ink-btn:hover:not(:disabled) { filter: brightness(1.15); }
 .sb-spell.unlearned > :is(h3, p:not(.sb-why)) { opacity: .85; }
 .sb-spell.unlearned > .sb-spell-mark { filter: grayscale(.85) opacity(.6); }
@@ -1413,7 +1429,6 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .sb-fold.prev:hover, .sb-fold.prev:focus-visible { transform: translateX(9%) scale(-1.18, 1.18); }
 .sb-under { position: absolute; inset: 0; clip-path: polygon(100% 0, 100% 100%, 0 100%); background: linear-gradient(135deg, rgba(0,0,0,.6) 50%, rgba(0,0,0,.12) 72%, transparent), var(--page); }
 .sb-under.sb-look-death { background: linear-gradient(135deg, rgba(0,0,0,.75) 50%, rgba(0,0,0,.15) 72%, transparent), #4a3a26; }
-.sb-pages:has(~ .sb-folds .prev) .sb-title .how { margin-left: 52px; margin-right: 52px; }
 .sb-fold svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(1px 2px 3px rgba(30,14,4,.55)); }
 .sb-flap { fill: var(--page); stroke: rgba(70,42,12,.55); stroke-width: .8; }
 .sb-fold:focus-visible { outline: none; }
@@ -1441,7 +1456,7 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 /* Holy, after The Creation of Adam: cracked plaster and pale sky, the red of God's cloak, the green of the scarf */
 .sb-look-holy { --page: #ece4d2; --school: #84403a; --title: #7a352f; --ribbon: #4d8a68; --quiet: #57483a; }
 /* (its two pictures leave room under them for the title and the note, unless a low window shows only the first) */
-.sb-look-holy .sb-frame { width: min(100%, calc((var(--sb-h, 640px) - 394px) * 1.09 + 16px)); }
+.sb-look-holy .sb-frame { width: min(100%, calc((var(--sb-h, 640px) - 340px) * 1.09 + 16px)); }
 #panel.sb-low .sb-look-holy .sb-frame { width: 100%; }
 .sb-look-holy .sb-frame img { width: 100%; }
 .sb-pages.sb-look-holy .sb-list { background-image: linear-gradient(90deg, rgba(74,40,12,.5), rgba(74,44,16,.12) 7%, transparent 18%), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='600'%3E%3Cg fill='none' stroke='%23705a40' stroke-width='.9' opacity='.26'%3E%3Cpath d='M318 0L310 34L322 61L301 97L306 128L282 171L288 203L270 236M301 97L334 118L339 141M282 171L256 186M420 402L388 418L371 447L342 455L330 489L301 512L296 560L279 600M371 447L380 482L372 506M330 489L306 482'/%3E%3C/g%3E%3C/svg%3E"), radial-gradient(ellipse at 85% 0, rgba(108,138,186,.34), transparent 55%), radial-gradient(ellipse at 70% 105%, rgba(104,140,96,.26), transparent 45%), var(--age); }
@@ -1472,6 +1487,25 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-frame { padding: 0; gap: 9px; border: 15px solid transparent; border-image: var(--small) 42 round; background: #33230f content-box; border-radius: 0; box-shadow: 0 4px 12px rgba(30,14,4,.5); }
 :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-spell-art { padding: 0; border: 9px solid transparent; border-image: var(--small) 42 round; background: none; border-radius: 0; box-shadow: 0 3px 8px rgba(30,14,4,.45); }
 :is(.sb-look-holy, .sb-look-death, .sb-look-nature) :is(.sb-frame, .sb-spell-art) img { box-shadow: none; }
+/* and its buttons and gems are made of the same stuff: marble in gold and lapis for Holy, iron and garnet for Death, carved wood and amber for Nature */
+.sb-look-holy { --face: url('/art/frames/holy-face.webp'); --cut: url('/art/frames/holy-gem.webp'); --word: #6b2a1c; --word-edge: 0 1px 0 rgba(255,255,255,.8); }
+.sb-look-death { --face: url('/art/frames/death-face.webp'); --cut: url('/art/frames/death-gem.webp'); --word: #f0dcb0; --word-edge: 0 1px 2px #000, 0 0 3px #000; }
+.sb-look-nature { --face: url('/art/frames/nature-face.webp'); --cut: url('/art/frames/nature-gem.webp'); --word: #f6e6bd; --word-edge: 0 -1px 1px rgba(20,8,0,.9), 0 0 3px rgba(20,8,0,.8); }
+:is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-gem { width: 48px; height: 39px; min-width: 0; padding: 0; box-sizing: border-box; clip-path: none; background: var(--cut) center / contain no-repeat; font-size: 15px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 3px rgba(0,0,0,.6); filter: drop-shadow(0 2px 2px rgba(20,8,0,.45)); }
+#app #panel.spellbook :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-spell .ink-btn { padding: 2px 13px 3px; font-size: 17px; line-height: 1.25; color: var(--word); text-shadow: var(--word-edge); border: 7px solid transparent; border-image: var(--small) 42 round; border-radius: 0; background: var(--face) center / 240px auto padding-box; box-shadow: 0 3px 6px rgba(20,8,0,.45); }
+#app #panel.spellbook :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-spell .ink-btn:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 2px rgba(20,8,0,.5); }
+/* faint things that drift over those pages: embers, dust in sunlight, mist and needles (panels/spellLife.ts) */
+.sb-motes { position: absolute; inset: 27px 29px 29px; width: calc(100% - 58px); height: calc(100% - 56px); pointer-events: none; }
+/* the casting moment: the picture kindles while the ink burns off the page */
+.sb-spell.casting .sb-ink { filter: url(#sb-burn); }
+.sb-spell.casting > :is(.sb-spell-art, .sb-spell-mark) { position: relative; z-index: 1; animation: sb-kindle 1.25s ease-out forwards; }
+.sb-spell.casting > .sb-spell-mark { position: absolute; }
+@keyframes sb-kindle { 35% { filter: brightness(1.5) saturate(1.25) drop-shadow(0 0 10px #ffb648) drop-shadow(0 0 22px #ff8a1c); } 100% { filter: brightness(1.15) drop-shadow(0 0 6px #ffb648) drop-shadow(0 0 14px #ff8a1c); } }
+/* the table the book lies on: the map and the bar go dim, with candlelight around the book */
+.sb-table { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity .35s; background: radial-gradient(ellipse 74% 78% at 50% 52%, rgba(132,70,18,.72), rgba(74,37,11,.8) 58%, rgba(32,15,5,.88) 82%, rgba(12,6,2,.93)); }
+.sb-table:has(+ #panel.spellbook:not([hidden])) { opacity: 1; animation: sb-candle 5s ease-in-out .4s infinite; }
+@keyframes sb-candle { 0%, 100% { opacity: 1; } 18% { opacity: .965; } 27% { opacity: .99; } 41% { opacity: .95; } 55% { opacity: 1; } 72% { opacity: .97; } }
+@media (prefers-reduced-motion: reduce) { .sb-table { transition: none; } .sb-table:has(+ #panel.spellbook:not([hidden])) { animation: none; } }
 /* a leaf turning over as another tab is opened */
 .sb-leaf { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; pointer-events: none; transform-origin: left center; background: linear-gradient(90deg, rgba(74,44,16,.4), transparent 22%), var(--age) #f0e1ba; border: 1px solid rgba(90,60,25,.35); visibility: hidden; animation: sb-turn .5s ease-in-out; }
 .sb-leaf.back { animation-direction: reverse; }
@@ -1491,7 +1525,8 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
   .sb-framed.sb-look-holy { --frame: url('/art/frames/holy-tall.webp'); } .sb-framed.sb-look-death { --frame: url('/art/frames/death-tall.webp'); } .sb-framed.sb-look-nature { --frame: url('/art/frames/nature-tall.webp'); }
   #panel:has(> .sb-framed) > .sb-tabs { right: calc(100% + 2px); }
   .sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-fold { bottom: 17px; width: 68px; height: 68px; } .sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) .next { right: 17px; } .sb-folds:is(.sb-look-holy, .sb-look-death, .sb-look-nature) .prev { left: 17px; }
-  :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-frame { border-width: 11px; } :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-spell-art { border-width: 7px; }
+  :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-frame { border-width: 11px; } :is(.sb-look-holy, .sb-look-death, .sb-look-nature) .sb-spell-art { border-width: 8px; }
+  .sb-motes { inset: 12px; width: calc(100% - 24px); height: calc(100% - 24px); }
   .sb-pages { display: block; overflow-y: auto; border: solid transparent; border-width: 40px 0 30px; background-origin: border-box; background-color: var(--page); background-image: var(--orn, linear-gradient(transparent, transparent)), linear-gradient(90deg, rgba(74,44,16,.35), transparent 8%), var(--age); background-position: var(--orn-at, 0 0); background-size: var(--orn-size, auto); background-repeat: var(--orn-tile, repeat); }
   .sb-page { overflow: visible; border: 0; padding: 4px 28px; border-radius: 0; }
   .sb-title, .sb-list, .sb-pages:is(.sb-look-holy, .sb-look-death, .sb-look-nature) :is(.sb-title, .sb-list) { background: none; }
@@ -1510,13 +1545,12 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
   #app #panel.spellbook .sb-title h2 { font-size: 30px; letter-spacing: 1px; align-self: end; }
   .sb-note { min-width: 0; font-size: 15px; text-wrap: balance; align-self: start; background-size: 100% 12px; }
   .sb-list { padding-top: 14px; padding-bottom: 46px; }
-  .sb-pages:has(~ .sb-folds .prev) .sb-title .how { margin-left: 0; margin-right: 0; }
+  .sb-help { justify-self: center; } .sb-help > div { bottom: auto; top: 38px; width: min(270px, 70vw); }
   .sb-fold { bottom: 12px; width: 64px; height: 64px; } .sb-fold.next { right: 12px; } .sb-fold.prev { left: 12px; }
   .sb-spell { padding-left: 66px; }
-  .sb-spell .sb-cost { font-size: 12.5px; letter-spacing: -.1px; }
   .sb-spell-mark { width: 56px; height: 56px; }
-  .sb-spell-art { width: 82px; }
-  .sb-spell:has(> .sb-spell-art) { padding-left: 94px; min-height: 126px; }
+  .sb-spell-art img { height: auto; aspect-ratio: 5 / 2; }
+  .sb-list { padding-bottom: 70px; }
   .sb-ribbon { display: none; }
   .sb-tabs { top: 34px; }
   .sb-tab { width: 42px; min-height: 76px; padding: 6px 1px; } .sb-tab:hover { width: 42px; } .sb-tab.on { width: 45px; }

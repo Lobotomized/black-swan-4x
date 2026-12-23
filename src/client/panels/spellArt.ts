@@ -67,7 +67,7 @@ export function loadFrames() {
   if (framesLoaded) return;
   framesLoaded = true;
   const tall = matchMedia('(max-width: 760px)').matches ? '-tall' : '';
-  for (const id of Object.keys(PAINTINGS)) for (const kind of [tall, '-small']) new Image().src = `/art/frames/${id}${kind}.webp`;
+  for (const id of Object.keys(PAINTINGS)) for (const kind of [tall, '-small', '-face', '-gem']) new Image().src = `/art/frames/${id}${kind}.webp`;
 }
 let starPlate = '';
 /** The picture of a school: its painting in a gilt frame; any other spellbook gets a drawn plate of stars. */
@@ -82,21 +82,22 @@ export function spellPlate(school: string): string {
 }
 
 /** The spells that show a detail of a classic work (public domain, from The Met's open access collection; bundled in public/art/spells). */
-const SPELL_ART: Record<string, { file: string; credit: string }> = {
-  hdnFishesBreads: { file: 'fishes-breads', credit: 'Jacopo Tintoretto, The Miracle of the Loaves and Fishes' },
-  hdnHolyCrusade: { file: 'holy-crusade', credit: 'Carlo Crivelli, Saint George' },
-  hdnAngelBlessing: { file: 'angels', credit: 'Guido Reni, The Immaculate Conception' },
-  hdnPlagueSpell: { file: 'plague', credit: 'Albrecht Dürer, The Four Horsemen of the Apocalypse' },
-  hdnHellOnEarth: { file: 'hell', credit: "Follower of Hieronymus Bosch, Christ's Descent into Hell" },
-  hdnDeath: { file: 'death', credit: 'Jan van Eyck, The Last Judgment' },
-  hdnLifeFromNothing: { file: 'boar', credit: 'Peter Paul Rubens, Atalanta and Meleager' },
-  hdnWallOfThorns: { file: 'thorns', credit: 'El Greco, View of Toledo' },
-  hdnNatureMilitant: { file: 'ent', credit: 'Théodore Rousseau, The Edge of the Woods at Monts-Girard' },
+/** (`at` is the height that stays in sight where the page shows less than the whole detail.) */
+const SPELL_ART: Record<string, { file: string; at: string; credit: string }> = {
+  hdnFishesBreads: { file: 'fishes-breads', at: '22%', credit: 'Jacopo Tintoretto, The Miracle of the Loaves and Fishes' },
+  hdnHolyCrusade: { file: 'holy-crusade', at: '45%', credit: 'Carlo Crivelli, Saint George' },
+  hdnAngelBlessing: { file: 'angels', at: '8%', credit: 'Guido Reni, The Immaculate Conception' },
+  hdnPlagueSpell: { file: 'plague', at: '40%', credit: 'Albrecht Dürer, The Four Horsemen of the Apocalypse' },
+  hdnHellOnEarth: { file: 'hell', at: '40%', credit: "Follower of Hieronymus Bosch, Christ's Descent into Hell" },
+  hdnDeath: { file: 'death', at: '18%', credit: 'Jan van Eyck, The Last Judgment' },
+  hdnLifeFromNothing: { file: 'boar', at: '60%', credit: 'Peter Paul Rubens, Atalanta and Meleager' },
+  hdnWallOfThorns: { file: 'thorns', at: '45%', credit: 'El Greco, View of Toledo' },
+  hdnNatureMilitant: { file: 'ent', at: '30%', credit: 'Théodore Rousseau, The Edge of the Woods at Monts-Girard' },
 };
 /** A spell's picture: its painting in a small gilt frame; any other spell shows a star in a round emblem. */
 export function spellEmblem(id: string): string {
   const art = SPELL_ART[id];
-  if (art) return `<span class="sb-spell-art"><img src="/art/spells/${art.file}.jpg" alt="Detail of ${esc(art.credit)}" title="${esc(art.credit)}" width="368" height="464"></span>`;
+  if (art) return `<span class="sb-spell-art"><img src="/art/spells/${art.file}.jpg" alt="Detail of ${esc(art.credit)}" title="${esc(art.credit)}" width="1000" height="400" style="object-position:50% ${art.at}"></span>`;
   let beads = '';
   for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; beads += `<circle cx="${n(32 + Math.cos(a) * 28.8)}" cy="${n(32 + Math.sin(a) * 28.8)}" r="1"/>`; }
   return `<svg class="sb-spell-mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31.2" fill="${GOLD}" stroke="${DARK_GOLD}"/><g fill="#fff3c4">${beads}</g><circle cx="32" cy="32" r="26" fill="var(--school)" stroke="${DARK_GOLD}" stroke-width="1.2"/><circle cx="32" cy="26" r="20" fill="#fff" opacity=".13"/><path d="${star(32, 32, 20, 5, 8)}" fill="#fff0bd" stroke="${INK}"/><circle cx="32" cy="32" r="4" fill="#fffaf0" stroke="${INK}"/></svg>`;

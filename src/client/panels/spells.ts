@@ -5,6 +5,7 @@ import { renderPanel } from '../sidepanel';
 import { panel, ui } from '../state';
 import { hideToast, toast } from '../toast';
 import { drawTop } from '../topbar';
+import { burnSpell, isBurning, livePages } from './spellLife';
 import { loadFrames, pageLook, spellEmblem, spellPlate } from './spellArt';
 import { coverArt, pageBorder, versal } from './spellOrnament';
 
@@ -19,18 +20,22 @@ let openAt: string | null = null, turning: 'on' | 'back' | null = null;
 /** Open the book at this school (the mana chips in the top bar). */
 export function openSchool(id: string) { openAt = id; }
 
-/** What a spell costs, its number set in a gem when it is a single power ("30 Holy mana"). */
-function costLine(costText: string): string {
-  const one = costText.match(/^(\d+) ([^()]+)$/);
-  return one && !costText.includes(' and ') ? `<span class="sb-gem">${one[1]}</span> ${esc(one[2])}` : `Costs ${esc(costText)}`;
+const HOURGLASS = '<svg viewBox="0 0 14 18" aria-hidden="true"><path d="M1.5 1h11M1.5 17h11M3 1.5c0 4 3 5 3 7.5s-3 3.5-3 7.5h8c0-4-3-5-3-7.5s3-3.5 3-7.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M4.3 15.8c.4-1.9 1.7-2.5 2.7-3.4 1 .9 2.3 1.5 2.7 3.4zM4.9 4.5h4.2C8.6 6 7.5 6.7 7 7.6 6.5 6.7 5.4 6 4.9 4.5z" fill="currentColor"/></svg>';
+const REACH = '<svg viewBox="0 0 18 18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="9" cy="9" r="7.5"/><circle cx="9" cy="9" r="3.5"/></g><circle cx="9" cy="9" r="1.2" fill="currentColor"/></svg>';
+/** A small sign on a spell, with its meaning for a pointer resting on it and for a screen reader. */
+const sign = (cls: string, words: string, inner: string) => `<span class="sb-sign ${cls}" role="img" title="${esc(words)}" aria-label="${esc(words)}">${inner}</span>`;
+/** A spell's name with its signs: the cost in a gem when it is a single power ("30 Holy mana"), the turns it rests, its reach, and a lozenge for each tier. */
+function heading(sp: { name: string; costText: string; cooldown: number; tier?: number; radius?: number }): string {
+  const one = sp.costText.includes(' and ') ? null : sp.costText.match(/^(\d+) ([^()]+)$/);
+  const signs = `${sp.radius ? sign('', `Reach ${sp.radius}`, `${REACH}${sp.radius}`) : ''}${sign('', sp.cooldown > 1 ? `Cooldown: ${sp.cooldown} turns` : 'Once a turn', `${HOURGLASS}${sp.cooldown > 1 ? sp.cooldown : 1}`)}${sp.tier ? sign('sb-tier', `Tier ${sp.tier}`, '<i></i>'.repeat(sp.tier)) : ''}`;
+  return `<header class="sb-head"><h3>${esc(sp.name)}</h3><span class="sb-signs">${signs}${one ? sign('sb-gem', sp.costText, one[1]) : ''}</span></header>${one ? '' : `<p class="sb-cost">Costs ${esc(sp.costText)}</p>`}`;
 }
-/** One spell as an entry on the page. */
+/** One spell as an entry on the page: its picture, and its words under it (the part that burns away as it is cast). */
 function entry(sp: BookSpell): string {
-  const queued = ui.pendingCasts.some(c => c.spell === sp.id);
+  const queued = ui.pendingCasts.some(c => c.spell === sp.id), atOnce = sp.target === 'realm' || sp.target === 'army';
   const ref = sp.refined, refs = [ref.power && `power +${ref.power}`, ref.cheaper && `cost −${ref.cheaper * 25}%`, ref.radius && `reach +${ref.radius}`, ref.quicker && `cooldown −${ref.quicker}`].filter(Boolean).join(', ');
-  return `<article class="sb-spell">${spellEmblem(sp.id)}<h3>${esc(sp.name)}</h3><p>${esc(sp.text)}</p>
-    <p class="sb-cost">${costLine(sp.costText)}${sp.cooldown > 1 ? ` · cooldown ${sp.cooldown} turns` : ' · once a turn'}${sp.radius ? ` · reach ${sp.radius}` : ''} · tier ${sp.tier}${refs ? ` · refined: ${refs}` : ''}</p>
-    ${sp.problem ? `<p class="sb-why">${esc(sp.problem)}</p>` : queued ? '<p class="sb-why">Cast this turn.</p>' : `<button class="ink-btn small primary" data-cast="${esc(sp.id)}" ${ui.submitted ? 'disabled' : ''}>${sp.target === 'realm' || sp.target === 'army' ? 'Cast' : 'Cast… (pick a target)'}</button>`}</article>`;
+  return `<article class="sb-spell">${spellEmblem(sp.id)}<div class="sb-ink">${heading(sp)}<div class="sb-foot"><p>${esc(sp.text)}</p>${sp.problem || queued ? '' : `<button class="ink-btn small primary" data-cast="${esc(sp.id)}" ${atOnce ? '' : `title="Pick ${esc(aimWord(sp))} on the map" `}${ui.submitted ? 'disabled' : ''}>${atOnce ? 'Cast' : 'Cast…'}</button>`}</div>
+    ${refs ? `<p class="sb-cost">Refined: ${refs}</p>` : ''}${sp.problem ? `<p class="sb-why">${esc(sp.problem)}</p>` : queued ? '<p class="sb-why">Cast this turn.</p>' : ''}</div></article>`;
 }
 /** The book's chapters, in the order of its tabs. */
 function chapters(): Chapter[] {
@@ -40,8 +45,7 @@ function chapters(): Chapter[] {
     // every spell of the school is written in the book, learned or not
     spells: s.spells.map(x => {
       const mine = book.find(b => b.id === x.id);
-      return mine ? entry(mine) : `<article class="sb-spell unlearned">${spellEmblem(x.id)}<h3>${esc(x.name)}</h3><p>${esc(x.text)}</p>
-        <p class="sb-cost">${costLine(x.costText)}${x.cooldown > 1 ? ` · cooldown ${x.cooldown} turns` : ' · once a turn'}</p><p class="sb-why">Not learned yet: learn it on the ${esc(s.name)} tree.</p></article>`;
+      return mine ? entry(mine) : `<article class="sb-spell unlearned">${spellEmblem(x.id)}<div class="sb-ink">${heading(x)}<div class="sb-foot"><p>${esc(x.text)}</p></div><p class="sb-why">Not learned yet: learn it on the ${esc(s.name)} tree.</p></div></article>`;
     }).join(''),
   }));
   const rest = book.filter(sp => !sp.school);
@@ -68,7 +72,7 @@ export function spellPanel(): string {
   const leaf = turning ? `<div class="sb-leaf ${turning}" aria-hidden="true"></div>` : '';
   turning = null;
   return `${tabs}<div class="sb-pages${pageLook(at.id)}" ${pageLook(at.id) ? '' : `style="${esc(pageBorder())};--school:${esc(at.color)}"`}>
-    <section class="sb-page sb-title">${spellPlate(at.id)}<h2>${versal(at.name, at.id)}</h2><p class="sb-note">${esc(at.note)}</p>${aiming}${queued}<p class="sb-how">${how}</p>${howSpellsWork()}</section>
+    <section class="sb-page sb-title">${spellPlate(at.id)}<h2>${versal(at.name, at.id)}</h2><p class="sb-note">${esc(at.note)}</p>${aiming}${queued}${howSpellsWork(how)}</section>
     <section class="sb-page sb-list" id="sb-spells"${tabs ? ' role="tabpanel"' : ''} aria-label="${esc(at.name)} spells">${at.spells}</section>${leaf}</div>${folds(all, at)}<span class="sb-corners${pageLook(at.id)}${pageLook(at.id) && ' sb-framed'}" aria-hidden="true" style="${esc(coverArt())}${pageLook(at.id) ? '' : `;--school:${esc(at.color)}`}"><i></i><i></i><i></i><i></i><span class="sb-ribbon" aria-hidden="true"></span></span>`;
 }
 /** The book as it is laid out before it is scaled up to the window, in pixels. */
@@ -85,12 +89,14 @@ export function sizeBook() {
   panel.classList.toggle('sb-low', h < 660);
 }
 addEventListener('resize', sizeBook);
-/** The small print under the title page. */
-function howSpellsWork(): string {
+/** The small print, behind a question mark on the title page. */
+function howSpellsWork(how: string): string {
   const v = ui.view!, schools = v.spellSchools;
   const when = instant() ? 'It is cast at once, on your turn: the cost is spent' : 'The cast happens when you end the turn, before anyone moves: the resources are spent then';
-  return `<details class="how"><summary>How spells work</summary><p>Choose a spell; if it needs a target, tap it on the map (you must be able to see it, unless the spell says you need only have explored there). ${when}, and the spell rests for its cooldown. Each spell can be cast once a turn.</p>${schools ? `<p>${schools.some(s => s.mana) ? `${schools.filter(s => s.mana).map(s => s.name).join(', ')} spells cost mana of their own school. Each ${schools.filter(s => s.mana).map(s => `${s.name} Shrine`).join(', ')} on the map gives +${v.mapResources?.find(r => r.id.startsWith('shrine'))?.each.amount ?? 2} of its mana a turn while it lies in one of your cities' land; unspent mana is kept. ` : ''}${schools.some(s => !s.mana) ? `${schools.filter(s => !s.mana).map(s => s.name).join(', ')} spells are paid with the power their tree has gathered toward its next discovery, so a cast sets that discovery back. ` : ''}A unit called up by a spell acts from your next turn.</p></details>` : `<p>Pondering a spell you know (or, with Science, picking a refinement) makes it stronger, cheaper, quicker or farther-reaching.</p></details>`}`;
+  return `<details class="sb-help"><summary aria-label="How spells work" title="How spells work">?</summary><div><h3>How spells work</h3><p>${how}</p><p>The number in the gem is what a cast costs, the hourglass how many turns the spell then rests, and the lozenges its tier.</p><p>Choose a spell; if it needs a target, tap it on the map (you must be able to see it, unless the spell says you need only have explored there). ${when}, and the spell rests for its cooldown. Each spell can be cast once a turn.</p>${schools ? `<p>${schools.some(s => s.mana) ? `${schools.filter(s => s.mana).map(s => s.name).join(', ')} spells cost mana of their own school. Each ${schools.filter(s => s.mana).map(s => `${s.name} Shrine`).join(', ')} on the map gives +${v.mapResources?.find(r => r.id.startsWith('shrine'))?.each.amount ?? 2} of its mana a turn while it lies in one of your cities' land; unspent mana is kept. ` : ''}${schools.some(s => !s.mana) ? `${schools.filter(s => !s.mana).map(s => s.name).join(', ')} spells are paid with the power their tree has gathered toward its next discovery, so a cast sets that discovery back. ` : ''}A unit called up by a spell acts from your next turn.</p></div></details>` : `<p>Pondering a spell you know (or, with Science, picking a refinement) makes it stronger, cheaper, quicker or farther-reaching.</p></div></details>`}`;
 }
+/** Say what became of a cast, now that the book is closed over it. */
+const castNote = (name: string) => toast(instant() ? `${name} is cast.` : `${name} will be cast when you end the turn.`, 2500);
 /** Moves at once: a spell is cast right away; otherwise it waits for the end of the turn. */
 function castOrQueue(cast: { spell: string; tile?: number }) {
   const v = ui.view!;
@@ -98,11 +104,19 @@ function castOrQueue(cast: { spell: string; tile?: number }) {
   ui.pendingCasts.push(cast);
 }
 export function wireSpells() {
+  livePages(panel.querySelector('.sb-pages[class*="sb-look-"]')?.className.match(/sb-look-(\w+)/)?.[1] ?? '');
   panel.querySelectorAll<HTMLButtonElement>('[data-cast]').forEach(b => { b.onclick = () => {
-    const sp = ui.view!.spells!.find(x => x.id === b.dataset.cast)!;
-    if (sp.target === 'realm' || sp.target === 'army') { castOrQueue({ spell: sp.id }); drawTop(); renderPanel(); return; }
-    // the panel steps aside so the map can be tapped (it comes back after the pick)
-    ui.aiming = sp.id; toast(`Pick ${aimWord(sp)} for ${sp.name}. Esc to cancel.`, 8000); ui.selection = null; renderPanel();
+    if (isBurning()) return;
+    burnSpell(b.closest<HTMLElement>('.sb-spell')!, whole => {
+      // (closed, or the turn moved on, while the ink was burning: nothing is cast)
+      const sp = ui.view?.spells?.find(x => x.id === b.dataset.cast);
+      if (!whole || !sp || sp.problem || ui.submitted) return;
+      // the book closes: the spell is on its way, or waits for a tap on the map
+      ui.selection = null;
+      if (sp.target === 'realm' || sp.target === 'army') { castOrQueue({ spell: sp.id }); castNote(sp.name); drawTop(); }
+      else { ui.aiming = sp.id; toast(`Pick ${aimWord(sp)} for ${sp.name}. Esc to cancel.`, 8000); }
+      renderPanel();
+    });
   }; });
   panel.querySelectorAll<HTMLButtonElement>('[data-uncast]').forEach(b => { b.onclick = () => { ui.pendingCasts.splice(Number(b.dataset.uncast), 1); drawTop(); renderPanel(); }; });
   panel.querySelectorAll<HTMLButtonElement>('[data-chapter]').forEach(b => { b.onclick = () => {
@@ -122,6 +136,6 @@ export function aimAt(tile: number) {
   const okT = sp.land === 'food' ? v.foodDeposits[tile] > 0 : sp.land ? v.terrain[tile] === sp.land && !u && !c : v.visible[tile] && (sp.target === 'foeUnit' ? !!u && !u.mine : sp.target === 'ownUnit' ? !!u && u.mine : sp.target === 'foeCity' ? !!c && !c.mine : sp.target === 'ownCity' ? !!c && c.mine : true);
   if (!okT) { toast(`That is not ${aimWord(sp)} ${sp.land ? 'you have explored' : sp.target === 'ownCity' ? '' : 'you can see'}`.trim() + '.', 2500); return; }
   castOrQueue({ spell: sp.id, tile });
-  ui.aiming = null; hideToast();
-  ui.selection = { kind: 'spells' }; drawTop(); renderPanel();
+  ui.aiming = null; hideToast(); castNote(sp.name);
+  drawTop(); renderPanel();
 }
