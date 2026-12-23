@@ -61,6 +61,14 @@ const PAINTINGS: Record<string, { credit: string; pictures: { src: string; alt: 
 };
 /** The look of a school's page when it follows a painting. */
 export const pageLook = (school: string) => (PAINTINGS[school] ? ` sb-look-${school}` : '');
+let framesLoaded = false;
+/** Fetch the frames of every school as the book is opened, so that none is still missing when its page is turned to. */
+export function loadFrames() {
+  if (framesLoaded) return;
+  framesLoaded = true;
+  const tall = matchMedia('(max-width: 760px)').matches ? '-tall' : '';
+  for (const id of Object.keys(PAINTINGS)) for (const kind of [tall, '-small']) new Image().src = `/art/frames/${id}${kind}.webp`;
+}
 let starPlate = '';
 /** The picture of a school: its painting in a gilt frame; any other spellbook gets a drawn plate of stars. */
 export function spellPlate(school: string): string {

@@ -3,20 +3,16 @@ import { esc } from '../cards';
 
 const f = (x: number) => Math.round(x * 10) / 10;
 const uri = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27')}")`;
-/** The colours and habit of a school's vine: its stem and gold, the leaves in turn, the berries, and whether it is a bare briar. */
-interface Vine { stem: string; gold: string; leaves: string[]; berry: string; edge: string; thorns?: boolean }
-const VINES: Record<string, Vine> = {
-  holy: { stem: '#a67c2a', gold: '#b88a2e', leaves: ['#8f3a34', '#4f6f9c', '#4d8a68'], berry: '#e0b44c', edge: '#5c4015' },
-  death: { stem: '#9a8358', gold: '#a5803a', leaves: ['#7c2115', '#5b4a30'], berry: '#c23a22', edge: '#0c0806', thorns: true },
-  nature: { stem: '#5d6b2c', gold: '#a8822f', leaves: ['#4b612c', '#7d8f3e', '#b17a26'], berry: '#9c3a22', edge: '#2f3a18' },
-};
-const PLAIN: Vine = { stem: '#a67c2a', gold: '#b88a2e', leaves: ['#7a3b16', '#c09038'], berry: '#7a3b16', edge: '#5c4015' };
+/** The colours of the vine: its stem and gold, the leaves in turn, the berries and the outlines. */
+interface Vine { stem: string; gold: string; leaves: string[]; berry: string; edge: string }
+const VINE: Vine = { stem: '#a67c2a', gold: '#b88a2e', leaves: ['#7a3b16', '#c09038'], berry: '#7a3b16', edge: '#5c4015' };
+/** The outline of a school's painted initial. */
+const EDGES: Record<string, string> = { holy: '#5c4015', death: '#0c0806', nature: '#2f3a18' };
 type P = [number, number];
 const path = (pts: P[]) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${f(x)} ${f(y)}`).join('');
-/** A leaf (or a thorn) that grows from a point in a direction. */
+/** A leaf that grows from a point in a direction. */
 function leaf(x: number, y: number, a: number, len: number, v: Vine, fill: string): string {
   const at = (d: number, s: number): string => `${f(x + Math.cos(a) * d - Math.sin(a) * s)} ${f(y + Math.sin(a) * d + Math.cos(a) * s)}`;
-  if (v.thorns) return `<path d="M${at(0, -1.3)}Q${at(len * .4, -.6)} ${at(len * .8, .8)}Q${at(len * .35, .8)} ${at(0, 1.3)}Z" fill="${v.stem}"/>`;
   return `<path d="M${at(0, 0)}C${at(len * .25, -len * .42)} ${at(len * .7, -len * .36)} ${at(len, 0)}C${at(len * .7, len * .36)} ${at(len * .25, len * .42)} ${at(0, 0)}Z" fill="${fill}" stroke="${v.edge}" stroke-width=".5"/><path d="M${at(len * .1, 0)}L${at(len * .75, 0)}" stroke="#fff" stroke-opacity=".35" stroke-width=".6"/>`;
 }
 /** A vine that runs from the corner along an edge, throwing out a curl on either side in turn, and thins as it goes. */
@@ -46,12 +42,11 @@ function rosette(v: Vine): string {
   for (let i = 0; i < 8; i++) petals += `<ellipse cx="15" cy="${i % 2 ? 7.6 : 6.2}" rx="${i % 2 ? 2.4 : 3.5}" ry="${i % 2 ? 4.6 : 6}" transform="rotate(${i * 45} 15 15)" fill="${i % 2 ? v.gold : v.leaves[0]}" stroke="${v.edge}" stroke-width=".6"/>`;
   return `${petals}<circle cx="15" cy="15" r="4.2" fill="${v.gold}" stroke="${v.edge}" stroke-width=".7"/><circle cx="14" cy="14" r="1.5" fill="#fff" opacity=".6"/>`;
 }
-const borders = new Map<string, string>();
-/** The custom properties that draw a page's border: a vine in each corner, over a ruled gold frame. Pages scroll under it. */
-export function pageBorder(school: string): string {
-  const v = VINES[school] ?? PLAIN, key = VINES[school] ? school : '';
-  let css = borders.get(key);
-  if (!css) {
+let border = '';
+/** The custom properties that draw the page border of a book without paintings: a vine in each corner, over a ruled gold frame. Pages scroll under it. */
+export function pageBorder(): string {
+  if (!border) {
+    const v = VINE;
     const S = 222, run = vine(v), art = `${run}<g transform="matrix(0 1 1 0 0 0)">${run}</g>${rosette(v)}`;
     const corner = (sx: number, sy: number) => uri(`<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}"><g transform="translate(${sx < 0 ? S : 0} ${sy < 0 ? S : 0}) scale(${sx} ${sy})">${art}</g></svg>`);
     const line = `linear-gradient(${v.gold},${v.gold})`, inset = 9;
@@ -62,17 +57,16 @@ export function pageBorder(school: string): string {
         [line, `${d}px 50%`, `${w}px calc(100% - ${2 * d}px)`], [line, `calc(100% - ${d}px) 50%`, `${w}px calc(100% - ${2 * d}px)`]]),
     ];
     const rest = 7; // the page's own layers follow
-    css = `--orn:${layers.map(l => l[0]).join(',')};--orn-at:${layers.map(l => l[1]).join(',')}${',0 0'.repeat(rest)};--orn-size:${layers.map(l => l[2]).join(',')}${',auto'.repeat(rest)};--orn-tile:${layers.map(() => 'no-repeat').join(',')}${',repeat'.repeat(rest)}`;
-    borders.set(key, css);
+    border = `--orn:${layers.map(l => l[0]).join(',')};--orn-at:${layers.map(l => l[1]).join(',')}${',0 0'.repeat(rest)};--orn-size:${layers.map(l => l[2]).join(',')}${',auto'.repeat(rest)};--orn-tile:${layers.map(() => 'no-repeat').join(',')}${',repeat'.repeat(rest)}`;
   }
-  return css;
+  return border;
 }
 /** A school's name with its first letter painted in a square of gold leaf. */
 export function versal(name: string, school: string): string {
-  const v = VINES[school] ?? PLAIN, first = [...name][0] ?? '';
+  const edge = EDGES[school] ?? VINE.edge, first = [...name][0] ?? '';
   let curls = '';
   for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) curls += `<g transform="translate(32 32) scale(${sx} ${sy}) translate(-32 -32)"><path d="M32 7C22 5 9 8 8 20C7 28 17 30 19 23C20 18 14 17 13 21M8 20C7 25 6 28 7 32M20 8C24 12 20 17 16 14" /><circle cx="24" cy="13" r="1.4"/><circle cx="11" cy="12" r="1.6"/></g>`;
-  return `<span class="sr-only">${esc(name)}</span><span aria-hidden="true"><span class="sb-versal"><svg viewBox="0 0 64 64"><defs><linearGradient id="sb-leaf-gold" x2="1" y2="1"><stop stop-color="#fdedb5"/><stop offset=".3" stop-color="#d3a243"/><stop offset=".5" stop-color="#fbe6a2"/><stop offset=".75" stop-color="#b5842c"/><stop offset="1" stop-color="#f0cf78"/></linearGradient></defs><rect x=".8" y=".8" width="62.4" height="62.4" rx="2" fill="url(#sb-leaf-gold)" stroke="${v.edge}" stroke-width="1.2"/><rect x="5" y="5" width="54" height="54" fill="var(--school)" stroke="${v.edge}"/><g fill="none" stroke="#f2d791" stroke-width="1.1" stroke-linecap="round" opacity=".8">${curls}</g></svg><b>${esc(first)}</b></span>${esc(name.slice(first.length))}</span>`;
+  return `<span class="sr-only">${esc(name)}</span><span aria-hidden="true"><span class="sb-versal"><svg viewBox="0 0 64 64"><defs><linearGradient id="sb-leaf-gold" x2="1" y2="1"><stop stop-color="#fdedb5"/><stop offset=".3" stop-color="#d3a243"/><stop offset=".5" stop-color="#fbe6a2"/><stop offset=".75" stop-color="#b5842c"/><stop offset="1" stop-color="#f0cf78"/></linearGradient></defs><rect x=".8" y=".8" width="62.4" height="62.4" rx="2" fill="url(#sb-leaf-gold)" stroke="${edge}" stroke-width="1.2"/><rect x="5" y="5" width="54" height="54" fill="var(--school)" stroke="${edge}"/><g fill="none" stroke="#f2d791" stroke-width="1.1" stroke-linecap="round" opacity=".8">${curls}</g></svg><b>${esc(first)}</b></span>${esc(name.slice(first.length))}</span>`;
 }
 /** The cover: a band of gold tooling pressed into the leather, and pierced brass corners, each with a stone of the open school's colour. */
 let cover = '';

@@ -5,7 +5,7 @@ import { renderPanel } from '../sidepanel';
 import { panel, ui } from '../state';
 import { hideToast, toast } from '../toast';
 import { drawTop } from '../topbar';
-import { pageLook, spellEmblem, spellPlate } from './spellArt';
+import { loadFrames, pageLook, spellEmblem, spellPlate } from './spellArt';
 import { coverArt, pageBorder, versal } from './spellOrnament';
 
 export const AIM_WORD: Record<string, string> = { foeUnit: "a foe's unit", ownUnit: 'one of your units', tile: 'a tile', foeCity: "a foe's city", ownCity: 'one of your cities' };
@@ -64,20 +64,21 @@ export function spellPanel(): string {
   const queued = ui.pendingCasts.length ? `<div class="sb-queued"><h3>Cast when you end the turn</h3>${ui.pendingCasts.map((c, i) => `<p>${name(c.spell)}${c.tile !== undefined ? ' <span class="muted">(on the map)</span>' : ''} <button class="ink-btn small" data-uncast="${i}">Remove</button></p>`).join('')}</div>` : '';
   const aiming = ui.aiming ? `<p class="warn">Pick ${aimWord(book.find(x => x.id === ui.aiming))} on the map for ${name(ui.aiming)}. <button class="ink-btn small" id="sp-cancel">Cancel</button></p>` : '';
   const how = schools ? schools.every(s => s.mana) ? 'Learned on the trees; a cast costs mana of its school, won from its shrines.' : schools.some(s => s.mana) ? 'Learned on the trees; a cast costs mana of its school, or the power its tree has gathered.' : 'Learned on the trees; a cast is paid with the power its tree has gathered.' : 'Spells are learned like any discovery and refined like any tech; casting spends resources.';
+  if (schools) loadFrames();
   const leaf = turning ? `<div class="sb-leaf ${turning}" aria-hidden="true"></div>` : '';
   turning = null;
-  return `${tabs}<div class="sb-pages${pageLook(at.id)}" style="${esc(pageBorder(at.id))}${pageLook(at.id) ? '' : `;--school:${esc(at.color)}`}">
+  return `${tabs}<div class="sb-pages${pageLook(at.id)}" ${pageLook(at.id) ? '' : `style="${esc(pageBorder())};--school:${esc(at.color)}"`}>
     <section class="sb-page sb-title">${spellPlate(at.id)}<h2>${versal(at.name, at.id)}</h2><p class="sb-note">${esc(at.note)}</p>${aiming}${queued}<p class="sb-how">${how}</p>${howSpellsWork()}</section>
-    <section class="sb-page sb-list" id="sb-spells"${tabs ? ' role="tabpanel"' : ''} aria-label="${esc(at.name)} spells">${at.spells}</section>${leaf}</div>${folds(all, at)}<span class="sb-corners${pageLook(at.id)}" aria-hidden="true" style="${esc(coverArt())}${pageLook(at.id) ? '' : `;--school:${esc(at.color)}`}"><i></i><i></i><i></i><i></i><span class="sb-ribbon" aria-hidden="true"></span></span>`;
+    <section class="sb-page sb-list" id="sb-spells"${tabs ? ' role="tabpanel"' : ''} aria-label="${esc(at.name)} spells">${at.spells}</section>${leaf}</div>${folds(all, at)}<span class="sb-corners${pageLook(at.id)}${pageLook(at.id) && ' sb-framed'}" aria-hidden="true" style="${esc(coverArt())}${pageLook(at.id) ? '' : `;--school:${esc(at.color)}`}"><i></i><i></i><i></i><i></i><span class="sb-ribbon" aria-hidden="true"></span></span>`;
 }
 /** The book as it is laid out before it is scaled up to the window, in pixels. */
-const BOOK = { w: 960, h: 690, maxW: 1120, maxH: 800, tab: 62 };
+const BOOK = { w: 960, h: 690, maxW: 1120, maxH: 800, tab: 74 };
 /** Size the open book to fill the window: everything in it grows together. In a low window it also covers the top bar. (Phones: the stylesheet does it.) */
 export function sizeBook() {
   const open = panel.classList.contains('spellbook'), W = innerWidth, H = innerHeight, set = (k: string, v: string) => panel.style.setProperty(k, v);
   if (!open || W <= 760) { panel.classList.remove('sb-low'); return; }
-  const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 76, top = H < 820 ? 12 : bar;
-  const roomW = W - 10, roomH = H - top - 16;
+  const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 76, top = H < 820 ? 22 : bar + 10;
+  const roomW = W - 10, roomH = H - top - 24;
   const zoom = Math.max(1, Math.min(1.8, roomH / BOOK.h, roomW / (BOOK.w + 2 * BOOK.tab)));
   const w = Math.min(BOOK.maxW, roomW / zoom - 2 * BOOK.tab), h = Math.min(BOOK.maxH, roomH / zoom);
   set('--sb-zoom', zoom.toFixed(3)); set('--sb-top', `${(top / zoom).toFixed(1)}px`); set('--sb-w', `${Math.floor(w)}px`); set('--sb-h', `${Math.floor(h)}px`);
