@@ -9,6 +9,9 @@ import { MORE_BUILDINGS, MORE_BUILDING_NAMES } from '../src/client/moreBuildings
 import { MORE_FIGURES, MORE_FIGURE_NAMES } from '../src/client/moreFigures';
 import { SPELL_SIGNS } from '../src/client/spellSigns';
 import { BUILDING_FIGURES, buildingPicture } from '../src/client/buildingArt';
+import { UNIT_ICONS } from '../src/core/unitIcons';
+import { HAND_HELD, PICTURES, PICTURE_LIST } from '../src/client/pictures';
+import { BUILDINGS } from '../src/client/pictures/buildings';
 import { TOKEN_FIGURES, unitToken } from '../src/client/tokens';
 
 describe('pictures for the version editor', () => {
@@ -19,8 +22,23 @@ describe('pictures for the version editor', () => {
     for (const ls of drawn) { expect(ls.length).toBeGreaterThan(0); for (const l of ls) { expect(l.d).toMatch(/^M/); expect(l.d).not.toMatch(/NaN|undefined|Infinity/); } }
     expect(Object.keys(MORE_BUILDING_NAMES).sort()).toEqual(Object.keys(MORE_BUILDINGS).sort());
   });
+  it('has five hundred more on the shelf, each clean, with an id and a name nobody else has', () => {
+    const ids = Object.keys(PICTURES);
+    expect(ids.length + Object.keys(BUILDINGS).length).toBe(500);
+    for (const id of ids) {
+      expect(id in UNIT_ICONS || id in MORE_FIGURES || id in SPELL_SIGNS, id).toBe(false);
+      expect(PICTURES[id].length, id).toBeGreaterThan(0);
+      for (const l of PICTURES[id]) { expect(l.d, id).toMatch(/^M/); expect(l.d, id).not.toMatch(/NaN|undefined|Infinity/); }
+    }
+    const drawn = ids.map(id => JSON.stringify(PICTURES[id]));
+    expect(new Set(drawn).size).toBe(drawn.length);
+    expect(PICTURE_LIST.map(x => x.id)).toEqual(ids);
+    expect(new Set(PICTURE_LIST.map(x => x.label)).size).toBe(ids.length);
+    expect(HAND_HELD.filter(id => !(id in PICTURES))).toEqual([]);
+    for (const d of Object.values(BUILDINGS)) expect(d).not.toMatch(/NaN|undefined/);
+  });
   it('replaces no figure the game had', () => {
-    expect(Object.keys(TOKEN_FIGURES)).toHaveLength(50 + 16);
+    expect(Object.keys(TOKEN_FIGURES)).toHaveLength(450 + 50 + 16);
     expect(mirror('M1 2H5V3Z').replace(/\s+/g, ' ')).toBe('M 23 2H 19V 3Z');
     expect(mirror(oval(5, 5, 2)).replace(/\s+/g, ' ')).toContain('a 2 2 0 1 1 -4 0');
   });

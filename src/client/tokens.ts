@@ -4,6 +4,7 @@
 import { lookupUnitIcon, type UnitIcon, UNIT_ICONS } from '../core/unitIcons';
 import type { UnitClass } from '../core/view';
 import { MORE_FIGURES } from './moreFigures';
+import { PICTURES } from './pictures';
 
 /** A token's figure: layers in a 24 x 24 box, each filled in ink, or in the seal's paper to cut a detail out. */
 export interface TokenFig { layers: { d: string; paper?: boolean; evenodd?: boolean }[]; school?: string }
@@ -22,7 +23,7 @@ const ink = (d: string): Layer => ({ d });
 const cut = (d: string): Layer => ({ d, paper: true });
 
 /** The figures for units without an emblem of their own. */
-export const TOKEN_FIGURES = {
+const FIGURES = {
   sword: [ink('M12 0.8L13.5 4V15.2H10.5V4Z M5.5 15H18.5Q19 16.2 18.5 17.4H5.5Q5 16.2 5.5 15Z M10.9 17.4H13.1V21H10.9Z' + ell(12, 22, 1.9, 1.3)), cut('M11.7 4.6H12.3V13.8H11.7Z')],
   spear: [ink('M12 0.5Q15.4 5.2 13 9.6H11Q8.6 5.2 12 0.5Z M11.2 9.6H12.8V23.5H11.2Z M8.6 10.2H15.4L14.8 11.6H9.2Z'), ink(ell(6.5, 16.5, 4.6, 5.6)), cut(ell(6.5, 16.5, 1.2, 1.4) + 'M4 13.2Q6.5 11.8 9 13.2L8.6 13.9Q6.5 12.8 4.4 13.9Z')],
   bow: [ink('M7.2 1.4Q21.6 12 7.2 22.6L5.6 22Q18.2 12 5.6 2Z M6.6 2.2H7.4V21.8H6.6Z M2.6 11.3H18.6V12.7H2.6Z M18.4 9.2L23.4 12L18.4 14.8Z M1 9.2L4.6 11.3V12.7L1 14.8L2.4 12Z')],
@@ -41,7 +42,9 @@ export const TOKEN_FIGURES = {
   serpent: [ink('M1.2 14.6Q3.6 10.4 6.4 14.4Q9 18.4 11.6 14.2Q14 10 16.4 13.4Q17.6 15 18.6 13.2Q19 9.6 17.6 8.2L18.4 5.2Q21.4 4.6 23.2 7L22.4 8.6L20.6 8.4Q21.6 12.6 19.4 16Q17 19 14.6 16.2Q12.6 13.8 11 16.8Q8.4 21 5.4 17.2Q3.6 14.8 2.4 16.6Z'), cut(ell(20, 6.3, 0.5, 0.5))],
   ...MORE_FIGURES,
 } satisfies Record<string, Layer[]>;
-export type TokenFigure = keyof typeof TOKEN_FIGURES;
+export type TokenFigure = keyof typeof FIGURES;
+/** With the version editor's shelf of pictures. */
+export const TOKEN_FIGURES: typeof FIGURES & Record<string, Layer[]> = { ...PICTURES, ...FIGURES };
 
 /** Words in a unit's name that pick its figure, first match wins. An emblem id (a UnitIcon) reuses that emblem. */
 const BY_NAME: [RegExp, TokenFigure | UnitIcon][] = [

@@ -1,4 +1,5 @@
 // The client: the painted parts of the spellbook, a picture for each school (a classic painting, or a plate of stars drawn as SVG) and a painting or a star for each spell.
+import { PICTURES } from '../pictures';
 import { SPELL_SIGNS } from '../spellSigns';
 import { Rng } from '../../core/rng';
 import { esc } from '../cards';
@@ -99,7 +100,8 @@ const SPELL_ART: Record<string, { file: string; at: string; credit: string }> = 
 };
 /** A sign from the version editor, on the emblem's face. */
 function signOn(sign: string): string | undefined {
-  const ls = Object.prototype.hasOwnProperty.call(SPELL_SIGNS, sign) ? SPELL_SIGNS[sign].layers : undefined;
+  const has = (o: object) => Object.prototype.hasOwnProperty.call(o, sign);
+  const ls = has(SPELL_SIGNS) ? SPELL_SIGNS[sign].layers : has(PICTURES) ? PICTURES[sign] : undefined;
   if (!ls) return undefined;
   const rule = (l: { evenodd?: boolean }) => l.evenodd ? ' fill-rule="evenodd"' : '';
   // the outline lies under every part, so that parts that meet read as one shape

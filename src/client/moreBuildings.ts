@@ -1,10 +1,10 @@
 // Twenty more drawings for buildings, to pick in the version editor. Same square and classes as BASES in buildingArt.ts:
 // 32 x 32, standing on y = 29; f (filled body), l (line), h (hatching), w (water), g (gold), a (the accent colour).
-const f = (d: string) => `<path class="f" d="${d}"/>`, l = (d: string) => `<path class="l" d="${d}"/>`, h = (d: string) => `<path class="h" d="${d}"/>`;
-const w = (d: string) => `<path class="w" d="${d}"/>`, g = (d: string) => `<path class="g" d="${d}"/>`, a = (d: string) => `<path class="a" d="${d}"/>`;
+export const f = (d: string) => `<path class="f" d="${d}"/>`, l = (d: string) => `<path class="l" d="${d}"/>`, h = (d: string) => `<path class="h" d="${d}"/>`;
+export const w = (d: string) => `<path class="w" d="${d}"/>`, g = (d: string) => `<path class="g" d="${d}"/>`, a = (d: string) => `<path class="a" d="${d}"/>`;
 /** A colour of its own, whatever the building's banner is. */
-const own = (c: string, d: string) => `<path class="f" style="fill:${c}" d="${d}"/>`;
-const dot = (c: string, x: number, y: number, r: number) => `<circle class="${c}" cx="${x}" cy="${y}" r="${r}"/>`;
+export const own = (c: string, d: string) => `<path class="f" style="fill:${c}" d="${d}"/>`;
+export const dot = (c: string, x: number, y: number, r: number) => `<circle class="${c}" cx="${x}" cy="${y}" r="${r}"/>`;
 
 export const MORE_BUILDINGS = {
   stable: f('M4 29 V16 H28 V29 Z') + a('M2 16 L7 8 H25 L30 16 Z') + h('M9 8 L6 16 M23 8 L26 16') + f('M11 29 V22 Q16 17.5 21 22 V29 Z') + l('M16 20 V29 M11 25 H21') + f('M5.5 19 H9 V24 H5.5 Z M23 19 H26.5 V24 H23 Z') + l('M5.5 21.5 H9 M23 21.5 H26.5') + g('M13 12 C13 8.6 19 8.6 19 12 L17.6 14 L17 12.6 Q16 10.6 15 12.6 L14.4 14 Z'),

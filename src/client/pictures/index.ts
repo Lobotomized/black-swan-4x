@@ -1,0 +1,28 @@
+// The big shelf of pictures for the version editor: 450 figures that units and spells can both wear, in groups for the
+// picker (the 50 building drawings are in buildings.ts). A file of a version keeps a picture's id, so never rename one,
+// and never give one the id of an emblem (UNIT_ICONS), which would be drawn in its place.
+import type { Layer } from '../figureTools';
+import { ANIMALS } from './animals';
+import { ARMS, HAND_HELD } from './arms';
+import { FOLK } from './folk';
+import { FOOD } from './food';
+import { MAGIC } from './magic';
+import { NATURE } from './nature';
+import { REALM } from './realm';
+import { THINGS } from './things';
+import { VEHICLES } from './vehicles';
+import { WINGS } from './wings';
+
+export { HAND_HELD };
+const SHELVES: [string, Record<string, Layer[][]>][] = [
+  ['Arms and armour', ARMS], ['Tools and things', THINGS], ['People and monsters', FOLK], ['Land animals', ANIMALS], ['Birds, insects and sea life', WINGS],
+  ['Ships, carts and machines', VEHICLES], ['Plants, land and sky', NATURE], ['Food and drink', FOOD], ['Magic and faith', MAGIC], ['Wealth and rule', REALM],
+];
+/** Names that are not just their id in words. */
+const NAMES: Record<string, string> = { shipsWheel: 'Ship\'s wheel', eyeOfHorus: 'Eye of Horus', yinYang: 'Yin and yang', witchHut: 'Witch\'s hut', wizardTower: 'Wizard\'s tower', dice: 'Die', horseHead: 'Horse\'s head', toyDoll: 'Doll', jackLantern: 'Jack-o\'-lantern', halo: 'Saint', timeTurn: 'Turning back time', ghoulHand: 'Hand from the grave' };
+/** `throwingStar` is "Throwing star". */
+export const pictureName = (id: string) => NAMES[id] ?? id[0].toUpperCase() + id.slice(1).replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`);
+
+export const PICTURES: Record<string, Layer[]> = Object.fromEntries(SHELVES.flatMap(([, set]) => Object.entries(set).map(([id, ls]) => [id, ls.flat()])));
+/** Every picture for a picker: its id, name and group, the groups in order. */
+export const PICTURE_LIST = SHELVES.flatMap(([group, set]) => Object.keys(set).map(id => ({ id, label: pictureName(id), group })));

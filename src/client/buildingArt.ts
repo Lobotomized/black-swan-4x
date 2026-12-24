@@ -6,12 +6,14 @@
 // and a layer (ivy and grass; cracks, bones and a crow; a halo of rays and gilt). A look only: nothing here changes play.
 import type { PlayerView } from '../core/view';
 import { MORE_BUILDINGS, MORE_BUILDING_NAMES } from './moreBuildings';
+import { pictureName } from './pictures';
+import { BUILDINGS } from './pictures/buildings';
 
 type Base = keyof typeof BASES;
 /** Every drawing, by its id: a building of the version editor may name one (BuildingDef.figure). */
 export const BUILDING_FIGURES: Record<string, string> = {
   granary: 'Granary', library: 'Library', wall: 'City wall', market: 'Market', fountain: 'Fountain', mill: 'Windmill', kiln: 'Kiln', harbor: 'Harbour', lighthouse: 'Lighthouse', barracks: 'Barracks', temple: 'Temple', keep: 'Keep', pit: 'Mine', farm: 'Farm', pond: 'Pond', lodge: 'Lodge', lens: 'Observatory', arena: 'Arena', obelisk: 'Obelisk', pyramid: 'Pyramid', bell: 'Bell gate', statue: 'Statue', school: 'School', vault: 'Vault', stones: 'Standing stones', fold: 'Sheepfold', hall: 'Great hall', house: 'House', tower: 'Tower', workshop: 'Workshop', nature: 'Great tree',
-  ...MORE_BUILDING_NAMES,
+  ...MORE_BUILDING_NAMES, ...Object.fromEntries(Object.keys(BUILDINGS).map(id => [id, pictureName(id)])),
 };
 /** The drawings on a 32 × 32 square, standing on y = 29. Classes: f (filled body), l (line), h (hatching), w (water), g (gold), a (the accent colour). */
 const BASES = {
@@ -46,7 +48,7 @@ const BASES = {
   tower: '<path class="f" d="M10 29 V8 H22 V29 Z"/><path class="f" d="M8 8 L16 1.5 L24 8 Z"/><path class="f" d="M14 29 V23 Q16 21 18 23 V29"/><path class="a" d="M14.5 11 H17.5 V15 H14.5 Z"/><path class="h" d="M11 18 H21"/>',
   workshop: '<path class="f" d="M2 29 V16 L9 11 V16 L16 11 V16 L23 11 V16 L30 11 V29 Z"/><path class="f" d="M24 11 V4 H28 V13"/><path class="l" d="M26 3 C24 1 28 0.5 26.5 -1"/><path class="a" d="M5 20 H10 V25 H5 Z M13 20 H18 V25 H13 Z M21 20 H26 V25 H21 Z"/>',
   nature: '<path class="f" d="M16 3 C8 5 7 13 10 15 C6 17 9 22 16 21 C23 22 26 17 22 15 C25 13 24 5 16 3 Z"/><path class="l" d="M16 29 V10 M16 17 L12 13 M16 14 L20 11"/><path class="l" d="M10 29 H22"/><circle class="a" cx="12" cy="9" r="1.2"/>',
-  ...MORE_BUILDINGS,
+  ...MORE_BUILDINGS, ...BUILDINGS,
 } as const;
 
 /** The name's words that pick each drawing (checked from the end of the name, so "Moth Road House" is a lodge). */

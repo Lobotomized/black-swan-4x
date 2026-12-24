@@ -4,6 +4,7 @@ import { UNIT_ICONS, lookupUnitIcon, type UnitIcon } from '../../core/unitIcons'
 import { ABILITIES, abilitiesFor, abilityOf, addUnit, dflts, rangeOf, removeUnit, setAbility, setElement, setRange, sourceOf, touchUnit, treesOf } from '../../gen/version';
 import { esc } from '../cards';
 import { HELD, BEASTS, MORE_FIGURE_NAMES } from '../moreFigures';
+import { PICTURE_LIST, PICTURES } from '../pictures';
 import { TOKEN_FIGURES } from '../tokens';
 import { ask, btn, changeDie, chip, dieHTML, pick, pickSource, sentenceHTML, sourceHTML, stepper, unitPic, type Page, type Studio } from './shared';
 
@@ -67,8 +68,9 @@ export const unitsPage: Page = {
       // the figure by itself, as the map shows it: in a portrait a small tool is hard to tell from the next
       const face = (layers: { d: string; paper?: boolean; evenodd?: boolean }[]) => `<svg class="st-figure" viewBox="-1 -1 26 26" aria-hidden="true">${layers.map(l => `<path class="${l.paper ? 'cut' : ''}" d="${l.d}"${l.evenodd ? ' fill-rule="evenodd"' : ''}/>`).join('')}</svg>`;
       const now = u.icon ? `icon:${u.icon}` : u.figure ? `figure:${u.figure}` : undefined;
-      const figures = Object.entries(TOKEN_FIGURES).map(([id, layers]) => ({ id: `figure:${id}`, label: FIGURE_NAME[id] ?? id, pic: face(layers), group: groupOf(id) })).sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group));
-      pick(st, `A picture for the ${u.name}`, [...figures, ...Object.entries(UNIT_ICONS).map(([id, x]) => ({ id: `icon:${id}`, label: x.name, pic: face([{ d: lookupUnitIcon(id as UnitIcon, u.sigil)!.path, evenodd: true }]), group: GROUPS[3] }))], id => st.change(() => wear(u, id)), now);
+      const figures = Object.entries(TOKEN_FIGURES).filter(([id]) => !(id in PICTURES)).map(([id, layers]) => ({ id: `figure:${id}`, label: FIGURE_NAME[id] ?? id, pic: face(layers), group: groupOf(id) })).sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group));
+      const shelf = PICTURE_LIST.map(x => ({ ...x, id: `figure:${x.id}`, pic: face(PICTURES[x.id]) }));
+      pick(st, `A picture for the ${u.name}`, [...figures, ...Object.entries(UNIT_ICONS).map(([id, x]) => ({ id: `icon:${id}`, label: x.name, pic: face([{ d: lookupUnitIcon(id as UnitIcon, u.sigil)!.path, evenodd: true }]), group: GROUPS[3] })), ...shelf], id => st.change(() => wear(u, id)), now);
     },
     addAbility: st => {
       const u = cur(st), can = abilitiesFor(st.set, u);

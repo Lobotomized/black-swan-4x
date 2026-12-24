@@ -124,15 +124,28 @@ function openDialog(st: Studio, title: string, inner: string): HTMLElement {
 export function pick(st: Studio, title: string, options: Option[], done: (id: string) => void, now?: string) {
   const long = options.length > 10;
   let group = '';
-  const list = options.map(o => { const head = o.group && o.group !== group ? `<h4>${esc(group = o.group)}</h4>` : ''; return `${head}<button type="button" class="st-opt ${o.id === now ? 'on' : ''}" data-id="${esc(o.id)}">${o.pic ? `<span class="st-opt-pic">${o.pic}</span>` : ''}<span><b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span></button>`; }).join('');
-  const d = openDialog(st, title, `${long ? '<input class="ink st-find" placeholder="Search" aria-label="Search">' : ''}<div class="st-opts ${options.length > 10 && options.every(o => o.pic && !o.sub) ? 'grid' : ''}">${list || '<p class="st-note">There is nothing to pick yet.</p>'}</div>`);
+  const groups = [...new Set(options.map(o => o.group ?? ''))].filter(Boolean), jump = options.length > 80 && groups.length > 1;
+  const list = options.map(o => { const head = o.group && o.group !== group ? `<h4 data-group="${esc(o.group)}">${esc(group = o.group)}</h4>` : ''; return `${head}<button type="button" class="st-opt ${o.id === now ? 'on' : ''}" data-id="${esc(o.id)}">${o.pic ? `<span class="st-opt-pic">${o.pic}</span>` : ''}<span><b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span></button>`; }).join('');
+  const d = openDialog(st, title, `${long ? '<input class="ink st-find" placeholder="Search" aria-label="Search">' : ''}${jump ? `<label class="st-jump">Go to <select class="ink">${groups.map(g => `<option>${esc(g)}</option>`).join('')}</select></label>` : ''}<p class="st-note st-none" hidden>Nothing has that name. Try a shorter or plainer word.</p><div class="st-opts ${options.length > 10 && options.every(o => o.pic && !o.sub) ? 'grid' : ''}">${list || '<p class="st-note">There is nothing to pick yet.</p>'}</div>`);
   d.querySelectorAll<HTMLElement>('.st-opt').forEach(b => { b.onclick = () => { closeDialog(); done(b.dataset.id!); }; });
+  const box = d.querySelector<HTMLElement>('.st-opts')!, heads = [...d.querySelectorAll<HTMLElement>('h4[data-group]')], to = d.querySelector<HTMLSelectElement>('.st-jump select');
+  const show = (x: HTMLElement) => { box.scrollTop += x.getBoundingClientRect().top - box.getBoundingClientRect().top; };
+  if (to) {
+    to.onchange = () => { if (find?.value) { find.value = ''; find.dispatchEvent(new Event('input')); } show(heads[to.selectedIndex]); };
+    // the list names the group in view
+    box.onscroll = () => { const top = box.getBoundingClientRect().top + 8; to.selectedIndex = Math.max(0, heads.filter(h => h.getBoundingClientRect().top <= top).length - 1); };
+    const on = d.querySelector<HTMLElement>('.st-opt.on');
+    if (on) { show(on); box.scrollTop -= 60; }
+  }
   const find = d.querySelector<HTMLInputElement>('.st-find');
   if (find) {
     find.oninput = () => {
       const q = find.value.trim().toLowerCase();
       d.querySelectorAll<HTMLElement>('.st-opt').forEach(b => { b.hidden = !b.textContent!.toLowerCase().includes(q); });
       d.querySelectorAll<HTMLElement>('h4').forEach(x => { x.hidden = !!q; });
+      const way = d.querySelector<HTMLElement>('.st-jump');
+      if (way) way.hidden = !!q;
+      d.querySelector<HTMLElement>('.st-none')!.hidden = !!d.querySelector('.st-opt:not([hidden])');
     };
     find.onkeydown = e => { if (e.key === 'Enter') d.querySelector<HTMLElement>('.st-opt:not([hidden])')?.click(); };
     if (matchMedia('(hover: hover)').matches) find.focus();

@@ -3,6 +3,7 @@ import type { SpellDef, SpellTarget } from '../../core/types';
 import { AIMS, SPELLS, addSpell, dflts, refreshTexts, removeSpell, sentence, setSpell, spellKindOf, spellKindsFor, spellText, treesOf } from '../../gen/version';
 import { esc } from '../cards';
 import { hasPainting, spellEmblem } from '../panels/spellArt';
+import { PICTURE_LIST } from '../pictures';
 import { SPELL_SIGNS } from '../spellSigns';
 import { ask, btn, pick, pickSource, sentenceHTML, sourceHTML, stepper, type Page, type Studio } from './shared';
 import { freshName, nameFocus } from './units';
@@ -46,7 +47,7 @@ export const spellsPage: Page = {
     del: st => { const s = cur(st); ask(st, `Delete ${s.name}?`, 'Its discovery goes too. You can undo this.', 'Delete', () => { st.change(() => { removeSpell(st.set, s.id); st.open.spells = ''; }); st.say(`${s.name} is gone. Undo brings it back.`); }); },
     picture: st => {
       const s = cur(st), face = (sign?: string) => `<span class="st-sign" style="--school:${schoolOf(st, s)?.color ?? '#7a3b16'}">${spellEmblem(sign === undefined ? s.id : '', sign)}</span>`;
-      pick(st, `A picture for ${s.name}`, [{ id: '', label: hasPainting(s.id) ? 'Its painting' : 'Star', pic: face() }, ...Object.entries(SPELL_SIGNS).map(([id, x]) => ({ id, label: x.name, pic: face(id) }))], id => st.change(() => { if (id) s.sign = id; else delete s.sign; }), s.sign ?? '');
+      pick(st, `A picture for ${s.name}`, [{ id: '', label: hasPainting(s.id) ? 'Its painting' : 'Star', pic: face(), group: 'Signs' }, ...Object.entries(SPELL_SIGNS).map(([id, x]) => ({ id, label: x.name, pic: face(id), group: 'Signs' })), ...PICTURE_LIST.map(x => ({ ...x, pic: face(x.id) }))], id => st.change(() => { if (id) s.sign = id; else delete s.sign; }), s.sign ?? '');
     },
     try: st => st.tryIt({ spell: cur(st).id }),
     aim: st => { const s = cur(st); pick(st, 'What is it cast on?', AIMS.filter(a => spellKindsFor(st.set, a[0]).length).map(a => ({ id: a[0], label: a[1][0].toUpperCase() + a[1].slice(1) })), id => choose(st, id as SpellTarget), s.target); },

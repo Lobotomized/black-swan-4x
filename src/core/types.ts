@@ -637,7 +637,7 @@ export interface SpellDef {
   /** foeUnit / ownUnit: also strikes every such unit this many tiles around the target */
   radius: number;
   text: string;
-  /** the version editor: a sign picked for it (SPELL_SIGNS in client/spellSigns.ts; a look only) */
+  /** the version editor: a sign picked for it (SPELL_SIGNS in client/spellSigns.ts or PICTURES in client/pictures; a look only) */
   sign?: string;
   /** Spell effects: how it looks when cast (a look only; absent = its tree's) */
   fx?: FxRecipe;

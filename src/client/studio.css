@@ -136,3 +136,5 @@ body:has(> .st-trial) .event-page { display: none; }
 .st-sign { display: block; width: 100%; height: 100%; } .st-sign .sb-spell-mark { position: static; width: 100%; height: 100%; filter: none; } .st-sign .sb-spell-art { position: static; display: block; width: 100%; height: 100%; margin: 0; } .st-sign .sb-spell-art img { width: 100%; height: 100%; object-fit: cover; }
 .st-dialog:has(.st-opts.grid) { width: min(820px, 100%); }
 .st-figure path { fill: var(--ink); } .st-figure .cut { fill: var(--paper-light); }
+.st-jump { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 15px; } .st-jump[hidden] { display: none; } .st-jump select { flex: 1; max-width: 320px; min-height: 40px; }
+.st-opts.grid h4 { position: sticky; top: 0; z-index: 1; background: var(--paper-light); margin: 6px 0 0; padding: 4px 0; } .st-opts.grid h4[hidden] { display: none; }
