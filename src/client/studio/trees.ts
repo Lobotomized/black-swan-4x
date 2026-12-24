@@ -56,7 +56,7 @@ function treePanel(st: Studio, t: SkillTree): string {
   return `<aside class="st-panel">${real ? `<h4>This tree</h4><input class="ink st-name" data-in="treeName" value="${esc(t.name)}" maxlength="24" aria-label="Name of the tree">
     <div class="st-row"><span>Sign</span><span class="st-marks">${[...new Set([t.mark!, ...TREE_MARKS])].map(m => `<button type="button" class="${m === t.mark ? 'on' : ''}" data-a="mark:${m}" aria-label="Sign ${m}">${m}</button>`).join('')}</span></div>
     <div class="st-row"><span>Colour</span><span class="st-marks">${[...new Set([t.color!, ...TREE_COLORS])].map(m => `<button type="button" class="${m === t.color ? 'on' : ''}" data-a="color:${m}" style="background:${m}" aria-label="Colour ${m}"></button>`).join('')}</span></div>
-    <label class="st-row">Every city makes ${stepper('tree', 'power', t.cityPower ?? 0, 0, 20, 'Power')} ${esc(t.name)} each turn</label>
+    <label class="st-row">${esc(t.name)} from every city ${stepper('tree', 'power', t.cityPower ?? 0, 0, 20, 'Power')}</label>
     <p class="st-note">${makers.length ? `Also made by: ${esc(makers.join(', '))}.` : 'Nothing else makes it yet. A building or a unit can: add it on their pages.'}</p>
     <div class="row">${btn('delTree', 'Delete this tree', 'small')}</div>` : '<h4>The Knowledge tree</h4><p class="st-note">Every city researches it.</p>'}
     <h4>How to</h4><p class="st-note">Tap a discovery to change it. Drag it to move it. Drag from the ring on its right edge to another discovery to lead there. Tap a line to cut it.</p></aside>`;
@@ -74,6 +74,11 @@ function giftOptions(st: Studio): Option[] {
     ...Object.values(c.spells ?? {}).map(s => ({ id: `spell:${s.id}`, label: s.name, sub: where('spell', s.id), group: 'Cast a spell' })),
     ...units.map(u => ({ id: `freeUnit:${u.id}`, label: `A free ${u.name}`, sub: 'One joins you each time it is learned, and it can be learned again', pic: unitPic(st.set, u.id), group: 'Get a unit at once' })),
   ];
+}
+/** What a discovery newly teaches is called after it, as the Crusader is, unless something to make already has that name. */
+function nameFor(st: Studio, k: KnowledgeDef, plain: string): string {
+  const c = st.set.content, taken = [...Object.values(c.units), ...Object.values(c.buildings), ...Object.values(c.spells ?? {})].some(x => x.name === k.name);
+  return /^New discovery/.test(k.name) || taken ? freshName(st, /^New discovery/.test(k.name) ? plain : k.name) : k.name;
 }
 /** Taught here from now on, and no longer where it was taught before. */
 function teachHere(st: Studio, k: KnowledgeDef, kind: 'unit' | 'building' | 'spell', id: string) {
@@ -97,7 +102,7 @@ export const treesPage: Page = {
     newTree: st => { st.change(() => { let n = 'New tree', i = 2; while (st.set.trees?.some(t => t.name === n)) n = `New tree ${i++}`; st.tree = addTree(st.set, n).id; st.open.trees = ''; }); nameFocus(st); },
     delTree: st => { const t = tree(st); const n = nodes(st).length; ask(st, `Delete the ${t.name} tree?`, `${n ? `Its ${n} ${n === 1 ? 'discovery goes' : 'discoveries go'} too. The units and buildings they teach stay, but nobody can get them until you put them somewhere else. ` : ''}You can undo this.`, 'Delete', () => st.change(() => { removeTree(st.set, t.id); st.tree = treesOf(st.set)[0].id; st.open.trees = ''; })); },
     mark: (st, m) => st.change(() => { (tree(st) as SkillTree).mark = m; }), color: (st, m) => st.change(() => { (tree(st) as SkillTree).color = m; }),
-    new: st => { st.change(() => { st.open.trees = addDiscovery(st.set, tree(st).id, freshName(st, 'New discovery')).id; }); nameFocus(st); reveal(st); },
+    new: st => { st.change(() => { const k = addDiscovery(st.set, tree(st).id, freshName(st, 'New discovery')); setLearnCost(k, 12); st.open.trees = k.id; }); nameFocus(st); reveal(st); },
     after: st => { const p = cur(st)!; st.change(() => { const k = addDiscovery(st.set, p.tree ?? '', freshName(st, 'New discovery'), { col: (p.col ?? 0) + 1, row: p.row ?? 0 }); link(st.set, p.id, k.id); setLearnCost(k, learnCost(p) + 6); st.open.trees = k.id; }); nameFocus(st); reveal(st); },
     try: st => st.tryIt({ discovery: cur(st)!.id }),
     del: st => { const k = cur(st)!; st.change(() => { removeDiscovery(st.set, k.id); st.open.trees = ''; }); st.say(`${k.name} is gone. Undo brings it back.`); },
@@ -105,8 +110,8 @@ export const treesPage: Page = {
     gift: st => pick(st, 'What does it teach?', giftOptions(st), id => st.change(() => {
       const k = cur(st)!, [kind, x] = id.split(':');
       if (kind === 'none') setGift(st.set, k, null);
-      else if (kind === 'newUnit') { const u = addUnit(st.set, freshName(st, /^New discovery/.test(k.name) ? 'New unit' : k.name)); teachHere(st, k, 'unit', u.id); }
-      else if (kind === 'newBuilding') { const b = addBuilding(st.set, freshName(st, /^New discovery/.test(k.name) ? 'New building' : k.name)); teachHere(st, k, 'building', b.id); }
+      else if (kind === 'newUnit') { const u = addUnit(st.set, nameFor(st, k, 'New unit')); teachHere(st, k, 'unit', u.id); }
+      else if (kind === 'newBuilding') { const b = addBuilding(st.set, nameFor(st, k, 'New building')); teachHere(st, k, 'building', b.id); }
       else if (kind === 'freeUnit') setGift(st.set, k, { freeUnit: x });
       else teachHere(st, k, kind as 'unit', x);
     }), (g => (g ? Object.entries(g)[0].join(':') : 'none'))(giftOf(cur(st)!))),

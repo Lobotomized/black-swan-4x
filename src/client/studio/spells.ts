@@ -27,7 +27,7 @@ function detail(st: Studio, s: SpellDef): string {
       <p class="st-big">Cast on <button type="button" class="st-slot" data-a="aim">${esc(aim[1])}</button>${land && r ? `: <button type="button" class="st-slot" data-slot="land" data-h="spell" data-k="land">${esc(st.set ? sentence(st.set, '{land}', [land], r.values) : '')}</button>` : ''}.
       <span class="st-what">${r ? sentenceHTML(st, 'spell', `${r.kind.text[0].toUpperCase()}${r.kind.text.slice(1)}.`, r.kind.fields, r.values) : esc(s.text)}</span></p>
       ${btn('what', 'Change what it does', 'small')}
-      ${r?.kind.reach ? `<div class="st-row"><span>It also reaches every such unit within</span>${stepper('num', 'radius', s.radius, 0, 5, 'Reach')}<span>${s.radius === 1 ? 'tile' : 'tiles'}</span></div>` : ''}</section>
+      ${r?.kind.reach ? `<div class="st-row"><span>It also reaches others within</span>${stepper('num', 'radius', s.radius, 0, 5, 'Reach')}<span>${s.radius === 1 ? 'tile' : s.radius ? 'tiles' : 'tiles (0: only the one you pick)'}</span></div>` : ''}</section>
     <section class="st-box st-stats">${t ? `<label>Each cast costs ${stepper('num', 'treeCost', s.treeCost ?? 0, 1, 999, 'Cost')} ${esc(t.name)}${mana(st, t.id) ? ' mana' : ''}</label>` : `<label>Each cast costs ${stepper('num', 'res', res?.[1] ?? 0, 0, 99, 'Cost')} <button type="button" class="st-slot" data-a="resource">${esc(res ? st.set.content.resources[res[0]]?.name ?? res[0] : 'of a resource')}</button></label>`}
       <label>It can be cast again after ${stepper('num', 'cooldown', s.cooldown, 1, 50, 'Turns')} ${s.cooldown === 1 ? 'turn' : 'turns'}</label></section>
     ${sourceHTML(st, 'spell', s.id)}<div class="row">${btn('del', 'Delete this spell', 'small')}</div></div>

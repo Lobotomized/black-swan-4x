@@ -125,7 +125,7 @@ export function pick(st: Studio, title: string, options: Option[], done: (id: st
   const long = options.length > 10;
   let group = '';
   const list = options.map(o => { const head = o.group && o.group !== group ? `<h4>${esc(group = o.group)}</h4>` : ''; return `${head}<button type="button" class="st-opt ${o.id === now ? 'on' : ''}" data-id="${esc(o.id)}">${o.pic ? `<span class="st-opt-pic">${o.pic}</span>` : ''}<span><b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span></button>`; }).join('');
-  const d = openDialog(st, title, `${long ? '<input class="ink st-find" placeholder="Search" aria-label="Search">' : ''}<div class="st-opts">${list || '<p class="st-note">There is nothing to pick yet.</p>'}</div>`);
+  const d = openDialog(st, title, `${long ? '<input class="ink st-find" placeholder="Search" aria-label="Search">' : ''}<div class="st-opts ${options.length > 10 && options.every(o => o.pic && !o.sub) ? 'grid' : ''}">${list || '<p class="st-note">There is nothing to pick yet.</p>'}</div>`);
   d.querySelectorAll<HTMLElement>('.st-opt').forEach(b => { b.onclick = () => { closeDialog(); done(b.dataset.id!); }; });
   const find = d.querySelector<HTMLInputElement>('.st-find');
   if (find) {

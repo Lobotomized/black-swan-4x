@@ -10,7 +10,13 @@ import { startSession } from '../game';
 import { showOverlay } from '../overlays';
 import { LocalSession } from '../session';
 import { $, overlay, panel, renderer, topbar, ui } from '../state';
-import { toast } from '../toast';
+import { clearPages } from '../eventPages';
+import { applyLooks } from '../looks';
+import { closeScreen } from '../screens';
+import { renderPanel } from '../sidepanel';
+import { hideToast, toast } from '../toast';
+import { openTree } from '../topbar';
+import { clearPlates } from '../wonderArt';
 import { ask, btn, closeDialog, dialogOpen, fieldOptions, pick, type Page, type Studio, type Tab } from './shared';
 import { buildingsPage } from './buildings';
 import { mapsPage } from './maps';
@@ -81,11 +87,14 @@ export function openStudio(d: StudioDeps, name?: string) {
 }
 function show() {
   endTrial();
+  applyLooks(null);
   topbar.hidden = true; panel.hidden = true; $('rules').hidden = true; ui.rulesKey = '';
   showOverlay('', 'studio');
   st.root = overlay.querySelector<HTMLElement>('.sheet')!;
   st.root.addEventListener('click', onClick);
   st.root.addEventListener('change', onChange);
+  // what is typed here never reaches the match's own keys
+  st.root.addEventListener('keydown', e => e.stopPropagation());
   st.root.addEventListener('st-full', () => { closeKeys(); deps.full(sets[at].name); });
   window.addEventListener('keydown', onKey, true);
   place = '';
@@ -140,7 +149,7 @@ function focusKey(f: HTMLElement): string | null {
 // ---------------------------------------------------------------- what the buttons do
 const shell: Record<string, (arg: string) => void> = {
   leave, home: () => { at = -1; undo = []; st.open = {}; render(); }, undo: stepBack,
-  tab: t => { if (st.tab === t) st.open[t as Tab] = ''; st.go(t as Tab); },
+  tab: t => st.go(t as Tab, ''),
   hint: i => { const h = hints(st.set)[Number(i)]; if (h) st.go(h.go.tab, h.go.id ?? ''); },
   edit: i => { at = Number(i); undo = []; st.open = {}; st.tab = 'units'; render(); },
   full: i => { closeKeys(); deps.full(sets[Number(i)].name); },
@@ -220,13 +229,28 @@ function tryIt(of?: TrialOf) {
   startSession(new LocalSession({ resume: state, trial: true }));
   banner = document.createElement('div');
   banner.className = 'st-trial';
-  banner.innerHTML = `<span>Trying <b>${esc(s.name)}</b></span><button type="button" class="ink-btn primary">← Back to the editor</button>`;
+  banner.innerHTML = `<span>Trying <b>${esc(s.name)}</b><span></span></span><button type="button" class="ink-btn primary">← Back to the editor</button>`;
   banner.querySelector('button')!.onclick = show;
   document.body.append(banner);
+  // the match shows itself first
+  queueMicrotask(() => { const say = showTried(of); if (banner && say) banner.querySelector('span span')!.textContent = `. ${say}`; });
 }
+/** Open the try-out on the thing being tried, and say what to do with it. */
+function showTried(of: TrialOf = {}): string {
+  clearPages();
+  const v = ui.view, c = st.set.content;
+  if (!v) return '';
+  const unit = v.units.find(u => u.mine), city = v.cities.find(x => x.mine);
+  if (of.discovery) { openTree(laneOf(c.knowledge[of.discovery].tree)); return `${c.knowledge[of.discovery].name} is learned.`; }
+  if (of.building && city) { ui.selection = { kind: 'city', id: city.id }; renderPanel(); return `Your city has the ${c.buildings[of.building].name}.`; }
+  if (unit && of.spell) { ui.selection = { kind: 'spells' }; renderPanel(); document.querySelector<HTMLElement>(`#panel [data-chapter="${CSS.escape(c.spells![of.spell].tree ?? '')}"]`)?.click(); renderer.centerOn(unit.tile); return `You know ${c.spells![of.spell].name} and can pay for it. Cast it from the book.`; }
+  if (unit && of.unit) { ui.selection = { kind: 'unit', id: unit.id }; renderPanel(); renderer.centerOn(unit.tile); return `Your ${c.units[of.unit].name} is chosen. Tap where it should go, or the foe to attack.`; }
+  return '';
+}
+const laneOf = (tree?: string) => (tree || 'knowledge') as Parameters<typeof openTree>[0];
 /** The try-out is over (back in the editor, or on to the start menu). */
 export function endTrial() {
   if (!banner) return;
-  banner.remove(); banner = null;
-  ui.session?.close?.(); ui.view = null; renderer.view = null; ui.selection = null;
+  banner.remove(); banner = null; clearPages(); clearPlates(); hideToast(); ui.aiming = null; ui.shooting = null; closeScreen(); $('map-legend').hidden = true;
+  ui.session?.close?.(); ui.session = null; ui.view = null; renderer.view = null; ui.selection = null;
 }

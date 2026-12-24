@@ -1,6 +1,6 @@
 // The version editor: buildings: what each costs, what it makes, and where it comes from.
 import type { BuildingDef } from '../../core/types';
-import { addBuilding, bonusOf, bonusesFor, buildingWords, dflts, dropBonus, powerOf, refreshTexts, removeBuilding, setBonus, setPower, BONUSES } from '../../gen/version';
+import { addBuilding, bonusOf, bonusesFor, buildingWords, dflts, dropBonus, powerOf, refreshTexts, removeBuilding, sentence, setBonus, setPower, BONUSES } from '../../gen/version';
 import { esc } from '../cards';
 import { ask, btn, buildingPic, pick, pickSource, sentenceHTML, sourceHTML, stepper, type Page, type Studio } from './shared';
 import { freshName, nameFocus } from './units';
@@ -35,7 +35,7 @@ export const buildingsPage: Page = {
       const b = cur(st), has = new Set(powerOf(st.set.content, b).map(p => p.tree));
       const opts = [...(st.set.trees ?? []).filter(t => !has.has(t.id)).map(t => ({ id: `power:${t.id}`, label: `Makes ${t.name}`, sub: `Power to learn the ${t.name} tree, every turn` })),
         ...(b.produces.food || !st.set.content.mechanics?.food ? [] : [{ id: 'food', label: 'Makes Food', sub: 'Lets you keep a larger army' }]),
-        ...bonusesFor(st.set, 'building').filter(k => k.id !== 'own_food').map(k => ({ id: `bonus:${k.id}`, label: { own_production: 'Makes production', own_raise: 'Strengthens its city\'s defence', own_radius: 'Gives its city more land' }[k.id] ?? k.label }))];
+        ...bonusesFor(st.set, 'building').filter(k => k.id !== 'own_food').map(k => ({ id: `bonus:${k.id}`, label: { own_production: 'Makes production', own_raise: 'Strengthens its city\'s defence', own_radius: 'Gives its city more land' }[k.id] ?? k.label, sub: sentence(st.set, k.text, k.fields, dflts(k.fields, st.set)) }))];
       pick(st, `What does the ${b.name} do?`, opts, id => st.change(() => {
         const [k, x] = id.split(':');
         if (k === 'power') setPower(st.set, b, x, 2); else if (k === 'food') { b.produces.food = 2; refreshTexts(st.set); } else { const kind = BONUSES.find(q => q.id === x)!; setBonus(st.set, b, kind, dflts(kind.fields, st.set)); }
