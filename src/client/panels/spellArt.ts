@@ -68,14 +68,21 @@ export function loadFrames() {
   if (fetched) return;
   fetched = true;
   const tall = matchMedia('(max-width: 760px)').matches ? '-tall' : '', ids = Object.keys(PAINTINGS);
-  const files = [`/art/frames/book${tall}.webp`, ...ids.flatMap(id => ['-small', '-face', '-gem', '-fold'].map(kind => `/art/frames/${id}${kind}.webp`)), ...ids.flatMap(id => PAINTINGS[id].pictures.map(p => p.src)), ...Object.values(SPELL_ART).map(a => `/art/spells/${a.file}.jpg`)];
+  const files = [`/art/frames/book${tall}.webp`, ...ids.flatMap(id => ['-small', '-face', '-gem', '-fold'].map(kind => `/art/frames/${id}${kind}.webp`)), ...ids.flatMap(id => PAINTINGS[id].pictures.map(p => p.src)), ...Object.values(SPELL_ART).flatMap(a => [`/art/spells/${a.file}.jpg`, ...(a.whole ? [`/art/spells/${a.file}-whole.jpg`] : [])])];
   for (const src of files) void fetchPicture(src);
+}
+const figure = (pictures: { src: string; alt: string; w: number; h: number }[], credit: string) => `<figure class="sb-painting"><div class="sb-frame" style="--ratio:${(pictures[0].w / pictures[0].h).toFixed(3)}">${pictures.map(p => `<img decoding="sync" src="${p.src}" alt="${esc(p.alt)}" width="${p.w}" height="${p.h}">`).join('')}</div><figcaption>${esc(credit)}</figcaption></figure>`;
+/** The painting that a spell's picture is a detail of, hung on a page of its own. */
+export function spellPainting(id: string): string {
+  const art = SPELL_ART[id];
+  if (!art) return '';
+  return figure([{ src: `/art/spells/${art.file}${art.whole ? '-whole' : ''}.jpg`, alt: art.credit, w: art.whole?.w ?? 1000, h: art.whole?.h ?? art.h }], art.credit);
 }
 let starPlate = '';
 /** The picture of a school: its painting in a gilt frame; any other spellbook gets a drawn plate of stars. */
 export function spellPlate(school: string): string {
   const hung = PAINTINGS[school];
-  if (hung) return `<figure class="sb-painting"><div class="sb-frame">${hung.pictures.map(p => `<img decoding="sync" src="${p.src}" alt="${p.alt}" width="${p.w}" height="${p.h}">`).join('')}</div><figcaption>${hung.credit}</figcaption></figure>`;
+  if (hung) return figure(hung.pictures, hung.credit);
   return starPlate ||= `<svg class="sb-plate" viewBox="0 0 300 340" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs>
       <linearGradient id="sb-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e1a3a"/><stop offset=".42" stop-color="#2c4478"/><stop offset=".84" stop-color="#7a86b8"/></linearGradient>
       <linearGradient id="sb-gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="300" y2="340"><stop offset="0" stop-color="${PALE}"/><stop offset=".3" stop-color="${GOLD}"/><stop offset=".5" stop-color="#fff0bd"/><stop offset=".7" stop-color="${GOLD}"/><stop offset="1" stop-color="#b07f28"/></linearGradient>
@@ -84,22 +91,22 @@ export function spellPlate(school: string): string {
 }
 
 /** The spells that show a detail of a classic work (public domain, from The Met's open access collection; bundled in public/art/spells). */
-/** (`at` is the height that stays in sight where the page shows less than the whole detail.) */
-const SPELL_ART: Record<string, { file: string; at: string; credit: string }> = {
-  hdnFishesBreads: { file: 'fishes-breads', at: '22%', credit: 'Jacopo Tintoretto, The Miracle of the Loaves and Fishes' },
-  hdnHolyCrusade: { file: 'holy-crusade', at: '45%', credit: 'Carlo Crivelli, Saint George' },
-  hdnAngelBlessing: { file: 'angels', at: '8%', credit: 'Guido Reni, The Immaculate Conception' },
-  hdnPlagueSpell: { file: 'plague', at: '40%', credit: 'Albrecht Dürer, The Four Horsemen of the Apocalypse' },
-  hdnHellOnEarth: { file: 'hell', at: '40%', credit: "Follower of Hieronymus Bosch, Christ's Descent into Hell" },
-  hdnDeath: { file: 'death', at: '18%', credit: 'Jan van Eyck, The Last Judgment' },
-  hdnLifeFromNothing: { file: 'boar', at: '60%', credit: 'Peter Paul Rubens, Atalanta and Meleager' },
-  hdnWallOfThorns: { file: 'thorns', at: '45%', credit: 'El Greco, View of Toledo' },
-  hdnNatureMilitant: { file: 'ent', at: '30%', credit: 'Théodore Rousseau, The Edge of the Woods at Monts-Girard' },
+/** (`at` is the part, across and down, that stays in sight where the page shows less than the whole detail; `h` the height of the detail, which is 1000 wide; `whole` the size of the picture it is taken from, for a spell that can have two pages to itself.) */
+const SPELL_ART: Record<string, { file: string; at: string; h: number; credit: string; whole?: { w: number; h: number } }> = {
+  hdnFishesBreads: { file: 'fishes-breads', at: '46% 3%', h: 641, credit: 'Jacopo Tintoretto, The Miracle of the Loaves and Fishes' },
+  hdnHolyCrusade: { file: 'holy-crusade', at: '46% 16%', h: 803, credit: 'Carlo Crivelli, Saint George' },
+  hdnAngelBlessing: { file: 'angels', at: '50% 4%', h: 960, whole: { w: 760, h: 1094 }, credit: 'Guido Reni, The Immaculate Conception' },
+  hdnPlagueSpell: { file: 'plague', at: '42% 20%', h: 769, credit: 'Albrecht Dürer, The Four Horsemen of the Apocalypse' },
+  hdnHellOnEarth: { file: 'hell', at: '78% 43%', h: 671, credit: "Follower of Hieronymus Bosch, Christ's Descent into Hell" },
+  hdnDeath: { file: 'death', at: '50% 0', h: 947, whole: { w: 760, h: 1549 }, credit: 'Jan van Eyck, The Last Judgment' },
+  hdnLifeFromNothing: { file: 'boar', at: '55% 60%', h: 449, credit: 'Peter Paul Rubens, Atalanta and Meleager' },
+  hdnWallOfThorns: { file: 'thorns', at: '78% 88%', h: 619, credit: 'El Greco, View of Toledo' },
+  hdnNatureMilitant: { file: 'ent', at: '55% 2%', h: 848, whole: { w: 1000, h: 644 }, credit: 'Théodore Rousseau, The Edge of the Woods at Monts-Girard' },
 };
 /** A spell's picture: its painting in a small gilt frame; any other spell shows a star in a round emblem. */
 export function spellEmblem(id: string): string {
   const art = SPELL_ART[id];
-  if (art) return `<span class="sb-spell-art"><img decoding="sync" src="/art/spells/${art.file}.jpg" alt="Detail of ${esc(art.credit)}" title="${esc(art.credit)}" width="1000" height="400" style="object-position:50% ${art.at}"></span>`;
+  if (art) return `<span class="sb-spell-art"><img decoding="sync" src="/art/spells/${art.file}.jpg" alt="Detail of ${esc(art.credit)}" title="${esc(art.credit)}" width="1000" height="${art.h}" style="object-position:${art.at}"></span>`;
   let beads = '';
   for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; beads += `<circle cx="${n(32 + Math.cos(a) * 28.8)}" cy="${n(32 + Math.sin(a) * 28.8)}" r="1"/>`; }
   return `<svg class="sb-spell-mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31.2" fill="${GOLD}" stroke="${DARK_GOLD}"/><g fill="#fff3c4">${beads}</g><circle cx="32" cy="32" r="26" fill="var(--school)" stroke="${DARK_GOLD}" stroke-width="1.2"/><circle cx="32" cy="26" r="20" fill="#fff" opacity=".13"/><path d="${star(32, 32, 20, 5, 8)}" fill="#fff0bd" stroke="${INK}"/><circle cx="32" cy="32" r="4" fill="#fffaf0" stroke="${INK}"/></svg>`;
