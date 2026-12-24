@@ -6,13 +6,14 @@
 // A look only: nothing here changes play.
 import type { PlayerView, ViewUnitType } from '../core/view';
 import { UNIT_ICONS, lookupUnitIcon, type UnitIcon } from '../core/unitIcons';
+import { HELD } from './moreFigures';
 import { TOKEN_FIGURES, tokenFigureId, type TokenFigure } from './tokens';
 
 type Figure = TokenFigure | UnitIcon;
 type StyleId = 'nature' | 'death' | 'holy';
 
 /** Figures that are a person: drawn as a bust holding the figure as its tool. The rest are drawn whole. */
-const PEOPLE = new Set<Figure>(['sword', 'spear', 'bow', 'musket', 'eye', 'house', 'pick', 'book', 'banner', 'staff', 'crusader', 'chalice', 'elf', 'skeleton', 'boneBow', 'plagueMask', 'scythe', 'angel']);
+const PEOPLE = new Set<Figure>(['sword', 'spear', 'bow', 'musket', 'eye', 'house', 'pick', 'book', 'banner', 'staff', 'crusader', 'chalice', 'elf', 'skeleton', 'boneBow', 'plagueMask', 'scythe', 'angel', ...(Object.keys(HELD) as (keyof typeof HELD)[]).filter(id => id !== 'crown' && id !== 'helm')]);
 /** Each person's own headgear, when its trade asks for one (else the name picks). */
 const HAT_OF: Partial<Record<Figure, number>> = { eye: 2, staff: 2, book: 2, plagueMask: 4, scythe: 2, house: 4, pick: 3, crusader: 1, musket: 3, chalice: 2, angel: 5, elf: 5 };
 

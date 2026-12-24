@@ -2,7 +2,8 @@
 import type { SpellDef, SpellTarget } from '../../core/types';
 import { AIMS, SPELLS, addSpell, dflts, refreshTexts, removeSpell, sentence, setSpell, spellKindOf, spellKindsFor, spellText, treesOf } from '../../gen/version';
 import { esc } from '../cards';
-import { spellEmblem } from '../panels/spellArt';
+import { hasPainting, spellEmblem } from '../panels/spellArt';
+import { SPELL_SIGNS } from '../spellSigns';
 import { ask, btn, pick, pickSource, sentenceHTML, sourceHTML, stepper, type Page, type Studio } from './shared';
 import { freshName, nameFocus } from './units';
 
@@ -31,7 +32,7 @@ function detail(st: Studio, s: SpellDef): string {
     <section class="st-box st-stats">${t ? `<label>Each cast costs ${stepper('num', 'treeCost', s.treeCost ?? 0, 1, 999, 'Cost')} ${esc(t.name)}${mana(st, t.id) ? ' mana' : ''}</label>` : `<label>Each cast costs ${stepper('num', 'res', res?.[1] ?? 0, 0, 99, 'Cost')} <button type="button" class="st-slot" data-a="resource">${esc(res ? st.set.content.resources[res[0]]?.name ?? res[0] : 'of a resource')}</button></label>`}
       <label>It can be cast again after ${stepper('num', 'cooldown', s.cooldown, 1, 50, 'Turns')} ${s.cooldown === 1 ? 'turn' : 'turns'}</label></section>
     ${sourceHTML(st, 'spell', s.id)}<div class="row">${btn('del', 'Delete this spell', 'small')}</div></div>
-    <aside class="st-page" style="--school:${t?.color ?? '#7a3b16'}"><small>In the spellbook</small>${spellEmblem(s.id)}<h3>${esc(s.name)}</h3><p>${esc(s.text)}</p><p class="st-cost">Costs ${esc(costWords(st, s))}${s.cooldown > 1 ? `, then rests ${s.cooldown} turns` : ''}</p></aside></div>`;
+    <aside class="st-page" style="--school:${t?.color ?? '#7a3b16'}"><small>In the spellbook</small>${spellEmblem(s.id, s.sign)}${btn('picture', 'Change picture', 'small')}<h3>${esc(s.name)}</h3><p>${esc(s.text)}</p><p class="st-cost">Costs ${esc(costWords(st, s))}${s.cooldown > 1 ? `, then rests ${s.cooldown} turns` : ''}</p></aside></div>`;
 }
 export const spellsPage: Page = {
   html: st => (cur(st) ? detail(st, cur(st)) : overview(st)),
@@ -43,6 +44,10 @@ export const spellsPage: Page = {
       if (trees.length === 1) make(trees[0].id); else pick(st, 'Which tree teaches it?', trees.map(t => ({ id: t.id, label: `${t.mark ?? ''} ${t.name}` })), make);
     },
     del: st => { const s = cur(st); ask(st, `Delete ${s.name}?`, 'Its discovery goes too. You can undo this.', 'Delete', () => { st.change(() => { removeSpell(st.set, s.id); st.open.spells = ''; }); st.say(`${s.name} is gone. Undo brings it back.`); }); },
+    picture: st => {
+      const s = cur(st), face = (sign?: string) => `<span class="st-sign" style="--school:${schoolOf(st, s)?.color ?? '#7a3b16'}">${spellEmblem(sign === undefined ? s.id : '', sign)}</span>`;
+      pick(st, `A picture for ${s.name}`, [{ id: '', label: hasPainting(s.id) ? 'Its painting' : 'Star', pic: face() }, ...Object.entries(SPELL_SIGNS).map(([id, x]) => ({ id, label: x.name, pic: face(id) }))], id => st.change(() => { if (id) s.sign = id; else delete s.sign; }), s.sign ?? '');
+    },
     try: st => st.tryIt({ spell: cur(st).id }),
     aim: st => { const s = cur(st); pick(st, 'What is it cast on?', AIMS.filter(a => spellKindsFor(st.set, a[0]).length).map(a => ({ id: a[0], label: a[1][0].toUpperCase() + a[1].slice(1) })), id => choose(st, id as SpellTarget), s.target); },
     what: st => choose(st, cur(st).target),

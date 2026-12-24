@@ -131,3 +131,8 @@
 @media (max-width: 760px) { .st-trial { right: 8px; max-width: none; justify-content: space-between; font-size: 14px; } }
 /* a try-out shows the result of a fight, not the page of its chronicle */
 body:has(> .st-trial) .event-page { display: none; }
+/* spells in the picture picker and on their cards */
+.st-opts.grid h4 { grid-column: 1 / -1; }
+.st-sign { display: block; width: 100%; height: 100%; } .st-sign .sb-spell-mark { position: static; width: 100%; height: 100%; filter: none; } .st-sign .sb-spell-art { position: static; display: block; width: 100%; height: 100%; margin: 0; } .st-sign .sb-spell-art img { width: 100%; height: 100%; object-fit: cover; }
+.st-dialog:has(.st-opts.grid) { width: min(820px, 100%); }
+.st-figure path { fill: var(--ink); } .st-figure .cut { fill: var(--paper-light); }

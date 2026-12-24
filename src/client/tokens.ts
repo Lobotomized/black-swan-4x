@@ -3,6 +3,7 @@
 // get a figure picked from their name, then from their class.
 import { lookupUnitIcon, type UnitIcon, UNIT_ICONS } from '../core/unitIcons';
 import type { UnitClass } from '../core/view';
+import { MORE_FIGURES } from './moreFigures';
 
 /** A token's figure: layers in a 24 x 24 box, each filled in ink, or in the seal's paper to cut a detail out. */
 export interface TokenFig { layers: { d: string; paper?: boolean; evenodd?: boolean }[]; school?: string }
@@ -38,6 +39,7 @@ export const TOKEN_FIGURES = {
   staff: [ink('M11 8.4H13V23.4H11Z' + star(12, 5.4, 5, 5))],
   maw: [ink('M1 7Q12 -1 23 7L20.6 12.6L18.4 9.4L16.2 13.6L14 9.8L12 14L10 9.8L7.8 13.6L5.6 9.4L3.4 12.6Z M3.4 15L5.6 12.6L7.8 16.4L10 13L12 17L14 13L16.2 16.4L18.4 12.6L20.6 15Q12 25 3.4 15Z')],
   serpent: [ink('M1.2 14.6Q3.6 10.4 6.4 14.4Q9 18.4 11.6 14.2Q14 10 16.4 13.4Q17.6 15 18.6 13.2Q19 9.6 17.6 8.2L18.4 5.2Q21.4 4.6 23.2 7L22.4 8.6L20.6 8.4Q21.6 12.6 19.4 16Q17 19 14.6 16.2Q12.6 13.8 11 16.8Q8.4 21 5.4 17.2Q3.6 14.8 2.4 16.6Z'), cut(ell(20, 6.3, 0.5, 0.5))],
+  ...MORE_FIGURES,
 } satisfies Record<string, Layer[]>;
 export type TokenFigure = keyof typeof TOKEN_FIGURES;
 

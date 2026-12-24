@@ -242,7 +242,7 @@ function showTried(of: TrialOf = {}): string {
   if (!v) return '';
   const unit = v.units.find(u => u.mine), city = v.cities.find(x => x.mine);
   if (of.discovery) { openTree(laneOf(c.knowledge[of.discovery].tree)); return `${c.knowledge[of.discovery].name} is learned.`; }
-  if (of.building && city) { ui.selection = { kind: 'city', id: city.id }; renderPanel(); return `Your city has the ${c.buildings[of.building].name}.`; }
+  if (of.building && city) { ui.selection = { kind: 'city', id: city.id }; renderPanel(); renderer.centerOn(city.tile); return `Your city has the ${c.buildings[of.building].name}.`; }
   if (unit && of.spell) { ui.selection = { kind: 'spells' }; renderPanel(); document.querySelector<HTMLElement>(`#panel [data-chapter="${CSS.escape(c.spells![of.spell].tree ?? '')}"]`)?.click(); renderer.centerOn(unit.tile); return `You know ${c.spells![of.spell].name} and can pay for it. Cast it from the book.`; }
   if (unit && of.unit) { ui.selection = { kind: 'unit', id: unit.id }; renderPanel(); renderer.centerOn(unit.tile); return `Your ${c.units[of.unit].name} is chosen. Tap where it should go, or the foe to attack.`; }
   return '';

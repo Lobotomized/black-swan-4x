@@ -238,6 +238,8 @@ export interface ViewKnowledge {
 }
 export interface ViewSpell {
   id: string; name: string; tier: number; target: SpellTarget; text: string;
+  /** a sign picked for it in the version editor */
+  sign?: string;
   /** Skill trees: the spellbook it is in (absent = the Spellbook) */
   book?: string;
   cost: Record<string, number>; cooldown: number; radius: number;
@@ -286,6 +288,8 @@ export interface AtlasNode {
 export interface ViewBuilding {
   abilityText?: string[];
   treeIncome?: Record<string, number>;
+  /** a drawing picked for it in the version editor */
+  figure?: string;
   id: string; name: string; ponderPower: number; produces: Record<string, number>; effects: string[]; glyph: number;
   /** Civ 5 buildings: what its numbers do, in words */
   civ?: string[];
@@ -405,7 +409,7 @@ export interface PlayerView {
   /** Global Effects: the spells you know (null when spells are off) */
   spells: null | ViewSpell[];
   /** Holy, Death and Nature with spells: the spellbook by school: what its spells are paid from (`mana` of its shrines, or the power its tree has gathered) and its gain a turn, and every spell in it, learned or not */
-  spellSchools?: { id: Lane; name: string; mark: string; color: string; mana: boolean; power: number; gain: number; spells: { id: string; name: string; target: SpellTarget; text: string; costText: string; cooldown: number; known: boolean; discovery: string }[] }[];
+  spellSchools?: { id: Lane; name: string; mark: string; color: string; mana: boolean; power: number; gain: number; spells: { id: string; name: string; sign?: string; target: SpellTarget; text: string; costText: string; cooldown: number; known: boolean; discovery: string }[] }[];
   /** Skill trees: the spellbooks in play, when a tree has one of its own ('Spellbook' is the Knowledge tree's); absent = one book */
   spellbooks?: string[];
   /** Visible knowledge tree: every discovery in the match (null when the tree is hidden) */
@@ -764,7 +768,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       id, name: b.name, ponderPower: b.ponderPower, produces: Object.fromEntries(Object.entries(b.produces).filter(([r]) => r === 'food' || everything || knownResources(state, p).includes(r))),
       effects, glyph: b.glyph, cost: known ? b.cost : undefined, resources: known ? b.resources : undefined,
       coastal: b.coastal, waterProduction: b.waterProduction, navalDiscount: b.navalDiscount, known,
-      ...(b.prod ? { prod: b.prod } : {}),
+      ...(b.prod ? { prod: b.prod } : {}), ...(b.figure ? { figure: b.figure } : {}),
       ...(neighbourhoodOn(state) && b.adjacency ? { adjacency: adjacencyText(state, p, b.adjacency, 'its city') } : {}),
       ...(b.natural ? { wonder: true, natural: true } : b.wonder ? { wonder: true, heldBy: wonderCity(state, id)?.name } : {}),
     };
@@ -952,14 +956,14 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       id: t.id, name: t.name, mark: t.mark ?? '', color: t.color ?? '', mana: manaPaid(state, t.id), power: schoolPurse(state, p, t.id), gain: manaPaid(state, t.id) ? shrineIncome(state, p, t.id) : lanePower(state, p, t.id).total,
       spells: Object.values(c.spells!).filter(s => s.treeCost && s.tree === t.id).map(s => {
         const k = Object.values(c.knowledge).find(x => x.unlocks.spell === s.id)!;
-        return { id: s.id, name: s.name, target: s.target, text: s.text, costText: `${s.treeCost} ${t.name}${manaPaid(state, t.id) ? ' mana' : ''}`, cooldown: s.cooldown, known: p.known.includes(k.id), discovery: k.id };
+        return { id: s.id, name: s.name, ...(s.sign ? { sign: s.sign } : {}), target: s.target, text: s.text, costText: `${s.treeCost} ${t.name}${manaPaid(state, t.id) ? ' mana' : ''}`, cooldown: s.cooldown, known: p.known.includes(k.id), discovery: k.id };
       }),
     })) } : {}),
     spells: spellsOn(state) ? knownSpells(state, p).map(id => {
       const sp = c.spells![id], f = spellFor(state, p, id);
       const wait = Math.max(0, (p.spellReady?.[id] ?? 0) - state.turn);
       const treeName = state.settings.trees?.find(t => t.id === sp.tree)?.name;
-      return { id, name: sp.name, ...(f.treeCost ? { school: sp.tree } : {}), ...(sp.tree ? { book: state.settings.trees?.find(t => t.id === sp.tree)?.spellbook } : {}), tier: sp.tier, target: sp.target, text: sp.treeCost ? sp.text : describeSpell(state, sp.target, f.action, sp.text), ...(sp.land ? { land: sp.land } : {}), cost: f.cost, cooldown: f.cooldown, radius: f.radius, wait,
+      return { id, name: sp.name, ...(sp.sign ? { sign: sp.sign } : {}), ...(f.treeCost ? { school: sp.tree } : {}), ...(sp.tree ? { book: state.settings.trees?.find(t => t.id === sp.tree)?.spellbook } : {}), tier: sp.tier, target: sp.target, text: sp.treeCost ? sp.text : describeSpell(state, sp.target, f.action, sp.text), ...(sp.land ? { land: sp.land } : {}), cost: f.cost, cooldown: f.cooldown, radius: f.radius, wait,
         costText: [...(f.treeCost ? [`${f.treeCost} ${treeName}${manaPaid(state, sp.tree) ? ' mana' : ''}`] : []), ...Object.entries(f.cost).map(([r, n]) => `${n} ${c.resources[r]?.name ?? r}${p.known.some(k => c.knowledge[k].unlocks.resource === r) ? '' : ' (not yet known to you)'}`)].join(' and '),
         problem: wait ? `ready in ${wait} ${wait === 1 ? 'turn' : 'turns'}` : castShortfall(state, p, id),
         refined: p.spellMods?.[id] ?? { power: 0, cheaper: 0, radius: 0, quicker: 0 }, ...(sp.fx ?? treeFx(state, sp.tree) ? { fx: sp.fx ?? treeFx(state, sp.tree) } : {}) };

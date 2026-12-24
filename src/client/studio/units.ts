@@ -1,12 +1,16 @@
 // The version editor: units, as cards with a picture, and one unit with its dice, abilities and where it comes from.
 import type { UnitTypeDef } from '../../core/types';
-import { UNIT_ICONS, type UnitIcon } from '../../core/unitIcons';
+import { UNIT_ICONS, lookupUnitIcon, type UnitIcon } from '../../core/unitIcons';
 import { ABILITIES, abilitiesFor, abilityOf, addUnit, dflts, rangeOf, removeUnit, setAbility, setElement, setRange, sourceOf, touchUnit, treesOf } from '../../gen/version';
 import { esc } from '../cards';
+import { HELD, BEASTS, MORE_FIGURE_NAMES } from '../moreFigures';
 import { TOKEN_FIGURES } from '../tokens';
 import { ask, btn, changeDie, chip, dieHTML, pick, pickSource, sentenceHTML, sourceHTML, stepper, unitPic, type Page, type Studio } from './shared';
 
-const FIGURE_NAME: Record<string, string> = { sword: 'Sword', spear: 'Spear and shield', bow: 'Bow', horse: 'Horse', catapult: 'Catapult', musket: 'Musket', armor: 'Tank', eye: 'Scout\'s eye', ship: 'Ship', house: 'House', pick: 'Pickaxe', book: 'Holy book', banner: 'Banner', staff: 'Magic staff', maw: 'Beast\'s maw', serpent: 'Sea serpent' };
+const FIGURE_NAME: Record<string, string> = { sword: 'Sword', spear: 'Spear and shield', bow: 'Bow', horse: 'Horse', catapult: 'Catapult', musket: 'Musket', armor: 'Tank', eye: 'Scout\'s eye', ship: 'Ship', house: 'House', pick: 'Pickaxe', book: 'Holy book', banner: 'Banner', staff: 'Magic staff', maw: 'Beast\'s maw', serpent: 'Sea serpent', ...MORE_FIGURE_NAMES };
+/** The picker's headings: arms a person holds, beasts, then engines and ships. */
+const GROUPS = ['Arms and tools', 'Beasts', 'Engines and ships', 'Holy, Death and Nature'];
+const groupOf = (id: string) => GROUPS[id in HELD || ['sword', 'spear', 'bow', 'musket', 'eye', 'house', 'pick', 'book', 'banner', 'staff'].includes(id) ? 0 : id in BEASTS || ['horse', 'maw', 'serpent'].includes(id) ? 1 : 2];
 const mean = (d: { value: number }[]) => { if (!d.length) return '–'; const m = d.reduce((s, f) => s + f.value, 0) / d.length; return m > 999 ? '∞' : String(Math.round(m * 10) / 10); };
 const shown = (st: Studio) => Object.values(st.set.content.units).filter(u => !u.monster);
 const cur = (st: Studio): UnitTypeDef => st.set.content.units[st.open.units!];
@@ -60,9 +64,11 @@ export const unitsPage: Page = {
     attack: (st, a) => die(st, 'attack', a), defense: (st, a) => die(st, 'defense', a), shot: (st, a) => die(st, 'shot', a),
     picture: st => {
       const u = cur(st);
-      const face = (id: string) => { const was = { icon: u.icon, figure: u.figure }; wear(u, id); const pic = unitPic(st.set, u.id); Object.assign(u, was); return pic; };
+      // the figure by itself, as the map shows it: in a portrait a small tool is hard to tell from the next
+      const face = (layers: { d: string; paper?: boolean; evenodd?: boolean }[]) => `<svg class="st-figure" viewBox="-1 -1 26 26" aria-hidden="true">${layers.map(l => `<path class="${l.paper ? 'cut' : ''}" d="${l.d}"${l.evenodd ? ' fill-rule="evenodd"' : ''}/>`).join('')}</svg>`;
       const now = u.icon ? `icon:${u.icon}` : u.figure ? `figure:${u.figure}` : undefined;
-      pick(st, `A picture for the ${u.name}`, [...Object.entries(UNIT_ICONS).map(([id, x]) => ({ id: `icon:${id}`, label: x.name, pic: face(`icon:${id}`) })), ...Object.keys(TOKEN_FIGURES).map(id => ({ id: `figure:${id}`, label: FIGURE_NAME[id] ?? id, pic: face(`figure:${id}`) }))], id => st.change(() => wear(u, id)), now);
+      const figures = Object.entries(TOKEN_FIGURES).map(([id, layers]) => ({ id: `figure:${id}`, label: FIGURE_NAME[id] ?? id, pic: face(layers), group: groupOf(id) })).sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group));
+      pick(st, `A picture for the ${u.name}`, [...figures, ...Object.entries(UNIT_ICONS).map(([id, x]) => ({ id: `icon:${id}`, label: x.name, pic: face([{ d: lookupUnitIcon(id as UnitIcon, u.sigil)!.path, evenodd: true }]), group: GROUPS[3] }))], id => st.change(() => wear(u, id)), now);
     },
     addAbility: st => {
       const u = cur(st), can = abilitiesFor(st.set, u);

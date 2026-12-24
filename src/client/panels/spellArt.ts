@@ -1,4 +1,5 @@
 // The client: the painted parts of the spellbook, a picture for each school (a classic painting, or a plate of stars drawn as SVG) and a painting or a star for each spell.
+import { SPELL_SIGNS } from '../spellSigns';
 import { Rng } from '../../core/rng';
 import { esc } from '../cards';
 import { fetchPicture } from './spellReady';
@@ -96,11 +97,21 @@ const SPELL_ART: Record<string, { file: string; at: string; credit: string }> = 
   hdnWallOfThorns: { file: 'thorns', at: '45%', credit: 'El Greco, View of Toledo' },
   hdnNatureMilitant: { file: 'ent', at: '30%', credit: 'Théodore Rousseau, The Edge of the Woods at Monts-Girard' },
 };
-/** A spell's picture: its painting in a small gilt frame; any other spell shows a star in a round emblem. */
-export function spellEmblem(id: string): string {
-  const art = SPELL_ART[id];
+/** A sign from the version editor, on the emblem's face. */
+function signOn(sign: string): string | undefined {
+  const ls = Object.prototype.hasOwnProperty.call(SPELL_SIGNS, sign) ? SPELL_SIGNS[sign].layers : undefined;
+  if (!ls) return undefined;
+  const rule = (l: { evenodd?: boolean }) => l.evenodd ? ' fill-rule="evenodd"' : '';
+  // the outline lies under every part, so that parts that meet read as one shape
+  return `<g transform="translate(15.2 15.2) scale(1.4)"><g fill="${INK}" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round">${ls.filter(l => !l.paper).map(l => `<path d="${l.d}"${rule(l)}/>`).join('')}</g>${ls.map(l => `<path d="${l.d}" fill="${l.paper ? 'var(--school)' : '#fff0bd'}"${rule(l)}/>`).join('')}</g>`;
+}
+/** Has this spell a painting of its own? */
+export const hasPainting = (id: string) => id in SPELL_ART;
+/** A spell's picture: the sign picked for it in the version editor, else its painting in a small gilt frame; any other spell shows a star in a round emblem. */
+export function spellEmblem(id: string, sign?: string): string {
+  const mark = sign ? signOn(sign) : undefined, art = mark ? undefined : SPELL_ART[id];
   if (art) return `<span class="sb-spell-art"><img decoding="sync" src="/art/spells/${art.file}.jpg" alt="Detail of ${esc(art.credit)}" title="${esc(art.credit)}" width="1000" height="400" style="object-position:50% ${art.at}"></span>`;
   let beads = '';
   for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; beads += `<circle cx="${n(32 + Math.cos(a) * 28.8)}" cy="${n(32 + Math.sin(a) * 28.8)}" r="1"/>`; }
-  return `<svg class="sb-spell-mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31.2" fill="${GOLD}" stroke="${DARK_GOLD}"/><g fill="#fff3c4">${beads}</g><circle cx="32" cy="32" r="26" fill="var(--school)" stroke="${DARK_GOLD}" stroke-width="1.2"/><circle cx="32" cy="26" r="20" fill="#fff" opacity=".13"/><path d="${star(32, 32, 20, 5, 8)}" fill="#fff0bd" stroke="${INK}"/><circle cx="32" cy="32" r="4" fill="#fffaf0" stroke="${INK}"/></svg>`;
+  return `<svg class="sb-spell-mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31.2" fill="${GOLD}" stroke="${DARK_GOLD}"/><g fill="#fff3c4">${beads}</g><circle cx="32" cy="32" r="26" fill="var(--school)" stroke="${DARK_GOLD}" stroke-width="1.2"/><circle cx="32" cy="26" r="20" fill="#fff" opacity=".13"/>${mark ?? `<path d="${star(32, 32, 20, 5, 8)}" fill="#fff0bd" stroke="${INK}"/><circle cx="32" cy="32" r="4" fill="#fffaf0" stroke="${INK}"/>`}</svg>`;
 }

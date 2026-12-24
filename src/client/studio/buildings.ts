@@ -1,6 +1,7 @@
 // The version editor: buildings: what each costs, what it makes, and where it comes from.
 import type { BuildingDef } from '../../core/types';
 import { addBuilding, bonusOf, bonusesFor, buildingWords, dflts, dropBonus, powerOf, refreshTexts, removeBuilding, sentence, setBonus, setPower, BONUSES } from '../../gen/version';
+import { BUILDING_FIGURES } from '../buildingArt';
 import { esc } from '../cards';
 import { ask, btn, buildingPic, pick, pickSource, sentenceHTML, sourceHTML, stepper, type Page, type Studio } from './shared';
 import { freshName, nameFocus } from './units';
@@ -20,7 +21,7 @@ function detail(st: Studio, b: BuildingDef): string {
   const other = b.effects.map(id => c.effects[id]).filter(e => e && e.action.kind !== 'treePower').map(e => `<li><div><span class="st-say">${esc(e.text)}</span></div><button type="button" class="st-x" data-a="dropEffect:${esc(e.id)}" aria-label="Remove">×</button></li>`);
   const rows = [...power, ...food, ...more, ...other];
   return `<div class="st-bar">${btn('open:', '← All buildings')}<span class="st-grow"></span>${btn('try', '▶ Try this building', 'primary')}</div>
-  <div class="st-one"><aside class="st-face-side"><span class="st-bigpic still">${buildingPic(st.set, b.id)}</span><input class="ink st-name" data-in="name" value="${esc(b.name)}" maxlength="30" aria-label="Name" placeholder="Name"><p class="st-note">Its picture follows its name: try Tower, Temple, Farm or Harbour.</p><div class="row">${btn('del', 'Delete', 'small')}</div></aside>
+  <div class="st-one"><aside class="st-face-side"><button type="button" class="st-bigpic" data-a="picture" aria-label="Change the picture">${buildingPic(st.set, b.id)}<span>Change picture</span></button><input class="ink st-name" data-in="name" value="${esc(b.name)}" maxlength="30" aria-label="Name" placeholder="Name"><div class="row">${btn('del', 'Delete', 'small')}</div></aside>
     <div class="st-main"><section class="st-box st-stats"><label>Production to build it ${stepper('building', 'cost', b.cost, 1, 999, 'Production')}</label></section>
       <section class="st-box"><h4>What it does</h4>${rows.length ? `<ul class="st-list">${rows.join('')}</ul>` : '<p class="st-note">Nothing yet.</p>'}${btn('add', '+ Add something it does', 'small')}</section>${sourceHTML(st, 'building', b.id)}</div></div>`;
 }
@@ -30,6 +31,11 @@ export const buildingsPage: Page = {
     open: (st, id) => st.go('buildings', id),
     new: st => { st.change(() => { st.open.buildings = addBuilding(st.set, freshName(st, 'New building')).id; }); nameFocus(st); },
     del: st => { const b = cur(st); ask(st, `Delete the ${b.name}?`, 'Its discovery goes too. You can undo this.', 'Delete', () => { st.change(() => { removeBuilding(st.set, b.id); st.open.buildings = ''; }); st.say(`The ${b.name} is gone. Undo brings it back.`); }); },
+    picture: st => {
+      const b = cur(st), was = b.figure;
+      const face = (id: string) => { b.figure = id; const pic = buildingPic(st.set, b.id); if (was) b.figure = was; else delete b.figure; return pic; };
+      pick(st, `A picture for the ${b.name}`, Object.entries(BUILDING_FIGURES).map(([id, label]) => ({ id, label, pic: face(id) })), id => st.change(() => { b.figure = id; }), was);
+    },
     try: st => st.tryIt({ building: cur(st).id }),
     add: st => {
       const b = cur(st), has = new Set(powerOf(st.set.content, b).map(p => p.tree));
