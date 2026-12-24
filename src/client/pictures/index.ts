@@ -23,7 +23,7 @@ const SHELVES: [string, Record<string, Layer[][]>][] = [
   ['Holy', HOLY], ['Undead', UNDEAD], ['Nature folk and beasts', WILD],
 ];
 /** Names that are not just their id in words. */
-const NAMES: Record<string, string> = { ichthys: 'Fish of faith', willOWisp: 'Will-o\'-the-wisp', shipsWheel: 'Ship\'s wheel', eyeOfHorus: 'Eye of Horus', yinYang: 'Yin and yang', witchHut: 'Witch\'s hut', wizardTower: 'Wizard\'s tower', schoolOfHoly: 'School of Holy', schoolOfDeath: 'School of Death', schoolOfNature: 'School of Nature', heavensGate: 'Heaven\'s gate', giantsHouse: 'Giant\'s house', alchemistLab: 'Alchemist\'s lab', leanTo: 'Lean-to', dice: 'Die', horseHead: 'Horse\'s head', toyDoll: 'Doll', jackLantern: 'Jack-o\'-lantern', halo: 'Saint', timeTurn: 'Turning back time', ghoulHand: 'Hand from the grave' };
+const NAMES: Record<string, string> = { deathsDoor: 'Death\'s door', bishopPalace: 'Bishop\'s palace', swordInStone: 'Sword in the stone', ichthys: 'Fish of faith', willOWisp: 'Will-o\'-the-wisp', shipsWheel: 'Ship\'s wheel', eyeOfHorus: 'Eye of Horus', yinYang: 'Yin and yang', witchHut: 'Witch\'s hut', wizardTower: 'Wizard\'s tower', schoolOfHoly: 'School of Holy', schoolOfDeath: 'School of Death', schoolOfNature: 'School of Nature', heavensGate: 'Heaven\'s gate', giantsHouse: 'Giant\'s house', alchemistLab: 'Alchemist\'s lab', leanTo: 'Lean-to', dice: 'Die', horseHead: 'Horse\'s head', toyDoll: 'Doll', jackLantern: 'Jack-o\'-lantern', halo: 'Saint', timeTurn: 'Turning back time', ghoulHand: 'Hand from the grave' };
 /** `throwingStar` is "Throwing star". */
 export const pictureName = (id: string) => NAMES[id] ?? id[0].toUpperCase() + id.slice(1).replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`);
 

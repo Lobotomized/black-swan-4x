@@ -1,6 +1,7 @@
-// Four hundred more drawings for buildings, to pick in the version editor, and the groups its picker sorts every
+// Five hundred more drawings for buildings, to pick in the version editor, and the groups its picker sorts every
 // building drawing into. A file of a version keeps a drawing's id, so never rename one.
 import { CRAFTS, FARMS, HOMES } from './homes';
+import { MORE_DEATH_CITY, MORE_HOLY_CITY, MORE_NATURE_CITY } from './moreSchools';
 import { FORTS, TRAVEL, WAR, WATERSIDE, WONDERS } from './realm';
 import { DEATH, FAITH, SORCERY, WILDS } from './sacred';
 import { DEATH_CITY, HOLY_CITY, NATURE_CITY } from './schools';
@@ -8,9 +9,9 @@ import { LEARNING, MODERN, TRADE } from './town';
 
 /** Each group: its name, its new drawings, and the ids of the older ones (buildingArt.ts, moreBuildings.ts, buildings.ts) that belong with them. */
 const SHELVES: [string, Record<string, string>, string][] = [
-  ['School of Holy', HOLY_CITY, ''],
-  ['School of Death', DEATH_CITY, ''],
-  ['School of Nature', NATURE_CITY, ''],
+  ['School of Holy', { ...HOLY_CITY, ...MORE_HOLY_CITY }, ''],
+  ['School of Death', { ...DEATH_CITY, ...MORE_DEATH_CITY }, ''],
+  ['School of Nature', { ...NATURE_CITY, ...MORE_NATURE_CITY }, ''],
   ['Homes', HOMES, 'house hut tent igloo treehouse cottage stiltHouse longhouse yurt tipi adobe palace'],
   ['Farms and food', FARMS, 'granary mill farm pond fold stable brewery greenhouse barn silo waterMill bakery beehives vineyard'],
   ['Crafts and industry', CRAFTS, 'kiln pit workshop sawmill smithy factory oilWell'],
