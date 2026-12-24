@@ -80,7 +80,7 @@ const HATS = [
 interface Portrait { fig: Figure; style: StyleId | null; hat: number; emblem: number; sky: string; land: string; skin: string; hair: string; beard: boolean; sun: number; terrain: number }
 const cache = new Map<string, Portrait>();
 function portraitOf(v: PlayerView, t: ViewUnitType): Portrait {
-  const key = `${v.seed}:${t.id}:${t.name}`;
+  const key = `${v.seed}:${t.id}:${t.name}:${t.icon ?? ""}:${t.figure ?? ""}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const fig = tokenFigureId({ ...t, cls: t.cls });

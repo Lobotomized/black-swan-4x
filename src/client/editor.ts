@@ -22,10 +22,10 @@ export function loadSets(): CustomSet[] {
     return Array.isArray(raw) ? raw.map(parseCustomSet).filter((s): s is CustomSet => typeof s === 'object') : [];
   } catch { return []; }
 }
-function storeSets(list: CustomSet[]): string | null {
+export function storeSets(list: CustomSet[]): string | null {
   try { localStorage.setItem(STORE, JSON.stringify(list)); return null; } catch { return 'This browser\'s storage is full: export the set to a file, or delete a set you no longer need.'; }
 }
-const uniqueName = (name: string, list: CustomSet[], self?: CustomSet) => {
+export const uniqueName = (name: string, list: CustomSet[], self?: CustomSet) => {
   let n = name.trim() || 'Custom set', i = 2;
   const base = n;
   while (list.some(s => s !== self && s.name === n)) n = `${base} (${i++})`;

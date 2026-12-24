@@ -125,4 +125,6 @@ export const ui = {
   prebuilt: (() => { const s = localStorage.getItem(PREBUILT_KEY) ?? 'generated'; return [...TREE_CHOICES(), 'random'].includes(s) ? s : 'generated'; })() as string,
   // Custom content (the editor): '' = none (the standard game), a set's name, or 'random' (any saved set, from the seed)
   customChoice: localStorage.getItem(CUSTOM_KEY) ?? '' as string,
+  /** a painted map of the chosen version: its name, '' (generated) or 'random' */
+  paintedMap: '',
 };
