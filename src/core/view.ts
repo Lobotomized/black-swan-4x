@@ -48,6 +48,7 @@ export interface ViewUnitType {
   fx?: import('./types').FxRecipe;
   flying?: boolean;
   icon?: import('./unitIcons').UnitIcon;
+  figure?: string;
   treeIncome?: Record<string, number>;
   /** Fog of war: the tiles around it this kind of unit sees (its own vision, or the standard radius); absent without fog */
   vision?: number;
@@ -587,7 +588,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       id, name: d.name, movement: st.movement, canFound: d.canFound, ...(d.canWork ? { canWork: true } : {}), ponderPower: d.ponderPower, domain: st.domain, home: d.home,
       ...(d.flying ? { flying: true } : {}),
       attack: viewDie(st.attack, seen?.attack, full, canSee), defense: viewDie(st.defense, seen?.defense, full, canSee),
-      effects: abilities, tags: d.tags, sigil: d.sigil, icon: d.icon, tier: d.tier, cls: unitClassOf(c, d), known: own, ...fxOfUnit(state, id),
+      effects: abilities, tags: d.tags, sigil: d.sigil, icon: d.icon, ...(d.figure ? { figure: d.figure } : {}), tier: d.tier, cls: unitClassOf(c, d), known: own, ...fxOfUnit(state, id),
       cost: own ? d.cost : undefined, resources: own ? d.resources : undefined, food: foodOn(state) ? d.food : 0,
     };
     if (d.shot) vt.shot = viewDie(d.shot, undefined, true, canSee);

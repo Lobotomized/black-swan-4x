@@ -3,12 +3,13 @@
 // optional mechanics it is meant to be played with. The editor makes and edits sets; a match started with a set
 // uses its content instead of generating one, and its mechanics instead of the menu's toggles.
 // With no set chosen, nothing here runs and matches are made exactly as before.
-import type { Action, Condition, Content, Effect, GameState, Mechanics, TreeShape } from '../core/types';
-import { clampTree, DEFAULT_MECHANICS, LAND_TERRAINS, MECHANIC_IDS, TERRAINS } from '../core/types';
+import type { Action, Condition, Content, Effect, GameState, Mechanics, SettingChoice, SkillTree, TreeShape } from '../core/types';
+import { clampTree, DEFAULT_MECHANICS, isChoice, LAND_TERRAINS, MECHANIC_IDS, TERRAINS } from '../core/types';
 import { generateContent, validateContent } from './content';
 import { describeEffect, namerOf, validateEffect } from './effects';
 export { namerOf } from './effects';
 import { resolveTurn } from '../core/engine';
+import { parseMap, type PaintedMap } from './paintedMap';
 
 export const CUSTOM_FORMAT = 'black-swan-custom';
 export interface CustomSet {
@@ -19,6 +20,12 @@ export interface CustomSet {
   notes?: string;
   /** the whole content of a match; content.mechanics are the rules it is played with */
   content: Content;
+  /** a version of the game (the version editor): the mode it was copied from, its trees besides Knowledge, the start menu's
+   *  numbers it is meant to be played with (by their keys), and its painted maps */
+  base?: string;
+  trees?: SkillTree[];
+  numbers?: Record<string, SettingChoice>;
+  maps?: PaintedMap[];
 }
 
 /** A new set, generated from a seed like a normal match, as a starting point to edit. */
@@ -39,6 +46,19 @@ export function setMechanics(set: CustomSet): Mechanics {
   return m;
 }
 
+/** What a version adds to a set (trees, numbers, maps), kept to what it may hold: it comes from files and over the wire. */
+function versionParts(r: Record<string, unknown>): Pick<CustomSet, 'base' | 'trees' | 'numbers' | 'maps'> {
+  const list = (x: unknown) => (Array.isArray(x) ? x : []).filter((t): t is Record<string, unknown> => !!t && typeof t === 'object');
+  const plain = (x: unknown, n: number) => String(x ?? '').replace(/[<>&"'`]/g, '').trim().slice(0, n);
+  const trees = list(r.trees).slice(0, 8).filter(t => typeof t.id === 'string' && /^[\w-]{1,24}$/.test(t.id) && t.id !== 'knowledge').map((t): SkillTree => ({
+    id: t.id as string, name: plain(t.name, 24) || 'Tree', gather: plain(t.gather, 24) || 'Research',
+    cityPower: Math.min(20, Math.max(0, Math.round(Number(t.cityPower) || 0))), mark: [...plain(t.mark, 8)][0] ?? '❖', color: /^#[0-9a-f]{6}$/i.test(String(t.color)) ? String(t.color) : '#7a5a1a',
+  }));
+  const maps = list(r.maps).slice(0, 12).map(parseMap).filter((m): m is PaintedMap => !!m);
+  const numbers = Object.fromEntries(Object.entries((r.numbers ?? {}) as Record<string, unknown>).filter((e): e is [string, SettingChoice] => /^\w{1,30}$/.test(e[0]) && isChoice(e[1])));
+  return { ...(r.base ? { base: plain(r.base, 30) } : {}), ...(trees.length ? { trees } : {}), ...(Object.keys(numbers).length ? { numbers } : {}), ...(maps.length ? { maps } : {}) };
+}
+
 /** Read a set from parsed JSON (an export, or storage). Returns the set, or why it is not one. */
 export function parseCustomSet(raw: unknown): CustomSet | string {
   if (!raw || typeof raw !== 'object') return 'Not a JSON object.';
@@ -54,7 +74,7 @@ export function parseCustomSet(raw: unknown): CustomSet | string {
   content.mechanics = { ...DEFAULT_MECHANICS, ...(content.mechanics ?? {}), draft: false };
   content.tree = clampTree(content.tree);
   for (const t of TERRAINS) content.terrainResources[t] ??= [];
-  return { format: CUSTOM_FORMAT, version: 1, name: String(r.name ?? 'Imported set').slice(0, 60), ...(r.notes ? { notes: String(r.notes) } : {}), content };
+  return { format: CUSTOM_FORMAT, version: 1, name: String(r.name ?? 'Imported set').slice(0, 60), ...(r.notes ? { notes: String(r.notes) } : {}), content, ...versionParts(r) };
 }
 
 /** The generated sentence for an effect, after it was edited. */
@@ -79,7 +99,8 @@ export function checkCustomSet(set: CustomSet): Check {
   for (const t of TERRAINS) for (const r of c.terrainResources[t] ?? []) res(r, `terrain ${t}`);
   for (const u of Object.values(c.units)) {
     const w = `unit ${u.name}`;
-    if (!u.attack?.length || !u.defense?.length) broken.push(`${w} has an empty die`);
+    // (no Attack die is fine: such a unit never attacks, as the Giant Sea Turtle)
+    if (!u.defense?.length) broken.push(`${w} has an empty die`);
     for (const f of [...(u.attack ?? []), ...(u.defense ?? [])]) {
       if (!Number.isFinite(f.value)) broken.push(`${w} has a face with no number`);
       if (f.effect) { eff(f.effect, `a face of ${w}`); if (c.effects[f.effect]) for (const p of validateEffect(c.effects[f.effect], 'face', u.domain)) warnings.push(`face ability ${c.effects[f.effect].name} on ${u.name}: ${p}`); }

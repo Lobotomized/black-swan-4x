@@ -28,8 +28,8 @@ export function raiseUndead(state: GameState, u: Unit, order: NonNullable<UnitOr
   return true;
 }
 
-/** Holy, Death and Nature: the switch is on and the match holds its trees (so the client hides the empty Knowledge tree). */
-export const schoolTreesOn = (state: GameState) => mechanicOn(state, 'schoolTrees') && !!state.settings.trees?.some(t => t.id === 'holy') && !Object.values(state.content.knowledge).some(k => !k.tree);
+/** Holy, Death and Nature: the switch is on and the match holds its trees (so the client hides the empty Knowledge tree). A version from the editor may hold any trees instead. */
+export const schoolTreesOn = (state: GameState) => mechanicOn(state, 'schoolTrees') && !!state.settings.trees?.some(t => t.id === 'holy' || state.settings.custom !== undefined) && !Object.values(state.content.knowledge).some(k => !k.tree);
 
 /** Earlier Schools saves embedded the Cerberos edge in their match content. */
 export function restoreSchoolPrerequisites(state: GameState): void {

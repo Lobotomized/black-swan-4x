@@ -311,6 +311,8 @@ export interface UnitTypeDef {
   tier: number;
   sigil: number; // seed for generated sigil
   icon?: import('./unitIcons').UnitIcon;
+  /** the version editor: a drawn figure picked for it (TOKEN_FIGURES in client/tokens.ts; a look only) */
+  figure?: string;
   /** a roaming monster: never built, never pondered */
   monster?: boolean;
   /** Support units: joins a combat unit and lends it its abilities; never attacks */
@@ -1434,6 +1436,8 @@ export interface GameSettings {
   custom?: string;
   /** Map size: the multiplier on the number of tiles the match was made with (absent = 1) */
   mapSize?: number;
+  /** the painted map it is played on, by name (absent = a generated map) */
+  painted?: string;
   /** Map type the match was made with: continents, islands, landmass or lakes (absent = the standard map) */
   mapType?: 'continents' | 'islands' | 'landmass' | 'lakes';
   /** Skill trees: the trees besides Knowledge as chosen on the start menu, rolled (absent = only the Culture and Magic switches) */

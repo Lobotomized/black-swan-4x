@@ -66,11 +66,12 @@ const BY_CLASS: Record<UnitClass, TokenFigure> = { melee: 'sword', ranged: 'bow'
 /** Ring colours of the three schools, as in the unit emblem key. */
 export const SCHOOL_RING: Record<string, string> = { Nature: '#396341', Necromancy: '#58445e', Holy: '#86621e' };
 
-export interface TokenUnit { name: string; icon?: UnitIcon; cls: UnitClass; canFound: boolean; canWork?: boolean; domain?: string; tags?: string[]; sigil: number; religious?: string }
+export interface TokenUnit { name: string; icon?: UnitIcon; figure?: string; cls: UnitClass; canFound: boolean; canWork?: boolean; domain?: string; tags?: string[]; sigil: number; religious?: string }
 
 /** Which figure a unit type gets: its own emblem, else a word in its name, else its kind. */
 export function tokenFigureId(t: TokenUnit): TokenFigure | UnitIcon {
   if (t.icon) return t.icon;
+  if (t.figure && Object.prototype.hasOwnProperty.call(TOKEN_FIGURES, t.figure)) return t.figure as TokenFigure;
   if (t.canFound) return 'house';
   if (t.canWork) return 'pick';
   const name = t.name.toLowerCase();
