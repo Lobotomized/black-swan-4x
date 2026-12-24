@@ -1,5 +1,7 @@
 // Birds, insects and the life of the sea, to pick in the version editor.
 import { bar, both, coil, cut, ink, limb, oval, poly, round, star, tilted, tube, type Layer } from '../figureTools';
+import { WINGS_COLOURS } from './colours/creatures';
+import { dye } from './paint';
 
 const legs = (y: number, to: number, w: number, ...xs: number[]) => xs.map(x => bar(x, y, x, to, w));
 export const WINGS: Record<string, Layer[][]> = {
@@ -53,3 +55,4 @@ export const WINGS: Record<string, Layer[][]> = {
   walrus: [ink('M12 1.6Q18 2 18.6 9Q22.6 14 20.6 22.6H3.4Q1.4 14 5.4 9Q6 2 12 1.6Z'), cut(both(oval(14.8, 6.6, 0.9), oval(14.8, 12, 3.2, 2.6), 'M13.4 14.4H15.8L14.8 21.4Z')), ink(oval(12, 10, 1.7, 1.1), both(oval(14.6, 11.6, 0.35), oval(16, 12.4, 0.35), oval(14.4, 13, 0.35)))],
   eel: [ink(limb(3, 5.4, 12, 1, 14, 7, 4, 4), limb(14, 7, 15, 12, 8, 13, 4, 3.4), limb(8, 13, 1.4, 15, 8, 20, 3.4, 2.8), limb(8, 20, 15, 24.4, 22.6, 17, 2.8, 0.5), oval(3.4, 5.4, 2.4, 2.1), bar(18, 6, 20.6, 4, 1), bar(18.6, 9, 22, 9, 1), bar(17.6, 12, 20, 14, 1)), cut(oval(4, 4.6, 0.6), bar(1.2, 6.4, 4, 6.6, 0.6))],
 };
+dye(WINGS, WINGS_COLOURS);

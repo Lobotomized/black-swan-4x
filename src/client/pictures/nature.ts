@@ -1,5 +1,7 @@
 // Trees, flowers, land and sky, to pick in the version editor.
 import { bar, both, coil, cut, ink, limb, oval, poly, round, star, tilted, tube, type Layer } from '../figureTools';
+import { NATURE_COLOURS } from './colours/world';
+import { dye } from './paint';
 
 const petals = (n: number, y: number, w: number, h: number, cx = 12, cy = 12): string[] => Array.from({ length: n }, (_, i) => { const g = i / n * 360, a = (g - 90) * Math.PI / 180; return tilted(cx + y * Math.cos(a), cy + y * Math.sin(a), w, h, g); });
 const cloud = (x = 12, y = 9, k = 1) => [oval(x - 5.6 * k, y + 1.4 * k, 4.6 * k), oval(x + 0.6 * k, y - 1.8 * k, 5.6 * k), oval(x + 6.4 * k, y + 1.6 * k, 4.4 * k), bar(x - 5.6 * k, y + 4 * k, x + 6.4 * k, y + 4 * k, 4 * k)];
@@ -53,3 +55,4 @@ export const NATURE: Record<string, Layer[][]> = {
   footprints: [ink(tilted(7, 8, 2.9, 5, -8), oval(7.6, 15.6, 2, 2.4), tilted(17, 12.4, 2.9, 5, 8), oval(16.4, 20.2, 2, 2.4), ...[[4.4, 2.6], [6.4, 1.6], [8.6, 2]].map(([x, y]) => oval(x, y, 0.9)), ...[[19.6, 7], [17.6, 6], [15.4, 6.4]].map(([x, y]) => oval(x, y, 0.9)))],
   dewdrops: [ink(drop(12, 7, 4), drop(5.6, 16, 3.4), drop(18.4, 16, 3.4)), cut(limb(9.8, 7.4, 10, 10, 12, 10.6, 0.8), limb(3.8, 16.4, 4, 18.6, 5.6, 19, 0.7), limb(16.6, 16.4, 16.8, 18.6, 18.4, 19, 0.7))],
 };
+dye(NATURE, NATURE_COLOURS);

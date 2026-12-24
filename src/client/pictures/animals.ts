@@ -1,5 +1,7 @@
 // Beasts of the land, to pick in the version editor. Heads are drawn from the front, as halves mirrored about x = 12.
 import { bar, both, coil, cut, ink, limb, oval, poly, tube, type Layer } from '../figureTools';
+import { ANIMALS_COLOURS } from './colours/creatures';
+import { dye } from './paint';
 
 const eyes = (x: number, y: number, q = 0.9) => cut(both(oval(x, y, q)));
 const snout = (y: number, w: number, h: number): Layer[] => [...cut(oval(12, y, w, h)), ...ink(oval(12, y - h * 0.4, w * 0.42, h * 0.36), bar(12, y, 12, y + h * 0.6, 0.7))];
@@ -58,3 +60,4 @@ export const ANIMALS: Record<string, Layer[][]> = {
   pawPrint: [ink('M12 11Q16.4 11.6 18.6 17Q19.4 22 15 22Q12 20.8 9 22Q4.6 22 5.4 17Q7.6 11.6 12 11Z', both(oval(15.2, 5, 2.4, 3.6), oval(20.6, 10, 2.2, 3.2)))],
   howlingWolf: [ink('M8.4 23Q5 14.4 10 9.4L8.8 5.8L12.4 7.4Q13.4 4 16.4 0.4L18 2.8L16.8 4.4L19.4 2.8L19.6 4.8Q17.4 9 17.8 12.4Q18.4 18 16.4 23Z', limb(9, 22, 3, 23, 1.6, 15, 3, 0.8)), cut(limb(12, 21, 11, 16, 14, 12.6, 0.8), oval(14.4, 6.4, 0.5))],
 };
+dye(ANIMALS, ANIMALS_COLOURS);

@@ -1,5 +1,7 @@
 // Signs of magic, faith and the uncanny, to pick in the version editor.
 import { bar, both, coil, cut, holed, ink, limb, oval, poly, round, star, tilted, type Layer } from '../figureTools';
+import { MAGIC_COLOURS } from './colours/world';
+import { dye } from './paint';
 
 const ring = (x: number, y: number, q: number, w: number) => holed(oval(x, y, q), oval(x, y, q - w));
 const starLines = (n: number, step: number, q: number, w: number, y = 12) => Array.from({ length: n }, (_, i) => { const p = (k: number) => { const a = (k * step / n * 2 - 0.5) * Math.PI; return [12 + q * Math.cos(a), y + q * Math.sin(a)] as const; }; return bar(...p(i), ...p(i + 1), w); });
@@ -49,3 +51,4 @@ export const MAGIC: Record<string, Layer[][]> = {
   tornScroll: [ink('M4 2H20V8L17 10L20 13L17.4 15.4L20 18V22H4V17L6.4 14.4L4 11.4L6.4 8.6L4 6.6Z'), cut(bar(8, 5, 16, 5, 1), bar(9, 8, 15, 8, 1), oval(12, 14.6, 3.6)), ink(starLines(5, 2, 3, 0.6, 14.8))],
   orbitingOrbs: [ink(oval(12, 12, 4.4)), ...[0, 60, 120].map(g => [{ d: tilted(12, 12, 11.4, 4.4, g) + tilted(12, 12, 10.4, 3.5, g), evenodd: true }]), ink(oval(22.6, 12, 1.5), oval(6.6, 2.6, 1.5), oval(6.6, 21.4, 1.5))],
 };
+dye(MAGIC, MAGIC_COLOURS);

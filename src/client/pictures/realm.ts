@@ -1,5 +1,7 @@
 // Wealth, rule and war, to pick in the version editor.
 import { bar, both, cut, holed, ink, limb, oval, poly, round, star, tilted, type Layer } from '../figureTools';
+import { REALM_COLOURS } from './colours/world';
+import { dye } from './paint';
 
 const laurel = (y = 0) => both(limb(12.6, 22 + y, 23, 20 + y, 20.6, 5 + y, 1, 0.6), ...[[17.4, 20, 60], [20, 17, 40], [21.4, 13.4, 20], [21.6, 9.6, 5], [16.4, 17.4, 100], [18.4, 13.6, 70], [18.8, 10, 50]].map(([x, z, g]) => tilted(x, z + y, 1.1, 2.3, g)));
 export const REALM: Record<string, Layer[][]> = {
@@ -28,3 +30,4 @@ export const REALM: Record<string, Layer[][]> = {
   peaceSign: [holed(oval(12, 12, 11.4), oval(12, 12, 9.2)), ink(bar(12, 2, 12, 22, 2.1), bar(12, 12, 5, 19, 2.1), bar(12, 12, 19, 19, 2.1))],
   sunBanner: [ink('M3 1H21V18L12 23.4L3 18Z'), cut(oval(12, 10, 3.2), round(8, t => { const p = (x: number, y: number) => { const [a, b] = t(x, y); return [a, b - 2] as const; }; return [bar(...p(12, 7.4), ...p(12, 5.2), 1.3)]; }), bar(4.6, 2.8, 19.4, 2.8, 0.6))],
 };
+dye(REALM, REALM_COLOURS);

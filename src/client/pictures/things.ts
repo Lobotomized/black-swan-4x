@@ -1,5 +1,7 @@
 // Tools, instruments and everyday things, to pick in the version editor.
 import { bar, both, coil, cut, holed, ink, limb, oval, poly, round, star, tube, wheel, type Layer } from '../figureTools';
+import { THINGS_COLOURS } from './colours/things';
+import { dye } from './paint';
 
 const cog = (x: number, y: number, q: number, n: number): Layer[] => [...ink(...Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2; return bar(x, y, x + q * Math.cos(a), y + q * Math.sin(a), q * 0.36); }), oval(x, y, q * 0.78)), ...cut(oval(x, y, q * 0.36))];
 export const THINGS: Record<string, Layer[][]> = {
@@ -69,3 +71,4 @@ export const THINGS: Record<string, Layer[][]> = {
   toyDoll: [ink(oval(12, 5.4, 4.8), 'M8.6 10H15.4L19.4 20H4.6Z', bar(8.6, 11, 3.4, 15.4, 2.1), bar(15.4, 11, 20.6, 15.4, 2.1), bar(9.4, 19, 9.4, 23, 2.2), bar(14.6, 19, 14.6, 23, 2.2)), cut(both(oval(13.7, 5, 0.6)), limb(10.4, 7, 12, 8.4, 13.6, 7, 0.7), oval(12, 12.6, 0.6), oval(12, 15.2, 0.6))],
   birdcage: [ink(limb(3.6, 12, 4, 3, 12, 3, 1.3), limb(20.4, 12, 20, 3, 12, 3, 1.3), oval(12, 1.8, 1.4), ...[3.6, 7.8, 16.2, 20.4].map(x => bar(x, 11, x, 21, 1.1)), limb(7.8, 12, 8.4, 4.4, 12, 3, 1), limb(16.2, 12, 15.6, 4.4, 12, 3, 1), bar(2.4, 21.6, 21.6, 21.6, 2.4), 'M8.8 16.8L13 12.4Q15.8 11.4 16 14L14.8 14.6Q14 18.4 10.6 18Z')],
 };
+dye(THINGS, THINGS_COLOURS);

@@ -1,5 +1,7 @@
 // A hundred Holy pictures, to pick in the version editor: clergy, saints, angels, knights, sacred beasts and holy things.
 import { bar, both, cut, holed, ink, limb, oval, poly, round, star, tube, wheel, type Layer } from '../figureTools';
+import { HOLY_COLOURS } from './colours/schools';
+import { dye } from './paint';
 import { ANIMALS } from './animals';
 import { ARMS } from './arms';
 import { beard, coat, face } from './folk';
@@ -124,3 +126,4 @@ export const HOLY: Record<string, Layer[][]> = {
   blessedArmor: [ink(both('M11.9 5L15.4 2.4L21.6 5L20.4 10.6Q20 14.6 18 16.4L17.4 23.4H11.9Z')), cut(cross(12, 11, 5, 2), bar(6.6, 19.6, 17.4, 19.6, 0.7)), halo(12, 1.8, 4.4)],
   incenseMonk: [ink(HOOD), cut('M12 5Q16 6.4 15.6 10.6Q15 14 12 14.4Q9 14 8.4 10.6Q8 6.4 12 5Z'), ink(both(oval(13.6, 10, 0.8, 0.5))), cut(bar(12, 16, 12, 24, 5)), ink(bar(12, 15.4, 12, 18.6, 0.8), 'M9.6 18.6H14.4L13.6 22.6H10.4Z'), cut(oval(12, 20.4, 0.6))],
 };
+dye(HOLY, HOLY_COLOURS);

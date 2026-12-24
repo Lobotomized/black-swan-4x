@@ -1,5 +1,7 @@
 // Food and drink, to pick in the version editor.
 import { bar, both, cut, ink, limb, oval, poly, type Layer } from '../figureTools';
+import { FOOD_COLOURS } from './colours/world';
+import { dye } from './paint';
 
 const steam = [limb(9, 7, 6.6, 4.4, 9, 1, 1.2, 0.6), limb(13, 7, 10.6, 4.4, 13, 1, 1.2, 0.6)];
 export const FOOD: Record<string, Layer[][]> = {
@@ -35,3 +37,4 @@ export const FOOD: Record<string, Layer[][]> = {
   wineBottle: [ink('M9.6 0.6H14.4V6.4Q18.4 8.4 18.4 12V23.4H5.6V12Q5.6 8.4 9.6 6.4Z'), cut(bar(9.6, 3.4, 14.4, 3.4, 0.7), 'M5.6 13H18.4V19.4H5.6Z'), ink(oval(10.4, 15.4, 1.1), oval(13.6, 15.4, 1.1), oval(12, 17.6, 1.1))],
   hotDrink: [ink('M2.4 9H18V15Q17.6 20.4 13 20.6H7.4Q2.8 20.4 2.4 15Z', limb(17.4, 10.6, 24.4, 10, 21, 15, 1.7), limb(21, 15, 19.6, 17, 16.8, 16.8, 1.7), bar(1, 22.6, 20, 22.6, 1.5), ...steam), cut(limb(4.8, 11.4, 4.8, 15.4, 6.4, 17.4, 0.9))],
 };
+dye(FOOD, FOOD_COLOURS);

@@ -1,5 +1,7 @@
 // Ships, carts, engines and flying machines, to pick in the version editor.
 import { bar, both, cut, ink, limb, oval, poly, tube, wheel, type Layer } from '../figureTools';
+import { VEHICLES_COLOURS } from './colours/world';
+import { dye } from './paint';
 
 const water = ink(limb(0.6, 22.4, 6, 20.4, 12, 22.4, 1.2), limb(12, 22.4, 18, 24.4, 23.4, 22.4, 1.2));
 const tyre = (x: number, y: number, q: number): Layer[] => [...cut(oval(x, y, q + 0.7)), ...ink(oval(x, y, q)), ...cut(oval(x, y, q * 0.45))];
@@ -38,3 +40,4 @@ export const VEHICLES: Record<string, Layer[][]> = {
   drillMachine: [ink(poly(23.6, 12, 15, 5.4, 15, 18.6), 'M3 6.4H14V17.6H3Z', bar(1.4, 21, 16, 21, 3.6), bar(5, 3, 5, 7, 1.8)), cut(limb(17, 6.6, 18.4, 12, 17, 17.6, 0.7), limb(19.6, 8.4, 20.8, 12, 19.6, 15.4, 0.7), 'M5 8.6H9.4V12H5Z', ...[3.4, 7, 10.6, 14].map(x => oval(x, 21, 0.9)))],
   carnivalWagon: [ink('M2 9H22L20.4 15.6H3.6Z', poly(1.4, 7.6, 12, 1, 22.6, 7.6), bar(4, 7, 4, 10, 1), bar(20, 7, 20, 10, 1), bar(12, 0.2, 12, 2, 1)), cut(...[6, 10, 14, 18].map(x => poly(x - 1.4, 10.4, x + 1.4, 10.4, x, 13.6)), bar(8.4, 7, 12, 2.6, 0.5), bar(15.6, 7, 12, 2.6, 0.5)), wheel(7, 18.6, 4.2), wheel(17, 18.6, 4.2)],
 };
+dye(VEHICLES, VEHICLES_COLOURS);

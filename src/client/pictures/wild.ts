@@ -1,5 +1,7 @@
 // A hundred Nature pictures, to pick in the version editor: people of the woods, walking trees, plants with a will, beasts and spirits.
 import { bar, both, coil, cut, holed, ink, limb, oval, poly, round, star, tilted, tube, type Layer } from '../figureTools';
+import { WILD_COLOURS } from './colours/schools';
+import { dye } from './paint';
 import { ANIMALS } from './animals';
 import { ARMS } from './arms';
 import { coat, face, glare } from './folk';
@@ -131,3 +133,4 @@ export const WILD: Record<string, Layer[][]> = {
   wildHeart: [ink(both('M11.9 20Q20 14 19.6 8.6Q18.8 4.6 15.4 4.8Q13 5.2 11.9 7.8Z'), ...antlers(6, 0.7)), inlay(put(ANIMALS.pawPrint, 0.42, 12, 11.4))],
   seasonWheel: [holed(oval(12, 12, 11.4), oval(12, 12, 9.8)), ink(bar(12, 1, 12, 23, 1), bar(1, 12, 23, 12, 1), leaf(4.8, 10.4, 6, 40), star(16.8, 7.2, 3, 8, 0.55), ...[0, 60, 120].map(g => { const a = g * Math.PI / 180, c = 2.8 * Math.cos(a), s = 2.8 * Math.sin(a); return bar(7.2 - c, 16.8 - s, 7.2 + c, 16.8 + s, 0.9); }), oval(16, 17.4, 1.6), oval(18.4, 16.6, 1.6), limb(16.4, 16, 17, 14, 18.4, 13.6, 0.6))],
 };
+dye(WILD, WILD_COLOURS);

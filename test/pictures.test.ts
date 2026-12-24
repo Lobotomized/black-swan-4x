@@ -11,6 +11,7 @@ import { SPELL_SIGNS } from '../src/client/spellSigns';
 import { BUILDING_FIGURES, buildingPicture } from '../src/client/buildingArt';
 import { UNIT_ICONS } from '../src/core/unitIcons';
 import { HAND_HELD, PICTURES, PICTURE_LIST } from '../src/client/pictures';
+import { dye, painted } from '../src/client/pictures/paint';
 import { BUILDINGS } from '../src/client/pictures/buildings';
 import { TOKEN_FIGURES, unitToken } from '../src/client/tokens';
 
@@ -36,6 +37,16 @@ describe('pictures for the version editor', () => {
     expect(new Set(PICTURE_LIST.map(x => x.label)).size).toBe(ids.length);
     expect(HAND_HELD.filter(id => !(id in PICTURES))).toEqual([]);
     for (const d of Object.values(BUILDINGS)) expect(d).not.toMatch(/NaN|undefined/);
+  });
+  it('has a colour for every shape, so a build picture is never a black shape', () => {
+    for (const { id } of PICTURE_LIST) {
+      expect(PICTURES[id].filter(l => !l.paper && !l.m), id).toEqual([]);
+      const svg = painted(PICTURES[id]);
+      expect(svg, id).not.toMatch(/undefined|NaN/);
+      expect(svg.replace(/fill="var\(--ink\)"/g, ''), id).toMatch(/fill="(#|var)/);
+    }
+    expect(() => dye({ a: [[{ d: 'M0 0Z' }]] }, 'a st 3go')).toThrow('a: no shape 3');
+    expect(painted([{ d: 'M0 0Z', m: 'st' }, { d: 'M1 1Z', m: 'go', back: true }]).indexOf('M1 1Z')).toBeLessThan(5 + painted([{ d: 'M1 1Z', m: 'go' }]).indexOf('M1 1Z'));
   });
   it('replaces no figure the game had', () => {
     expect(Object.keys(TOKEN_FIGURES)).toHaveLength(750 + 50 + 16);

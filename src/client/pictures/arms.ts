@@ -1,5 +1,7 @@
 // Arms and armour, to pick in the version editor. In a portrait a person holds the ones listed in HAND_HELD.
 import { bar, both, coil, cut, ink, limb, oval, poly, round, star, tube, type Layer } from '../figureTools';
+import { ARMS_COLOURS } from './colours/things';
+import { dye } from './paint';
 
 export const ARMS: Record<string, Layer[][]> = {
   longsword: [ink('M12 0.4L13.9 3.4V16H10.1V3.4Z', bar(6, 16.6, 18, 16.6, 1.9), bar(12, 17, 12, 21.6, 1.7), oval(12, 22, 1.8)), cut('M11.7 3.6H12.3V14.6H11.7Z')],
@@ -53,6 +55,7 @@ export const ARMS: Record<string, Layer[][]> = {
   warFan: [ink(...[-60, -30, 0, 30, 60].map(g => { const a = (g - 90) * Math.PI / 180, b = 0.24; return poly(12, 21, 12 + 18.6 * Math.cos(a - b), 20 + 18.6 * Math.sin(a - b), 12 + 18.6 * Math.cos(a + b), 20 + 18.6 * Math.sin(a + b)); }), oval(12, 21, 2)), cut(oval(12, 20.8, 0.8), limb(4.8, 13.8, 12, 6.2, 19.2, 13.8, 0.8))],
   claws: [ink('M4 15H20V20Q12 24.6 4 20Z', ...[5.6, 10, 14.4, 18.6].map(x => limb(x, 16, x - 1, 8, x + 2.6, 0.8, 2.4, 0.3))), cut(bar(4, 17.4, 20, 17.4, 0.8))],
 };
+dye(ARMS, ARMS_COLOURS);
 /** The ones a person holds in a portrait; the rest are drawn alone. */
 export const HAND_HELD = ['longsword', 'katana', 'rapier', 'scimitar', 'brokenSword', 'flamingSword', 'runeSword', 'kunai', 'javelin', 'lance', 'pitchfork', 'longScythe', 'sickle', 'flail', 'club', 'spikedClub', 'warPick', 'tomahawk', 'cleaver', 'whip', 'pistol', 'blunderbuss', 'rifle', 'grenade', 'towerShield', 'kiteShield', 'spikedShield',
   'crossSword', 'crossAxe', 'holyHammer', 'crosier', 'crossStaff', 'holySpear', 'crusaderShield', 'boneSword', 'boneStaff', 'skullShield', 'leafSword', 'leafShield', 'livingStaff', 'antlerSpear', 'rootedClub'];

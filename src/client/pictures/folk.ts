@@ -1,8 +1,10 @@
 // People, peoples and monsters, to pick in the version editor: mostly heads seen from the front, mirrored about x = 12.
-import { bar, both, coil, cut, ink, limb, oval, poly, round, star, tube, type Layer } from '../figureTools';
+import { bar, both, coil, cut, ink, limb, of, oval, poly, round, star, tube, type Layer } from '../figureTools';
+import { FOLK_COLOURS } from './colours/folk';
+import { dye } from './paint';
 
 /** A pale face with eyes and a mouth, to go under a hat, hair or a hood. */
-export const face = (y = 11, w = 5, h = 6): Layer[] => [...ink(oval(12, y, w + 0.9, h + 0.9)), ...cut(oval(12, y, w, h)), ...ink(both(oval(14, y - 0.4, 0.75, 0.95)), limb(10.4, y + 2.8, 12, y + 3.8, 13.6, y + 2.8, 0.7))];
+export const face = (y = 11, w = 5, h = 6): Layer[] => [{ d: oval(12, y, w + 0.9, h + 0.9), m: 'xx' }, { d: oval(12, y, w, h), paper: true, m: 'sk' }, ...of('in', both(oval(14, y - 0.4, 0.75, 0.95)), limb(10.4, y + 2.8, 12, y + 3.8, 13.6, y + 2.8, 0.7))];
 export const coat = 'M2.4 23.6Q3 17.4 9 16.6L12 19L15 16.6Q21 17.4 21.6 23.6Z';
 export const beard = 'M6.6 11Q7.4 13.4 9.4 13Q12 11.4 14.6 13Q16.6 13.4 17.4 11Q18 18.6 12 21.6Q6 18.6 6.6 11Z';
 export const glare = (x: number, y: number) => both(poly(x - 1.6, y + 0.8, x + 1.9, y - 1.1, x + 1.3, y + 1.3));
@@ -65,3 +67,4 @@ export const FOLK: Record<string, Layer[][]> = {
   dwarf: [ink('M4 13Q4.4 23.6 12 23.6Q19.6 23.6 20 13Q12 9 4 13Z'), face(10.6, 5, 4.4), ink('M5.6 13Q8 11.4 9.4 13.4Q12 11.6 14.6 13.4Q16 11.4 18.4 13L17 20L12 23.4L7 20Z', 'M5.4 8Q5.4 1.4 12 1.4Q18.6 1.4 18.6 8Q12 5.6 5.4 8Z', bar(12, 0.4, 12, 9.6, 1.4), oval(12, 11.6, 1.5, 1.2)), cut(bar(10, 15.4, 14, 15.4, 0.9), limb(8.4, 17, 9, 20, 11, 21.6, 0.6), limb(15.6, 17, 15, 20, 13, 21.6, 0.6))],
   highElf: [ink('M12 2.4Q18.6 2.6 18.4 9.4L20 21H4L5.6 9.4Q5.4 2.6 12 2.4Z', both('M16 9L23.6 4.4Q22.6 11 16.4 13.4Z')), face(11, 4.6, 5.8), ink('M7 8.4Q9 5.4 12 5.6L10 8Z', 'M17 8.4Q15 5.4 12 5.6L14 8Z', coat), cut(both(limb(18, 9.6, 20, 9, 21.8, 7, 0.6)), oval(12, 5, 0.6))],
 };
+dye(FOLK, FOLK_COLOURS);

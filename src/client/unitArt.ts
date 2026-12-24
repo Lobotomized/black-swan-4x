@@ -7,7 +7,8 @@
 import type { PlayerView, ViewUnitType } from '../core/view';
 import { UNIT_ICONS, lookupUnitIcon, type UnitIcon } from '../core/unitIcons';
 import { HELD } from './moreFigures';
-import { HAND_HELD } from './pictures';
+import { HAND_HELD, PICTURES } from './pictures';
+import { painted } from './pictures/paint';
 import { TOKEN_FIGURES, tokenFigureId, type TokenFigure } from './tokens';
 
 type Figure = TokenFigure | UnitIcon;
@@ -60,7 +61,7 @@ function layersOf(fig: Figure, sigil: number): { d: string; paper?: boolean; eve
   if (Object.prototype.hasOwnProperty.call(UNIT_ICONS, fig)) return [{ d: lookupUnitIcon(fig as UnitIcon, sigil)!.path, evenodd: true }];
   return TOKEN_FIGURES[fig as TokenFigure];
 }
-const drawLayers = (fig: Figure, sigil: number, transform: string) =>
+const drawLayers = (fig: Figure, sigil: number, transform: string) => Object.prototype.hasOwnProperty.call(PICTURES, fig) ? `<g transform="${transform}">${painted(PICTURES[fig])}</g>` :
   `<g transform="${transform}">${layersOf(fig, sigil).map(l => `<path class="${l.paper ? 'up-cut' : 'up-ink'}" d="${l.d}"${l.evenodd ? ' fill-rule="evenodd"' : ''}/>`).join('')}</g>`;
 
 /** Headgear, drawn over a head centred on (16, 18). */

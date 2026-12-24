@@ -1,6 +1,8 @@
 // A hundred Undead pictures, to pick in the version editor: skeletons, skulls, ghosts, the risen, their masters and their things.
 import { HELD } from '../moreFigures';
 import { bar, both, coil, cut, holed, ink, limb, oval, poly, tilted, tube, wheel, type Layer } from '../figureTools';
+import { UNDEAD_COLOURS } from './colours/schools';
+import { dye } from './paint';
 import { ARMS } from './arms';
 import { glare } from './folk';
 import { bones, flip, horse, inlay, man, put, robed, skull } from './kit';
@@ -129,3 +131,4 @@ export const UNDEAD: Record<string, Layer[][]> = {
   cursedEye: [ink('M0.6 11Q12 0.6 23.4 11Q12 21.4 0.6 11Z', ...[6, 10, 14.4, 18].map((x, i) => `M${x} ${15 + (i % 3 ? 2 : 0.4)}Q${x + 1.6} 20 ${x} ${21.6 + i % 2}Q${x - 1.6} 20 ${x} ${15 + (i % 3 ? 2 : 0.4)}Z`)), cut(oval(12, 10.8, 4.4)), ink('M12 6.8L13.6 10.8L12 14.8L10.4 10.8Z')],
   barbedChain: [ink(...[[4, 4], [9.4, 9.4], [14.8, 14.8], [20, 20]].map(([x, y]) => tilted(x, y, 4, 2.5, 45))), cut(...[[4, 4], [9.4, 9.4], [14.8, 14.8], [20, 20]].map(([x, y]) => tilted(x, y, 2.3, 1, 45))), ink(poly(8, 5, 13, 1.6, 10.4, 7), poly(5, 8.6, 1, 13, 7, 11), poly(14, 11, 19, 7.4, 16.4, 13), poly(11, 14.4, 7, 19, 13, 17))],
 };
+dye(UNDEAD, UNDEAD_COLOURS);

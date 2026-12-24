@@ -1132,6 +1132,7 @@ body[data-panel-motion="unfurl"] #overlay.pm-in > .sheet { animation: pm-unroll-
 .unit-portrait .up-face { fill: none; stroke: var(--ink); stroke-width: .55; stroke-linecap: round; }
 .unit-portrait .up-line { fill: none; stroke: var(--ink); stroke-width: .8; stroke-linecap: round; }
 .unit-portrait .up-line.thin { stroke-width: .5; }
+.unit-portrait .up-edge { fill: var(--ink); stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; }
 .unit-portrait .up-ink { fill: var(--ink); }
 .unit-portrait .up-cut { fill: var(--up-sky); }
 .unit-portrait .up-bone { fill: #efe8d4; stroke: var(--ink); stroke-width: .6; }

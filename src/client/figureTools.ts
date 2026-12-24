@@ -1,10 +1,15 @@
 // Small tools for the hand-drawn figures (moreFigures.ts, spellSigns.ts): shapes as SVG paths in a 24 x 24 box, each its
 // own layer, filled in ink or cut out in the paper behind.
-export type Layer = { d: string; paper?: boolean; evenodd?: boolean };
+import type { Material } from './pictures/paint';
+
+/** `m` (what it is made of) and `back` (drawn behind the rest) only matter where a picture is shown in colour: pictures/paint.ts. */
+export type Layer = { d: string; paper?: boolean; evenodd?: boolean; m?: Material; back?: boolean };
 type Shape = string | string[];
 
 const r = (n: number) => +n.toFixed(2);
 export const ink = (...shapes: Shape[]): Layer[] => shapes.flat().map(d => ({ d }));
+/** In ink, and of one material where it is shown in colour. */
+export const of = (m: Material, ...shapes: Shape[]): Layer[] => shapes.flat().map(d => ({ d, m }));
 export const cut = (...shapes: Shape[]): Layer[] => shapes.flat().map(d => ({ d, paper: true }));
 /** With holes where its parts overlap. */
 export const holed = (...parts: string[]): Layer[] => [{ d: parts.join(''), evenodd: true }];
@@ -69,6 +74,6 @@ export function round(n: number, shape: (turn: (x: number, y: number) => [number
 }
 /** A spoked wheel, set off from what is behind it. */
 export const wheel = (x: number, y: number, q: number): Layer[] => [
-  ...cut(oval(x, y, q + 0.7)), ...ink(oval(x, y, q)), ...cut(oval(x, y, r(q * 0.7))),
-  ...ink(...[0, 45, 90, 135].map(g => { const a = g * Math.PI / 180, c = Math.cos(a) * q * 0.85, s = Math.sin(a) * q * 0.85; return bar(x - c, y - s, x + c, y + s, Math.max(0.6, q * 0.16)); }), oval(x, y, r(q * 0.26))),
+  { d: oval(x, y, q + 0.7), paper: true, m: 'xx' }, ...of('wo', oval(x, y, q)), { d: oval(x, y, r(q * 0.7)), paper: true, m: 'sy' },
+  ...of('wo', ...[0, 45, 90, 135].map(g => { const a = g * Math.PI / 180, c = Math.cos(a) * q * 0.85, s = Math.sin(a) * q * 0.85; return bar(x - c, y - s, x + c, y + s, Math.max(0.6, q * 0.16)); }), oval(x, y, r(q * 0.26))),
 ];
