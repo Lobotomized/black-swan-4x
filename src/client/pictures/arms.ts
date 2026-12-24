@@ -54,4 +54,5 @@ export const ARMS: Record<string, Layer[][]> = {
   claws: [ink('M4 15H20V20Q12 24.6 4 20Z', ...[5.6, 10, 14.4, 18.6].map(x => limb(x, 16, x - 1, 8, x + 2.6, 0.8, 2.4, 0.3))), cut(bar(4, 17.4, 20, 17.4, 0.8))],
 };
 /** The ones a person holds in a portrait; the rest are drawn alone. */
-export const HAND_HELD = ['longsword', 'katana', 'rapier', 'scimitar', 'brokenSword', 'flamingSword', 'runeSword', 'kunai', 'javelin', 'lance', 'pitchfork', 'longScythe', 'sickle', 'flail', 'club', 'spikedClub', 'warPick', 'tomahawk', 'cleaver', 'whip', 'pistol', 'blunderbuss', 'rifle', 'grenade', 'towerShield', 'kiteShield', 'spikedShield'];
+export const HAND_HELD = ['longsword', 'katana', 'rapier', 'scimitar', 'brokenSword', 'flamingSword', 'runeSword', 'kunai', 'javelin', 'lance', 'pitchfork', 'longScythe', 'sickle', 'flail', 'club', 'spikedClub', 'warPick', 'tomahawk', 'cleaver', 'whip', 'pistol', 'blunderbuss', 'rifle', 'grenade', 'towerShield', 'kiteShield', 'spikedShield',
+  'crossSword', 'crossAxe', 'holyHammer', 'crosier', 'crossStaff', 'holySpear', 'crusaderShield', 'boneSword', 'boneStaff', 'skullShield', 'leafSword', 'leafShield', 'livingStaff', 'antlerSpear', 'rootedClub'];

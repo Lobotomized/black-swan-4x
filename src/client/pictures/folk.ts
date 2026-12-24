@@ -2,10 +2,10 @@
 import { bar, both, coil, cut, ink, limb, oval, poly, round, star, tube, type Layer } from '../figureTools';
 
 /** A pale face with eyes and a mouth, to go under a hat, hair or a hood. */
-const face = (y = 11, w = 5, h = 6): Layer[] => [...ink(oval(12, y, w + 0.9, h + 0.9)), ...cut(oval(12, y, w, h)), ...ink(both(oval(14, y - 0.4, 0.75, 0.95)), limb(10.4, y + 2.8, 12, y + 3.8, 13.6, y + 2.8, 0.7))];
-const coat = 'M2.4 23.6Q3 17.4 9 16.6L12 19L15 16.6Q21 17.4 21.6 23.6Z';
-const beard = 'M6.6 11Q7.4 13.4 9.4 13Q12 11.4 14.6 13Q16.6 13.4 17.4 11Q18 18.6 12 21.6Q6 18.6 6.6 11Z';
-const glare = (x: number, y: number) => both(poly(x - 1.6, y + 0.8, x + 1.9, y - 1.1, x + 1.3, y + 1.3));
+export const face = (y = 11, w = 5, h = 6): Layer[] => [...ink(oval(12, y, w + 0.9, h + 0.9)), ...cut(oval(12, y, w, h)), ...ink(both(oval(14, y - 0.4, 0.75, 0.95)), limb(10.4, y + 2.8, 12, y + 3.8, 13.6, y + 2.8, 0.7))];
+export const coat = 'M2.4 23.6Q3 17.4 9 16.6L12 19L15 16.6Q21 17.4 21.6 23.6Z';
+export const beard = 'M6.6 11Q7.4 13.4 9.4 13Q12 11.4 14.6 13Q16.6 13.4 17.4 11Q18 18.6 12 21.6Q6 18.6 6.6 11Z';
+export const glare = (x: number, y: number) => both(poly(x - 1.6, y + 0.8, x + 1.9, y - 1.1, x + 1.3, y + 1.3));
 export const FOLK: Record<string, Layer[][]> = {
   king: [ink(coat), face(11.4), ink(beard, 'M6 7.4L5 0.6L9 3.8L12 0.2L15 3.8L19 0.6L18 7.4Z'), cut(bar(6.2, 6.4, 17.8, 6.4, 0.6), bar(10.4, 14.8, 13.6, 14.8, 0.8))],
   queen: [ink('M12 4Q19.4 4 19 13L20.4 20H3.6L5 13Q4.6 4 12 4Z', coat), face(11.6, 4.4, 5.4), ink('M7 7Q12 4.6 17 7L18 1L14.4 3.6L12 0.4L9.6 3.6L6 1Z'), cut(oval(12, 4.6, 0.7), limb(8.4, 18, 12, 22, 15.6, 18, 0.8))],

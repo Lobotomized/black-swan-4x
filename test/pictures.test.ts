@@ -22,9 +22,9 @@ describe('pictures for the version editor', () => {
     for (const ls of drawn) { expect(ls.length).toBeGreaterThan(0); for (const l of ls) { expect(l.d).toMatch(/^M/); expect(l.d).not.toMatch(/NaN|undefined|Infinity/); } }
     expect(Object.keys(MORE_BUILDING_NAMES).sort()).toEqual(Object.keys(MORE_BUILDINGS).sort());
   });
-  it('has five hundred more on the shelf, each clean, with an id and a name nobody else has', () => {
+  it('has eight hundred more on the shelf, each clean, with an id and a name nobody else has', () => {
     const ids = Object.keys(PICTURES);
-    expect(ids.length + Object.keys(BUILDINGS).length).toBe(500);
+    expect(ids.length + Object.keys(BUILDINGS).length).toBe(800);
     for (const id of ids) {
       expect(id in UNIT_ICONS || id in MORE_FIGURES || id in SPELL_SIGNS, id).toBe(false);
       expect(PICTURES[id].length, id).toBeGreaterThan(0);
@@ -38,7 +38,7 @@ describe('pictures for the version editor', () => {
     for (const d of Object.values(BUILDINGS)) expect(d).not.toMatch(/NaN|undefined/);
   });
   it('replaces no figure the game had', () => {
-    expect(Object.keys(TOKEN_FIGURES)).toHaveLength(450 + 50 + 16);
+    expect(Object.keys(TOKEN_FIGURES)).toHaveLength(750 + 50 + 16);
     expect(mirror('M1 2H5V3Z').replace(/\s+/g, ' ')).toBe('M 23 2H 19V 3Z');
     expect(mirror(oval(5, 5, 2)).replace(/\s+/g, ' ')).toContain('a 2 2 0 1 1 -4 0');
   });
