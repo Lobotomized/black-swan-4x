@@ -2,6 +2,7 @@
 import type { BuildingDef } from '../../core/types';
 import { addBuilding, bonusOf, bonusesFor, buildingWords, dflts, dropBonus, powerOf, refreshTexts, removeBuilding, sentence, setBonus, setPower, BONUSES } from '../../gen/version';
 import { BUILDING_FIGURES } from '../buildingArt';
+import { BUILDING_GROUPS } from '../pictures/city';
 import { esc } from '../cards';
 import { ask, btn, buildingPic, pick, pickSource, sentenceHTML, sourceHTML, stepper, type Page, type Studio } from './shared';
 import { freshName, nameFocus } from './units';
@@ -34,7 +35,7 @@ export const buildingsPage: Page = {
     picture: st => {
       const b = cur(st), was = b.figure;
       const face = (id: string) => { b.figure = id; const pic = buildingPic(st.set, b.id); if (was) b.figure = was; else delete b.figure; return pic; };
-      pick(st, `A picture for the ${b.name}`, Object.entries(BUILDING_FIGURES).map(([id, label]) => ({ id, label, pic: face(id) })), id => st.change(() => { b.figure = id; }), was);
+      pick(st, `A picture for the ${b.name}`, BUILDING_GROUPS.map(([id, group]) => ({ id, label: BUILDING_FIGURES[id], pic: face(id), group })), id => st.change(() => { b.figure = id; }), was);
     },
     try: st => st.tryIt({ building: cur(st).id }),
     add: st => {

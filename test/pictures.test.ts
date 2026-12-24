@@ -13,6 +13,7 @@ import { UNIT_ICONS } from '../src/core/unitIcons';
 import { HAND_HELD, PICTURES, PICTURE_LIST } from '../src/client/pictures';
 import { dye, painted } from '../src/client/pictures/paint';
 import { BUILDINGS } from '../src/client/pictures/buildings';
+import { BUILDING_GROUPS, CITY } from '../src/client/pictures/city';
 import { TOKEN_FIGURES, unitToken } from '../src/client/tokens';
 
 describe('pictures for the version editor', () => {
@@ -37,6 +38,15 @@ describe('pictures for the version editor', () => {
     expect(new Set(PICTURE_LIST.map(x => x.label)).size).toBe(ids.length);
     expect(HAND_HELD.filter(id => !(id in PICTURES))).toEqual([]);
     for (const d of Object.values(BUILDINGS)) expect(d).not.toMatch(/NaN|undefined/);
+  });
+  it('has three hundred more buildings, each its own, and every building drawing in one group of the picker', () => {
+    const ids = Object.keys(CITY), all = Object.keys(BUILDING_FIGURES);
+    expect(ids).toHaveLength(300);
+    expect(ids.filter(id => id in BUILDINGS || id in MORE_BUILDINGS)).toEqual([]);
+    expect(new Set(Object.values(CITY)).size).toBe(300);
+    for (const id of ids) { expect(CITY[id], id).toMatch(/^<(path|circle|g) /); expect(CITY[id], id).not.toMatch(/NaN|undefined|Infinity/); }
+    expect(BUILDING_GROUPS.map(([id]) => id).sort()).toEqual(all.sort());
+    expect(new Set(Object.values(BUILDING_FIGURES)).size).toBe(all.length);
   });
   it('has a colour for every shape, so a build picture is never a black shape', () => {
     for (const { id } of PICTURE_LIST) {
