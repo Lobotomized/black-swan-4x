@@ -22,7 +22,7 @@ describe('pictures for the version editor', () => {
   it('replaces no figure the game had', () => {
     expect(Object.keys(TOKEN_FIGURES)).toHaveLength(50 + 16);
     expect(mirror('M1 2H5V3Z').replace(/\s+/g, ' ')).toBe('M 23 2H 19V 3Z');
-    expect(mirror(oval(5, 5, 2))).toContain('a 2 2 0 1 1 -4 0');
+    expect(mirror(oval(5, 5, 2)).replace(/\s+/g, ' ')).toContain('a 2 2 0 1 1 -4 0');
   });
   it('keeps what was picked in a file, and shows it in a match', () => {
     const set = copyMode('schoolspells', 'Pictures'), u = addUnit(set, 'Corsair'), sp = addSpell(set, 'Tide', set.trees![0].id), b = Object.values(set.content.buildings).find(x => x.basic)!;
