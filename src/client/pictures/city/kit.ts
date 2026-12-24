@@ -1,4 +1,4 @@
-// What the three hundred building drawings of this folder are put together from. The square and the classes are those of
+// What the four hundred building drawings of this folder are put together from. The square and the classes are those of
 // moreBuildings.ts: 32 x 32, standing on y = 29, the top right corner left light for the banner.
 import { a, dot, f, g, h, l, own, w } from '../../moreBuildings';
 
