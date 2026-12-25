@@ -5,12 +5,15 @@
 // Stewardship); a crown for whoever reigns or reigned, a circlet for the heir. The dead are drawn faded, with a black mourning
 // band. A look only: nothing here changes play.
 
+import { agePicture, royalPortrait } from './royalArt';
+import { KINGS, QUEENS } from './royals';
+
 /** What a portrait is made from: a family member (CharacterView) or a rival ruler. */
 export interface Sitter {
   name: string; house: string; age: number;
   born?: number; died?: number | null;
   stats: number[];
-  /** a man or a woman, when the match records it (women wear no beard, and their hair long) */
+  /** a man or a woman, when the match records it: drawn as one of the hundred of royals.ts */
   sex?: 'm' | 'f';
   /** reigns now ('ruler'), reigned once ('reigned'), the heir, or none */
   rank?: 'ruler' | 'reigned' | 'heir' | 'regent' | null;
@@ -28,6 +31,11 @@ const EYES = ['#3a2a1a', '#2e4a5e', '#3e5a34', '#5a4a2a'];
 /** A sitter's portrait as SVG (40 × 48, an oval medallion). `color`: the garment's colour (a rival's realm colour);
  *  by default their house's. `cls`: extra classes on the svg. */
 export function rulerPortrait(p: Sitter, color?: string, cls = ''): string {
+  // Dynasties of Holy, Death and Nature: one of the fifty kings or fifty queens, by name, at this age
+  if (p.sex) {
+    const at = (p.sex === 'f' ? QUEENS : KINGS).findIndex(x => x.name === p.name);
+    return royalPortrait(p.sex, at >= 0 ? at : hash(p.name), agePicture(p.age), { rank: p.rank === 'regent' ? 'ruler' : p.rank, color, dead: p.died !== null && p.died !== undefined, cls });
+  }
   const h = hash(`${p.name}|${p.house}|${p.born ?? ''}`), hh = hash(p.house);
   const age = p.age, child = age < 14, young = age < 22, old = age >= 55, elder = age >= 70;
   const dead = p.died !== null && p.died !== undefined;
@@ -37,8 +45,8 @@ export function rulerPortrait(p: Sitter, color?: string, cls = ''): string {
   const cloth = color ?? HOUSE_CLOTH[hh % HOUSE_CLOTH.length];
   const trim = (hh >>> 4) % 2 ? '#c9a43a' : '#d8d2c4';
   const eye = EYES[(h >>> 6) % EYES.length];
-  const style = p.sex === 'f' ? 1 + ((h >>> 9) % 2) : (h >>> 9) % 4; // 0 short, 1 long, 2 tied back, 3 curled
-  const beard = p.sex !== 'f' && !child && !young && ((h >>> 12) % 3 === 0);
+  const style = (h >>> 9) % 4; // 0 short, 1 long, 2 tied back, 3 curled
+  const beard = !child && !young && ((h >>> 12) % 3 === 0);
   const face = (h >>> 14) % 3; // 0 oval, 1 round, 2 long
   const [wis, val, cha, ste] = [p.stats[0] ?? 0, p.stats[1] ?? 0, p.stats[2] ?? 0, p.stats[3] ?? 0];
   // the head: smaller and lower for a child
@@ -51,7 +59,7 @@ export function rulerPortrait(p: Sitter, color?: string, cls = ''): string {
   // a hatched background, darker to the right (the light falls from the left)
   o.push(`<path class="rp-hatch" d="${Array.from({ length: 9 }, (_, i) => `M${24 + i * 2.4} 2 L${14 + i * 2.4} 46`).join(' ')}"/>`);
   // long hair falls behind the shoulders
-  if (style === 1 && !(p.sex !== 'f' && old && (h >>> 16) % 2)) o.push(`<path class="rp-hair" style="fill:${hair}" d="M${hx - rx - 1.2} ${hy - 1} Q${hx - rx - 2.4} ${hy + 12} ${hx - rx + 0.6} ${hy + 15} L${hx + rx - 0.6} ${hy + 15} Q${hx + rx + 2.4} ${hy + 12} ${hx + rx + 1.2} ${hy - 1} Z"/>`);
+  if (style === 1 && !(old && (h >>> 16) % 2)) o.push(`<path class="rp-hair" style="fill:${hair}" d="M${hx - rx - 1.2} ${hy - 1} Q${hx - rx - 2.4} ${hy + 12} ${hx - rx + 0.6} ${hy + 15} L${hx + rx - 0.6} ${hy + 15} Q${hx + rx + 2.4} ${hy + 12} ${hx + rx + 1.2} ${hy - 1} Z"/>`);
   // shoulders and garment, or mail for great Valor
   const sy = child ? 36 : 33.5;
   o.push(`<path class="rp-cloth" style="fill:${cloth}" d="M3 48 C3 ${sy + 3} 9 ${sy} 20 ${sy} C31 ${sy} 37 ${sy + 3} 37 48 Z"/>`);
@@ -107,6 +115,6 @@ export function rulerPortrait(p: Sitter, color?: string, cls = ''): string {
 /** The same portrait placed inside another SVG (the family tree): at (x, y), `h` tall. */
 export function rulerPortraitAt(p: Sitter, x: number, y: number, h: number, color?: string): string {
   const svg = rulerPortrait(p, color), cls = /class="([^"]*)"/.exec(svg)![1];
-  const inner = svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
-  return `<svg x="${x}" y="${y}" width="${(h * 40 / 48).toFixed(1)}" height="${h}" viewBox="0 0 40 48" aria-hidden="true"><g class="${cls}">${inner}</g></svg>`;
+  const box = /viewBox="([^"]*)"/.exec(svg)![1], inner = svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
+  return `<svg x="${x}" y="${y}" width="${(h * 40 / 48).toFixed(1)}" height="${h}" viewBox="${box}" aria-hidden="true"><g class="${cls}">${inner}</g></svg>`;
 }

@@ -67,9 +67,10 @@ const HOUSES: Record<School, string[]> = {
   death: ['Morvane', 'Gravenor', 'Ashcroft', 'Blackbriar', 'Hollowell', 'Nightfen'],
   nature: ['Thornwood', 'Greenmantle', 'Oakhaven', 'Wildmoor', 'Fernleigh', 'Briarwyn'],
 };
-const NAMES: Record<Sex, string[]> = {
-  m: ['Aldric', 'Bertram', 'Cedric', 'Dorian', 'Edmund', 'Faramond', 'Godfrey', 'Hadrian', 'Isidor', 'Joram', 'Kasimir', 'Leofric', 'Magnus', 'Nikander', 'Osric', 'Percival', 'Quentin', 'Roland', 'Sigurd', 'Tancred', 'Ulric', 'Valerian', 'Wystan', 'Yorick', 'Alaric', 'Baldwin', 'Corvin', 'Emeric', 'Gawain', 'Ivo', 'Lucan', 'Theodric'],
-  f: ['Adela', 'Beatrix', 'Cordelia', 'Damaris', 'Eleanor', 'Freya', 'Gisela', 'Helewise', 'Isolde', 'Jocasta', 'Katrin', 'Lucretia', 'Mathilda', 'Nerys', 'Ottilie', 'Philippa', 'Rosamund', 'Sabina', 'Theodora', 'Una', 'Viviane', 'Winifred', 'Ysolde', 'Zenobia', 'Aveline', 'Brunhild', 'Clemence', 'Emmeline', 'Guinevere', 'Ingrid', 'Melisende', 'Sunniva'],
+/** Fifty kings and fifty queens. Each name has one face, drawn at five ages (src/client/royals.ts, in the same order). */
+export const DYNASTY_NAMES: Record<Sex, string[]> = {
+  m: ['Aldric', 'Bertram', 'Cedric', 'Dorian', 'Edmund', 'Faramond', 'Godfrey', 'Hadrian', 'Isidor', 'Joram', 'Kasimir', 'Leofric', 'Magnus', 'Nikander', 'Osric', 'Percival', 'Quentin', 'Roland', 'Sigurd', 'Tancred', 'Ulric', 'Valerian', 'Wystan', 'Yorick', 'Alaric', 'Baldwin', 'Corvin', 'Emeric', 'Gawain', 'Ivo', 'Lucan', 'Theodric', 'Amadeo', 'Bohemond', 'Cassius', 'Demetrius', 'Evander', 'Fulk', 'Gideon', 'Harald', 'Idris', 'Jarek', 'Konrad', 'Lothar', 'Marek', 'Nestor', 'Orlando', 'Rurik', 'Silvan', 'Tiberius'],
+  f: ['Adela', 'Beatrix', 'Cordelia', 'Damaris', 'Eleanor', 'Freya', 'Gisela', 'Helewise', 'Isolde', 'Jocasta', 'Katrin', 'Lucretia', 'Mathilda', 'Nerys', 'Ottilie', 'Philippa', 'Rosamund', 'Sabina', 'Theodora', 'Una', 'Viviane', 'Winifred', 'Ysolde', 'Zenobia', 'Aveline', 'Brunhild', 'Clemence', 'Emmeline', 'Guinevere', 'Ingrid', 'Melisende', 'Sunniva', 'Amara', 'Branwen', 'Calista', 'Dagny', 'Esmeralda', 'Fiora', 'Genevieve', 'Hildegard', 'Imara', 'Jessamine', 'Kerensa', 'Leonora', 'Morwenna', 'Nadia', 'Odette', 'Perpetua', 'Rowena', 'Seraphine'],
 };
 
 // ---------------------------------------------------------------- what the ruler gives
@@ -122,10 +123,12 @@ export function soulTaken(state: GameState, pid: number, victim: Unit) {
 
 // ---------------------------------------------------------------- people
 const other = (s: Sex): Sex => (s === 'm' ? 'f' : 'm');
-const nameFor = (state: GameState, r: Rng, pid: number, sex: Sex, also: string[] = []): string => {
-  const taken = new Set([...Object.values(state.characters!).filter(c => c.owner === pid && alive(c)).map(c => c.name), ...also]);
-  const free = NAMES[sex].filter(n => !taken.has(n));
-  return r.pick(free.length ? free : NAMES[sex]);
+/** A name (and so a face) nobody in this match has had yet; once all fifty are used, one nobody alive bears. */
+const nameFor = (state: GameState, r: Rng, sex: Sex, also: string[] = []): string => {
+  const people = Object.values(state.characters!), waiting = [...also, ...state.players.flatMap(p => Object.values(p.suits ?? {}).flatMap(s => s.offers.map(o => o.name)))];
+  const without = (names: string[]) => { const taken = new Set([...names, ...waiting]); return DYNASTY_NAMES[sex].filter(n => !taken.has(n)); };
+  const fresh = without(people.map(c => c.name)), free = fresh.length ? fresh : without(people.filter(alive).map(c => c.name));
+  return r.pick(free.length ? free : DYNASTY_NAMES[sex]);
 };
 /** Two traits do not go together: a long life with a short one, or cheaper and dearer spells of one school. */
 const clash = (a: string, b: string) => a === b || [a, b].sort().join() === 'deathless,frail' || (!!DYNASTY_TRAITS[a].spells && DYNASTY_TRAITS[a].spells?.school === DYNASTY_TRAITS[b].spells?.school);
@@ -176,7 +179,7 @@ function unwed(state: GameState, p: PlayerState): Character[] {
 function rollSuitors(state: GameState, r: Rng, p: PlayerState, of: Character): Suitor[] {
   const sex = other(of.sex!), names: string[] = [];
   const out = DYNASTY_SCHOOLS.map((school): Suitor => {
-    const name = nameFor(state, r, p.id, sex, names);
+    const name = nameFor(state, r, sex, names);
     names.push(name);
     const age = Math.min(40, Math.max(18, characterAge(state, of) + r.range(-6, 4)));
     const traits = rollTraits(r);
@@ -240,7 +243,7 @@ export function setupSchoolDynasties(state: GameState) {
     if (p.wild) continue;
     p.house = houses[p.id % houses.length];
     const sex: Sex = r.chance(0.5) ? 'f' : 'm', traits = rollTraits(r), born = state.turn - r.range(18, 22);
-    const ruler = addCharacter(state, { name: nameFor(state, r, p.id, sex), sex, house: p.house, owner: p.id, born, dies: Math.max(state.turn + r.range(10, 20), born + lifespan(r, traits)), stats: DYNASTY_STATS.map(() => r.range(2, 6)), traits, children: [], reign: [state.turn] });
+    const ruler = addCharacter(state, { name: nameFor(state, r, sex), sex, house: p.house, owner: p.id, born, dies: Math.max(state.turn + r.range(10, 20), born + lifespan(r, traits)), stats: DYNASTY_STATS.map(() => r.range(2, 6)), traits, children: [], reign: [state.turn] });
     p.ruler = ruler.id;
     callSuitors(state, r, p, false);
   }
@@ -251,7 +254,7 @@ function bearChild(state: GameState, r: Rng, p: PlayerState, a: Character, b: Ch
   const stats = a.stats.map((n, i) => clampStat(Math.round((n + b.stats[i]) / 2) + r.range(-2, 2)));
   // some die as children
   const life = r.chance(0.08) ? r.range(1, 15) : lifespan(r, traits);
-  const kid = addCharacter(state, { name: nameFor(state, r, p.id, sex), sex, house: a.house, owner: p.id, born: state.turn, dies: state.turn + life, stats, traits, parents: [a.id, b.id], children: [] });
+  const kid = addCharacter(state, { name: nameFor(state, r, sex), sex, house: a.house, owner: p.id, born: state.turn, dies: state.turn + life, stats, traits, parents: [a.id, b.id], children: [] });
   a.children.push(kid.id); b.children.push(kid.id);
   return kid;
 }
@@ -260,7 +263,7 @@ function passThrone(state: GameState, r: Rng, p: PlayerState, old: Character) {
   let heir = heirOf(state, p);
   if (!heir) {
     const sex: Sex = r.chance(0.5) ? 'f' : 'm', traits = rollTraits(r), born = state.turn - r.range(20, 35);
-    heir = addCharacter(state, { name: nameFor(state, r, p.id, sex), sex, house: p.house!, owner: p.id, born, dies: Math.max(state.turn + 5, born + lifespan(r, traits)), stats: DYNASTY_STATS.map(() => r.range(0, 5)), traits, children: [], regent: true });
+    heir = addCharacter(state, { name: nameFor(state, r, sex), sex, house: p.house!, owner: p.id, born, dies: Math.max(state.turn + 5, born + lifespan(r, traits)), stats: DYNASTY_STATS.map(() => r.range(0, 5)), traits, children: [], regent: true });
   }
   p.ruler = heir.id;
   heir.reign = [state.turn];

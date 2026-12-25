@@ -203,6 +203,15 @@ describe('Dynasties of Holy, Death and Nature', () => {
     expect(mean(years.deathless) - mean(years.none)).toBeGreaterThan(15);
   });
 
+  it('no two people alive share a name (and so a face), in any realm', () => {
+    const s = game(9, {}, {}, true);
+    for (let i = 0; i < 50 && s.winner === null; i++) {
+      turn(s);
+      const names = [...Object.values(s.characters!).filter(alive).map(c => c.name), ...s.players.flatMap(p => Object.values(p.suits ?? {}).flatMap(x => x.offers.map(o => o.name)))];
+      expect(new Set(names).size).toBe(names.length);
+    }
+  });
+
   it('players never see when anyone will die', () => {
     const s = game(5);
     turn(s);

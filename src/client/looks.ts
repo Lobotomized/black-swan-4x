@@ -183,10 +183,10 @@ export const LOOKS: Record<LookId, LookDef> = {
     ],
   },
   rulerPortraits: {
-    title: 'Ruler portraits', help: 'An inked portrait for your ruler, heir and family and for rival rulers, in the Characters panel and family tree (with Characters on). Only the look changes.', salt: 0x7a1e,
+    title: 'Ruler portraits', help: 'An inked portrait for your ruler, heir and family and for rival rulers, in the Characters panel and family tree (with Characters or Dynasties on). Only the look changes.', salt: 0x7a1e,
     choices: [
       { id: 'off', label: 'Off', now: 'The Characters panel and family tree show names and stats only, as before.' },
-      { id: 'on', label: 'On', now: 'Every member of your family and every rival ruler has an inked portrait in an oval medallion, beside their card, in their box in the family tree and in the list of rival rulers. Each keeps the same face all their life: a child, then grown, then grey and lined with age. Whoever reigns wears a crown in a gilt frame (a smaller crown for those who reigned before), the heir a gold circlet and a regent a plain cap. Their stats show: mail and pauldrons for great Valor, a book for Wisdom, a jewel and a smile for Charisma, a chain of office for Stewardship. Your family wears its house\'s colours, rivals their realm\'s. The dead are drawn faded, with a black mourning band. Nothing shows while Characters is off.' },
+      { id: 'on', label: 'On', now: 'Every member of your family and every rival ruler has an inked portrait in an oval medallion, beside their card, in their box in the family tree and in the list of rival rulers. Each keeps the same face all their life: a child, then grown, then grey and lined with age. Whoever reigns wears a crown in a gilt frame (a smaller crown for those who reigned before), the heir a gold circlet and a regent a plain cap. Their stats show: mail and pauldrons for great Valor, a book for Wisdom, a jewel and a smile for Charisma, a chain of office for Stewardship. Your family wears its house\'s colours, rivals their realm\'s. The dead are drawn faded, with a black mourning band. With Dynasties, everyone is one of fifty kings or fifty queens instead, each drawn at five ages (child, young, grown, middle-aged, old). Nothing shows while both Characters and Dynasties are off.' },
       { id: 'random', label: 'Random', now: 'Off or On, decided by the match seed.' },
     ],
   },
