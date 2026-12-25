@@ -39,11 +39,11 @@ describe('pictures for the version editor', () => {
     expect(HAND_HELD.filter(id => !(id in PICTURES))).toEqual([]);
     for (const d of Object.values(BUILDINGS)) expect(d).not.toMatch(/NaN|undefined/);
   });
-  it('has five hundred more buildings, each its own, and every building drawing in one group of the picker', () => {
+  it('has fifteen hundred more buildings, each its own, and every building drawing in one group of the picker', () => {
     const ids = Object.keys(CITY), all = Object.keys(BUILDING_FIGURES);
-    expect(ids).toHaveLength(500);
+    expect(ids).toHaveLength(1500);
     expect(ids.filter(id => id in BUILDINGS || id in MORE_BUILDINGS)).toEqual([]);
-    expect(new Set(Object.values(CITY)).size).toBe(500);
+    expect(new Set(Object.values(CITY)).size).toBe(1500);
     for (const id of ids) { expect(CITY[id], id).toMatch(/^<(path|circle|g) /); expect(CITY[id], id).not.toMatch(/NaN|undefined|Infinity/); }
     expect(BUILDING_GROUPS.map(([id]) => id).sort()).toEqual(all.sort());
     expect(new Set(Object.values(BUILDING_FIGURES)).size).toBe(all.length);
