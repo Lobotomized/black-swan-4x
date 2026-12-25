@@ -6,7 +6,7 @@ import { rulerPortrait, rulerPortraitAt } from '../src/client/rulerArt';
 import { DYNASTY_NAMES } from '../src/core/engine';
 
 /** (each drawing has clip ids of its own) */
-const plain = (svg: string) => svg.replace(/ry\d+f?/g, 'id');
+const plain = (svg: string) => svg.replace(/ry\d+/g, 'id');
 
 describe('kings and queens', () => {
   it('are fifty and fifty, one for each name the game gives', () => {

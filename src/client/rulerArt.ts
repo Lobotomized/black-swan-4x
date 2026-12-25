@@ -34,7 +34,7 @@ export function rulerPortrait(p: Sitter, color?: string, cls = ''): string {
   // Dynasties of Holy, Death and Nature: one of the fifty kings or fifty queens, by name, at this age
   if (p.sex) {
     const at = (p.sex === 'f' ? QUEENS : KINGS).findIndex(x => x.name === p.name);
-    return royalPortrait(p.sex, at >= 0 ? at : hash(p.name), agePicture(p.age), { rank: p.rank === 'regent' ? 'ruler' : p.rank, color, dead: p.died !== null && p.died !== undefined, cls });
+    return royalPortrait(p.sex, at >= 0 ? at : hash(p.name), agePicture(p.age), { rank: p.rank === 'regent' ? 'ruler' : p.rank, color, dead: p.died !== null && p.died !== undefined, cls, small: cls.includes('rp-small') });
   }
   const h = hash(`${p.name}|${p.house}|${p.born ?? ''}`), hh = hash(p.house);
   const age = p.age, child = age < 14, young = age < 22, old = age >= 55, elder = age >= 70;
@@ -114,7 +114,7 @@ export function rulerPortrait(p: Sitter, color?: string, cls = ''): string {
 
 /** The same portrait placed inside another SVG (the family tree): at (x, y), `h` tall. */
 export function rulerPortraitAt(p: Sitter, x: number, y: number, h: number, color?: string): string {
-  const svg = rulerPortrait(p, color), cls = /class="([^"]*)"/.exec(svg)![1];
+  const svg = rulerPortrait(p, color, p.sex ? 'rp-small' : ''), cls = /class="([^"]*)"/.exec(svg)![1];
   const box = /viewBox="([^"]*)"/.exec(svg)![1], inner = svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
   return `<svg x="${x}" y="${y}" width="${(h * 40 / 48).toFixed(1)}" height="${h}" viewBox="${box}" aria-hidden="true"><g class="${cls}">${inner}</g></svg>`;
 }

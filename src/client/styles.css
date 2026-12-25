@@ -390,7 +390,7 @@ details.online[open] summary { margin-bottom: 10px; }
 .ft-traits { font-size: 9.5px; font-style: italic; fill: var(--sepia); }
 
 /* Dynasties of Holy, Death and Nature: the kings and queens are drawn finer, so larger */
-#panel .person-card .ruler-portrait.royal { width: 80px; height: 96px; }
+#panel .person-card .ruler-portrait.royal { width: 95px; height: 114px; }
 #panel .ruler-portrait.royal.rp-small { width: 45px; height: 54px; }
 
 /* Dynasties of Holy, Death and Nature: the three suitors, and a flaw among the traits */
