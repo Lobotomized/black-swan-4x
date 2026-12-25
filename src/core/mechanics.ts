@@ -72,6 +72,8 @@ export const MECHANIC_RULES: Partial<Record<MechanicId, MechanicRule>> = {
   civWonders: { requires: ['wonders'] },
   civUpkeep: { requires: ['gold'] },
   civDeficit: { requires: ['gold'] },
+  // Dynasties of Holy, Death and Nature: its numbers are those schools' power and mana; one ruling family at a time
+  schoolDynasty: { requires: ['schoolTrees', 'spells'], excludedBy: ['characters'] },
   // ways to win
   winFood: { requires: ['food'] },
   winCulture: { requires: ['policies'] },

@@ -106,6 +106,11 @@ export const PRESETS: Preset[] = [
     ...SCHOOLS, mechanics: { ...SCHOOLS.mechanics, spells: true, shrineNature: true, shrineDeath: true, shrineHoly: true },
   },
   {
+    id: 'schooldynasty', name: 'Holy, Death and Nature: Dynasties',
+    blurb: 'The spellbook game, ruled by families. Your realm has a king or a queen with seven numbers: Faith, Dread and Wildness bring knowledge of Holy, Death and Nature, Grace, Malice and Bloom bring their mana, and Industry brings production in your capital. Each also has two traits from birth, such as Martyr, Gravecaller or Beastfriend, or a flaw. One turn is a year: pick a husband or wife from three suitors, raise children who take after both parents, and leave the throne to the eldest. Only whoever reigns counts, so marry with the next ruler in mind.',
+    ...SCHOOLS, mechanics: { ...SCHOOLS.mechanics, spells: true, shrineNature: true, shrineDeath: true, shrineHoly: true, schoolDynasty: true },
+  },
+  {
     id: 'classic', name: 'Classic',
     blurb: 'The game as it began: a hidden knowledge tree found by pondering, everyone moving at once, dice battles without health.',
     mechanics: { openTree: false, science: false, sequential: false, realtime: false, health: false },

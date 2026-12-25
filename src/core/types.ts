@@ -440,7 +440,12 @@ export interface Character {
   reign?: [number, number?];
   /** came to the throne with no child or sibling to take it */
   regent?: boolean;
+  /** Dynasties of Holy, Death and Nature: a man or a woman (kings marry wives, queens husbands) */
+  sex?: Sex;
 }
+export type Sex = 'm' | 'f';
+/** Dynasties of Holy, Death and Nature: someone a ruler or an heir may marry (`dies` is hidden from players) */
+export interface Suitor { name: string; sex: Sex; school: 'holy' | 'death' | 'nature'; house: string; born: number; dies: number; stats: number[]; traits: string[] }
 export const AXES: [string, string][] = [['Order', 'Liberty'], ['Tradition', 'Progress'], ['Homeland', 'Openness'], ['Community', 'Ambition']];
 export const AXIS_LIMIT = 10;
 /** Civics: how far toward a pole a realm must lean for each of the pole's two effects. */
@@ -959,6 +964,8 @@ export interface Mechanics {
   shrineDeath: boolean;
   /** Holy Shrine (a map resource, with Holy, Death and Nature and the spellbook): each one in a city's territory gives its realm +2 Holy mana a turn, and Holy spells cost Holy mana (off = they cost the power their tree has gathered) */
   shrineHoly: boolean;
+  /** Dynasties of Holy, Death and Nature (with their spellbook): every realm has a king or queen with seven numbers (knowledge and mana of each school, production in the capital) and two traits from birth; rulers and heirs marry one of three suitors, and the eldest child inherits */
+  schoolDynasty: boolean;
 }
 /** Civ 5 roster: barbarians and cities are on the generated scale; on the roster's scale they are this much stronger. */
 export const CIV_SCALE = 2.5;
@@ -969,7 +976,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
   cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civ6Civics: false, civ6Governments: false, loyalty: false, governors: false, ages: false, envoys: false, grievances: false, alliances: false, emergencies: false, corps: false, traderRoads: false, tileWonders: false, winReligion: false, theology: false, disasters: false, climate: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false, civilians: false, starterTree: false, winWonder: false, diceClassBonus: false, schoolTrees: false,
-  shootAfterMove: false, botPersonalities: true, unitVision: true, stone: false, altarNature: false, altarDeath: false, altarHoly: false, cityNames: false, highGround: false, unitMana: false, unitLevels: false, levelChoice: false, levelShared: false, shrineNature: false, shrineDeath: false, shrineHoly: false,
+  shootAfterMove: false, botPersonalities: true, unitVision: true, stone: false, altarNature: false, altarDeath: false, altarHoly: false, cityNames: false, highGround: false, unitMana: false, unitLevels: false, levelChoice: false, levelShared: false, shrineNature: false, shrineDeath: false, shrineHoly: false, schoolDynasty: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -1011,8 +1018,11 @@ export const MANA_COSTS_RANGE: [number, number] = [0, 100];
 export const LEVEL_UNITS_RANGE: [number, number] = [0, 100];
 export const LEVEL_MAX_RANGE: [number, number] = [1, 10];
 export const LEVEL_KILLS_RANGE: [number, number] = [1, 8];
-export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number; disasters: number; stone: number; altarNature: number; altarDeath: number; altarHoly: number; manaPool: number; manaRegen: number; manaUnits: number; manaCosts: number; levelUnits: number; levelMax: number; levelKills: number; shrineNature: number; shrineDeath: number; shrineHoly: number }
-export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2, disasters: 2, stone: 1, altarNature: 1, altarDeath: 1, altarHoly: 1, manaPool: 6, manaRegen: 1, manaUnits: 100, manaCosts: 50, levelUnits: 100, levelMax: 5, levelKills: 2, shrineNature: 1, shrineDeath: 1, shrineHoly: 1 };
+/** Dynasties of Holy, Death and Nature: how many points of a ruler's number give +1, and the turns until new suitors come */
+export const DYNASTY_POINTS_RANGE: [number, number] = [1, 10];
+export const SUITOR_WAIT_RANGE: [number, number] = [1, 20];
+export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number; disasters: number; stone: number; altarNature: number; altarDeath: number; altarHoly: number; manaPool: number; manaRegen: number; manaUnits: number; manaCosts: number; levelUnits: number; levelMax: number; levelKills: number; shrineNature: number; shrineDeath: number; shrineHoly: number; dynastyPoints: number; suitorWait: number }
+export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2, disasters: 2, stone: 1, altarNature: 1, altarDeath: 1, altarHoly: 1, manaPool: 6, manaRegen: 1, manaUnits: 100, manaCosts: 50, levelUnits: 100, levelMax: 5, levelKills: 2, shrineNature: 1, shrineDeath: 1, shrineHoly: 1, dynastyPoints: 3, suitorWait: 5 };
 /**
  * Core rule numbers that each mode (preset) and the start menu may set for a match. A key here is a number in
  * GameSettings; left unset it keeps its standard value (DEFAULT_RULES). To make another core number settable
@@ -1179,6 +1189,8 @@ export interface PlayerState {
   /** Characters: the reigning ruler (a character id) and the realm's ruling house */
   ruler?: number;
   house?: string;
+  /** Dynasties of Holy, Death and Nature: the suitors waiting for the ruler's or the heir's answer, by the id of whoever may marry; none until turn `next` after all three were turned down */
+  suits?: Record<number, { offers: Suitor[]; next?: number }>;
   /** Civics: the option picked in each decision so far, and where the realm stands on each axis */
   civics?: { chosen: Record<string, 0 | 1>; axes: number[] };
   /** Trees: pondering or research in each tree besides Knowledge, by tree id (the Knowledge tree uses the fields above) */
@@ -1468,6 +1480,8 @@ export interface GameSettings {
   mana?: { pool: number; regen: number; units: number; costs: number };
   /** Unit levels: what the match rolled (% of unit kinds with levels, the most levels, kills a level takes) */
   levels?: { units: number; max: number; kills: number };
+  /** Dynasties of Holy, Death and Nature: points of a ruler's number for +1, and the turns until new suitors come */
+  dynasty?: { points: number; wait: number };
   /** Stone: how much stone the map got (×1 = about one land tile in 12; absent = ×1) */
   stoneAmount?: number;
   /** Map resources besides Stone: how much of each the map got, where not ×1 */
@@ -1482,4 +1496,4 @@ export interface GameSettings {
 // ---------------- orders ----------------
 export interface UnitOrder { unit: number; raise?: { type: string; tile: number }; /** The Unload skill (ships): set the unit aboard down on this land tile next to the ship */ unload?: number; /** Promotions: the promotion to take (applied before anything else) */ promote?: string; /** Unit levels: the gain picked for its waiting level (its index in the level's step) */ levelPick?: number; path?: number[]; found?: boolean; /** Name your cities: the name for the city it founds (ignored with the option off) */ name?: string; /** Workers: the work to raise where it stands ('' stops) */ work?: string; /** Ranged attacks: the tile to shoot at this turn (instead of moving) */ shoot?: number; /** Corps and armies: the unit this one joins (next to it, same type) */ join?: number; /** Religious units: the city to spread the religion to, or the foe's religious unit to challenge */ spread?: number; debate?: number }
 export interface CityOrder { city: number; buildQueue?: string[]; nextBuild?: string | null; /** Gold: buy what the city is building now (it is done this turn), and/or buy a tile for its land */ buy?: boolean; buyTile?: number; /** Ranged attacks: the tile a city with walls shoots at this turn */ shoot?: number; build?: string | null; /** Population: what the citizens favour */ focus?: CityFocus }
-export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; /** City-states: gold given to them this turn */ gifts?: { to: number; gold: number }[]; /** City-states: the ones this realm goes to war with */ war?: number[]; /** Religion: the pantheon to take, or the religion to found, with its gift */ religion?: { pantheon?: Gift; found?: Gift; /** Religious units: bought with faith in a follower city */ buy?: { unit: 'missionary' | 'apostle'; city: number }[] }; /** Great people: the ones used this turn (an architect works in a city) */ greats?: { kind: GreatKind; city?: number }[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Governments: a government to take, and/or the cards to sit in its slots */ government?: { id?: string; cards?: string[] }; /** Envoys: the city-states this realm sends an envoy to this turn (one each entry) */ envoys?: number[]; /** Governors: titles spent (appoint, promote) and governors sent to cities this turn */ governors?: { appoint?: string; promote?: string; assign?: { id: string; city: number } }[]; /** Civics: the options picked this turn */ civics?: { id: string; choice: 0 | 1 }[]; /** Trees: the topic to ponder or the research goal in each tree besides Knowledge, by tree id */ lanes?: Record<string, { ponder?: Topic; research?: string }> }
+export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; /** City-states: gold given to them this turn */ gifts?: { to: number; gold: number }[]; /** City-states: the ones this realm goes to war with */ war?: number[]; /** Religion: the pantheon to take, or the religion to found, with its gift */ religion?: { pantheon?: Gift; found?: Gift; /** Religious units: bought with faith in a follower city */ buy?: { unit: 'missionary' | 'apostle'; city: number }[] }; /** Great people: the ones used this turn (an architect works in a city) */ greats?: { kind: GreatKind; city?: number }[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Dynasties of Holy, Death and Nature: which suitor (0 to 2) each unmarried ruler or heir marries, or -1 to turn all three down */ marry?: { person: number; pick: number }[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Governments: a government to take, and/or the cards to sit in its slots */ government?: { id?: string; cards?: string[] }; /** Envoys: the city-states this realm sends an envoy to this turn (one each entry) */ envoys?: number[]; /** Governors: titles spent (appoint, promote) and governors sent to cities this turn */ governors?: { appoint?: string; promote?: string; assign?: { id: string; city: number } }[]; /** Civics: the options picked this turn */ civics?: { id: string; choice: 0 | 1 }[]; /** Trees: the topic to ponder or the research goal in each tree besides Knowledge, by tree id */ lanes?: Record<string, { ponder?: Topic; research?: string }> }

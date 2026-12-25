@@ -5,7 +5,7 @@ import { event, gridOf, unitAt } from '../base/helpers';
 import { atWar } from '../base/movement';
 import { withRng } from '../base/random';
 import { citiesOf, cityTiles, passives, territory, unitsOf } from '../base/world';
-import { rulerOf } from '../mech/characters';
+import { charactersOn, rulerOf } from '../mech/characters';
 import { civFoodOn } from '../mech/civFood';
 import { cityExtras, extraOf, neighbourhoodOn, worksOn } from '../mech/works';
 import { defineMechanic } from '../rules';
@@ -70,7 +70,7 @@ export function foodBreakdown(state: GameState, pid: number, terr = territory(st
   for (const e of FOOD_PASSIVE(state, p.globalEffects, 'harvest')) if (e.action.kind === 'harvest') addG(e.name, e.action.amount);
   bonusFood(state, p, addG);
   for (const m of p.foodMods ?? []) if (m.until === 0 || m.until >= state.turn) addG(m.until ? `${m.source} (until turn ${m.until})` : m.source, m.amount);
-  const ruler = rulerOf(state, p);
+  const ruler = charactersOn(state) ? rulerOf(state, p) : undefined;
   if (ruler) addG(`${ruler.name}'s Stewardship`, Math.floor(ruler.stats[3] / 3));
   for (const [label, amount] of group) parts.push({ label, amount });
   return { cap: Math.max(0, parts.reduce((s, x) => s + x.amount, 0)), parts };

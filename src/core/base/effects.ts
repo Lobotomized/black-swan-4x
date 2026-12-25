@@ -1,4 +1,5 @@
 // The core game: effects. Split from engine.ts; engine.ts re-exports everything.
+import { soulTaken } from '../mech/schoolDynasty';
 import { killUnit, roll } from '../base/combat';
 import { event, gridOf, isWater, mechanicOn, unitAt } from '../base/helpers';
 import { revealAround, revealFaces } from '../base/knowledge';
@@ -233,7 +234,7 @@ export function applyToUnitDice(state: GameState, u: Unit, a: Action, ctx: Ctx) 
     case 'split': ctx.combat?.split.add(u.id); break;
     case 'sacrifice': ctx.combat?.sacrifice.add(u.id); break;
     case 'summon': summonNear(state, u.owner, u.tile, a.turns); break;
-    case 'slay': event(state, 'slain', `${state.content.units[u.type].name} (${state.players[u.owner].name}) was destroyed.`, [ctx.player, u.owner], u.tile); killUnit(state, u); break;
+    case 'slay': event(state, 'slain', `${state.content.units[u.type].name} (${state.players[u.owner].name}) was destroyed.`, [ctx.player, u.owner], u.tile); killUnit(state, u); soulTaken(state, ctx.player, u); break;
     case 'smite': {
       // a bolt from a caster (ctx.player): 1..power against the unit's defense
       const bolt = withRng(state, r => 1 + r.int(Math.max(1, a.power)));
@@ -241,8 +242,8 @@ export function applyToUnitDice(state: GameState, u: Unit, a: Action, ctx: Ctx) 
       const who = `${state.content.units[u.type].name} (${state.players[u.owner].name})`;
       if (bolt <= def) { event(state, 'spell', `A bolt struck ${who}: ${bolt} vs ${def}, it held.`, [ctx.player, u.owner], u.tile); break; }
       if (u.shield > 0) { u.shield--; event(state, 'spell', `A bolt struck ${who}: ${bolt} vs ${def}; a ward saved it.`, [ctx.player, u.owner], u.tile); break; }
-      if (healthOn(state)) { const n = scaleDmg(state, bolt - def); if (wound(state, u, n)) killUnit(state, u); event(state, 'spell', `A bolt struck ${who} for ${n}.`, [ctx.player, u.owner], u.tile); }
-      else { killUnit(state, u); event(state, 'spell', `A bolt struck ${who}: ${bolt} vs ${def}. It was destroyed.`, [ctx.player, u.owner], u.tile); }
+      if (healthOn(state)) { const n = scaleDmg(state, bolt - def); if (wound(state, u, n)) { killUnit(state, u); soulTaken(state, ctx.player, u); } event(state, 'spell', `A bolt struck ${who} for ${n}.`, [ctx.player, u.owner], u.tile); }
+      else { killUnit(state, u); soulTaken(state, ctx.player, u); event(state, 'spell', `A bolt struck ${who}: ${bolt} vs ${def}. It was destroyed.`, [ctx.player, u.owner], u.tile); }
       break;
     }
     case 'plague':

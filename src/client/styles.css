@@ -389,6 +389,12 @@ details.online[open] summary { margin-bottom: 10px; }
 .ft-stats { font-size: 10.5px; fill: var(--ink); letter-spacing: .02em; }
 .ft-traits { font-size: 9.5px; font-style: italic; fill: var(--sepia); }
 
+/* Dynasties of Holy, Death and Nature: the three suitors, and a flaw among the traits */
+.suitors { border-bottom: 1px solid var(--line, #b9a77f); margin-bottom: 8px; }
+.person-card.suitor .abilities { margin: 3px 0 5px; }
+.person-card.suitor.chosen { border-color: #a07a10; background: #f7e7b0; }
+.abilities li.flaw b { color: var(--red); }
+
 /* Pondering from the tree: the topic being pondered, and the button on a card */
 .tree .tnode.pondered rect { stroke: #b08428; stroke-width: 3; stroke-dasharray: none; }
 .ponder-here { margin: 6px 0 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

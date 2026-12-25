@@ -12,6 +12,7 @@ import { highGroundHere } from '../mech/highGround';
 import { skillReady, spendSkill } from '../mech/mana';
 import { creditKill } from '../mech/levels';
 import { valorOf } from '../mech/characters';
+import { rulerRoll, soulTaken } from '../mech/schoolDynasty';
 import { civCombatOn, civDamage, civStrength } from '../mech/civCombat';
 import { callAllies } from '../mech/civPacts';
 import { civCityBase, civVs, diceVs, rosterOn } from '../mech/civUnits';
@@ -128,7 +129,7 @@ export function killUnit(state: GameState, u: Unit, by?: Unit) {
   if (civiliansOn(state)) { const g = guardedBy(state, u); if (g) { g.carriedBy = undefined; g.tile = u.tile; } }
   delete state.units[u.id];
   for (const c of cargoOf(state, u)) delete state.units[c.id]; // cargo goes down with its carrier
-  if (by) creditKill(state, by, u);
+  if (by) { creditKill(state, by, u); soulTaken(state, by.owner, u); }
 }
 export type Outcome = 'a' | 'b' | 'tie' | 'escape';
 /**
@@ -143,6 +144,7 @@ export function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | '
   // ambush: a unit holding still strikes first at whoever walks in
   if (mode === 'assault' && !b.moved && passives(state, b, 'ambush').length) {
     const sa = unitRoll(state, b, b.attack), sd = unitRoll(state, a, a.defense);
+    rulerRoll(state, b, 'attack', sa); rulerRoll(state, a, 'defense', sd);
     diceVs(state, sa, b.type, a.type); diceVs(state, sd, a.type, b.type);
     if (sa.value > sd.value) {
       const who = state.content.units[a.type].name;
@@ -178,6 +180,7 @@ export function unitCombat(state: GameState, a: Unit, b: Unit, mode: 'clash' | '
   finishRolls(state, a, b, ra, rb, flags);
   ra.value += baneOf(state, a, b) + aidOf(state, a) + valorOf(state, a) + (cityAt(state, b.tile) ? breachOf(state, a) : 0); rb.value += baneOf(state, b, a) + aidOf(state, b) + valorOf(state, b);
   if (mode === 'assault') rb.value += fortifyOf(state, b);
+  rulerRoll(state, a, 'attack', ra); rulerRoll(state, b, bDie, rb);
   // battle modifiers (terrain, flanking, fortifying): an attacker stops digging in
   const ma = battleMods(state, a, 'attack', { at: b.tile, melee: true });
   const mb = bDie === 'defense' ? battleMods(state, b, 'defense') : battleMods(state, b, 'attack', { at: a.tile, melee: true });
@@ -319,6 +322,7 @@ export function strike(state: GameState, a: Unit, b: Unit) {
   const names = `${state.content.units[a.type].name} (${pa.name}) struck ${state.content.units[b.type].name} (${pb.name})`;
   finishRolls(state, a, b, ra, rb, flags);
   rb.value += fortifyOf(state, b) + aidOf(state, b) + valorOf(state, b);
+  rulerRoll(state, a, 'attack', ra); rulerRoll(state, b, 'defense', rb);
   const ma = battleMods(state, a, 'attack', { at: b.tile }), mb = battleMods(state, b, 'defense');
   acted(state, a);
   gainXp(state, a, 5, b); gainXp(state, b, 4, a);
@@ -405,6 +409,8 @@ export function rangedShot(state: GameState, pid: number, tile: number, shooter?
     const rb = combatRoll(state, target, 'defense', flags);
     seeFace(state, pa, target, rb.die, rb.index); seeFace(state, pb, target, rb.die, rb.index);
     rb.value += fortifyOf(state, target) + aidOf(state, target) + valorOf(state, target);
+    if (shooter) rulerRoll(state, shooter, 'attack', ra);
+    rulerRoll(state, target, 'defense', rb);
     const ma: BattleMod = shooter ? battleMods(state, shooter, 'attack', { at: tile, shot: true }) : { pct: 0, why: [] }, mb = battleMods(state, target, 'defense', { shot: true });
     if (shooter) acted(state, shooter);
     gainXp(state, shooter, 2, target); gainXp(state, target, 2, shooter);
@@ -437,7 +443,7 @@ export function rangedShot(state: GameState, pid: number, tile: number, shooter?
       if (!wound(state, target, dmg)) { event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}${mt}. ${state.content.units[target.type].name} took ${dmg} damage (${unitHp(state, target)}/${maxHp(state, target)} health left).`, [pid, target.owner], tile, { ...data, out: 'a', dmg }); return; }
     }
     const rites = lastRites(state, target, flags, tile);
-    if (!rites) killUnit(state, target, shooter);
+    if (!rites) { killUnit(state, target, shooter); if (!shooter) soulTaken(state, pid, target); }
     event(state, 'combat', `${names}: ${ra.value} vs ${rb.value}${mt}. ${state.content.units[target.type].name} ${rites ?? 'was destroyed'}.`, [pid, target.owner], tile, { ...data, out: 'a' });
     if (shooter && isMonster(state, target) && !state.units[target.id]) collectBounty(state, shooter);
     return;
@@ -447,7 +453,7 @@ export function rangedShot(state: GameState, pid: number, tile: number, shooter?
   gainXp(state, shooter, 2);
   const pd = state.players[city.owner];
   const ra = shooter ? unitRoll(state, shooter, shotDie(state, shooter) ?? shooter.attack) : roll(state, fromCity!.defense);
-  if (shooter) ra.value += breachOf(state, shooter);
+  if (shooter) { ra.value += breachOf(state, shooter); rulerRoll(state, shooter, 'attack', ra); }
   const vs = shooter && !civCombatOn(state) ? diceVs(state, ra, shooter.type, 'city') : '';
   const rd = roll(state, city.defense);
   const shot = { city: city.id, ...(shooter ? { a: shooter.id } : { fromCity: fromCity!.id }), ...rollPair(ra, rd), shot: true };
@@ -479,6 +485,7 @@ export function bombardCity(state: GameState, u: Unit, city: City) {
   callAllies(state, u.owner, city.owner);
   const pa = state.players[u.owner], pd = state.players[city.owner];
   const bonus = rollAuraBonus(state, u), ra = unitRoll(state, u, u.attack, bonus);
+  rulerRoll(state, u, 'attack', ra);
   const vs = civCombatOn(state) ? '' : diceVs(state, ra, u.type, 'city');
   const rd = roll(state, city.defense);
   const dv = rd.value + city.coastalDefense;
@@ -508,7 +515,7 @@ export function bombardCity(state: GameState, u: Unit, city: City) {
     }
     event(state, 'siege', `${text} ${cracked ? 'A wall face crumbled.' : 'The walls are already at their weakest.'}`, [u.owner, city.owner], city.tile, { ...bombard, win: true });
   } else {
-    if (u.shield > 0) u.shield--; else killUnit(state, u);
+    if (u.shield > 0) u.shield--; else { killUnit(state, u); soulTaken(state, city.owner, u); }
     event(state, 'siege', `${text} The shore guns answered.`, [u.owner, city.owner], city.tile, { ...bombard, win: false });
   }
 }
@@ -519,6 +526,7 @@ export function cityAssault(state: GameState, u: Unit, city: City, prev: number)
   callAllies(state, u.owner, city.owner);
   const pa = state.players[u.owner], pd = state.players[city.owner];
   const bonus = rollAuraBonus(state, u), ra = unitRoll(state, u, u.attack, bonus);
+  rulerRoll(state, u, 'attack', ra);
   ra.value += breachOf(state, u);
   // Great Generals: a general nearby helps an assault too
   const gm = nearGeneral(state, u) ? GENERAL_BONUS : 0;
@@ -554,7 +562,7 @@ export function cityAssault(state: GameState, u: Unit, city: City, prev: number)
     }
     city.hp = Math.ceil(cityMaxHp(state, city) / 2); // a taken city starts half mended
   } else if (!win) {
-    if (u.shield > 0) { u.shield--; bounce(state, u, prev); } else killUnit(state, u);
+    if (u.shield > 0) { u.shield--; bounce(state, u, prev); } else { killUnit(state, u); soulTaken(state, city.owner, u); }
     event(state, 'siege', `${text} The walls held.`, [u.owner, city.owner], city.tile, { ...siege, win: false });
     return false;
   }

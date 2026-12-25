@@ -40,7 +40,7 @@ export const RULE_MARK: Partial<Record<keyof Mechanics, string>> = {
   food: '🌾', fog: '☁', unitVision: '👁', peace: '🕊', trade: '⚖', lore: '📜', sequential: '⇄', realtime: '⏱', health: '♥',
   winConquest: '⚔', winDominion: '◩', winScore: '★', winCentre: '◎', winFood: '🍞', winStock: '⛁', winScience: '⚛', winCulture: '❦', winDiplo: '☮', winReligion: '☼', winWonder: '✵', starterTree: '❀', schoolTrees: '☠', diceClassBonus: '⚂', evenEras: '☰', strategic: '⛓', bundles: '⧉',
   monstersLand: '🐺', monstersWater: '🐙', monstersAmphibious: '🐊', openTree: '🌳', science: '⚗', spells: '✦',
-  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', stone: '▲', altarNature: '☘', altarDeath: '☠', altarHoly: '✠', shrineNature: '❧', shrineDeath: '☥', shrineHoly: '✝', support: '✚', botPersonalities: '♟', civics: '⚖', characters: '♕', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪', religion: '☼', cityStates: '♖', worldCongress: '⚖', civGrowth: '⤴', civTerrain: '▦', civCombat: '⚔', civUnits: '♙', civTech: '⚗', civBuildings: '⌂', civWorks: '⚘', civDomination: '♛', civWonders: '⛩', civPace: '⏳', civFood: '❦', civTree: '⚛', civTechYields: '⊕', civEmbark: '⛵', civRoads: '═', civWorkerActions: '⚒', civPacts: '✍', civUpkeep: '⚖', civDeficit: '⚠', instantMoves: '➔', onePower: '⚀', terrainDefense: '⛰', highGround: '◭', flanking: '⇶', fortifying: '⛉', promotions: '★', generals: '✠', borderGrowth: '⛶', civ6Tree: '⚛', civ6Units: '♙', civ6Combat: '⚔', civ6Buildings: '⌂', civ6Wonders: '⛩', districts: '▣', builderCharges: '⚒', boosts: '✧', civ6Civics: '✿', civ6Governments: '♔', loyalty: '⚑', governors: '⚜', ages: '⌛', envoys: '✉', grievances: '⚡', alliances: '⚭', emergencies: '⚠', corps: '⚔', traderRoads: '═', tileWonders: '♜', theology: '✝', disasters: '☄', climate: '♨', cityNames: '✎', unitMana: '✧', unitLevels: '⬆', levelChoice: '☝', levelShared: '⚭',
+  works: '⛏', neighbourhood: '⬡', razeCities: '🔥', strictOrder: '⇢', policies: '⚑', governments: '♔', gold: '●', housing: '⌂', amenities: '♫', naturalWonders: '✺', stone: '▲', altarNature: '☘', altarDeath: '☠', altarHoly: '✠', shrineNature: '❧', shrineDeath: '☥', shrineHoly: '✝', support: '✚', botPersonalities: '♟', civics: '⚖', characters: '♕', schoolDynasty: '♚', siegeEngines: '⛫', cultureTree: '✿', magicTree: '✦', seasons: '❄', wonders: '♜', production: '⚙', population: '☺', ruins: 'Ω', actionPoints: '◆', twoWorlds: '◎', draft: '♠', ranged: '➶', cityCap: '▣', settlerCost: '↗', startUnits: '♞', basicUnits: '⚒', wideCost: '⇲', settlerStart: '⚐', happiness: '☀', tradeRoutes: '⇄', workers: '⚒', greatPeople: '✪', religion: '☼', cityStates: '♖', worldCongress: '⚖', civGrowth: '⤴', civTerrain: '▦', civCombat: '⚔', civUnits: '♙', civTech: '⚗', civBuildings: '⌂', civWorks: '⚘', civDomination: '♛', civWonders: '⛩', civPace: '⏳', civFood: '❦', civTree: '⚛', civTechYields: '⊕', civEmbark: '⛵', civRoads: '═', civWorkerActions: '⚒', civPacts: '✍', civUpkeep: '⚖', civDeficit: '⚠', instantMoves: '➔', onePower: '⚀', terrainDefense: '⛰', highGround: '◭', flanking: '⇶', fortifying: '⛉', promotions: '★', generals: '✠', borderGrowth: '⛶', civ6Tree: '⚛', civ6Units: '♙', civ6Combat: '⚔', civ6Buildings: '⌂', civ6Wonders: '⛩', districts: '▣', builderCharges: '⚒', boosts: '✧', civ6Civics: '✿', civ6Governments: '♔', loyalty: '⚑', governors: '⚜', ages: '⌛', envoys: '✉', grievances: '⚡', alliances: '⚭', emergencies: '⚠', corps: '⚔', traderRoads: '═', tileWonders: '♜', theology: '✝', disasters: '☄', climate: '♨', cityNames: '✎', unitMana: '✧', unitLevels: '⬆', levelChoice: '☝', levelShared: '⚭',
 };
 export function drawRules() {
   const el = $('rules');
@@ -95,7 +95,7 @@ export function drawTop() {
     (ui.view.happiness ? `<span class="chip happy ${ui.view.happiness.total < 0 ? 'zero' : ''}" title="${esc(`Happiness ${ui.view.happiness.total >= 0 ? '+' : '−'}${Math.abs(ui.view.happiness.total)}: ${ui.view.happiness.parts.map(x => `${x.label} ${x.amount >= 0 ? '+' : '−'}${Math.abs(x.amount)}`).join(', ') || 'no cities yet'}.${ui.view.happiness.production ? ` Cities build ${ui.view.happiness.production > 0 ? '+' : '−'}${Math.abs(ui.view.happiness.production)}%.` : ''} ${ui.view.happiness.golden ? `Golden age: ${ui.view.happiness.golden} ${ui.view.happiness.golden === 1 ? 'turn' : 'turns'} left.` : `Golden age: ${ui.view.happiness.points} of ${ui.view.happiness.need} stored.`}`)}">${ui.view.happiness.golden ? '☀' : ui.view.happiness.total < 0 ? '☹' : '☺'} <b>${ui.view.happiness.total >= 0 ? '+' : '−'}${Math.abs(ui.view.happiness.total)}</b><small>${ui.view.happiness.golden ? `golden ${ui.view.happiness.golden}` : `${ui.view.happiness.points}/${ui.view.happiness.need}`}</small></span>` : '') +
     (ui.view.ap ? `<span class="chip ap ${acting().length >= ui.view.ap.total ? 'full' : ''}" title="${esc(`Action points: ${ui.view.ap.total} orders this turn (${ui.view.ap.parts.map(x => `${x.label} ${x.amount}`).join(', ')}). Every unit you move, or that founds a city, spends one. Units without orders hold. Unspent points are lost.`)}">◆ Orders <b>${acting().length}/${ui.view.ap.total}</b></span>` : '') +
     (ui.view.season ? `<span class="chip season" title="${esc(`Seasons turn every ${ui.view.season.length} turns. Only abilities that name a season care which one it is.`)}">${SEASON_MARK[ui.view.season.name] ?? ''} ${ui.view.season.name[0].toUpperCase() + ui.view.season.name.slice(1)} <small>${ui.view.season.turnsLeft} left</small></span>` : '') +
-    (ui.view.spellSchools ?? []).filter(s => s.mana).map(s => `<button class="chip res" data-mana="${esc(s.id)}" title="${esc(`${s.name} mana: ${s.power} stored, +${s.gain} a turn from the ${s.name} Shrines in your cities' land. It pays for ${s.name} spells.`)}"><span style="color:${esc(s.color)}">${esc(s.mark)}</span> ${esc(s.name)} mana <b>${s.power}</b>${s.gain ? `<small>+${s.gain}</small>` : ''}</button>`).join('') +
+    (ui.view.spellSchools ?? []).filter(s => s.mana).map(s => `<button class="chip res" data-mana="${esc(s.id)}" title="${esc(`${s.name} mana: ${s.power} stored, +${s.gain} a turn from the ${s.name} Shrines in your cities' land${ui.view!.mechanics.schoolDynasty ? ' and your ruler' : ''}. It pays for ${s.name} spells.`)}"><span style="color:${esc(s.color)}">${esc(s.mark)}</span> ${esc(s.name)} mana <b>${s.power}</b>${s.gain ? `<small>+${s.gain}</small>` : ''}</button>`).join('') +
     (res || '<span class="chip"><i>no resources known yet</i></span>') + '</span>';
   $('resources').querySelectorAll<HTMLButtonElement>('[data-res]').forEach(b => { b.onclick = () => openCard(`res:${b.dataset.res}`); });
   $('resources').querySelectorAll<HTMLButtonElement>('[data-lane-chip]').forEach(b => { b.onclick = () => { const l = b.dataset.laneChip as UILane; ui.selection = ui.selection?.kind === 'ponder' && ui.uiLane === l ? null : { kind: 'ponder' }; setLane(l); drawTop(); renderPanel(); }; });
@@ -118,11 +118,11 @@ export function drawTop() {
   const end = $<HTMLButtonElement>('btn-end');
   const notMine = !!ui.view.turnOrder && ui.view.turnOrder.active !== ui.view.me;
   end.disabled = ui.submitted || ui.view.winner !== null || !me.alive || notMine;
-  const pickLane = laneNeedingPick(), mustPick = pickLane !== undefined, idle = idleCities().length, adopt = ui.selection?.kind !== 'policies' && needsPolicy(), pray = ui.selection?.kind !== 'faith' && needsFaith();
-  end.textContent = notMine ? `${ui.view.players[ui.view.turnOrder!.active].name}'s turn` : ui.submitted ? 'Waiting…' : foundPending() ? 'See what you found' : mustPick ? (laneV(pickLane).research ? 'Pick a research goal' : 'Pick what to ponder') : idle ? `Choose production (${idle})` : adopt ? 'Adopt a policy' : pray === 'pantheon' ? 'Choose a pantheon' : pray ? 'Found a religion' : 'End turn';
+  const pickLane = laneNeedingPick(), mustPick = pickLane !== undefined, idle = idleCities().length, adopt = ui.selection?.kind !== 'policies' && needsPolicy(), pray = ui.selection?.kind !== 'faith' && needsFaith(), wed = ui.selection?.kind !== 'dynasty' && needsMarriage();
+  end.textContent = notMine ? `${ui.view.players[ui.view.turnOrder!.active].name}'s turn` : ui.submitted ? 'Waiting…' : foundPending() ? 'See what you found' : mustPick ? (laneV(pickLane).research ? 'Pick a research goal' : 'Pick what to ponder') : idle ? `Choose production (${idle})` : adopt ? 'Adopt a policy' : pray === 'pantheon' ? 'Choose a pantheon' : pray ? 'Found a religion' : wed ? 'Choose a suitor' : 'End turn';
   end.title = !ui.submitted && !mustPick && idle ? `${idle} ${idle === 1 ? 'city is' : 'cities are'} producing nothing` : !ui.submitted && !mustPick && adopt ? 'You can adopt a policy' : !ui.submitted && !mustPick && pray ? faithReadyText(pray) : '';
   end.classList.toggle('sealed', ui.submitted && !notMine);
-  end.classList.toggle('must-ponder', (mustPick || !!idle || adopt || !!pray || foundPending()) && !ui.submitted);
+  end.classList.toggle('must-ponder', (mustPick || !!idle || adopt || !!pray || wed || foundPending()) && !ui.submitted);
   $('btn-victory').classList.toggle('must-ponder', !ui.victorySeen && ui.view.turn <= 1);
   const sb = $<HTMLButtonElement>('btn-spells');
   sb.hidden = !ui.view.spells;
@@ -153,7 +153,10 @@ export function drawTop() {
   dyb.hidden = !ui.view.dynasty;
   if (ui.view.dynasty) {
     const r = ui.view.dynasty.people.find(c => c.id === ui.view!.dynasty!.ruler);
-    dyb.title = r ? `House ${ui.view.dynasty.house}: ${r.name}, aged ${r.age}, rules` : 'Your ruling family';
+    const ask = suitorsWaiting().length;
+    dyb.textContent = ask ? `Dynasty (${ask})` : 'Dynasty';
+    dyb.classList.toggle('must-ponder', !!ask && !ui.submitted);
+    dyb.title = ask ? 'Three suitors wait for your answer' : r ? `House ${ui.view.dynasty.house}: ${r.name}, aged ${r.age}, rules` : 'Your ruling family';
   }
   const gb = $<HTMLButtonElement>('btn-government');
   gb.hidden = !ui.view.governments;
@@ -215,6 +218,10 @@ export function needsFaith(): 'pantheon' | 'found' | null {
   if (!ui.view || ui.view.winner !== null || !ui.view.players[ui.view.me].alive || ui.faithLater === ui.view.turn) return null;
   return faithReady(ui.view.faith, ui.pendingFaith);
 }
+/** Dynasties: who of your family has three suitors waiting and no answer yet. */
+export const suitorsWaiting = () => (ui.view?.dynasty?.suits ?? []).filter(s => s.offers.length && !ui.pendingMarry.has(s.person));
+/** Next asks for an answer to the suitors, unless you chose to let them wait this turn. */
+export const needsMarriage = (): boolean => !!ui.view && ui.view.winner === null && ui.view.players[ui.view.me].alive && ui.marryLater !== ui.view.turn && suitorsWaiting().length > 0;
 /** Whether a learning choice is required before ending this turn. */
 export function needsPonder(): boolean { return !!laneNeedingPick(); }
 /** Each tree qualifies independently, using its current income, not a queued source. */
@@ -248,6 +255,7 @@ export function endTurn() {
   if (promptIdleCity()) return;
   if (needsPolicy() && ui.selection?.kind !== 'policies') { ui.selection = { kind: 'policies' }; renderPanel(); return; }
   if (needsFaith() && ui.selection?.kind !== 'faith') { ui.selection = { kind: 'faith' }; renderPanel(); return; }
+  if (needsMarriage() && ui.selection?.kind !== 'dynasty') { ui.dynastyPick = null; ui.selection = { kind: 'dynasty' }; renderPanel(); return; }
   const orders = buildOrders();
   ui.submitted = true;
   drawTop();
@@ -265,6 +273,7 @@ export function buildOrders(): Orders {
     if (c.ponder || c.research !== null) (orders.lanes ??= {})[l] = { ...(c.ponder ? { ponder: c.ponder } : {}), ...(c.research !== null ? { research: c.research } : {}) };
   }
   if (ui.pendingCasts.length) orders.casts = [...ui.pendingCasts];
+  if (ui.pendingMarry.size) orders.marry = [...ui.pendingMarry].map(([person, pick]) => ({ person, pick }));
   if (ui.pendingGreats.length) orders.greats = [...ui.pendingGreats];
   if (ui.pendingFaith) orders.religion = { ...ui.pendingFaith };
   if (ui.pendingBuys.length) orders.religion = { ...(orders.religion ?? {}), buy: [...ui.pendingBuys] };

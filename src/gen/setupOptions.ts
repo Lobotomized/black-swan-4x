@@ -6,7 +6,7 @@ type Numbers = Record<string, SettingChoice | undefined>;
 const group = (s: Numbers, keys: Record<string, string>) => Object.fromEntries(Object.entries(keys).filter(([, k]) => s[k] !== undefined).map(([o, k]) => [o, s[k]]));
 const same = (...ks: string[]) => Object.fromEntries(ks.map(k => [k, k]));
 const EXPANSION = same('disasters', 'stone', 'altarNature', 'altarDeath', 'altarHoly', 'shrineNature', 'shrineDeath', 'shrineHoly', 'freeUnits', 'cityStates', 'strategic', 'wideCost', 'basicUnits', 'cityCap',
-  'settlerGrowth', 'startUnits', 'manaPool', 'manaRegen', 'manaUnits', 'manaCosts', 'levelUnits', 'levelMax', 'levelKills');
+  'settlerGrowth', 'startUnits', 'manaPool', 'manaRegen', 'manaUnits', 'manaCosts', 'levelUnits', 'levelMax', 'levelKills', 'dynastyPoints', 'suitorWait');
 const VICTORY = same('dominionPct', 'holdTurns', 'scoreTurns', 'foodSurplus', 'stockpile', 'sciencePct', 'cultureBranches', 'diploTurns');
 
 export function numberOptions(s: Numbers): Pick<NewGameOptions, 'tree' | 'food' | 'tick' | 'seasons' | 'mapSize' | 'draftCards' | 'expansion' | 'rules' | 'monsters' | 'victory'> {

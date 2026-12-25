@@ -336,7 +336,7 @@ export function applySchoolTrees(c0: Content): Content {
     const taught = new Set(Object.values(c.knowledge).map(k => k.unlocks.spell).filter(Boolean));
     c.spells = Object.fromEntries(Object.entries(c0.spells ?? {}).filter(([id]) => taught.has(id)));
     for (const id of Object.keys(c0.spells ?? {})) if (!taught.has(id)) delete c.techs[`spell:${id}`];
-    const m = c0.mechanics, mana = (t: SchoolTree) => (t === 'holy' ? m.shrineHoly : t === 'death' ? m.shrineDeath : m.shrineNature);
+    const m = c0.mechanics, mana = (t: SchoolTree) => m.schoolDynasty || (t === 'holy' ? m.shrineHoly : t === 'death' ? m.shrineDeath : m.shrineNature);
     for (const s of SCHOOL_SPELLS) {
       if (s.food && !m.food) continue;
       const text = `${s.text} Each cast costs ${s.cost} ${TREE_NAME[s.tree]}${mana(s.tree) ? ' mana' : ''}, then it rests ${s.cooldown} turns.`.replace(', then it rests 1 turns', '');

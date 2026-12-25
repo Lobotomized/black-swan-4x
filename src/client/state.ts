@@ -104,6 +104,9 @@ export const ui = {
   dragged: false,
   pinchDist: 0,
   downAt: { x: 0, y: 0 },
+  /** Dynasties: the answers to the suitors this turn (by who marries: which of the three, or -1 to turn all down), and the turn they were left to wait */
+  pendingMarry: new Map<number, number>(),
+  marryLater: 0,
   dynastyPick: null as number | null,
   dynastyScroll: null as [number, number] | null,
   victorySeen: false,

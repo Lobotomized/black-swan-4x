@@ -14,7 +14,7 @@ import { districtsOn, districtProblem, districtSites, districtAdjacency, maxHp, 
   alliancesOn, casusBelli,
   envoysOn, freeEnvoys, envoysAt, envoyProblem, SUZERAIN_AT,
   governorsOn, freeTitles, corpsOn, joinTargets, wonderBuild, theologyOn, followerCities, religiousBuyProblem, religiousChoices, GOVERNOR_MAX_RANK, type GovernorId,
-  policiesOn, policyProblem, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, skillReady, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
+  policiesOn, policyProblem, schoolDynastyOn, chooseSuitors, civicsOn, openCivics, supportOn, isSupport, canEscort, housingOn, amenitiesOn, cityHousing, cityAmenities, goldOn, goldBreakdown, buyPrice, buyableTiles, unitUpkeep, governmentsOn, governmentProblem, cardProblem, fitCards, slotsOf, lanesOf, withLane, topicUseful, currentLane, worksOn, adjacencyGain, canBuildWork, cityTiles, landCity, workSiteProblem, rangedOn, unitRange, cityRange, shotTargets, healthOn, cityHp, cityOnly, skillReady, siegeOn, strategicOn, strategicSlots, unitShortfall } from '../core/engine';
 import { Rng } from '../core/rng';
 import type { BuildingDef, SpellCast, CivicDef, City, CityOrder, DealTerms, PactKind, Die, DiploOrder, GameState, Orders, PlayerState, Topic, Unit, UnitOrder, UnitTypeDef } from '../core/types';
 import { TERRAINS } from '../core/types';
@@ -223,6 +223,7 @@ function planOrders(state: GameState, pid: number): Orders {
     if (lo.ponder === undefined || lo.ponder === '') delete lo.ponder;
     (orders.lanes ??= {})[lane] = lo;
   }
+  if (schoolDynastyOn(state)) { const m = chooseSuitors(state, p); if (m.length) orders.marry = m; }
   if (spellsOn(state)) { const c = chooseCast(state, p, enemiesVisible, myCities, vis); if (c) orders.casts = [c]; }
 
   // ---------------- diplomacy (only parts that are in play)

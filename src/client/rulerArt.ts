@@ -10,6 +10,8 @@ export interface Sitter {
   name: string; house: string; age: number;
   born?: number; died?: number | null;
   stats: number[];
+  /** a man or a woman, when the match records it (women wear no beard, and their hair long) */
+  sex?: 'm' | 'f';
   /** reigns now ('ruler'), reigned once ('reigned'), the heir, or none */
   rank?: 'ruler' | 'reigned' | 'heir' | 'regent' | null;
 }
@@ -35,8 +37,8 @@ export function rulerPortrait(p: Sitter, color?: string, cls = ''): string {
   const cloth = color ?? HOUSE_CLOTH[hh % HOUSE_CLOTH.length];
   const trim = (hh >>> 4) % 2 ? '#c9a43a' : '#d8d2c4';
   const eye = EYES[(h >>> 6) % EYES.length];
-  const style = (h >>> 9) % 4; // 0 short, 1 long, 2 tied back, 3 curled
-  const beard = !child && !young && ((h >>> 12) % 3 === 0);
+  const style = p.sex === 'f' ? 1 + ((h >>> 9) % 2) : (h >>> 9) % 4; // 0 short, 1 long, 2 tied back, 3 curled
+  const beard = p.sex !== 'f' && !child && !young && ((h >>> 12) % 3 === 0);
   const face = (h >>> 14) % 3; // 0 oval, 1 round, 2 long
   const [wis, val, cha, ste] = [p.stats[0] ?? 0, p.stats[1] ?? 0, p.stats[2] ?? 0, p.stats[3] ?? 0];
   // the head: smaller and lower for a child
@@ -49,7 +51,7 @@ export function rulerPortrait(p: Sitter, color?: string, cls = ''): string {
   // a hatched background, darker to the right (the light falls from the left)
   o.push(`<path class="rp-hatch" d="${Array.from({ length: 9 }, (_, i) => `M${24 + i * 2.4} 2 L${14 + i * 2.4} 46`).join(' ')}"/>`);
   // long hair falls behind the shoulders
-  if (style === 1 && !(old && (h >>> 16) % 2)) o.push(`<path class="rp-hair" style="fill:${hair}" d="M${hx - rx - 1.2} ${hy - 1} Q${hx - rx - 2.4} ${hy + 12} ${hx - rx + 0.6} ${hy + 15} L${hx + rx - 0.6} ${hy + 15} Q${hx + rx + 2.4} ${hy + 12} ${hx + rx + 1.2} ${hy - 1} Z"/>`);
+  if (style === 1 && !(p.sex !== 'f' && old && (h >>> 16) % 2)) o.push(`<path class="rp-hair" style="fill:${hair}" d="M${hx - rx - 1.2} ${hy - 1} Q${hx - rx - 2.4} ${hy + 12} ${hx - rx + 0.6} ${hy + 15} L${hx + rx - 0.6} ${hy + 15} Q${hx + rx + 2.4} ${hy + 12} ${hx + rx + 1.2} ${hy - 1} Z"/>`);
   // shoulders and garment, or mail for great Valor
   const sy = child ? 36 : 33.5;
   o.push(`<path class="rp-cloth" style="fill:${cloth}" d="M3 48 C3 ${sy + 3} 9 ${sy} 20 ${sy} C31 ${sy} 37 ${sy + 3} 37 48 Z"/>`);

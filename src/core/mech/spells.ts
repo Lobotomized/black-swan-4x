@@ -9,6 +9,7 @@ import { cityAt, citiesOf, territory, moveAllowance, unitsOf } from '../base/wor
 import { freeTileNear } from '../base/placement';
 import { withRng } from '../base/random';
 import { defineMechanic } from '../rules';
+import { rulerSpellCost } from './schoolDynasty';
 import { manaPaid, schoolMana } from './shrines';
 import type { Action, City, DieKind, GameState, PlayerState, SpellCast, SpellMods, Unit } from '../types';
 
@@ -31,7 +32,7 @@ export function spellFor(state: GameState, p: PlayerState, id: string): { action
   // power: every number the verb works with grows (a bolt grows by 2)
   for (const k of ['amount', 'value', 'turns', 'power'] as const) if (typeof a[k] === 'number') a[k] = (a[k] as number) + m.power * (k === 'power' ? 2 : 1);
   if (a.kind === 'addFace') a.value = Math.min(MAX_FACE, a.value);
-  return { action: a as Action, cost, treeCost: sp.treeCost ? Math.max(1, Math.round(sp.treeCost * Math.pow(0.75, m.cheaper)) - attune) : 0, radius: sp.radius + m.radius, cooldown: Math.max(1, sp.cooldown - m.quicker) };
+  return { action: a as Action, cost, treeCost: sp.treeCost ? rulerSpellCost(state, p, sp.tree, Math.max(1, Math.round(sp.treeCost * Math.pow(0.75, m.cheaper)) - attune)) : 0, radius: sp.radius + m.radius, cooldown: Math.max(1, sp.cooldown - m.quicker) };
 }
 /** Holy, Death and Nature: the power a tree has gathered toward its research. */
 export const gatheredPower = (p: PlayerState, tree: string | undefined): number => (tree ? p.lanes?.[tree]?.research?.progress ?? 0 : 0);

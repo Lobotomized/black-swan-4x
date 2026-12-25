@@ -51,7 +51,7 @@ export function startSession(s: Session) {
   ui.sitePreview = null; ui.buildQueues.clear(); ui.marchNews = [];
   ui.raising = null; ui.raises.clear(); ui.unloading = null; ui.unloads.clear();
   clearFieldNotes(); clearTargetTip();
-  goals.clear(); paths.clear(); found.clear(); foundName.clear(); workOrder.clear(); promoOrder.clear(); levelOrder.clear(); joinOrder.clear(); faithOrder.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; clearLaneChoices(); ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.shooting = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
+  goals.clear(); paths.clear(); found.clear(); foundName.clear(); workOrder.clear(); promoOrder.clear(); levelOrder.clear(); joinOrder.clear(); faithOrder.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; clearLaneChoices(); ui.pendingCasts = []; ui.pendingMarry.clear(); ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.shooting = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
   ui.view = null; unseenFound.clear(); forgetHeldCities();
   clearPages(); clearPlates(); closeChronicle();
   closeScreen();
@@ -99,7 +99,7 @@ export function applyView(v: PlayerView) {
     ui.sitePreview = null; ui.buildQueues.clear(); ui.marchNews = [];
     ui.raising = null; ui.raises.clear(); ui.unloading = null; ui.unloads.clear();
     ui.submitted = false;
-    paths.clear(); found.clear(); foundName.clear(); workOrder.clear(); promoOrder.clear(); levelOrder.clear(); joinOrder.clear(); faithOrder.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; clearLaneChoices(); ui.pendingCasts = []; ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.shooting = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
+    paths.clear(); found.clear(); foundName.clear(); workOrder.clear(); promoOrder.clear(); levelOrder.clear(); joinOrder.clear(); faithOrder.clear(); shots.clear(); cityShots.clear(); cityBuild.clear(); cityFocus.clear(); ui.ponderChoice = null; ui.researchChoice = null; clearLaneChoices(); ui.pendingCasts = []; ui.pendingMarry.clear(); ui.pendingGreats = []; ui.pendingFaith = null; ui.pendingBuys = []; ui.pendingGifts = []; ui.pendingEnvoys = []; ui.pendingWar = []; ui.aiming = null; ui.shooting = null; ui.placing = null; ui.marching = false; ui.pendingPolicy = null; ui.pendingGov = null; ui.pendingGovernors = []; pendingCivics.clear(); cityBuy.clear(); cityBuyTile.clear(); ui.buyingTile = null;
     diploAnswers.clear(); ui.draftOffers = [];
     // a pondering found something: say so (not when a saved match is opened)
     if (hadView) collectFound(v);

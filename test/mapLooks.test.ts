@@ -25,7 +25,7 @@ describe('Map pieces and frame looks', () => {
   });
 
   it('the Holy, Death and Nature mode turns every one of these looks on; no other mode names one', () => {
-    for (const p of PRESETS) for (const id of MAP_LOOK_IDS) expect(p.looks?.[id], `${p.id} ${id}`).toBe(['schools', 'schoolspells'].includes(p.id) ? 'on' : undefined);
+    for (const p of PRESETS) for (const id of MAP_LOOK_IDS) expect(p.looks?.[id], `${p.id} ${id}`).toBe(['schools', 'schoolspells', 'schooldynasty'].includes(p.id) ? 'on' : undefined);
   });
 
   it('every unit gets a token: school units keep their emblem and get their school ring, the rest a figure', () => {

@@ -11,7 +11,7 @@ import { freshName, nameFocus } from './units';
 const all = (st: Studio) => Object.values(st.set.content.spells ?? {});
 const cur = (st: Studio): SpellDef => st.set.content.spells?.[st.open.spells!] as SpellDef;
 const schoolOf = (st: Studio, s: SpellDef) => st.set.trees?.find(t => t.id === s.tree);
-const mana = (st: Studio, tree?: string) => { const m = st.set.content.mechanics; return !!m && ((tree === 'holy' && m.shrineHoly) || (tree === 'death' && m.shrineDeath) || (tree === 'nature' && m.shrineNature)); };
+const mana = (st: Studio, tree?: string) => { const m = st.set.content.mechanics; return !!m && (!!m.schoolDynasty || (tree === 'holy' && m.shrineHoly) || (tree === 'death' && m.shrineDeath) || (tree === 'nature' && m.shrineNature)); };
 const costWords = (st: Studio, s: SpellDef) => { const t = schoolOf(st, s); if (t && s.treeCost) return `${s.treeCost} ${t.name}${mana(st, t.id) ? ' mana' : ''}`; const r = Object.entries(s.cost).map(([id, n]) => `${n} ${st.set.content.resources[id]?.name ?? id}`); return r.join(' and ') || 'nothing'; };
 
 function overview(st: Studio): string {

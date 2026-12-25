@@ -587,6 +587,15 @@ export function wirePanel() {
   const faithLater = document.getElementById('faith-later');
   if (faithLater) faithLater.onclick = () => { ui.faithLater = ui.view?.turn ?? 0; drawTop(); renderPanel(); };
   if (ui.selection?.kind === 'dynasty') {
+    // Dynasties: an answer to the suitors, which can change until the turn ends (tap it again to take it back)
+    panel.querySelectorAll<HTMLButtonElement>('[data-marry]').forEach(b => { b.onclick = () => {
+      const [person, pick] = b.dataset.marry!.split(':').map(Number);
+      if (ui.pendingMarry.get(person) === pick) ui.pendingMarry.delete(person); else ui.pendingMarry.set(person, pick);
+      const at = panel.scrollTop;
+      drawTop(); renderPanel(); panel.scrollTop = at;
+    }; });
+    const wait = document.getElementById('marry-later');
+    if (wait) wait.onclick = () => { ui.marryLater = ui.view?.turn ?? 0; ui.selection = null; drawTop(); renderPanel(); };
     const wrap = panel.querySelector<HTMLElement>('.ft-wrap');
     // keep the tree where it was after a tap; otherwise open it on the ruler
     if (wrap) {

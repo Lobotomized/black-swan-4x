@@ -4,7 +4,7 @@ import { breachOf } from './mech/siege';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyOn, RELIGIOUS, religiousBuyProblem, isReligious, religiousChoices, religiousKind, chargesOf, zealOf, needsSite, wonderSites, tileWondersOn, traderRoadsOn, landWay, isWater, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
   unitRange, cityRange, shotTargets, rangedOn, cityOnly, skillReady, maxMana, unitMana, unitMaxMana, manaRegenOf, manaCost, manaOn, hasLevels, progressionOf, gainText, nextLevelXp, levelChoiceOn, levelChoices,
-  spellsOn, mechanicOn, knownSpells, spellFor, schoolPurse, manaPaid, shrineIncome, castShortfall, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
+  spellsOn, mechanicOn, knownSpells, spellFor, schoolPurse, manaPaid, manaIncome, schoolDynastyOn, rulerSpellCost, suitorWait, dynastyPoints, traitWords, DYNASTY_STATS, DYNASTY_TRAITS, castShortfall, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, foundSiteProblem, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, civFoodOn, civSupply, civRoadsOn, roadProblem, ROAD_WORKS, ROAD_COST, RAIL_COST, civWorkerActionsOn, clearingAt, builderChargesOn, chargesLeft, boostsOn, boostView, governorsOn, governorsView, agesOn, ageView, alliancesOn, civ6DiploView, grievancesOn, emergenciesOn, envoysOn, freeEnvoys, envoysAt, envoyProblem, ENVOY_EVERY, clearProblem, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
@@ -13,7 +13,7 @@ import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyO
 } from './engine';
 import type { GridSpec } from './grid';
 import { STATS, LAND_YIELD, LAND_NAMES, type LandKind, GREAT_KINDS, type GreatKind, type Gift, type MinorKind } from './types';
-import type { Ward, BuildingDef, Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, PactKind, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane, WorkDef } from './types';
+import type { Ward, Sex, BuildingDef, Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, PactKind, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane, WorkDef } from './types';
 import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOWN, AXES, POLE_STEPS, type SlotKind, type CardKind, type CityFocus, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
 import { cityDistrictsView, cityLoyaltyView, districtsView } from './view6';
@@ -469,7 +469,11 @@ export interface PlayerView {
     house: string; ruler: number; heir: number | null; line: number[];
     people: CharacterView[];
     stats: { name: string; value: number; gives: string }[];
-    rivals: { realm: string; color: string; name: string; age: number; house: string; stats: number[]; traits: string[] }[];
+    rivals: { realm: string; color: string; name: string; age: number; house: string; stats: number[]; traits: string[]; sex?: Sex }[];
+    /** Dynasties of Holy, Death and Nature: the suitors waiting for an answer, and for whom; or the turn new ones come (all three were turned down) */
+    suits?: { person: number; next?: number; offers: SuitorView[] }[];
+    /** Dynasties of Holy, Death and Nature: the turns until new suitors come once three are turned down, and points of a number for +1 */
+    wait?: number; points?: number;
   };
   /** Civics (null when off): where you stand on each axis and what each pole brings, the decisions open now, and those settled */
   /** Grievances, alliances and emergencies (each absent when its option is off) */
@@ -953,10 +957,10 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     atlas: openTreeOn(state) ? atlasView(state, p) : null,
     ...(state.settings.trees?.some(t => t.spells) ? { spellbooks: [...(mechanicOn(state, 'spells') ? ['Spellbook'] : []), ...state.settings.trees.filter(t => t.spells).map(t => t.spellbook!)] } : {}),
     ...(spellsOn(state) && Object.values(c.spells!).some(s => s.treeCost) ? { spellSchools: (state.settings.trees ?? []).filter(t => Object.values(c.spells!).some(s => s.treeCost && s.tree === t.id)).map(t => ({
-      id: t.id, name: t.name, mark: t.mark ?? '', color: t.color ?? '', mana: manaPaid(state, t.id), power: schoolPurse(state, p, t.id), gain: manaPaid(state, t.id) ? shrineIncome(state, p, t.id) : lanePower(state, p, t.id).total,
+      id: t.id, name: t.name, mark: t.mark ?? '', color: t.color ?? '', mana: manaPaid(state, t.id), power: schoolPurse(state, p, t.id), gain: manaPaid(state, t.id) ? manaIncome(state, p, t.id) : lanePower(state, p, t.id).total,
       spells: Object.values(c.spells!).filter(s => s.treeCost && s.tree === t.id).map(s => {
         const k = Object.values(c.knowledge).find(x => x.unlocks.spell === s.id)!;
-        return { id: s.id, name: s.name, ...(s.sign ? { sign: s.sign } : {}), target: s.target, text: s.text, costText: `${s.treeCost} ${t.name}${manaPaid(state, t.id) ? ' mana' : ''}`, cooldown: s.cooldown, known: p.known.includes(k.id), discovery: k.id };
+        return { id: s.id, name: s.name, ...(s.sign ? { sign: s.sign } : {}), target: s.target, text: s.text, costText: `${rulerSpellCost(state, p, t.id, s.treeCost!)} ${t.name}${manaPaid(state, t.id) ? ' mana' : ''}`, cooldown: s.cooldown, known: p.known.includes(k.id), discovery: k.id };
       }),
     })) } : {}),
     spells: spellsOn(state) ? knownSpells(state, p).map(id => {
@@ -993,7 +997,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     ...(climateOn(state) ? { climate: { co2: state.climate?.co2 ?? 0, phase: state.climate?.phase ?? 0, ...((state.climate?.phase ?? 0) < CLIMATE_PHASES ? { next: phaseAt(state, (state.climate?.phase ?? 0) + 1) } : {}), emits: emissionsOf(state, p) } } : {}),
     ...(disastersOn(state) ? { fertile: Object.fromEntries(Object.entries(state.fertile ?? {}).filter(([t]) => everything || p.explored[+t])) } : {}),
     ...(grievancesOn(state) || alliancesOn(state) || emergenciesOn(state) ? { civ6Diplo: civ6DiploView(state, p) } : {}),
-    dynasty: charactersOn(state) && rulerOf(state, p) ? dynastyView(state, p) : null,
+    dynasty: rulerOf(state, p) ? (schoolDynastyOn(state) ? schoolDynastyView(state, p) : dynastyView(state, p)) : null,
     lanes: lanesOf(state).slice(1).map(l => laneView(state, p, l)),
     ...(schoolTreesOn(state) ? { noKnowledge: true } : {}),
     ...(actionPointsOn(state) ? { ap: actionPoints(state, p) } : {}),
@@ -1053,20 +1057,25 @@ function policiesView(state: GameState, p: PlayerState): NonNullable<PlayerView[
   };
 }
 
+/** Someone who may be married: what a player sees of them. */
+export interface SuitorView { name: string; sex: Sex; school: string; house: string; age: number; born: number; stats: number[]; traits: { name: string; text: string; flaw?: boolean }[] }
 export interface CharacterView {
+  /** Dynasties of Holy, Death and Nature: a man or a woman */
+  sex?: Sex;
   id: number; name: string; house: string; age: number; born: number; died: number | null;
-  stats: number[]; traits: { name: string; text: string }[];
+  stats: number[]; traits: { name: string; text: string; flaw?: boolean }[];
   spouse: number | null; parents: number[]; children: number[];
   reign: [number, number | null] | null; regent: boolean;
 }
+const traitView = (t: string) => ({ name: DYNASTY_TRAITS[t]?.name ?? t, text: DYNASTY_TRAITS[t]?.text ?? '', ...(DYNASTY_TRAITS[t]?.flaw ? { flaw: true } : {}) });
 function characterView(state: GameState, c: Character): CharacterView {
-  const tr = state.content.characters!.traits;
+  const tr = state.content.characters?.traits ?? {};
   // the day each will die is the world's secret: only the dead show theirs
   return {
     id: c.id, name: c.name, house: c.house, age: characterAge(state, c), born: c.born, died: c.died ?? null,
-    stats: [...c.stats], traits: c.traits.map(t => ({ name: tr[t]?.name ?? t, text: state.content.effects[tr[t]?.effect ?? '']?.text ?? '' })),
+    stats: [...c.stats], traits: c.sex ? c.traits.map(traitView) : c.traits.map(t => ({ name: tr[t]?.name ?? t, text: state.content.effects[tr[t]?.effect ?? '']?.text ?? '' })),
     spouse: c.spouse ?? null, parents: c.parents ? [...c.parents] : [], children: [...c.children],
-    reign: c.reign ? [c.reign[0], c.reign[1] ?? null] : null, regent: !!c.regent,
+    reign: c.reign ? [c.reign[0], c.reign[1] ?? null] : null, regent: !!c.regent, ...(c.sex ? { sex: c.sex } : {}),
   };
 }
 /** Trade routes: the ways your caravans travel, and those of others between cities you have both seen. */
@@ -1106,6 +1115,22 @@ function dynastyView(state: GameState, p: PlayerState): NonNullable<PlayerView['
     return rr ? [{ realm: q.name, color: q.color, name: rr.name, age: characterAge(state, rr), house: rr.house, stats: [...rr.stats], traits: rr.traits.map(t => tr[t]?.name ?? t) }] : [];
   });
   return { house: p.house ?? r.house, ruler: r.id, heir: heir?.id ?? null, line: lineOf(state, p).slice(0, 6).map(c => c.id), people, stats, rivals };
+}
+/** Dynasties of Holy, Death and Nature: the family, what the ruler's numbers give, the suitors waiting, and the rival rulers. */
+function schoolDynastyView(state: GameState, p: PlayerState): NonNullable<PlayerView['dynasty']> {
+  const r = rulerOf(state, p)!, points = dynastyPoints(state), tree = (id: string) => state.settings.trees?.find(t => t.id === id)?.name ?? id;
+  const line = lineOf(state, p);
+  return {
+    house: p.house ?? r.house, ruler: r.id, heir: line[0]?.id ?? null, line: line.slice(0, 6).map(c => c.id),
+    people: Object.values(state.characters!).filter(c => c.owner === p.id).sort((a, b) => a.id - b.id).map(c => characterView(state, c)),
+    stats: DYNASTY_STATS.map((s, i) => ({ name: s.name, value: r.stats[i], gives: `+${Math.floor(r.stats[i] / points)} ${s.gives === 'production' ? 'production a turn in your capital' : `${tree(s.school!)} ${s.gives} a turn`}` })),
+    rivals: state.players.filter(q => q.id !== p.id && q.alive && !q.wild && !q.minor).flatMap(q => {
+      const x = rulerOf(state, q);
+      return x ? [{ realm: q.name, color: q.color, name: x.name, age: characterAge(state, x), house: x.house, stats: [...x.stats], traits: x.traits.map(t => traitWords([t])), ...(x.sex ? { sex: x.sex } : {}) }] : [];
+    }),
+    suits: Object.entries(p.suits ?? {}).map(([id, s]) => ({ person: Number(id), ...(s.next !== undefined ? { next: s.next } : {}), offers: s.offers.map(o => ({ name: o.name, sex: o.sex, school: tree(o.school), house: o.house, age: state.turn - o.born, born: o.born, stats: [...o.stats], traits: o.traits.map(traitView) })) })),
+    wait: suitorWait(state), points,
+  };
 }
 function civicsView(state: GameState, p: PlayerState): NonNullable<PlayerView['civics']> {
   const cc = state.content.civics!, txt = (id: string) => state.content.effects[id]?.text ?? '';

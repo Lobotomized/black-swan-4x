@@ -2,7 +2,7 @@
 import { MECHANIC_RULES } from '../core/mechanics';
 import { SCHOOL_TREES } from '../gen/schooltrees';
 import { type MapResourceId, mapResourceDef } from '../core/mech/mapResources';
-import { LEVEL_KILLS_RANGE, LEVEL_MAX_RANGE, LEVEL_UNITS_RANGE, MANA_COSTS_RANGE, MANA_POOL_RANGE, MANA_REGEN_RANGE, MANA_UNITS_RANGE, DISASTER_RANGE, STONE_RANGE, MAP_RESOURCE_RANGE, BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_STATES_RANGE, CULTURE_BRANCHES_RANGE, DEPTH_RANGE, DIPLO_TURNS_RANGE, DOMINION_RANGE, DRAFT_RANGE, FOOD_RANGE, FREE_UNITS_RANGE, HOLD_RANGE, MAP_SIZE_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type Mechanics, SCIENCE_PCT_RANGE, SCORE_TURNS_RANGE, SEASON_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, STRATEGIC_RANGE, SURPLUS_RANGE, type SettingChoice, TICK_RANGE, type VictorySettings, WIDE_COST_RANGE, RULE_RANGES, DEFAULT_RULES } from '../core/types';
+import { DYNASTY_POINTS_RANGE, SUITOR_WAIT_RANGE, LEVEL_KILLS_RANGE, LEVEL_MAX_RANGE, LEVEL_UNITS_RANGE, MANA_COSTS_RANGE, MANA_POOL_RANGE, MANA_REGEN_RANGE, MANA_UNITS_RANGE, DISASTER_RANGE, STONE_RANGE, MAP_RESOURCE_RANGE, BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_STATES_RANGE, CULTURE_BRANCHES_RANGE, DEPTH_RANGE, DIPLO_TURNS_RANGE, DOMINION_RANGE, DRAFT_RANGE, FOOD_RANGE, FREE_UNITS_RANGE, HOLD_RANGE, MAP_SIZE_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type Mechanics, SCIENCE_PCT_RANGE, SCORE_TURNS_RANGE, SEASON_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, STRATEGIC_RANGE, SURPLUS_RANGE, type SettingChoice, TICK_RANGE, type VictorySettings, WIDE_COST_RANGE, RULE_RANGES, DEFAULT_RULES } from '../core/types';
 
 /**
  * Start-screen settings. Each is a preset (a range the match rolls inside: a "soft" choice),
@@ -36,7 +36,25 @@ function resourceToggle(id: MapResourceId): { title: string; help: string; off: 
   };
 }
 const TREE_NAME: Record<string, string> = Object.fromEntries(SCHOOL_TREES.map(t => [t.id, t.name]));
-export const SETTINGS: Record<'levelUnits' | 'levelMax' | 'levelKills' | 'manaPool' | 'manaRegen' | 'manaUnits' | 'manaCosts' | 'foodPerCity' | 'foodPerDeposit' | 'buildingSlots' | 'freeUnits' | 'disasters' | 'stone' | 'altarNature' | 'altarDeath' | 'altarHoly' | 'shrineNature' | 'shrineDeath' | 'shrineHoly' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+export const SETTINGS: Record<'dynastyPoints' | 'suitorWait' | 'levelUnits' | 'levelMax' | 'levelKills' | 'manaPool' | 'manaRegen' | 'manaUnits' | 'manaCosts' | 'foodPerCity' | 'foodPerDeposit' | 'buildingSlots' | 'freeUnits' | 'disasters' | 'stone' | 'altarNature' | 'altarDeath' | 'altarHoly' | 'shrineNature' | 'shrineDeath' | 'shrineHoly' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+  dynastyPoints: {
+    key: 'dynastyPoints', title: 'Strength of rulers', help: 'How many points of a ruler\'s number (0 to 10) give +1 a turn of what it brings: with 3, a Faith of 7 gives +2 Holy knowledge. Fewer points make rulers matter more.',
+    presets: [
+      { label: 'Strong', value: 2, tip: '2 points' },
+      { label: 'Standard', value: 3, tip: '3 points' },
+      { label: 'Mild', value: 5, tip: '5 points' },
+    ],
+    full: DYNASTY_POINTS_RANGE, step: 1, dflt: 3, fmt: n => `+1 for every ${n === 1 ? 'point' : `${n} points`}`, range: (a, b) => `${a}-${b} points`,
+  },
+  suitorWait: {
+    key: 'suitorWait', title: 'New suitors after', help: 'How many turns pass before three new suitors come, once you turn all three down.',
+    presets: [
+      { label: 'Soon', value: 2, tip: '2 turns' },
+      { label: 'Standard', value: 5, tip: '5 turns' },
+      { label: 'Long', value: 10, tip: '10 turns' },
+    ],
+    full: SUITOR_WAIT_RANGE, step: 1, dflt: 5, fmt: n => `${n} ${n === 1 ? 'turn' : 'turns'}`, range: (a, b) => `${a}-${b} turns`,
+  },
   levelUnits: {
     key: 'levelUnits', title: 'Units with levels', help: 'The share of the kinds of unit (those that fight; never settlers, workers or monsters) that have levels, picked from the seed, the same for every realm. A unit in a custom set with a progression of its own keeps it.',
     presets: [
@@ -516,6 +534,7 @@ export const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off
   startUnits: { title: 'Starting units', help: 'Every realm begins with a few units beside its capital, not only the capital itself. Every realm gets the same kinds: the earliest fighters of this tree (no settlers, ships or support units), rolled from the seed. They can be used from turn 1 even before their discovery is known.', off: 'Off: every realm starts with its capital alone.' },
   siegeEngines: { title: 'Siege engines', help: 'Some units can only attack cities: they assault walls and the units inside a city, but never attack units in the field (they stop short, and fall back if they meet one). In return they roll much higher against cities. In each tier with two land fighters or more, the hardest-hitting one becomes a siege engine, and the grammar can give the ability to other units too. They defend as usual. Adds the breach verb.', off: 'Off: every fighter can attack anything.' },
   characters: { title: 'Characters and family tree', help: 'In the style of Old World. Every realm has a ruler, a person with four stats (Wisdom: ponder power; Valor: 7 or more lifts your units\' rolls by 1, 2 or less drags them down; Charisma: production in your capital; Stewardship: your Food limit) and a few traits, each an effect from the grammar that holds while they reign. One turn is a year: rulers marry, have children, age and die, and the throne passes down the line to an heir who takes after their parents, better or worse. A Dynasty panel shows the family tree. Adds the tutor verb (your heir gains in a stat).', off: 'Off: no rulers, no family, no traits.' },
+  schoolDynasty: { title: 'Dynasties of Holy, Death and Nature', help: 'With Holy, Death and Nature and Magic. Every realm is ruled by a king or a queen with seven numbers from 0 to 10: Faith, Dread and Wildness give Holy, Death and Nature knowledge; Grace, Malice and Bloom give Holy, Death and Nature mana; Industry gives production in the capital. Each also has two traits from birth (Martyr, Anointed, Protector, Gravecaller, Soul Taker, Deathless, Druid, Greenblood, Beastfriend), or a flaw as the second (Frail, Heretic, Coward). One turn is a year. When a ruler or heir turns 18 or is widowed, you pick a husband or wife from three suitors, one from a Holy, a Death and a Nature house. Children take after both parents, and the eldest inherits. All school spells are paid in mana.', off: 'Off: no ruling families; knowledge, mana and production come from cities, units and the map alone.' },
   civics: { title: 'Civics as choices', help: 'In the style of Humankind. As your realm makes discoveries or founds cities, it faces civic decisions between two lasting options. Each pick keeps its effect for good and moves the realm along four ideal axes (Order or Liberty, Tradition or Progress, Homeland or Openness, Community or Ambition); leaning far enough toward a side brings that side\'s ideals, which go if you drift back. Every option and ideal comes from the effect grammar. Adds the sway verb.', off: 'Off: no civic decisions and no ideals.' },
   governments: { title: 'Governments', help: 'Take a government (in the style of Civilization VI): it gives one bonus and slots for military, economic, diplomatic and wildcard policy cards. Fill the slots with cards and swap them any turn; the government can change every 5 turns. Better governments and cards open with more discoveries, and a building adds a wildcard slot. Governments and cards come from the effect grammar. Works with or without Social policies.', off: 'Off: no governments and no policy cards.' },
   policies: { title: 'Social policies', help: 'Cities make culture each turn; spend it on policies in themed branches (in the style of Civilization V). Embrace a branch, adopt its policies one by one, and finish it for its crown. Later branches open with more discoveries; some shut each other out. Every policy comes from the effect grammar.', off: 'Off: no culture and no policies.' },

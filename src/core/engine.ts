@@ -33,6 +33,7 @@ export * from './mech/mana';
 export * from './mech/levels';
 export * from './mech/borderGrowth';
 export * from './mech/characters';
+export * from './mech/schoolDynasty';
 export * from './mech/cityStates';
 export * from './mech/civBuildings';
 export * from './mech/civCombat';

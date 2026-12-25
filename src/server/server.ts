@@ -162,7 +162,8 @@ function cleanOrders(seat: number, o: Orders): Orders {
       ...(typeof o.lanes![l]!.ponder === 'string' ? { ponder: o.lanes![l]!.ponder } : {}),
       ...(typeof o.lanes![l]!.research === 'string' ? { research: o.lanes![l]!.research } : {}),
     }])) : undefined,
-    casts: cleanCasts(o.casts) };
+    casts: cleanCasts(o.casts),
+    marry: Array.isArray(o.marry) ? o.marry.slice(0, 4).filter(m => m && Number.isInteger(m.person) && Number.isInteger(m.pick)).map(m => ({ person: m.person, pick: m.pick })) : undefined };
 }
 
 function maybeStart(room: Room) {
