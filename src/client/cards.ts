@@ -1,5 +1,6 @@
 // Cards: one look for everything you can inspect (unit types, units, buildings, resources).
 // Built only from the PlayerView, so they can never show what the player doesn't know.
+import { blessedShot } from './fieldNotes';
 import type { PlayerView, ViewFace, ViewUnit, ViewUnitType } from '../core/view';
 import { FLYING_DESCRIPTION } from '../core/types';
 import { mapLookOn } from './mapLooks';
@@ -158,7 +159,13 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
   if (t.flying) h += `<p><b>Flying:</b> ${FLYING_DESCRIPTION}</p>`;
   if (unit?.xp !== undefined) h += `<p class="stats">Experience ${unit.xp}/${unit.nextXp}${unit.promos?.length ? ` · ${esc(unit.promos.join(', '))}` : ''}${unit.promoChoices?.length ? ' · <b>a promotion is ready</b>' : ''}</p>`;
   if (unit?.general) h += `<p class="stats"><b>✠ A Great General rides with it:</b> your units within 2 tiles fight 15% stronger.</p>`;
+  for (const w of unit?.wards ?? []) h += `<p class="stats"><b>${w.amount < 0 ? '☠' : '✠'} ${esc(w.name)}:</b> ${w.amount < 0 ? '−' : '+'}${Math.abs(w.amount)} on every face of its ${w.die ? `${w.die === 'attack' ? 'Attack' : 'Defense'} die` : 'dice'} until turn ${w.until}.</p>`;
   if (unit?.fortified) h += `<p class="stats">Fortified: defends ${25 * unit.fortified}% stronger.</p>`;
+  // Mana: what it holds now (your units) and its most, and what it regains each turn
+  if (t.mana) h += `<p class="stats mana-line"><b>✧ Mana</b> ${unit?.mana !== undefined ? `${unit.mana} of ${unit.manaMax ?? t.mana}` : `up to ${t.mana}`} · regains ${t.manaRegen ?? 0} a turn</p>`;
+  // Unit levels: its level and experience, what its levels gave and taught
+  const lv = unit?.level;
+  if (lv) h += `<p class="stats level-line"><b>⬆ Level ${lv.level}</b> of ${lv.max} · ${lv.next === null ? `experience ${lv.xp} (the last level)` : `experience ${lv.xp}/${lv.next}`}${lv.choices?.length ? ' · <b>a level is waiting: pick its gain</b>' : ''}${lv.gains.length ? ` · from its levels: ${esc(lv.gains.join(', '))}` : ''}</p>${lv.skills.length ? `<ul class="abilities">${lv.skills.map(s => `<li>${esc(s.name)}: ${esc(s.text)} <span class="gate">learned by levelling</span></li>`).join('')}</ul>` : ''}`;
   if (unit?.penalty) h += `<p class="warn">Out of its element here: −${unit.penalty} on every face.</p>`;
   // On its home ground (a Wild Boar in a forest): the faces it sets aside in a fight here are struck out, and the die says it is upgraded
   const home = unit?.homeGround;
@@ -168,12 +175,24 @@ export function unitCard(v: PlayerView, typeId: string, unit?: ViewUnit): string
     return ` <span class="home-up" title="${esc(`Upgraded here by ${home.why}`)}">▲ upgraded here${left.every(f => f) ? `: rolls ${left.map(f => f!.value).join('-')}` : ''}</span>`;
   };
   const aside = (faces: number[]) => (home && faces.length ? { faces, why: home.why } : undefined);
+  // On a hill or a mountain (Hill and Mountain defence): the face it sets aside defending here is struck out too, and the die says so and why
+  const high = unit?.highGround;
+  const highWhy = high ? `${high.name} (defending here)${home?.why ? ` and ${home.why}` : ''}` : '';
+  const highTag = (d: (ViewFace | null)[]) => {
+    if (!high) return '';
+    const left = d.filter((_, i) => !high.defense.includes(i));
+    const rolls = left.every(f => f) ? `rolls ${left.map(f => f!.value).join('-')}${high.bonus ? ` +${high.bonus}` : ''}` : high.bonus ? `+${high.bonus} to its roll` : 'weakest face set aside';
+    return ` <span class="home-up" title="${esc(high.why)}">▲ ${esc(high.name.toLowerCase())}: ${rolls}${v.mechanics.onePower ? ' defending' : ''}</span>`;
+  };
+  if (high) h += `<p class="high-ground"><b>◭ On a ${esc(high.name.toLowerCase())}:</b> defending here, it sets aside the weakest face of its ${v.mechanics.onePower ? 'Power' : 'Defense'} die${high.bonus ? ` and gets +${high.bonus} to its roll` : ''} (Hill and Mountain defence). It comes back when it leaves.</p>`;
+  const defAside = (faces: number[]) => (high ? (high.defense.length || faces.length ? { faces: [...new Set([...faces, ...high.defense])], why: highWhy } : undefined) : aside(faces));
   // One Power die: one die, rolled to attack and to defend
-  if (v.mechanics.onePower) h += `<h3>Power die <span class="dsz">${attack.length} faces</span>${homeTag(attack, home?.attack ?? [])}</h3>${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp, aside(home?.attack ?? []))}`;
-  else h += `<h3>Attack die <span class="dsz">${attack.length ? `${attack.length} faces` : 'none'}</span>${homeTag(attack, home?.attack ?? [])}</h3>${attack.length ? '' : '<p class="muted">No Attack die: it never attacks, only defends.</p>'}${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp, aside(home?.attack ?? []))}<h3>Defense die <span class="dsz">${defense.length} faces</span>${homeTag(defense, home?.defense ?? [])}</h3>${diceRow(v, defense, mine ? t.base?.defense : undefined, lastUp, aside(home?.defense ?? []))}${t.shot ? `<h3>Ranged die <span class="dsz">${t.shot.length} faces</span></h3>${diceRow(v, t.shot, undefined, lastUp)}` : ''}`;
+  if (v.mechanics.onePower) h += `<h3>Power die <span class="dsz">${attack.length} faces</span>${homeTag(attack, home?.attack ?? [])}${highTag(attack)}</h3>${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp, defAside(home?.attack ?? []))}`;
+  else h += `<h3>Attack die <span class="dsz">${attack.length ? `${attack.length} faces` : 'none'}</span>${homeTag(attack, home?.attack ?? [])}</h3>${attack.length ? '' : '<p class="muted">No Attack die: it never attacks, only defends.</p>'}${diceRow(v, attack, mine ? t.base?.attack : undefined, lastUp, aside(home?.attack ?? []))}<h3>Defense die <span class="dsz">${defense.length} faces</span>${high ? highTag(defense) : homeTag(defense, home?.defense ?? [])}</h3>${diceRow(v, defense, mine ? t.base?.defense : undefined, lastUp, defAside(home?.defense ?? []))}${t.shot ? `<h3>Ranged die <span class="dsz">${t.shot.length} faces</span></h3>${diceRow(v, blessedShot(t.shot, unit), undefined, lastUp)}` : ''}`;
   const faceEffects = [...attack, ...defense].filter(f => f?.effect).map(f => f!.effect!);
   const abil = [...t.effects, ...new Set(faceEffects)].filter(e => v.effects[e]);
-  if (abil.length) h += `<h3>Abilities</h3><ul class="abilities">${abil.map(e => `<li>${esc(effectText(v, e))}${v.effects[e].gatedBy.length ? ` <span class="gate">revealed by ${esc(v.effects[e].gatedBy.map(k => v.knowledge.find(x => x.id === k)?.name ?? '').filter(Boolean).join(', '))}</span>` : ''}</li>`).join('')}</ul>`;
+  if (abil.length) h += `<h3>Abilities</h3><ul class="abilities">${abil.map(e => `<li>${esc(effectText(v, e))}${v.effects[e].mana ? ` <span class="gate mana-cost" title="Mana it spends each time it works">✧ ${v.effects[e].mana} mana</span>` : ''}${v.effects[e].gatedBy.length ? ` <span class="gate">revealed by ${esc(v.effects[e].gatedBy.map(k => v.knowledge.find(x => x.id === k)?.name ?? '').filter(Boolean).join(', '))}</span>` : ''}</li>`).join('')}</ul>`;
+  if (t.levels?.length) h += `<h3>Levels</h3><ol class="abilities levels">${t.levels.map((st, i) => `<li${lv && i < lv.level ? ' class="done"' : ''}>${st.length > 1 && v.mechanics.levelChoice ? 'one of: ' : ''}${esc((v.mechanics.levelChoice ? st : st.slice(0, 1)).join(' or '))}</li>`).join('')}</ol>`;
   if (t.bonuses?.length) h += `<h3>Bonuses</h3><ul class="abilities">${t.bonuses.map(b => `<li>${esc(b)}</li>`).join('')}</ul>`;
   if (!mine) {
     const hidden = [...attack, ...(v.mechanics.onePower ? [] : defense)].filter(f => !f).length;

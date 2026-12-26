@@ -6,13 +6,16 @@
 // A look only: nothing here changes play.
 import type { PlayerView, ViewUnitType } from '../core/view';
 import { UNIT_ICONS, lookupUnitIcon, type UnitIcon } from '../core/unitIcons';
+import { HELD } from './moreFigures';
+import { HAND_HELD, PICTURES } from './pictures';
+import { painted } from './pictures/paint';
 import { TOKEN_FIGURES, tokenFigureId, type TokenFigure } from './tokens';
 
 type Figure = TokenFigure | UnitIcon;
 type StyleId = 'nature' | 'death' | 'holy';
 
 /** Figures that are a person: drawn as a bust holding the figure as its tool. The rest are drawn whole. */
-const PEOPLE = new Set<Figure>(['sword', 'spear', 'bow', 'musket', 'eye', 'house', 'pick', 'book', 'banner', 'staff', 'crusader', 'chalice', 'elf', 'skeleton', 'boneBow', 'plagueMask', 'scythe', 'angel']);
+const PEOPLE = new Set<Figure>(['sword', 'spear', 'bow', 'musket', 'eye', 'house', 'pick', 'book', 'banner', 'staff', 'crusader', 'chalice', 'elf', 'skeleton', 'boneBow', 'plagueMask', 'scythe', 'angel', ...(Object.keys(HELD) as (keyof typeof HELD)[]).filter(id => id !== 'crown' && id !== 'helm'), ...(HAND_HELD as Figure[])]);
 /** Each person's own headgear, when its trade asks for one (else the name picks). */
 const HAT_OF: Partial<Record<Figure, number>> = { eye: 2, staff: 2, book: 2, plagueMask: 4, scythe: 2, house: 4, pick: 3, crusader: 1, musket: 3, chalice: 2, angel: 5, elf: 5 };
 
@@ -58,7 +61,7 @@ function layersOf(fig: Figure, sigil: number): { d: string; paper?: boolean; eve
   if (Object.prototype.hasOwnProperty.call(UNIT_ICONS, fig)) return [{ d: lookupUnitIcon(fig as UnitIcon, sigil)!.path, evenodd: true }];
   return TOKEN_FIGURES[fig as TokenFigure];
 }
-const drawLayers = (fig: Figure, sigil: number, transform: string) =>
+const drawLayers = (fig: Figure, sigil: number, transform: string) => Object.prototype.hasOwnProperty.call(PICTURES, fig) ? `<g transform="${transform}">${painted(PICTURES[fig])}</g>` :
   `<g transform="${transform}">${layersOf(fig, sigil).map(l => `<path class="${l.paper ? 'up-cut' : 'up-ink'}" d="${l.d}"${l.evenodd ? ' fill-rule="evenodd"' : ''}/>`).join('')}</g>`;
 
 /** Headgear, drawn over a head centred on (16, 18). */
@@ -80,7 +83,7 @@ const HATS = [
 interface Portrait { fig: Figure; style: StyleId | null; hat: number; emblem: number; sky: string; land: string; skin: string; hair: string; beard: boolean; sun: number; terrain: number }
 const cache = new Map<string, Portrait>();
 function portraitOf(v: PlayerView, t: ViewUnitType): Portrait {
-  const key = `${v.seed}:${t.id}:${t.name}`;
+  const key = `${v.seed}:${t.id}:${t.name}:${t.icon ?? ""}:${t.figure ?? ""}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const fig = tokenFigureId({ ...t, cls: t.cls });

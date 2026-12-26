@@ -2,7 +2,7 @@
 import { MECHANIC_RULES } from '../core/mechanics';
 import { SCHOOL_TREES } from '../gen/schooltrees';
 import { type MapResourceId, mapResourceDef } from '../core/mech/mapResources';
-import { DISASTER_RANGE, STONE_RANGE, MAP_RESOURCE_RANGE, BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_STATES_RANGE, CULTURE_BRANCHES_RANGE, DEPTH_RANGE, DIPLO_TURNS_RANGE, DOMINION_RANGE, DRAFT_RANGE, FOOD_RANGE, FREE_UNITS_RANGE, HOLD_RANGE, MAP_SIZE_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type Mechanics, SCIENCE_PCT_RANGE, SCORE_TURNS_RANGE, SEASON_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, STRATEGIC_RANGE, SURPLUS_RANGE, type SettingChoice, TICK_RANGE, type VictorySettings, WIDE_COST_RANGE, RULE_RANGES, DEFAULT_RULES } from '../core/types';
+import { DYNASTY_POINTS_RANGE, SUITOR_WAIT_RANGE, LEVEL_KILLS_RANGE, LEVEL_MAX_RANGE, LEVEL_UNITS_RANGE, MANA_COSTS_RANGE, MANA_POOL_RANGE, MANA_REGEN_RANGE, MANA_UNITS_RANGE, DISASTER_RANGE, STONE_RANGE, MAP_RESOURCE_RANGE, BASIC_UNITS_RANGE, BREADTH_RANGE, CITY_CAP_RANGE, CITY_STATES_RANGE, CULTURE_BRANCHES_RANGE, DEPTH_RANGE, DIPLO_TURNS_RANGE, DOMINION_RANGE, DRAFT_RANGE, FOOD_RANGE, FREE_UNITS_RANGE, HOLD_RANGE, MAP_SIZE_RANGE, MONSTER_DENSITY_RANGE, MONSTER_STRENGTH_RANGE, type Mechanics, SCIENCE_PCT_RANGE, SCORE_TURNS_RANGE, SEASON_RANGE, SETTLER_GROWTH_RANGE, START_UNITS_RANGE, STOCK_RANGE, STRATEGIC_RANGE, SURPLUS_RANGE, type SettingChoice, TICK_RANGE, type VictorySettings, WIDE_COST_RANGE, RULE_RANGES, DEFAULT_RULES } from '../core/types';
 
 /**
  * Start-screen settings. Each is a preset (a range the match rolls inside: a "soft" choice),
@@ -10,7 +10,7 @@ import { DISASTER_RANGE, STONE_RANGE, MAP_RESOURCE_RANGE, BASIC_UNITS_RANGE, BRE
  */
 export interface Preset { label: string; value: SettingChoice; tip: string }
 export interface SettingDef { key: string; title: string; help: string; presets: Preset[]; full: [number, number]; step: number; dflt: SettingChoice; fmt: (n: number) => string; range: (lo: number, hi: number) => string }
-/** A map resource's amount on the menu (the Altars; Stone has its own words above). */
+/** A map resource's amount on the menu (the Altars and the Shrines; Stone has its own words above). */
 function resourceAmount(id: MapResourceId): SettingDef {
   const r = mapResourceDef(id)!;
   return {
@@ -24,19 +24,106 @@ function resourceAmount(id: MapResourceId): SettingDef {
     full: MAP_RESOURCE_RANGE, step: 0.1, dflt: 1, fmt: n => `×${n}`, range: (a, b) => `×${a}-${b}`,
   };
 }
-/** A map resource's switch on the menu (the Altars). */
+/** A map resource's switch on the menu (the Altars and the Shrines). */
 function resourceToggle(id: MapResourceId): { title: string; help: string; off: string; on: string } {
   const r = mapResourceDef(id)!, g = r.gives;
-  const gives = 'tree' in g ? `gives that city's realm +${g.power} ${TREE_NAME[g.tree] ?? g.tree} a turn (the power that researches the ${TREE_NAME[g.tree] ?? g.tree} tree)` : `gives that city +${g.production} production a turn`;
+  const gives = 'mana' in g ? `gives that city's realm +${g.amount} ${TREE_NAME[g.mana]} mana a turn, and ${TREE_NAME[g.mana]} spells cost ${TREE_NAME[g.mana]} mana` : 'tree' in g ? `gives that city's realm +${g.power} ${TREE_NAME[g.tree] ?? g.tree} a turn (the power that researches the ${TREE_NAME[g.tree] ?? g.tree} tree)` : `gives that city +${g.production} production a turn`;
   return {
     title: r.name,
     help: `${r.plural[0].toUpperCase()}${r.plural.slice(1)} (${r.look}) lie on about one land tile in ${r.per} (set by its amount), never next to another and never on a tile with another resource. Each one in a city's territory ${gives}.`,
-    off: `Off: no ${r.plural} on the map.`,
+    off: `Off: no ${r.plural} on the map.${'mana' in g ? ` ${TREE_NAME[g.mana]} spells cost the power their tree has gathered instead.` : ''}`,
     on: `On: ${r.plural} on the map; each one in a city's territory ${gives}.`,
   };
 }
 const TREE_NAME: Record<string, string> = Object.fromEntries(SCHOOL_TREES.map(t => [t.id, t.name]));
-export const SETTINGS: Record<'foodPerCity' | 'foodPerDeposit' | 'buildingSlots' | 'freeUnits' | 'disasters' | 'stone' | 'altarNature' | 'altarDeath' | 'altarHoly' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+export const SETTINGS: Record<'dynastyPoints' | 'suitorWait' | 'levelUnits' | 'levelMax' | 'levelKills' | 'manaPool' | 'manaRegen' | 'manaUnits' | 'manaCosts' | 'foodPerCity' | 'foodPerDeposit' | 'buildingSlots' | 'freeUnits' | 'disasters' | 'stone' | 'altarNature' | 'altarDeath' | 'altarHoly' | 'shrineNature' | 'shrineDeath' | 'shrineHoly' | 'cityStates' | 'strategic' | 'wideCost' | 'basicUnits' | 'cityCap' | 'settlerGrowth' | 'startUnits' | 'draftCards' | 'mapSize' | 'depth' | 'breadth' | 'food' | 'tick' | 'seasons' | 'monsterDensity' | 'monsterStrength' | keyof VictorySettings, SettingDef> = {
+  dynastyPoints: {
+    key: 'dynastyPoints', title: 'Strength of rulers', help: 'How many points of a ruler\'s number (0 to 10) give +1 a turn of what it brings: with 3, a Faith of 7 gives +2 Holy knowledge. Fewer points make rulers matter more.',
+    presets: [
+      { label: 'Strong', value: 2, tip: '2 points' },
+      { label: 'Standard', value: 3, tip: '3 points' },
+      { label: 'Mild', value: 5, tip: '5 points' },
+    ],
+    full: DYNASTY_POINTS_RANGE, step: 1, dflt: 3, fmt: n => `+1 for every ${n === 1 ? 'point' : `${n} points`}`, range: (a, b) => `${a}-${b} points`,
+  },
+  suitorWait: {
+    key: 'suitorWait', title: 'New suitors after', help: 'How many turns pass before three new suitors come, once you turn all three down.',
+    presets: [
+      { label: 'Soon', value: 2, tip: '2 turns' },
+      { label: 'Standard', value: 5, tip: '5 turns' },
+      { label: 'Long', value: 10, tip: '10 turns' },
+    ],
+    full: SUITOR_WAIT_RANGE, step: 1, dflt: 5, fmt: n => `${n} ${n === 1 ? 'turn' : 'turns'}`, range: (a, b) => `${a}-${b} turns`,
+  },
+  levelUnits: {
+    key: 'levelUnits', title: 'Units with levels', help: 'The share of the kinds of unit (those that fight; never settlers, workers or monsters) that have levels, picked from the seed, the same for every realm. A unit in a custom set with a progression of its own keeps it.',
+    presets: [
+      { label: 'None', value: 0, tip: '0%' },
+      { label: 'Few', value: [20, 40], tip: '20-40%' },
+      { label: 'Half', value: 50, tip: '50%' },
+      { label: 'Most', value: [60, 85], tip: '60-85%' },
+      { label: 'All', value: 100, tip: '100%' },
+    ],
+    full: LEVEL_UNITS_RANGE, step: 5, dflt: 100, fmt: n => `${n}% of kinds`, range: (a, b) => `${a}-${b}%`,
+  },
+  levelMax: {
+    key: 'levelMax', title: 'Most levels', help: 'How many levels a unit can reach (the length of each kind\'s progression).',
+    presets: [
+      { label: 'Few', value: 3, tip: '3' },
+      { label: 'Standard', value: 5, tip: '5' },
+      { label: 'Many', value: [7, 10], tip: '7-10' },
+    ],
+    full: LEVEL_MAX_RANGE, step: 1, dflt: 5, fmt: n => `${n} levels`, range: (a, b) => `${a}-${b} levels`,
+  },
+  levelKills: {
+    key: 'levelKills', title: 'Kills a level', help: 'How much experience each level takes: a unit gains 1 for each kill, and needs this many for its first level, as many more for the next, and so on.',
+    presets: [
+      { label: 'Quick', value: 1, tip: '1 kill' },
+      { label: 'Standard', value: 2, tip: '2 kills' },
+      { label: 'Slow', value: [3, 4], tip: '3-4 kills' },
+    ],
+    full: LEVEL_KILLS_RANGE, step: 1, dflt: 2, fmt: n => `${n} ${n === 1 ? 'kill' : 'kills'}`, range: (a, b) => `${a}-${b} kills`,
+  },
+  manaPool: {
+    key: 'manaPool', title: 'Mana per unit', help: 'The most mana a unit with mana holds (it starts full). A unit in a custom set with a Mana of its own keeps it.',
+    presets: [
+      { label: 'Little', value: [2, 4], tip: '2-4' },
+      { label: 'Standard', value: 6, tip: '6' },
+      { label: 'Plenty', value: [9, 14], tip: '9-14' },
+    ],
+    full: MANA_POOL_RANGE, step: 1, dflt: 6, fmt: n => `${n} mana`, range: (a, b) => `${a}-${b}`,
+  },
+  manaRegen: {
+    key: 'manaRegen', title: 'Mana regen', help: 'Mana a unit gets back at the start of each turn, up to its most. None: spent mana never comes back. A unit in a custom set with a Mana regen of its own keeps it.',
+    presets: [
+      { label: 'None', value: 0, tip: '0 a turn' },
+      { label: 'Slow', value: 1, tip: '1 a turn' },
+      { label: 'Steady', value: [2, 3], tip: '2-3 a turn' },
+      { label: 'Fast', value: [4, 6], tip: '4-6 a turn' },
+    ],
+    full: MANA_REGEN_RANGE, step: 1, dflt: 1, fmt: n => `${n} a turn`, range: (a, b) => `${a}-${b} a turn`,
+  },
+  manaUnits: {
+    key: 'manaUnits', title: 'Units with mana', help: 'The share of the kinds of unit (with at least one ability, monsters never) that have mana, picked from the seed, the same for every realm. None: no unit has mana unless a custom set gives it some.',
+    presets: [
+      { label: 'None', value: 0, tip: '0%' },
+      { label: 'Few', value: [20, 40], tip: '20-40%' },
+      { label: 'Half', value: 50, tip: '50%' },
+      { label: 'Most', value: [60, 85], tip: '60-85%' },
+      { label: 'All', value: 100, tip: '100%' },
+    ],
+    full: MANA_UNITS_RANGE, step: 5, dflt: 100, fmt: n => `${n}% of kinds`, range: (a, b) => `${a}-${b}%`,
+  },
+  manaCosts: {
+    key: 'manaCosts', title: 'Abilities with a mana cost', help: 'The share of the abilities of units with mana that cost mana, picked from the seed. Each costs 1 up to half the unit\'s most mana. Always-on abilities never cost mana; skills (shooting, Unload, Turn to island) cost it each time they are used. An ability in a custom set with a cost of its own keeps it.',
+    presets: [
+      { label: 'None', value: 0, tip: '0%' },
+      { label: 'Few', value: [20, 40], tip: '20-40%' },
+      { label: 'Half', value: 50, tip: '50%' },
+      { label: 'All', value: 100, tip: '100%' },
+    ],
+    full: MANA_COSTS_RANGE, step: 5, dflt: 50, fmt: n => `${n}% of abilities`, range: (a, b) => `${a}-${b}%`,
+  },
   draftCards: {
     key: 'draftCards', title: 'Cards dealt', help: 'How many mechanics the deal hands out.',
     presets: [
@@ -90,6 +177,9 @@ export const SETTINGS: Record<'foodPerCity' | 'foodPerDeposit' | 'buildingSlots'
   altarNature: resourceAmount('altarNature'),
   altarDeath: resourceAmount('altarDeath'),
   altarHoly: resourceAmount('altarHoly'),
+  shrineNature: resourceAmount('shrineNature'),
+  shrineDeath: resourceAmount('shrineDeath'),
+  shrineHoly: resourceAmount('shrineHoly'),
   disasters: {
     key: 'disasters', title: 'Disaster intensity', help: 'How often disasters strike, and so how much they wreck (Civ 6\'s disaster intensity): a 3% chance a round for each step.',
     presets: [
@@ -444,10 +534,11 @@ export const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off
   startUnits: { title: 'Starting units', help: 'Every realm begins with a few units beside its capital, not only the capital itself. Every realm gets the same kinds: the earliest fighters of this tree (no settlers, ships or support units), rolled from the seed. They can be used from turn 1 even before their discovery is known.', off: 'Off: every realm starts with its capital alone.' },
   siegeEngines: { title: 'Siege engines', help: 'Some units can only attack cities: they assault walls and the units inside a city, but never attack units in the field (they stop short, and fall back if they meet one). In return they roll much higher against cities. In each tier with two land fighters or more, the hardest-hitting one becomes a siege engine, and the grammar can give the ability to other units too. They defend as usual. Adds the breach verb.', off: 'Off: every fighter can attack anything.' },
   characters: { title: 'Characters and family tree', help: 'In the style of Old World. Every realm has a ruler, a person with four stats (Wisdom: ponder power; Valor: 7 or more lifts your units\' rolls by 1, 2 or less drags them down; Charisma: production in your capital; Stewardship: your Food limit) and a few traits, each an effect from the grammar that holds while they reign. One turn is a year: rulers marry, have children, age and die, and the throne passes down the line to an heir who takes after their parents, better or worse. A Dynasty panel shows the family tree. Adds the tutor verb (your heir gains in a stat).', off: 'Off: no rulers, no family, no traits.' },
+  schoolDynasty: { title: 'Dynasties of Holy, Death and Nature', help: 'With Holy, Death and Nature and Magic. Every realm is ruled by a king or a queen with seven numbers from 0 to 10: Faith, Dread and Wildness give Holy, Death and Nature knowledge; Grace, Malice and Bloom give Holy, Death and Nature mana; Industry gives production in the capital. Each also has two traits from birth (Martyr, Anointed, Protector, Gravecaller, Soul Taker, Deathless, Druid, Greenblood, Beastfriend), or a flaw as the second (Frail, Heretic, Coward). One turn is a year. When a ruler or heir turns 18 or is widowed, you pick a husband or wife from three suitors, one from a Holy, a Death and a Nature house. Children take after both parents, and the eldest inherits. All school spells are paid in mana.', off: 'Off: no ruling families; knowledge, mana and production come from cities, units and the map alone.' },
   civics: { title: 'Civics as choices', help: 'In the style of Humankind. As your realm makes discoveries or founds cities, it faces civic decisions between two lasting options. Each pick keeps its effect for good and moves the realm along four ideal axes (Order or Liberty, Tradition or Progress, Homeland or Openness, Community or Ambition); leaning far enough toward a side brings that side\'s ideals, which go if you drift back. Every option and ideal comes from the effect grammar. Adds the sway verb.', off: 'Off: no civic decisions and no ideals.' },
   governments: { title: 'Governments', help: 'Take a government (in the style of Civilization VI): it gives one bonus and slots for military, economic, diplomatic and wildcard policy cards. Fill the slots with cards and swap them any turn; the government can change every 5 turns. Better governments and cards open with more discoveries, and a building adds a wildcard slot. Governments and cards come from the effect grammar. Works with or without Social policies.', off: 'Off: no governments and no policy cards.' },
   policies: { title: 'Social policies', help: 'Cities make culture each turn; spend it on policies in themed branches (in the style of Civilization V). Embrace a branch, adopt its policies one by one, and finish it for its crown. Later branches open with more discoveries; some shut each other out. Every policy comes from the effect grammar.', off: 'Off: no culture and no policies.' },
-  spells: { title: 'Magic (spellbook)', help: 'Spells (Global Effects): spells are discoveries in the knowledge tree, refined like any tech. Cast one by spending resources, on a tile you can see or on your whole realm: bolts, curses, blessings, summons, fog, blight, bounty.', off: 'Off: no spells.' },
+  spells: { title: 'Magic (spellbook)', help: 'Spells (Global Effects): spells are discoveries in the knowledge tree, refined like any tech. Cast one by spending resources, on a tile you can see or on your whole realm: bolts, curses, blessings, summons, fog, blight, bounty. With Holy, Death and Nature: 9 hand-made spells instead, on the three trees, cast for mana from that school\'s Shrines on the map (with its Shrine off: for the power its tree has gathered).', off: 'Off: no spells.' },
   strictOrder: { title: 'Learn in order', help: 'Nothing can be learned before everything it names: a unit whose ability yields a resource needs that resource first, a spell needs the resources it costs, a discovery that acts on a unit needs that unit. Applies to pondering, research, trades and theft alike.', off: 'Off: a discovery can come before what it names (it simply waits to work).', on: 'On: each discovery waits until everything it names is known.' },
   razeCities: { title: 'Taken cities', help: 'What happens to a city when it falls: it changes hands, or it is destroyed. A fallen capital still ends its realm under Conquest; destroyed, its other cities are destroyed with it.', off: 'Conquer: a taken city joins the attacker.', on: 'Destroy: a taken city is razed to the ground, and its land is free again.', labels: ['Destroy', 'Conquer'] },
   works: { title: 'Buildings outside cities', help: 'Cities raise works on tiles of their land: mines and farms that yield, workshops that add production, forts that help defenders, watchtowers, shrines. Each is a discovery. A foe at war standing on one razes it.', off: 'Off: everything is built inside the city.' },
@@ -459,6 +550,14 @@ export const TOGGLES: Record<keyof Mechanics, { title: string; help: string; off
   altarNature: resourceToggle('altarNature'),
   altarDeath: resourceToggle('altarDeath'),
   altarHoly: resourceToggle('altarHoly'),
+  shrineNature: resourceToggle('shrineNature'),
+  shrineDeath: resourceToggle('shrineDeath'),
+  shrineHoly: resourceToggle('shrineHoly'),
+  highGround: { title: 'Hill and Mountain defence', help: 'In dice battles: a unit defending on a hill sets aside the weakest face of its defence die for that fight (a die keeps at least 2 faces). On a mountain it does that and also gets +1 to its roll. Only the defender, and only while it stands there; its card shows the changed die. With Terrain defence also on, a hill gives this instead of +25%.', off: 'Off: hills and mountains make no difference to the dice, as before.', on: 'On: defending on a hill drops the weakest face; on a mountain also +1 to the roll.' },
+  unitLevels: { title: 'Unit levels', help: 'Units gain experience by killing other units and rise in levels. Each kind of unit has its own level progression: every level raises one of the stats in play in this match (Attack or Defense, its lowest face; Movement; Health with health battles; Vision with Unit vision; Mana for a unit with mana), and some levels teach a new ability. The settings below set which kinds of unit have levels, how many levels and how many kills a level takes; a custom set can also give each unit its own progression. Unit cards show the level, the experience and the progression.', off: 'Off: units gain no experience and have no levels, as before.', on: 'On: units gain levels from kills, each kind along its own progression.' },
+  levelChoice: { title: 'Level-up choice', help: 'When one of your units reaches a level, you pick what it gains from that level\'s choices (usually three) on the unit\'s panel. Computer players pick their own.', off: 'Off: each level gives the first gain of the kind\'s progression at once.', on: 'On: you pick each level\'s gain.' },
+  levelShared: { title: 'Experience from', help: 'Where experience comes from: only a unit\'s own kills, or every kill made by any unit of your realm (then all your units with levels gain from it).', off: 'Own kills: a unit gains experience only when it kills.', on: 'Any kill by your realm: all your units with levels gain experience.', labels: ['Own kills', 'Any kill'] },
+  unitMana: { title: 'Mana', help: 'Units can hold mana. A kind of unit with mana starts full, spends it when its abilities work (a triggered ability, or a skill such as shooting, Unload or Turn to island, each time it is used) and gets some back at the start of each turn, up to its most. An ability that costs more mana than the unit holds does not work. The settings below set, for this match, how much mana a unit holds, how much it regains, which kinds of unit have mana and which of their abilities cost it; a custom set can also give each unit its own Mana and Mana regen and each ability its own cost (blank: rolled from these settings, 0: none). Unit cards show the mana and each ability\'s cost.', off: 'Off: units have no mana and abilities cost none, as before.', on: 'On: units hold mana, spend it on their abilities and regain it each turn.' },
   cityNames: { title: 'Name your cities', help: 'When one of your settlers founds a city, you type its name. The usual rolled name is filled in, so you can just confirm it. Computer players keep rolled names.', off: 'Off: every city gets a rolled name, as before.', on: 'On: you name each city you found (the rolled name is offered).' },
   botPersonalities: { title: 'Bot personalities', help: 'Each computer player gets a personality: warlord, builder, expander or scholar, a favourite tree, and tastes of its own, so bots build differently. You are not told which is which.', off: 'Off: every computer player weighs its choices the same way, so they tend to build alike.', on: 'On: every computer player has its own personality.' },
   diceClassBonus: { title: 'Class bonuses with dice', help: 'With the Starter tree\'s army in dice battles (not Strength battles, which count them already): a unit\'s class bonuses scale its rolls. Spearmen roll +100% against mounted units (every face doubled), Catapults +200% when attacking a city, Horsemen −33% when attacking a city. Its card lists them.', off: 'Off: dice battles ignore class bonuses.' },

@@ -22,7 +22,7 @@ import type { Domain, GameState, Unit, UnitTypeDef } from '../types';
 export const ruinsOn = (state: GameState) => mechanicOn(state, 'ruins');
 /** Does this unit spring no traps (its own trait, or a realm-wide one)? */
 export function delves(state: GameState, u: Unit): boolean {
-  return passives(state, u.type, 'delve').length > 0 || FOOD_PASSIVE(state, state.players[u.owner]?.globalEffects ?? [], 'delve').length > 0;
+  return passives(state, u, 'delve').length > 0 || FOOD_PASSIVE(state, state.players[u.owner]?.globalEffects ?? [], 'delve').length > 0;
 }
 export const RUIN_TRAP_CHANCE = 0.3;
 export function exploreRuin(state: GameState, u: Unit, tile: number) {

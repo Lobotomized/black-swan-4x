@@ -25,7 +25,7 @@ export function canEscort(state: GameState, s: Unit, host: Unit | undefined): bo
 export function aidOf(state: GameState, u: Unit): number {
   if (!supportOn(state)) return 0;
   let n = 0;
-  for (const e of escortsOf(state, u)) for (const a of passives(state, e.type, 'aid')) if (a.kind === 'aid') n += a.amount;
+  for (const e of escortsOf(state, u)) for (const a of passives(state, e, 'aid')) if (a.kind === 'aid') n += a.amount;
   return n;
 }
 /** A support unit taken by the enemy: it changes hands where it stands (or the nearest free tile). */

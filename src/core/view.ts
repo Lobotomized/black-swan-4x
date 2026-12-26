@@ -3,8 +3,8 @@ import { unitSight, isBlind, sightRadius, unitTypeVision, fogOn } from './base/s
 import { breachOf } from './mech/siege';
 // What one player is allowed to know. Clients only ever receive a PlayerView.
 import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyOn, RELIGIOUS, religiousBuyProblem, isReligious, religiousChoices, religiousKind, chargesOf, zealOf, needsSite, wonderSites, tileWondersOn, traderRoadsOn, landWay, isWater, corpsOn, formationName, joinTargets, fortifyingOn, generalsOn, promotionsOn, nextPromotionAt, promotionChoices, PROMOTIONS, isMonster,
-  unitRange, cityRange, shotTargets, rangedOn, cityOnly,
-  spellsOn, mechanicOn, knownSpells, spellFor, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
+  unitRange, cityRange, shotTargets, rangedOn, cityOnly, skillReady, maxMana, unitMana, unitMaxMana, manaRegenOf, manaCost, manaOn, hasLevels, progressionOf, gainText, nextLevelXp, levelChoiceOn, levelChoices,
+  spellsOn, mechanicOn, knownSpells, spellFor, schoolPurse, manaPaid, manaIncome, schoolDynastyOn, rulerSpellCost, suitorWait, dynastyPoints, traitWords, DYNASTY_STATS, DYNASTY_TRAITS, castShortfall, openTreeOn, scienceOn, researchable, researchStep, researchPath, researchPaths, researchRoute, researchCost, refinements, techFor, tierAllowed, requirementsKnown, ponderPowerOf, realmsMet, victoryConditions, type VictoryCondition,
   buildBlocker, buildCost, canBuildBuilding, canBuildUnit, foundSiteProblem, canPonder, canStrikeWater, carryCapacity, waterMoveBonus, cargoOf, citiesOf,
   cityProduction, cityOutput, cityAmplifier, productionOn, populationOn, cityCitizens, actionPointsOn, actionPoints, cityTiles, elementPenalty, gridOf, isCoastal, knownResources, playerUnitStats, ponderBreakdown,
   resourceIncome, foodBreakdown, foodOn, civFoodOn, civSupply, civRoadsOn, roadProblem, ROAD_WORKS, ROAD_COST, RAIL_COST, civWorkerActionsOn, clearingAt, builderChargesOn, chargesLeft, boostsOn, boostView, governorsOn, governorsView, agesOn, ageView, alliancesOn, civ6DiploView, grievancesOn, emergenciesOn, envoysOn, freeEnvoys, envoysAt, envoyProblem, ENVOY_EVERY, clearProblem, supplyCap, foodUsed, typeFood, unitFood, territory, topicLabel, unitsOf, unitSeenBy, visibleTiles,
@@ -13,7 +13,7 @@ import { climateOn, CLIMATE_PHASES, phaseAt, emissionsOf, disastersOn, theologyO
 } from './engine';
 import type { GridSpec } from './grid';
 import { STATS, LAND_YIELD, LAND_NAMES, type LandKind, GREAT_KINDS, type GreatKind, type Gift, type MinorKind } from './types';
-import type { BuildingDef, Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, PactKind, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane, WorkDef } from './types';
+import type { Ward, Sex, BuildingDef, Character, Action, Adjacency, SpellMods, SpellTarget, Deal, DealRecord, PactKind, DealTerms, Domain, Effect, Face, GameEvent, KnowledgeDef, GameState, PlayerState, Terrain, Topic, UpgradeLog, Lane, WorkDef } from './types';
 import { CITY_FOCI, DEFAULT_MECHANICS, PEACE_TURNS, TERRAINS, GOVERNMENT_COOLDOWN, AXES, POLE_STEPS, type SlotKind, type CardKind, type CityFocus, type Mechanics } from './types';
 import { actionText } from '../gen/effects';
 import { cityDistrictsView, cityLoyaltyView, districtsView } from './view6';
@@ -25,7 +25,7 @@ import { civTechOn } from './mech/science';
 import { civFactsOn } from './mech/civBuildings';
 import { describeTreeIncome } from './treeDefs';
 import { bonusesOf } from './mech/treeBonuses';
-import type { KnowledgeBonus, Unit } from './types';
+import type { KnowledgeBonus, LevelStat, Unit } from './types';
 
 export interface ViewFace { value: number; effect?: string; /** temporary (cursed) face: gone at the start of this turn */ until?: number }
 export interface ViewStats { attack: ViewFace[]; defense: ViewFace[]; movement: number; domain: Domain }
@@ -37,6 +37,8 @@ import { MAP_RESOURCES, mapResourceEach, mapResourceGives, mapResourceOn, resour
 
 import { FLYING_DESCRIPTION } from './types';
 import { fightFaces, trimHere } from './base/combat';
+import { type HighGround, highGroundHere, highGroundText } from './mech/highGround';
+import { dieKind, dieOfKind } from './base/effects';
 import { DEPOSIT_YIELD } from './base/yields';
 import { rollAuraStrength } from './base/world';
 import { GENERAL_RADIUS, GENERAL_BONUS } from './mech/generals';
@@ -46,6 +48,7 @@ export interface ViewUnitType {
   fx?: import('./types').FxRecipe;
   flying?: boolean;
   icon?: import('./unitIcons').UnitIcon;
+  figure?: string;
   treeIncome?: Record<string, number>;
   /** Fog of war: the tiles around it this kind of unit sees (its own vision, or the standard radius); absent without fog */
   vision?: number;
@@ -69,6 +72,10 @@ export interface ViewUnitType {
   carry?: number;
   strikesWater?: boolean;
   waterMove?: number;
+  /** Mana: the most mana this kind holds and what it regains each turn (absent: no mana, or Mana is off) */
+  mana?: number; manaRegen?: number;
+  /** Unit levels: its level progression, each level's gains in words (absent: no levels, or Unit levels is off) */
+  levels?: string[][];
 }
 /** A unit's class on the map: each has its own token outline, so units read at a glance. */
 export type UnitClass = 'melee' | 'ranged' | 'mounted' | 'siege' | 'armor' | 'recon' | 'naval' | 'civilian';
@@ -108,8 +115,12 @@ export interface ViewUnit {
   /** The Unload skill (your ships that have it): the unit aboard that would step off, the land tiles next to the ship it can step onto now, and why each other tile next to it can't take it (or why none can) */
   unload?: { cargo?: number; targets: number[]; blocked: Record<number, string>; why?: string };
   sightRadius?: number; breach?: number;
+  /** Mana (your units): the mana it holds now */
+  mana?: number;
   id: number; owner: number; type: string; tile: number; movement: number; shield: number; moved: boolean; domain: Domain;
   attack: (ViewFace | null)[]; defense: (ViewFace | null)[]; mine: boolean;
+  /** Blessings on it: what raised every face of its dice (its ranged die too), and until when */
+  wards?: Ward[];
   upgrades: number; carriedBy?: number; cargo: number[]; penalty: number;
   /** Moves at once: this unit of yours has acted this turn; the moves it has left (0: done for the turn) */
   movesLeft?: number;
@@ -119,8 +130,15 @@ export interface ViewUnit {
   guards?: number; guarded?: boolean;
   /** health battles only */
   hp?: number; maxHp?: number; /** Fortifying: rounds dug in */ fortified?: number; /** Great Generals: a general rides with it */ general?: boolean; /** Promotions: experience, the next promotion's mark, those taken, and those it could take now (yours) */ xp?: number; nextXp?: number; promos?: string[]; promoChoices?: { id: string; name: string; text: string }[];
+  /** Unit levels: its level, experience, what the next level needs (null: the last level reached), its most level,
+   *  what its levels gave and taught, and (yours, with Level-up choice) the gains its waiting level offers */
+  level?: { level: number; xp: number; next: number | null; max: number; gains: string[]; skills: { name: string; text: string }[]; choices?: { i: number; text: string }[] };
+  /** Mana with Unit levels: the most mana it holds, when its levels raised it */
+  manaMax?: number;
   /** On its home ground (a Wild Boar in a forest): the places of the faces it sets aside in a fight here, and why */
   homeGround?: { attack: number[]; defense: number[]; why: string };
+  /** Hill and Mountain defence: it stands on high ground; the places of the faces of the die it defends with (the Power die with One Power die) set aside defending here (with any of its own home ground), and the bonus to that roll */
+  highGround?: { terrain: HighGround; name: string; defense: number[]; bonus: number; why: string };
   /** The Turn to island skill (your units that have it): the found order turns it into an island with a city on it (canFoundHere and foundBlocked say whether it can now) */
   island?: boolean;
   canFoundHere?: boolean; /** Why it can't found a city here now, if it can't */ foundBlocked?: string; carrySpace?: number;
@@ -146,6 +164,8 @@ export interface ViewCity {
   claimedTiles?: number[];
   id: number; owner: number; tile: number; name: string; capital: boolean; radius: number; buildings: string[];
   defense: ViewFace[]; coastalDefense: number; mine: boolean; coastal?: boolean;
+  /** Wards on its walls (yours): what raised its defence die, and until when */
+  wards?: Ward[];
   /** Religion: the realm whose religion it follows, whether it is that religion's holy city, and (yours) another religion's pull */
   /** Growing borders (yours): culture toward the next tile, and what it takes */
   border?: { points: number; need: number; perTurn: number };
@@ -220,9 +240,15 @@ export interface ViewKnowledge {
 }
 export interface ViewSpell {
   id: string; name: string; tier: number; target: SpellTarget; text: string;
+  /** a sign picked for it in the version editor */
+  sign?: string;
   /** Skill trees: the spellbook it is in (absent = the Spellbook) */
   book?: string;
   cost: Record<string, number>; cooldown: number; radius: number;
+  /** Holy, Death and Nature: the tree it is learned in and paid from */
+  school?: Lane;
+  /** needs a free tile of this land (or a tile with a Food resource), anywhere explored */
+  land?: Terrain | 'food';
   /** the cost in words (names every resource, known or not) */
   costText: string;
   /** turns until it can be cast again (0 = ready) */
@@ -264,6 +290,8 @@ export interface AtlasNode {
 export interface ViewBuilding {
   abilityText?: string[];
   treeIncome?: Record<string, number>;
+  /** a drawing picked for it in the version editor */
+  figure?: string;
   id: string; name: string; ponderPower: number; produces: Record<string, number>; effects: string[]; glyph: number;
   /** Civ 5 buildings: what its numbers do, in words */
   civ?: string[];
@@ -285,6 +313,8 @@ export interface ViewResource {
 }
 export interface ViewEffect extends Pick<Effect, 'id' | 'name' | 'text'> {
   kind: string;
+  /** Mana: what the ability costs the unit each time it works (absent: free, or Mana is off) */
+  mana?: number;
   /** knowledge / resources whose discovery revealed this effect's text */
   gatedBy: string[];
 }
@@ -380,6 +410,8 @@ export interface PlayerView {
   victory: VictoryCondition[];
   /** Global Effects: the spells you know (null when spells are off) */
   spells: null | ViewSpell[];
+  /** Holy, Death and Nature with spells: the spellbook by school: what its spells are paid from (`mana` of its shrines, or the power its tree has gathered) and its gain a turn, and every spell in it, learned or not */
+  spellSchools?: { id: Lane; name: string; mark: string; color: string; mana: boolean; power: number; gain: number; spells: { id: string; name: string; sign?: string; target: SpellTarget; text: string; costText: string; cooldown: number; known: boolean; discovery: string }[] }[];
   /** Skill trees: the spellbooks in play, when a tree has one of its own ('Spellbook' is the Knowledge tree's); absent = one book */
   spellbooks?: string[];
   /** Visible knowledge tree: every discovery in the match (null when the tree is hidden) */
@@ -439,7 +471,11 @@ export interface PlayerView {
     house: string; ruler: number; heir: number | null; line: number[];
     people: CharacterView[];
     stats: { name: string; value: number; gives: string }[];
-    rivals: { realm: string; color: string; name: string; age: number; house: string; stats: number[]; traits: string[] }[];
+    rivals: { realm: string; color: string; name: string; age: number; house: string; stats: number[]; traits: string[]; sex?: Sex }[];
+    /** Dynasties of Holy, Death and Nature: the suitors waiting for an answer, and for whom; or the turn new ones come (all three were turned down) */
+    suits?: { person: number; next?: number; offers: SuitorView[] }[];
+    /** Dynasties of Holy, Death and Nature: the turns until new suitors come once three are turned down, and points of a number for +1 */
+    wait?: number; points?: number;
   };
   /** Civics (null when off): where you stand on each axis and what each pole brings, the decisions open now, and those settled */
   /** Grievances, alliances and emergencies (each absent when its option is off) */
@@ -562,10 +598,12 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       id, name: d.name, movement: st.movement, canFound: d.canFound, ...(d.canWork ? { canWork: true } : {}), ponderPower: d.ponderPower, domain: st.domain, home: d.home,
       ...(d.flying ? { flying: true } : {}),
       attack: viewDie(st.attack, seen?.attack, full, canSee), defense: viewDie(st.defense, seen?.defense, full, canSee),
-      effects: abilities, tags: d.tags, sigil: d.sigil, icon: d.icon, tier: d.tier, cls: unitClassOf(c, d), known: own, ...fxOfUnit(state, id),
+      effects: abilities, tags: d.tags, sigil: d.sigil, icon: d.icon, ...(d.figure ? { figure: d.figure } : {}), tier: d.tier, cls: unitClassOf(c, d), known: own, ...fxOfUnit(state, id),
       cost: own ? d.cost : undefined, resources: own ? d.resources : undefined, food: foodOn(state) ? d.food : 0,
     };
     if (d.shot) vt.shot = viewDie(d.shot, undefined, true, canSee);
+    if (maxMana(state, id) && (full || studied.includes(id))) { vt.mana = maxMana(state, id); vt.manaRegen = manaRegenOf(state, id); }
+    if (hasLevels(state, id) && (full || studied.includes(id))) vt.levels = progressionOf(state, id).map(st => st.map(g => gainText(state, g)));
     if (fogOn(state)) vt.vision = unitTypeVision(state, id);
     const bonuses = civUnitText(state, d);
     if (bonuses.length) vt.bonuses = bonuses;
@@ -601,6 +639,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     const vu: ViewUnit = {
       id: u.id, owner: u.owner, type: u.type, tile: u.tile, movement: u.movement + u.tempMove, shield: u.shield, moved: u.moved, domain: u.domain,
       attack: viewDie(u.attack, seen?.attack, mine || everything, canSee), defense: viewDie(u.defense, seen?.defense, mine || everything, canSee), mine,
+      ...(u.wards ? { wards: u.wards.map(w => ({ ...w })) } : {}),
       upgrades: mine || everything ? u.upgrades : 0, carriedBy: u.carriedBy, penalty: elementPenalty(state, u),
       cargo: mine || everything ? cargoOf(state, u).map(x => x.id) : [],
       ...(mine && state.spentNow?.[u.id] !== undefined ? { movesLeft: movesLeftNow(state, u) } : {}),
@@ -613,8 +652,20 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       const where = (state.land ? LAND_NAMES[state.land[u.tile]] : state.terrain[u.tile])?.toLowerCase();
       vu.homeGround = { attack: aside(u.attack), defense: aside(u.defense), why: `${trim.names.join(', ')}${where ? ` (${where})` : ''}` };
     }
+    const high = highGroundHere(state, u);
+    if (high) {
+      const d = dieOfKind(u, dieKind(state, 'defense')), keep = fightFaces(d, (trim?.faces ?? 0) + high.faces);
+      vu.highGround = { terrain: high.terrain, name: high.name, defense: d.map((_, i) => i).filter(i => !keep.includes(i)), bonus: high.bonus, why: highGroundText(high.terrain) };
+    }
     if (civiliansOn(state)) { if (isGuarded(state, u)) vu.guarded = true; const g = guardedBy(state, u); if (g && (mine || everything || unitSeenBy(state, g, pid, vis))) vu.guards = g.id; }
     if (healthOn(state)) { vu.hp = unitHp(state, u); vu.maxHp = maxHp(state, u); }
+    if ((mine || everything) && maxMana(state, u.type)) { vu.mana = unitMana(state, u); if (unitMaxMana(state, u) !== maxMana(state, u.type)) vu.manaMax = unitMaxMana(state, u); }
+    if (hasLevels(state, u.type)) {
+      const steps = progressionOf(state, u.type), lv = u.level ?? 0;
+      const gains = Object.entries(u.levelGains ?? {}).filter(([, n]) => n).map(([s, n]) => gainText(state, { stat: s as LevelStat, amount: n! }).replace(/ \(.*\)$/, ''));
+      vu.level = { level: lv, xp: u.levelXp ?? 0, next: lv < steps.length ? nextLevelXp(state, u) : null, max: steps.length, gains, skills: (u.skills ?? []).filter(id => c.effects[id]).map(id => ({ name: c.effects[id].name, text: c.effects[id].text })) };
+      if (mine && levelChoiceOn(state)) { const st = steps[lv] ?? []; const ch = levelChoices(state, u).map(g => ({ i: st.indexOf(g), text: gainText(state, g) })); if (ch.length) vu.level.choices = ch; }
+    }
     if (u.fortified && fortifyingOn(state)) vu.fortified = u.fortified;
     if (u.general && generalsOn(state)) vu.general = true;
     if (isReligious(state, u)) { const ch = mine ? religiousChoices(state, u) : undefined; vu.religious = { kind: religiousKind(state, u)!, charges: chargesOf(state, u), zeal: zealOf(u), ...(ch?.spread.length ? { spread: ch.spread } : {}), ...(ch?.debate.length ? { debate: ch.debate } : {}) }; }
@@ -663,7 +714,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       const cap = carryCapacity(state, u);
       if (cap) vu.carrySpace = cap - vu.cargo.length;
       const r = unitRange(state, u);
-      if (r && p.alive) { vu.range = r; vu.targets = u.carriedBy === undefined && mayShootNow(state, u) ? shotTargets(state, pid, u.tile, r, vis, cityOnly(state, u)) : []; }
+      if (r && p.alive) { vu.range = r; vu.targets = u.carriedBy === undefined && mayShootNow(state, u) && skillReady(state, u, 'ranged') ? shotTargets(state, pid, u.tile, r, vis, cityOnly(state, u)) : []; }
       if (supportOn(state)) { if (isSupport(state, u)) vu.support = true; const es = escortsOf(state, u)[0]; if (es) vu.escort = es.id; }
       for (const f of [...u.attack, ...u.defense]) if (f.effect && canSee(f.effect)) effectIds.add(f.effect);
     }
@@ -723,7 +774,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       id, name: b.name, ponderPower: b.ponderPower, produces: Object.fromEntries(Object.entries(b.produces).filter(([r]) => r === 'food' || everything || knownResources(state, p).includes(r))),
       effects, glyph: b.glyph, cost: known ? b.cost : undefined, resources: known ? b.resources : undefined,
       coastal: b.coastal, waterProduction: b.waterProduction, navalDiscount: b.navalDiscount, known,
-      ...(b.prod ? { prod: b.prod } : {}),
+      ...(b.prod ? { prod: b.prod } : {}), ...(b.figure ? { figure: b.figure } : {}),
       ...(neighbourhoodOn(state) && b.adjacency ? { adjacency: adjacencyText(state, p, b.adjacency, 'its city') } : {}),
       ...(b.natural ? { wonder: true, natural: true } : b.wonder ? { wonder: true, heldBy: wonderCity(state, id)?.name } : {}),
     };
@@ -742,6 +793,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
       id: city.id, owner: city.owner, tile: city.tile, name: city.name, capital: city.capital, radius: city.radius,
       buildings: mine || vis.has(city.tile) ? [...city.buildings] : [], defense: city.defense.map(f => ({ value: f.value })), mine,
       coastalDefense: city.coastalDefense,
+      ...(mine && city.wards ? { wards: city.wards.map(w => ({ ...w })) } : {}),
       ...(city.bought?.length ? { claimedTiles: city.bought.filter(t => explored(t) && terr[t] === city.id) } : {}),
     };
     if (mine && borderGrowthOn(state)) vc.border = { points: city.border?.points ?? 0, need: borderNeed(city.border?.claimed ?? 0), perTurn: borderCulture(state, city) };
@@ -866,7 +918,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
   });
   for (const e of p.globalEffects) if (canSee(e)) effectIds.add(e);
   const effects: PlayerView['effects'] = {};
-  for (const id of effectIds) { const e = c.effects[id]; if (e) effects[id] = { id, name: e.name, text: e.text, kind: e.action.kind, gatedBy: gatedBy(state, e) }; }
+  for (const id of effectIds) { const e = c.effects[id]; if (e) effects[id] = { id, name: e.name, text: e.text, kind: e.action.kind, gatedBy: gatedBy(state, e), ...(manaCost(state, e) ? { mana: manaCost(state, e) } : {}) }; }
 
   const terrain: (Terrain | null)[] = state.terrain.map((t, i) => (explored(i) ? t : null));
   const landView = state.land ? { land: state.land.map((k, i) => (explored(i) ? k : null)), landYield: LAND_YIELD, landNames: LAND_NAMES } : {};
@@ -906,13 +958,20 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     victory: victoryConditions(state),
     atlas: openTreeOn(state) ? atlasView(state, p) : null,
     ...(state.settings.trees?.some(t => t.spells) ? { spellbooks: [...(mechanicOn(state, 'spells') ? ['Spellbook'] : []), ...state.settings.trees.filter(t => t.spells).map(t => t.spellbook!)] } : {}),
+    ...(spellsOn(state) && Object.values(c.spells!).some(s => s.treeCost) ? { spellSchools: (state.settings.trees ?? []).filter(t => Object.values(c.spells!).some(s => s.treeCost && s.tree === t.id)).map(t => ({
+      id: t.id, name: t.name, mark: t.mark ?? '', color: t.color ?? '', mana: manaPaid(state, t.id), power: schoolPurse(state, p, t.id), gain: manaPaid(state, t.id) ? manaIncome(state, p, t.id) : lanePower(state, p, t.id).total,
+      spells: Object.values(c.spells!).filter(s => s.treeCost && s.tree === t.id).map(s => {
+        const k = Object.values(c.knowledge).find(x => x.unlocks.spell === s.id)!;
+        return { id: s.id, name: s.name, ...(s.sign ? { sign: s.sign } : {}), target: s.target, text: s.text, costText: `${rulerSpellCost(state, p, t.id, s.treeCost!)} ${t.name}${manaPaid(state, t.id) ? ' mana' : ''}`, cooldown: s.cooldown, known: p.known.includes(k.id), discovery: k.id };
+      }),
+    })) } : {}),
     spells: spellsOn(state) ? knownSpells(state, p).map(id => {
       const sp = c.spells![id], f = spellFor(state, p, id);
       const wait = Math.max(0, (p.spellReady?.[id] ?? 0) - state.turn);
-      const short = Object.entries(f.cost).find(([r, n]) => (p.resources[r] ?? 0) < n);
-      return { id, name: sp.name, ...(sp.tree ? { book: state.settings.trees?.find(t => t.id === sp.tree)?.spellbook } : {}), tier: sp.tier, target: sp.target, text: describeSpell(state, sp.target, f.action, sp.text), cost: f.cost, cooldown: f.cooldown, radius: f.radius, wait,
-        costText: Object.entries(f.cost).map(([r, n]) => `${n} ${c.resources[r]?.name ?? r}${p.known.some(k => c.knowledge[k].unlocks.resource === r) ? '' : ' (not yet known to you)'}`).join(' and '),
-        problem: wait ? `ready in ${wait} ${wait === 1 ? 'turn' : 'turns'}` : short ? `needs ${short[1]} ${c.resources[short[0]]?.name ?? short[0]}` : '',
+      const treeName = state.settings.trees?.find(t => t.id === sp.tree)?.name;
+      return { id, name: sp.name, ...(sp.sign ? { sign: sp.sign } : {}), ...(f.treeCost ? { school: sp.tree } : {}), ...(sp.tree ? { book: state.settings.trees?.find(t => t.id === sp.tree)?.spellbook } : {}), tier: sp.tier, target: sp.target, text: sp.treeCost ? sp.text : describeSpell(state, sp.target, f.action, sp.text), ...(sp.land ? { land: sp.land } : {}), cost: f.cost, cooldown: f.cooldown, radius: f.radius, wait,
+        costText: [...(f.treeCost ? [`${f.treeCost} ${treeName}${manaPaid(state, sp.tree) ? ' mana' : ''}`] : []), ...Object.entries(f.cost).map(([r, n]) => `${n} ${c.resources[r]?.name ?? r}${p.known.some(k => c.knowledge[k].unlocks.resource === r) ? '' : ' (not yet known to you)'}`)].join(' and '),
+        problem: wait ? `ready in ${wait} ${wait === 1 ? 'turn' : 'turns'}` : castShortfall(state, p, id),
         refined: p.spellMods?.[id] ?? { power: 0, cheaper: 0, radius: 0, quicker: 0 }, ...(sp.fx ?? treeFx(state, sp.tree) ? { fx: sp.fx ?? treeFx(state, sp.tree) } : {}) };
     }) : null,
     research: scienceOn(state) ? researchView(state, p) : null,
@@ -940,7 +999,7 @@ export function viewFor(state: GameState, pid: number): PlayerView {
     ...(climateOn(state) ? { climate: { co2: state.climate?.co2 ?? 0, phase: state.climate?.phase ?? 0, ...((state.climate?.phase ?? 0) < CLIMATE_PHASES ? { next: phaseAt(state, (state.climate?.phase ?? 0) + 1) } : {}), emits: emissionsOf(state, p) } } : {}),
     ...(disastersOn(state) ? { fertile: Object.fromEntries(Object.entries(state.fertile ?? {}).filter(([t]) => everything || p.explored[+t])) } : {}),
     ...(grievancesOn(state) || alliancesOn(state) || emergenciesOn(state) ? { civ6Diplo: civ6DiploView(state, p) } : {}),
-    dynasty: charactersOn(state) && rulerOf(state, p) ? dynastyView(state, p) : null,
+    dynasty: rulerOf(state, p) ? (schoolDynastyOn(state) ? schoolDynastyView(state, p) : dynastyView(state, p)) : null,
     lanes: lanesOf(state).slice(1).map(l => laneView(state, p, l)),
     ...(schoolTreesOn(state) ? { noKnowledge: true } : {}),
     ...(actionPointsOn(state) ? { ap: actionPoints(state, p) } : {}),
@@ -1000,20 +1059,25 @@ function policiesView(state: GameState, p: PlayerState): NonNullable<PlayerView[
   };
 }
 
+/** Someone who may be married: what a player sees of them. */
+export interface SuitorView { name: string; sex: Sex; school: string; house: string; age: number; born: number; stats: number[]; traits: { name: string; text: string; flaw?: boolean }[] }
 export interface CharacterView {
+  /** Dynasties of Holy, Death and Nature: a man or a woman */
+  sex?: Sex;
   id: number; name: string; house: string; age: number; born: number; died: number | null;
-  stats: number[]; traits: { name: string; text: string }[];
+  stats: number[]; traits: { name: string; text: string; flaw?: boolean }[];
   spouse: number | null; parents: number[]; children: number[];
   reign: [number, number | null] | null; regent: boolean;
 }
+const traitView = (t: string) => ({ name: DYNASTY_TRAITS[t]?.name ?? t, text: DYNASTY_TRAITS[t]?.text ?? '', ...(DYNASTY_TRAITS[t]?.flaw ? { flaw: true } : {}) });
 function characterView(state: GameState, c: Character): CharacterView {
-  const tr = state.content.characters!.traits;
+  const tr = state.content.characters?.traits ?? {};
   // the day each will die is the world's secret: only the dead show theirs
   return {
     id: c.id, name: c.name, house: c.house, age: characterAge(state, c), born: c.born, died: c.died ?? null,
-    stats: [...c.stats], traits: c.traits.map(t => ({ name: tr[t]?.name ?? t, text: state.content.effects[tr[t]?.effect ?? '']?.text ?? '' })),
+    stats: [...c.stats], traits: c.sex ? c.traits.map(traitView) : c.traits.map(t => ({ name: tr[t]?.name ?? t, text: state.content.effects[tr[t]?.effect ?? '']?.text ?? '' })),
     spouse: c.spouse ?? null, parents: c.parents ? [...c.parents] : [], children: [...c.children],
-    reign: c.reign ? [c.reign[0], c.reign[1] ?? null] : null, regent: !!c.regent,
+    reign: c.reign ? [c.reign[0], c.reign[1] ?? null] : null, regent: !!c.regent, ...(c.sex ? { sex: c.sex } : {}),
   };
 }
 /** Trade routes: the ways your caravans travel, and those of others between cities you have both seen. */
@@ -1053,6 +1117,22 @@ function dynastyView(state: GameState, p: PlayerState): NonNullable<PlayerView['
     return rr ? [{ realm: q.name, color: q.color, name: rr.name, age: characterAge(state, rr), house: rr.house, stats: [...rr.stats], traits: rr.traits.map(t => tr[t]?.name ?? t) }] : [];
   });
   return { house: p.house ?? r.house, ruler: r.id, heir: heir?.id ?? null, line: lineOf(state, p).slice(0, 6).map(c => c.id), people, stats, rivals };
+}
+/** Dynasties of Holy, Death and Nature: the family, what the ruler's numbers give, the suitors waiting, and the rival rulers. */
+function schoolDynastyView(state: GameState, p: PlayerState): NonNullable<PlayerView['dynasty']> {
+  const r = rulerOf(state, p)!, points = dynastyPoints(state), tree = (id: string) => state.settings.trees?.find(t => t.id === id)?.name ?? id;
+  const line = lineOf(state, p);
+  return {
+    house: p.house ?? r.house, ruler: r.id, heir: line[0]?.id ?? null, line: line.slice(0, 6).map(c => c.id),
+    people: Object.values(state.characters!).filter(c => c.owner === p.id).sort((a, b) => a.id - b.id).map(c => characterView(state, c)),
+    stats: DYNASTY_STATS.map((s, i) => ({ name: s.name, value: r.stats[i], gives: `+${Math.floor(r.stats[i] / points)} ${s.gives === 'production' ? 'production a turn in your capital' : `${tree(s.school!)} ${s.gives} a turn`}` })),
+    rivals: state.players.filter(q => q.id !== p.id && q.alive && !q.wild && !q.minor).flatMap(q => {
+      const x = rulerOf(state, q);
+      return x ? [{ realm: q.name, color: q.color, name: x.name, age: characterAge(state, x), house: x.house, stats: [...x.stats], traits: x.traits.map(t => traitWords([t])), ...(x.sex ? { sex: x.sex } : {}) }] : [];
+    }),
+    suits: Object.entries(p.suits ?? {}).map(([id, s]) => ({ person: Number(id), ...(s.next !== undefined ? { next: s.next } : {}), offers: s.offers.map(o => ({ name: o.name, sex: o.sex, school: tree(o.school), house: o.house, age: state.turn - o.born, born: o.born, stats: [...o.stats], traits: o.traits.map(traitView) })) })),
+    wait: suitorWait(state), points,
+  };
 }
 function civicsView(state: GameState, p: PlayerState): NonNullable<PlayerView['civics']> {
   const cc = state.content.civics!, txt = (id: string) => state.content.effects[id]?.text ?? '';
@@ -1109,8 +1189,8 @@ export { citiesOf };
 function describeSpell(state: GameState, target: SpellTarget, a: Action, base: string): string {
   const aim = base.split(':')[0];
   const n = { resource: (id: string) => state.content.resources[id]?.name ?? id, unit: (id: string) => state.content.units[id]?.name ?? id, knowledge: (id: string) => state.content.knowledge[id]?.name ?? id };
-  const tgt = { foeUnit: "the foe's unit", ownUnit: 'your unit', army: 'every unit of yours', tile: 'there', foeCity: 'you', realm: 'you' }[target];
-  const body = a.kind === 'summon' ? `a unit answers your call there for ${a.turns} turns` : a.kind === 'fog' ? `fog covers the land there for ${a.turns} turns` : a.kind === 'reveal' ? 'the land around it is revealed' : a.kind === 'razeTerrain' ? `the land there becomes ${a.to}` : actionText(a, tgt, n);
+  const tgt = { foeUnit: "the foe's unit", ownUnit: 'your unit', army: 'every unit of yours', tile: 'there', foeCity: 'you', ownCity: 'your city', realm: 'you' }[target];
+  const body = a.kind === 'summon' ? `${a.unit ? `one ${n.unit(a.unit)}` : 'a unit'} answers your call there for ${a.turns} turns` : a.kind === 'fog' ? `fog covers the land there for ${a.turns} turns` : a.kind === 'reveal' ? 'the land around it is revealed' : a.kind === 'razeTerrain' ? `the land there becomes ${a.to}` : actionText(a, tgt, n);
   return `${aim}: ${body}.`;
 }
 /** Shared by the city card and the atlas. Callers supply only the effects their view can reveal. */

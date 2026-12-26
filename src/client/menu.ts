@@ -7,9 +7,12 @@ import { TREE_BLUEPRINTS, blueprintOf } from '../core/trees';
 import { DEFAULT_MECHANICS, MECHANIC_IDS, type Mechanics, type SettingChoice, type ToggleChoice, isChoice, isToggle } from '../core/types';
 import { type CustomSet, checkCustomSet } from '../gen/custom';
 import { PLAYER_COLORS, PLAYER_NAMES } from '../gen/game';
+import { numberOptions } from '../gen/setupOptions';
 import type { MapType } from '../gen/map';
 import { esc } from './cards';
 import { loadSets, openEditor } from './editor';
+import { endTrial, openStudio } from './studio/studio';
+import { mapProblems, type PaintedMap } from '../gen/paintedMap';
 import { startSession } from './game';
 import { SETTINGS, type SettingKey, TOGGLES, needsWords } from './options';
 import { showOverlay } from './overlays';
@@ -269,6 +272,42 @@ export function showEditor(pick?: string) {
   closeScreen();
   openEditor({ root: overlay, back: showMenu, labels: TOGGLES, choose: setCustom, menuChoices: () => ({ tree: { depth: setup.depth, breadth: setup.breadth }, mechanics: { ...toggles } }) }, pick);
 }
+// ---------------------------------------------------------------- versions of the game (the version editor)
+/** The version chosen on the menu, if one is (a set made in the version editor). */
+const chosenVersion = (): CustomSet | undefined => loadSets().find(s => s.base && s.name === ui.customChoice);
+/** Choose a version: the mode it was copied from sets every number and look, then the version's own numbers and map. */
+export function chooseVersion(name: string) {
+  const s = loadSets().find(x => x.name === name);
+  const base = PRESETS.find(p => p.id === s?.base);
+  if (base) applyPreset(base);
+  for (const [k, v] of Object.entries(s?.numbers ?? {})) if (k in SETTINGS) setup[k as SettingKey] = v;
+  saveSetup();
+  setCustom(name);
+  ui.paintedMap = s?.maps?.length ? s.maps[0].name : '';
+}
+/** The painted map a match is played on, if the version has one and it is chosen ('random': any of them, by the seed). */
+export function mapFor(seed: number): PaintedMap | undefined {
+  const maps = chosenVersion()?.maps ?? [];
+  if (ui.paintedMap === 'random') return maps.length ? maps[(Math.imul(seed >>> 0, 2654435761) >>> 0) % maps.length] : undefined;
+  return maps.find(m => m.name === ui.paintedMap);
+}
+function openVersions(name?: string) { closeScreen(); openStudio({ back: showMenu, choose: chooseVersion, full: showEditor }, name); }
+function versionRow(): string {
+  const mine = loadSets().filter(s => s.base), on = chosenVersion();
+  return `<div class="setting"><div class="setting-head"><span class="setting-title">Your versions</span><span class="setting-help">Your own games: units, spells, knowledge trees and maps you made.</span></div>
+    <div class="chips">${mine.map(s => `<button class="chip-opt ${on?.name === s.name ? 'on' : ''}" data-version-pick="${esc(s.name)}">${esc(s.name)}</button>`).join('')}<button class="ink-btn" id="m-versions">${mine.length ? 'Edit or make a version…' : 'Make your own version…'}</button></div>
+    ${on ? `<div class="setting-now">${esc(on.name)}${on.notes ? `: ${esc(on.notes)}` : ''} <button class="ink-btn small" id="m-version-edit">Edit ${esc(on.name)}</button></div>` : ''}</div>`;
+}
+const mapChosen = () => !!ui.paintedMap && !!chosenVersion()?.maps?.length;
+function paintedMapRow(): string {
+  const maps = chosenVersion()?.maps ?? [];
+  if (!maps.length) return '';
+  const opts: [string, string][] = [['', 'Generated'], ...maps.map((m): [string, string] => [m.name, m.name]), ...(maps.length > 1 ? [['random', 'Random'] as [string, string]] : [])];
+  const m = maps.find(x => x.name === ui.paintedMap), bad = m && mapProblems(m, ui.seats.length)[0];
+  return `<div class="setting"><div class="setting-head"><span class="setting-title">Painted map</span><span class="setting-help">Play on a map from this version, or on a new generated one.</span></div>
+    <div class="chips">${opts.map(([id, l]) => `<button class="chip-opt ${ui.paintedMap === id ? 'on' : ''}" data-painted="${esc(id)}">${esc(l)}</button>`).join('')}</div>
+    <div class="setting-now">${bad ? `<b class="bad">${esc(m!.name)} can't be played yet: ${esc(bad)}.</b>` : m ? `${esc(m.name)}: ${m.width} × ${m.height} tiles, up to ${m.starts.length} players.` : ui.paintedMap === 'random' ? 'Any of them, picked when the match starts.' : 'A new map every match, by the settings below.'}</div></div>`;
+}
 export function presetRow(): string {
   const on = activePreset();
   return `<div class="setting">
@@ -278,14 +317,14 @@ export function presetRow(): string {
   </div>`;
 }
 /** The modes the main menu shows; every other mode and option is under Advanced. */
-export const MAIN_MODES = ['schools'];
+export const MAIN_MODES = ['schools', 'schoolspells', 'schooldynasty'];
 export function mainModeRow(): string {
-  const on = activePreset();
+  const on = chosenVersion() ? undefined : activePreset();
   const modes = PRESETS.filter(p => MAIN_MODES.includes(p.id));
   return `<div class="setting">
     <div class="setting-head"><span class="setting-title">Mode</span><span class="setting-help">The game to play. Players, map type and map size are below; Starter, every other mode and each option are under Advanced.</span></div>
     <div class="chips">${modes.map(p => `<button class="chip-opt ${on?.id === p.id ? 'on' : ''}" data-preset-mode="${p.id}" title="${esc(p.blurb)}">${esc(p.name)}</button>`).join('')}</div>
-    <div class="setting-now">${on ? `${esc(on.name)}: ${esc(on.blurb)}` : 'Custom: your own mix, set under Advanced.'}</div>
+    <div class="setting-now">${on ? `${esc(on.name)}: ${esc(on.blurb)}` : chosenVersion() ? 'Your own version, chosen below.' : 'Custom: your own mix, set under Advanced.'}</div>
   </div>`;
 }
 export const isExact = (k: SettingKey) => typeof setup[k] === 'number' && !SETTINGS[k].presets.some(p => sameChoice(p.value, setup[k]));
@@ -346,7 +385,7 @@ function menuPainting(on: boolean) {
 let firstOpen = true;
 export function showMenu() {
   if (firstOpen) { firstOpen = false; const first = PRESETS.find(p => p.id === MAIN_MODES[0]); if (first) applyPreset(first); }
-  leavePhoto();
+  leavePhoto(); endTrial();
   topbar.hidden = true; panel.hidden = true; $("rules").hidden = true; ui.rulesKey = "";
   wearLooks(null);
   const saved = LocalSession.saved();
@@ -372,10 +411,10 @@ export function showMenu() {
     ${charter ? '<div class="mc-rod top" aria-hidden="true"></div>' : ''}
     <header class="menu-head">${charter ? menuTitle('BLACK SWAN') : '<h1>BLACK SWAN</h1>'}<div class="tag">a chart of what cannot be known</div>${painting ? '<figure class="mp-plate" aria-hidden="true"><div class="mp-canvas"></div></figure>' : ''}</header>
     ${saved && saved.winner === null ? `<div class="center"><button class="ink-btn primary" id="m-continue">Continue saved match (turn ${saved.turn})</button></div>` : ''}
-    <section class="menu-sec"><h2>Mode</h2>${mainModeRow()}</section>
+    <section class="menu-sec"><h2>Mode</h2>${mainModeRow()}${versionRow()}</section>
     <section class="menu-sec"><h2>Players</h2>${seatHtml}
       ${ui.seats.length < 6 ? '<button class="ink-btn small" id="m-add">+ Add player</button>' : ''}<div style="margin-top:14px">${toggleRow('botPersonalities')}</div></section>
-    <section class="menu-sec"><h2>Map</h2>${mapTypeRow()}${settingRow('mapSize')}</section>
+    <section class="menu-sec"><h2>Map</h2>${paintedMapRow()}<div class="${mapChosen() ? 'disabled-setting' : ''}">${mapTypeRow()}${settingRow('mapSize')}</div></section>
     <div class="menu-start"><button class="ink-btn primary big" id="m-start">Start on this device</button>
       <div class="setting-help center">Two or more humans here play hotseat, passing the device each turn.</div></div>
     <details class="menu-sec advanced"><summary><h2>Advanced</h2></summary>
@@ -402,11 +441,13 @@ export function showMenu() {
     </section>
     <section class="menu-sec"><h2>Screens and effects</h2>${LOOK_IDS.map(lookRow).join('')}</section>
     ${skillTreesSection()}
-    <section class="menu-sec"><h2>Cities</h2><div class="${toggles.civBuildings === true || toggles.civ6Buildings === true ? 'disabled-setting' : ''}">${settingRow('buildingSlots')}</div>${toggleRow('population')}${toggleRow('civGrowth')}${toggleRow('civFood')}${toggleRow('borderGrowth')}${toggleRow('production')}${toggleRow('works')}${toggleRow('workers')}${toggleRow('builderCharges')}${toggleRow('neighbourhood')}${toggleRow('districts')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civ6Governments')}${toggleRow('civics')}${toggleRow('characters')}${toggleRow('gold')}${toggleRow('civUpkeep')}${toggles.civUpkeep !== false ? dependent('civUpkeep', settingRow('freeUnits')) : ''}${toggleRow('civDeficit')}${toggleRow('housing')}${toggleRow('amenities')}${toggleRow('loyalty')}${toggleRow('governors')}${toggleRow('ages')}${toggleRow('happiness')}${toggleRow('tradeRoutes')}${toggleRow('traderRoads')}${toggleRow('greatPeople')}${toggleRow('religion')}${toggleRow('theology')}</section>
+    <section class="menu-sec"><h2>Cities</h2><div class="${toggles.civBuildings === true || toggles.civ6Buildings === true ? 'disabled-setting' : ''}">${settingRow('buildingSlots')}</div>${toggleRow('population')}${toggleRow('civGrowth')}${toggleRow('civFood')}${toggleRow('borderGrowth')}${toggleRow('production')}${toggleRow('works')}${toggleRow('workers')}${toggleRow('builderCharges')}${toggleRow('neighbourhood')}${toggleRow('districts')}${toggleRow('wonders')}${toggleRow('policies')}${toggleRow('governments')}${toggleRow('civ6Governments')}${toggleRow('civics')}${toggleRow('characters')}${toggleRow('schoolDynasty')}${toggles.schoolDynasty !== false ? dependent('schoolDynasty', settingRow('dynastyPoints') + settingRow('suitorWait')) : ''}${toggleRow('gold')}${toggleRow('civUpkeep')}${toggles.civUpkeep !== false ? dependent('civUpkeep', settingRow('freeUnits')) : ''}${toggleRow('civDeficit')}${toggleRow('housing')}${toggleRow('amenities')}${toggleRow('loyalty')}${toggleRow('governors')}${toggleRow('ages')}${toggleRow('happiness')}${toggleRow('tradeRoutes')}${toggleRow('traderRoads')}${toggleRow('greatPeople')}${toggleRow('religion')}${toggleRow('theology')}</section>
     <section class="menu-sec"><h2>Expansion</h2>${toggleRow('cityNames')}${toggleRow('settlerStart')}${toggleRow('startUnits')}${toggles.startUnits !== false ? settingRow('startUnits') : ''}${toggleRow('basicUnits')}${toggles.basicUnits !== false ? settingRow('basicUnits') : ''}${toggleRow('wideCost')}${toggles.wideCost !== false ? settingRow('wideCost') : ''}${toggleRow('cityCap')}${toggles.cityCap !== false ? settingRow('cityCap') : ''}${toggleRow('settlerCost')}${toggles.settlerCost !== false ? settingRow('settlerGrowth') : ''}</section>
     <section class="menu-sec"><h2>World</h2>${toggleRow('civTerrain')}${toggleRow('civPace')}${toggleRow('civBuildings')}${toggleRow('civWorks')}${toggleRow('civWonders')}${toggleRow('civ6Buildings')}${toggleRow('civ6Wonders')}${toggleRow('tileWonders')}${toggleRow('strategic')}${toggles.strategic !== false ? settingRow('strategic') : ''}${toggleRow('cityStates')}${toggleRow('envoys')}${toggles.cityStates !== false ? settingRow('cityStates') : ''}${toggleRow('ruins')}${toggleRow('naturalWonders')}${MAP_RESOURCE_IDS.map(id => `${toggleRow(id)}${toggles[id] !== false ? dependent(id, settingRow(id)) : ''}`).join('')}${toggleRow('seasons')}${toggles.seasons !== false ? settingRow('seasons') : ''}${toggleRow('disasters')}${toggles.disasters !== false ? dependent('disasters', settingRow('disasters')) : ''}${toggleRow('climate')}</section>
     <section class="menu-sec"><h2>Food</h2>${toggleRow('food')}<div class="${toggles.food === false ? 'disabled-setting' : ''}">${settingRow('food')}${settingRow('foodPerCity')}${settingRow('foodPerDeposit')}</div></section>
-    <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('instantMoves')}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}${toggleRow('health')}${toggleRow('civCombat')}${toggleRow('civUnits')}${toggleRow('civ6Units')}${toggleRow('civ6Combat')}${toggleRow('ranged')}${toggleRow('shootAfterMove')}${toggleRow('onePower')}${toggleRow('diceClassBonus')}${toggleRow('terrainDefense')}${toggleRow('flanking')}${toggleRow('fortifying')}${toggleRow('promotions')}${toggleRow('generals')}${toggleRow('corps')}${toggleRow('support')}${toggleRow('civilians')}${toggleRow('siegeEngines')}${toggleRow('razeCities')}</section>
+    <section class="menu-sec"><h2>Mana</h2>${toggleRow('unitMana')}<div class="${toggles.unitMana === false ? 'disabled-setting' : ''}">${settingRow('manaPool')}${settingRow('manaRegen')}${settingRow('manaUnits')}${settingRow('manaCosts')}</div></section>
+    <section class="menu-sec"><h2>Unit levels</h2>${toggleRow('unitLevels')}${toggleRow('levelChoice')}${toggleRow('levelShared')}<div class="${toggles.unitLevels === false ? 'disabled-setting' : ''}">${settingRow('levelUnits')}${settingRow('levelMax')}${settingRow('levelKills')}</div></section>
+    <section class="menu-sec"><h2>Turns and battles</h2>${turnOrderRow()}${toggleRow('instantMoves')}${toggleRow('actionPoints')}${toggles.realtime !== false && toggles.sequential !== true ? settingRow('tick') : ''}${toggleRow('health')}${toggleRow('civCombat')}${toggleRow('civUnits')}${toggleRow('civ6Units')}${toggleRow('civ6Combat')}${toggleRow('ranged')}${toggleRow('shootAfterMove')}${toggleRow('onePower')}${toggleRow('diceClassBonus')}${toggleRow('terrainDefense')}${toggleRow('highGround')}${toggleRow('flanking')}${toggleRow('fortifying')}${toggleRow('promotions')}${toggleRow('generals')}${toggleRow('corps')}${toggleRow('support')}${toggleRow('civilians')}${toggleRow('siegeEngines')}${toggleRow('razeCities')}</section>
     <section class="menu-sec"><h2>Diplomacy</h2>
       <div class="setting"><div class="setting-head"><span class="setting-title">Quick pick</span><span class="setting-help">Each part below is its own On / Off / Random.</span></div>
         <div class="chips"><button class="chip-opt" data-diplo="true">All on</button><button class="chip-opt" data-diplo="false">All off</button><button class="chip-opt" data-diplo="random">Random subset</button></div></div>
@@ -446,6 +487,10 @@ export function showMenu() {
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-kind]').forEach(b => { b.onclick = () => { ui.seats[Number(b.dataset.seatKind)].isAI = b.dataset.ai === '1'; showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-seat-del]').forEach(b => { b.onclick = () => { ui.seats.splice(Number(b.dataset.seatDel), 1); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-custom]').forEach(b => { b.onclick = () => { setCustom(b.dataset.custom!); showMenu(); }; });
+  $('m-versions').onclick = () => openVersions();
+  document.getElementById('m-version-edit')?.addEventListener('click', () => openVersions(ui.customChoice));
+  overlay.querySelectorAll<HTMLButtonElement>('[data-version-pick]').forEach(b => { b.onclick = () => { chooseVersion(b.dataset.versionPick!); showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-painted]').forEach(b => { b.onclick = () => { ui.paintedMap = b.dataset.painted!; showMenu(); }; });
   $('m-editor').onclick = () => showEditor(ui.customChoice && ui.customChoice !== 'random' ? ui.customChoice : undefined);
   wireSkillTrees(overlay, showMenu);
   overlay.querySelectorAll<HTMLButtonElement>('[data-map-type]').forEach(b => { b.onclick = () => { ui.mapType = b.dataset.mapType as MapType | 'random'; localStorage.setItem(MAP_TYPE_KEY, ui.mapType); showMenu(); }; });
@@ -472,7 +517,7 @@ export function showMenu() {
   overlay.querySelectorAll<HTMLButtonElement>('[data-turn-order]').forEach(b => {
     b.onclick = () => { const o = TURN_ORDERS.find(x => x.id === b.dataset.turnOrder)!; toggles.sequential = o.seq; toggles.realtime = o.rt; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
   });
-  overlay.querySelectorAll<HTMLButtonElement>('[data-preset-mode]').forEach(b => { b.onclick = () => { applyPreset(PRESETS.find(p => p.id === b.dataset.presetMode)!); showMenu(); }; });
+  overlay.querySelectorAll<HTMLButtonElement>('[data-preset-mode]').forEach(b => { b.onclick = () => { if (chosenVersion()) setCustom(''); applyPreset(PRESETS.find(p => p.id === b.dataset.presetMode)!); showMenu(); }; });
   overlay.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach(b => {
     b.onclick = () => { const v = b.dataset.v; toggles[b.dataset.toggle as keyof Mechanics] = v === 'random' ? 'random' : v === 'true'; localStorage.setItem(TOGGLE_KEY, JSON.stringify(toggles)); showMenu(); };
   });
@@ -486,12 +531,14 @@ export function showMenu() {
   document.getElementById('m-add')?.addEventListener('click', () => { ui.seats.push({ name: PLAYER_NAMES[ui.seats.length], isAI: true }); showMenu(); });
   document.getElementById('m-continue')?.addEventListener('click', () => startSession(new LocalSession({ resume: saved! })));
   const seedOf = () => { const s = ($<HTMLInputElement>('m-seed')).value.trim(); return s ? Number(s.replace(/\D/g, '')) || hashStr(s) : Math.floor(Math.random() * 2 ** 31); };
-  const choices = () => ({ prebuilt: ui.prebuilt, trees: structuredClone(treeSetups()), tree: { depth: setup.depth, breadth: setup.breadth }, food: setup.food, tick: setup.tick, seasons: setup.seasons, mapSize: setup.mapSize, mapType: ui.mapType, draftCards: setup.draftCards, expansion: { disasters: setup.disasters, stone: setup.stone, altarNature: setup.altarNature, altarDeath: setup.altarDeath, altarHoly: setup.altarHoly, freeUnits: setup.freeUnits, cityStates: setup.cityStates, strategic: setup.strategic, wideCost: setup.wideCost, basicUnits: setup.basicUnits, cityCap: setup.cityCap, settlerGrowth: setup.settlerGrowth, startUnits: setup.startUnits }, rules: { foodPerCity: setup.foodPerCity, foodPerDeposit: setup.foodPerDeposit, buildingSlots: setup.buildingSlots }, mechanics: { ...toggles }, monsters: { density: setup.monsterDensity, strength: setup.monsterStrength }, victory: { dominionPct: setup.dominionPct, holdTurns: setup.holdTurns, scoreTurns: setup.scoreTurns, foodSurplus: setup.foodSurplus, stockpile: setup.stockpile, sciencePct: setup.sciencePct, cultureBranches: setup.cultureBranches, diploTurns: setup.diploTurns } });
+  const choices = () => ({ prebuilt: ui.prebuilt, trees: structuredClone(treeSetups()), mapType: ui.mapType, mechanics: { ...toggles }, ...numberOptions(setup) });
   /** the chosen custom set, unless it has broken references (then the match is not started) */
-  const customOk = (seed: number): { custom?: CustomSet } | null => {
+  const customOk = (seed: number): { custom?: CustomSet; map?: PaintedMap } | null => {
     const custom = customFor(seed);
     if (custom && checkCustomSet(custom).broken.length) { toast(`The custom set ${custom.name} has broken references: fix them in the editor first.`, 4000); return null; }
-    return custom ? { custom } : {};
+    const map = mapFor(seed), bad = map && mapProblems(map, ui.seats.length)[0];
+    if (bad) { toast(`${map.name} can't be played yet: ${bad}.`, 5000); return null; }
+    return { ...(custom ? { custom } : {}), ...(map ? { map } : {}) };
   };
   $('m-start').onclick = () => {
     if (!ui.seats.some(s => !s.isAI)) ui.seats[0].isAI = false;

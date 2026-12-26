@@ -40,7 +40,11 @@ export class LocalSession implements Session {
   private timer?: ReturnType<typeof setTimeout>;
   private endsAt = 0;
 
-  constructor(opts: NewGameOptions | { resume: GameState }) {
+  /** a try-out from the version editor: never saved, so it leaves the saved match alone */
+  private readonly trial: boolean;
+
+  constructor(opts: NewGameOptions | { resume: GameState; trial?: boolean }) {
+    this.trial = 'trial' in opts && !!opts.trial;
     this.state = 'resume' in opts ? opts.resume : createGame(opts);
     if ('resume' in opts) restoreSchoolPrerequisites(this.state);
     // turn by turn: if an AI moves first, let it (and any AI after it) play before the first human
@@ -64,6 +68,7 @@ export class LocalSession implements Session {
   static clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ } }
 
   private save() {
+    if (this.trial) return;
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.state)); } catch { /* storage full or unavailable */ }
   }
 
@@ -138,7 +143,7 @@ export class LocalSession implements Session {
     if (realtimeOn(this.state)) this.schedule();
     this.save();
     const hs = this.humans();
-    if (this.state.winner !== null) LocalSession.clearSave();
+    if (this.state.winner !== null && !this.trial) LocalSession.clearSave();
     if (!hs.length) { this.emit({ type: 'view', view: viewFor(this.state, this.lastHuman()) }); return; }
     if (realtimeOn(this.state)) {
       // real time: no handoff while the clock runs; whoever holds the device keeps playing

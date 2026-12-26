@@ -194,7 +194,12 @@ export type Action =
   | { kind: 'winMatch' } // Wonder victory: you win the match (counted at the end of the round)
   // ---- units and cities
   | { kind: 'split' } // on death leaves a weaker copy behind (once)
-  | { kind: 'summon'; turns: number } // a temporary unit appears next to it
+  | { kind: 'summon'; turns: number; unit?: string; to?: Terrain } // a temporary unit appears next to it (spells only: `unit`: always this kind, absent: the cheapest its owner can train; `turns` 0: it stays for good; `to`: the land there first becomes this)
+  | { kind: 'cityWard'; amount: number; turns: number } // spells only: +amount on every face of the defence die of the caster's city it is cast on, for some turns (on the realm: one picked at random)
+  | { kind: 'spoilFood' } // spells only: the Food resource on the target tile is destroyed
+  | { kind: 'curseFoes'; amount: number; turns: number } // spells only: -amount on every face of the Defense die of every unit the caster is at war with, for some turns
+  | { kind: 'slay' } // spells only: the target unit is destroyed, with no roll
+  | { kind: 'blessAll'; amount: number; turns: number } // spells only: +amount on every face of every die of all the caster's units and cities, for some turns
   | { kind: 'convert'; chance: number } // passive: foes beaten next to it may join you
   | { kind: 'sacrifice' } // on death its best faces pass to an adjacent friend
   | { kind: 'upkeep'; amount: number } // passive drawback: costs its build resource every turn
@@ -204,7 +209,7 @@ export type Action =
   | { kind: 'forage' } // passive: eats no Food while outside your own territory
   | { kind: 'siege'; amount: number } // passive: enemy cities next to it give this much less Food
   | { kind: 'plague' } // adjacent foes get a 1 face on both dice this turn
-  | { kind: 'shiftFaces'; amount: number } // every face of the target's Attack and Defense dice moves by this much (down when negative, never below 0), for good (Holy, Death and Nature: War Training, the Plague Doctor's last curse)
+  | { kind: 'shiftFaces'; amount: number; die?: DieKind; turns?: number } // (`die`, spells only: just this die, with no ceiling; `turns`, with it: only for so many turns) every face of the target's Attack and Defense dice moves by this much (down when negative, never below 0), for good (Holy, Death and Nature: War Training, the Plague Doctor's last curse)
   // ---- simultaneous turns
   | { kind: 'ambush' } // passive: a foe moving onto it while it holds still is struck first
   | { kind: 'predict'; turns: number } // you see what foes build and ponder
@@ -226,9 +231,19 @@ export interface Effect {
   cost: number; // power-budget cost, used by generator/AI
   text: string; // generated description
   name: string;
+  /** Mana (only with the Mana option): the mana the unit spends each time this ability works (a skill: each time it is used). Absent: rolled at match start; 0: free. */
+  mana?: number;
 }
 
-export interface Face { value: number; effect?: string; /** temporary face: removed at the start of this turn */ until?: number }
+/** Unit levels: the stats a level can raise (only those in play in the match are rolled) */
+export type LevelStat = 'attack' | 'defense' | 'movement' | 'health' | 'vision' | 'mana';
+export const LEVEL_STATS: LevelStat[] = ['attack', 'defense', 'movement', 'health', 'vision', 'mana'];
+/** Unit levels: one gain of a level: a stat raised by an amount, or a new ability (an effect id) */
+export type LevelGain = { stat: LevelStat; amount: number } | { skill: string };
+/** Unit levels: one level of a progression: the gains to pick from (the first is taken when there is no choice) */
+export type LevelStep = LevelGain[];
+
+export interface Face { value: number; effect?: string; /** temporary face: removed at the start of this turn */ until?: number; /** how far a passing curse would have it below 0 (given back before it rises again) */ low?: number }
 export type Die = Face[];
 
 // ---------------- generated content ----------------
@@ -277,6 +292,12 @@ export interface UnitTypeDef {
   movement: number;
   /** Unit vision: how many tiles around it this unit sees (absent: the standard sight radius, `settings.vision`). Only with fog of war and Unit vision on. */
   vision?: number;
+  /** Mana (only with the Mana option): the most mana this unit holds (it starts full). Absent: rolled at match start; 0: no mana. */
+  mana?: number;
+  /** Mana (only with the Mana option): mana it gets back each turn, up to its most. Absent: the match's regen. */
+  manaRegen?: number;
+  /** Unit levels (only with the Unit levels option): its level progression, one step a level (each step: the gains to pick from; the first is taken when there is no choice). Absent: rolled at match start; []: no levels. */
+  levels?: LevelStep[];
   /** ponder power modifier while this unit lives (may be negative: a drawback) */
   ponderPower: number;
   canFound: boolean;
@@ -292,6 +313,8 @@ export interface UnitTypeDef {
   tier: number;
   sigil: number; // seed for generated sigil
   icon?: import('./unitIcons').UnitIcon;
+  /** the version editor: a drawn figure picked for it (TOKEN_FIGURES in client/tokens.ts; a look only) */
+  figure?: string;
   /** a roaming monster: never built, never pondered */
   monster?: boolean;
   /** Support units: joins a combat unit and lends it its abilities; never attacks */
@@ -333,6 +356,8 @@ export interface BuildingDef {
   wonder?: boolean;
   /** Holy, Death and Nature: any city can build it from the start, without a discovery */
   basic?: boolean;
+  /** the version editor: a drawing picked for it (BUILDING_FIGURES in client/buildingArt.ts; a look only) */
+  figure?: string;
   /** Starter tree: production it adds to its city each turn */
   prod?: number;
   /** Districts: the district (its kind's id) a city must have for this building */
@@ -417,7 +442,12 @@ export interface Character {
   reign?: [number, number?];
   /** came to the throne with no child or sibling to take it */
   regent?: boolean;
+  /** Dynasties of Holy, Death and Nature: a man or a woman (kings marry wives, queens husbands) */
+  sex?: Sex;
 }
+export type Sex = 'm' | 'f';
+/** Dynasties of Holy, Death and Nature: someone a ruler or an heir may marry (`dies` is hidden from players) */
+export interface Suitor { name: string; sex: Sex; school: 'holy' | 'death' | 'nature'; house: string; born: number; dies: number; stats: number[]; traits: string[] }
 export const AXES: [string, string][] = [['Order', 'Liberty'], ['Tradition', 'Progress'], ['Homeland', 'Openness'], ['Community', 'Ambition']];
 export const AXIS_LIMIT = 10;
 /** Civics: how far toward a pole a realm must lean for each of the pole's two effects. */
@@ -591,23 +621,31 @@ export interface BoostFeat { kind: BoostKind; n: number }
 
 /**
  * Global Effects: a spell in the spellbook. Learned like any discovery, refined like any tech.
- * target: what you click when casting. foeUnit / ownUnit / tile / foeCity need a tile you can see;
+ * target: what you click when casting. foeUnit / ownUnit / tile / foeCity / ownCity need a tile you can see;
  * realm and army need nothing (a mass effect).
  */
-export type SpellTarget = 'foeUnit' | 'ownUnit' | 'tile' | 'foeCity' | 'realm' | 'army';
+/** A spell's change to every face of the dice, until a turn (`die`: of this one only; negative: a curse). */
+export interface Ward { amount: number; until: number; name: string; die?: DieKind }
+export type SpellTarget = 'foeUnit' | 'ownUnit' | 'tile' | 'foeCity' | 'ownCity' | 'realm' | 'army';
 export interface SpellDef {
   id: string; name: string; tier: number; target: SpellTarget;
   /** Skill trees: the tree whose spellbook it is in (none: the Knowledge tree's, or the Magic tree's) */
   tree?: string;
   /** what it does, from the effect grammar */
   action: Action;
+  /** target 'tile': only a free tile of this land ('food': any tile with a Food resource), and anywhere the caster has explored (not only what it sees now) */
+  land?: Terrain | 'food';
   /** resources spent on each cast */
   cost: Record<string, number>;
+  /** Holy, Death and Nature: what each cast costs of its own school: mana with that school's shrine in play, otherwise power its tree has gathered toward its research */
+  treeCost?: number;
   /** turns before it can be cast again */
   cooldown: number;
   /** foeUnit / ownUnit: also strikes every such unit this many tiles around the target */
   radius: number;
   text: string;
+  /** the version editor: a sign picked for it (SPELL_SIGNS in client/spellSigns.ts or PICTURES in client/pictures; a look only) */
+  sign?: string;
   /** Spell effects: how it looks when cast (a look only; absent = its tree's) */
   fx?: FxRecipe;
 }
@@ -910,8 +948,26 @@ export interface Mechanics {
   altarDeath: boolean;
   /** Altar of Holiness (a map resource, with Holy, Death and Nature): each one in a city's territory gives its realm +1 Holy a turn */
   altarHoly: boolean;
+  /** Hill and Mountain defence (dice battles; on in the Holy, Death and Nature mode): a unit defending on a hill sets aside the weakest face of its defence die; on a mountain it also gets +1 to the roll */
+  highGround: boolean;
   /** Name your cities: a player types the name of each city they found (the rolled name is offered); bots keep rolled names */
   cityNames: boolean;
+  /** Mana: units may hold mana, spent by their abilities and regained each turn (how much, which units and which abilities: the Mana settings, and each unit and ability in a set) */
+  unitMana: boolean;
+  /** Unit levels: units gain experience from kills and rise in levels, each level giving what its kind's level progression says (stats allowed in the match, or a new ability) */
+  unitLevels: boolean;
+  /** Unit levels: on a level-up the owner picks one of the level's gains (off: the first one is taken) */
+  levelChoice: boolean;
+  /** Unit levels: every unit with levels gains experience whenever any unit of its realm kills (off: only the killer) */
+  levelShared: boolean;
+  /** Nature Shrine (a map resource, with Holy, Death and Nature and the spellbook): each one in a city's territory gives its realm +2 Nature mana a turn, and Nature spells cost Nature mana (off = they cost the power their tree has gathered) */
+  shrineNature: boolean;
+  /** Death Shrine (a map resource, with Holy, Death and Nature and the spellbook): each one in a city's territory gives its realm +2 Death mana a turn, and Death spells cost Death mana (off = they cost the power their tree has gathered) */
+  shrineDeath: boolean;
+  /** Holy Shrine (a map resource, with Holy, Death and Nature and the spellbook): each one in a city's territory gives its realm +2 Holy mana a turn, and Holy spells cost Holy mana (off = they cost the power their tree has gathered) */
+  shrineHoly: boolean;
+  /** Dynasties of Holy, Death and Nature (with their spellbook): every realm has a king or queen with seven numbers (knowledge and mana of each school, production in the capital) and two traits from birth; rulers and heirs marry one of three suitors, and the eldest child inherits */
+  schoolDynasty: boolean;
 }
 /** Civ 5 roster: barbarians and cities are on the generated scale; on the roster's scale they are this much stronger. */
 export const CIV_SCALE = 2.5;
@@ -922,7 +978,7 @@ export const DEFAULT_MECHANICS: Mechanics = {
   openTree: false, science: false, spells: false,
   works: false, neighbourhood: false, razeCities: false, strictOrder: false, policies: false, seasons: false, wonders: false, production: false, cultureTree: false, magicTree: false, population: false, ruins: false, actionPoints: false, twoWorlds: false, draft: false, ranged: false, governments: false, gold: false, housing: false, amenities: false, naturalWonders: false, support: false, civics: false, characters: false, siegeEngines: false,
   cityCap: false, settlerCost: false, startUnits: false, basicUnits: false, wideCost: false, settlerStart: false, winScience: false, winCulture: false, winDiplo: false, evenEras: false, strategic: false, bundles: false, happiness: false, tradeRoutes: false, workers: false, greatPeople: false, religion: false, cityStates: false, worldCongress: false, civGrowth: false, borderGrowth: false, civTerrain: false, civCombat: false, civUnits: false, civTech: false, civBuildings: false, civWorks: false, civDomination: false, civWonders: false, civPace: false, civ6Tree: false, civ6Units: false, civ6Combat: false, civ6Buildings: false, civ6Wonders: false, districts: false, builderCharges: false, boosts: false, civ6Civics: false, civ6Governments: false, loyalty: false, governors: false, ages: false, envoys: false, grievances: false, alliances: false, emergencies: false, corps: false, traderRoads: false, tileWonders: false, winReligion: false, theology: false, disasters: false, climate: false, civFood: false, civTree: false, civTechYields: false, civEmbark: false, civRoads: false, civWorkerActions: false, civPacts: false, civUpkeep: false, civDeficit: false, instantMoves: false, onePower: false, terrainDefense: false, flanking: false, fortifying: false, promotions: false, generals: false, civilians: false, starterTree: false, winWonder: false, diceClassBonus: false, schoolTrees: false,
-  shootAfterMove: false, botPersonalities: true, unitVision: true, stone: false, altarNature: false, altarDeath: false, altarHoly: false, cityNames: false,
+  shootAfterMove: false, botPersonalities: true, unitVision: true, stone: false, altarNature: false, altarDeath: false, altarHoly: false, cityNames: false, highGround: false, unitMana: false, unitLevels: false, levelChoice: false, levelShared: false, shrineNature: false, shrineDeath: false, shrineHoly: false, schoolDynasty: false,
 };
 export const MONSTER_IDS = ['monstersLand', 'monstersWater', 'monstersAmphibious'] as const;
 /** Roaming monsters: how many lairs per 100 tiles of their kind of ground, and how strong (the tier of the beasts). */
@@ -955,8 +1011,20 @@ export const DISASTER_RANGE: [number, number] = [1, 4];
 export const STONE_RANGE: [number, number] = [0.2, 3];
 /** Map resources (Stone, the Altars): how much of each the map gets, as a multiple of its standard */
 export const MAP_RESOURCE_RANGE = STONE_RANGE;
-export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number; disasters: number; stone: number; altarNature: number; altarDeath: number; altarHoly: number }
-export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2, disasters: 2, stone: 1, altarNature: 1, altarDeath: 1, altarHoly: 1 };
+/** Mana: the most mana a unit holds, the mana it regains each turn, the share (%) of unit kinds with mana, and the share (%) of their abilities that cost mana */
+export const MANA_POOL_RANGE: [number, number] = [1, 20];
+export const MANA_REGEN_RANGE: [number, number] = [0, 10];
+export const MANA_UNITS_RANGE: [number, number] = [0, 100];
+export const MANA_COSTS_RANGE: [number, number] = [0, 100];
+/** Unit levels: the share (%) of unit kinds with levels, the most levels a unit reaches, and the kills a level takes */
+export const LEVEL_UNITS_RANGE: [number, number] = [0, 100];
+export const LEVEL_MAX_RANGE: [number, number] = [1, 10];
+export const LEVEL_KILLS_RANGE: [number, number] = [1, 8];
+/** Dynasties of Holy, Death and Nature: how many points of a ruler's number give +1, and the turns until new suitors come */
+export const DYNASTY_POINTS_RANGE: [number, number] = [1, 10];
+export const SUITOR_WAIT_RANGE: [number, number] = [1, 20];
+export interface ExpansionSettings { cityCap: number; settlerGrowth: number; startUnits: number; basicUnits: number; wideCost: number; strategic: number; cityStates: number; freeUnits: number; disasters: number; stone: number; altarNature: number; altarDeath: number; altarHoly: number; manaPool: number; manaRegen: number; manaUnits: number; manaCosts: number; levelUnits: number; levelMax: number; levelKills: number; shrineNature: number; shrineDeath: number; shrineHoly: number; dynastyPoints: number; suitorWait: number }
+export const DEFAULT_EXPANSION: ExpansionSettings = { cityCap: 5, settlerGrowth: 30, startUnits: 2, basicUnits: 1, wideCost: 5, strategic: 2, cityStates: 4, freeUnits: 2, disasters: 2, stone: 1, altarNature: 1, altarDeath: 1, altarHoly: 1, manaPool: 6, manaRegen: 1, manaUnits: 100, manaCosts: 50, levelUnits: 100, levelMax: 5, levelKills: 2, shrineNature: 1, shrineDeath: 1, shrineHoly: 1, dynastyPoints: 3, suitorWait: 5 };
 /**
  * Core rule numbers that each mode (preset) and the start menu may set for a match. A key here is a number in
  * GameSettings; left unset it keeps its standard value (DEFAULT_RULES). To make another core number settable
@@ -1123,6 +1191,8 @@ export interface PlayerState {
   /** Characters: the reigning ruler (a character id) and the realm's ruling house */
   ruler?: number;
   house?: string;
+  /** Dynasties of Holy, Death and Nature: the suitors waiting for the ruler's or the heir's answer, by the id of whoever may marry; none until turn `next` after all three were turned down */
+  suits?: Record<number, { offers: Suitor[]; next?: number }>;
   /** Civics: the option picked in each decision so far, and where the realm stands on each axis */
   civics?: { chosen: Record<string, 0 | 1>; axes: number[] };
   /** Trees: pondering or research in each tree besides Knowledge, by tree id (the Knowledge tree uses the fields above) */
@@ -1130,6 +1200,8 @@ export interface PlayerState {
   /** Global Effects: refinements per spell, and the turn each spell is ready again */
   spellMods?: Record<string, SpellMods>;
   spellReady?: Record<string, number>;
+  /** Holy, Death and Nature Shrines: the mana held of each school (by its tree), spent on that school's spells */
+  schoolMana?: Record<string, number>;
   /** the Wilds: the neutral owner of roaming monsters (never alive, never plays) */
   wild?: boolean;
   truces: Record<number, number>; // other player id → turn truce ends
@@ -1164,11 +1236,20 @@ export interface Unit {
   startCarrier?: number;
   /** techs applied to this unit (names), for display */
   upgrades: number;
+  /** Blessings and curses on it (the blessAll and curseFoes spells): each has changed every face of its dice by this much, until this turn; its ranged die is changed as it is rolled (shotDie) */
+  wards?: Ward[];
   /** summoned: disappears at the start of this turn */
   expires?: number;
   /** Fog of war: blinded until this turn (sees only its own tile) */
   /** Health battles: current health (missing = full) */
   hp?: number;
+  /** Mana: the mana it holds now (missing = full) */
+  mana?: number;
+  /** Unit levels: experience (kills counted), the level reached, what the levels gave, and the abilities they taught */
+  levelXp?: number;
+  level?: number;
+  levelGains?: Partial<Record<LevelStat, number>>;
+  skills?: string[];
   blindUntil?: number;
   /** a split copy: cannot split again */
   noSplit?: boolean;
@@ -1223,6 +1304,8 @@ export interface City {
   /** Health battles: current health (missing = full) */
   hp?: number;
   defense: Die;
+  /** Wards on its walls (the cityWard and blessAll spells): each has raised every face of its defence die by this much, until this turn */
+  wards?: Ward[];
   founded: number;
   /** +n to wall rolls against attacks from the water */
   coastalDefense: number;
@@ -1371,6 +1454,8 @@ export interface GameSettings {
   custom?: string;
   /** Map size: the multiplier on the number of tiles the match was made with (absent = 1) */
   mapSize?: number;
+  /** the painted map it is played on, by name (absent = a generated map) */
+  painted?: string;
   /** Map type the match was made with: continents, islands, landmass or lakes (absent = the standard map) */
   mapType?: 'continents' | 'islands' | 'landmass' | 'lakes';
   /** Skill trees: the trees besides Knowledge as chosen on the start menu, rolled (absent = only the Culture and Magic switches) */
@@ -1393,6 +1478,12 @@ export interface GameSettings {
   freeUnits?: number;
   /** Natural disasters: their intensity (1-4) */
   disasters?: number;
+  /** Mana: what the match rolled (the most mana, regen a turn, % of unit kinds with mana, % of their abilities with a cost) */
+  mana?: { pool: number; regen: number; units: number; costs: number };
+  /** Unit levels: what the match rolled (% of unit kinds with levels, the most levels, kills a level takes) */
+  levels?: { units: number; max: number; kills: number };
+  /** Dynasties of Holy, Death and Nature: points of a ruler's number for +1, and the turns until new suitors come */
+  dynasty?: { points: number; wait: number };
   /** Stone: how much stone the map got (×1 = about one land tile in 12; absent = ×1) */
   stoneAmount?: number;
   /** Map resources besides Stone: how much of each the map got, where not ×1 */
@@ -1405,6 +1496,6 @@ export interface GameSettings {
 }
 
 // ---------------- orders ----------------
-export interface UnitOrder { unit: number; raise?: { type: string; tile: number }; /** The Unload skill (ships): set the unit aboard down on this land tile next to the ship */ unload?: number; /** Promotions: the promotion to take (applied before anything else) */ promote?: string; path?: number[]; found?: boolean; /** Name your cities: the name for the city it founds (ignored with the option off) */ name?: string; /** Workers: the work to raise where it stands ('' stops) */ work?: string; /** Ranged attacks: the tile to shoot at this turn (instead of moving) */ shoot?: number; /** Corps and armies: the unit this one joins (next to it, same type) */ join?: number; /** Religious units: the city to spread the religion to, or the foe's religious unit to challenge */ spread?: number; debate?: number }
+export interface UnitOrder { unit: number; raise?: { type: string; tile: number }; /** The Unload skill (ships): set the unit aboard down on this land tile next to the ship */ unload?: number; /** Promotions: the promotion to take (applied before anything else) */ promote?: string; /** Unit levels: the gain picked for its waiting level (its index in the level's step) */ levelPick?: number; path?: number[]; found?: boolean; /** Name your cities: the name for the city it founds (ignored with the option off) */ name?: string; /** Workers: the work to raise where it stands ('' stops) */ work?: string; /** Ranged attacks: the tile to shoot at this turn (instead of moving) */ shoot?: number; /** Corps and armies: the unit this one joins (next to it, same type) */ join?: number; /** Religious units: the city to spread the religion to, or the foe's religious unit to challenge */ spread?: number; debate?: number }
 export interface CityOrder { city: number; buildQueue?: string[]; nextBuild?: string | null; /** Gold: buy what the city is building now (it is done this turn), and/or buy a tile for its land */ buy?: boolean; buyTile?: number; /** Ranged attacks: the tile a city with walls shoots at this turn */ shoot?: number; build?: string | null; /** Population: what the citizens favour */ focus?: CityFocus }
-export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; /** City-states: gold given to them this turn */ gifts?: { to: number; gold: number }[]; /** City-states: the ones this realm goes to war with */ war?: number[]; /** Religion: the pantheon to take, or the religion to found, with its gift */ religion?: { pantheon?: Gift; found?: Gift; /** Religious units: bought with faith in a follower city */ buy?: { unit: 'missionary' | 'apostle'; city: number }[] }; /** Great people: the ones used this turn (an architect works in a city) */ greats?: { kind: GreatKind; city?: number }[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Governments: a government to take, and/or the cards to sit in its slots */ government?: { id?: string; cards?: string[] }; /** Envoys: the city-states this realm sends an envoy to this turn (one each entry) */ envoys?: number[]; /** Governors: titles spent (appoint, promote) and governors sent to cities this turn */ governors?: { appoint?: string; promote?: string; assign?: { id: string; city: number } }[]; /** Civics: the options picked this turn */ civics?: { id: string; choice: 0 | 1 }[]; /** Trees: the topic to ponder or the research goal in each tree besides Knowledge, by tree id */ lanes?: Record<string, { ponder?: Topic; research?: string }> }
+export interface Orders { player: number; units: UnitOrder[]; cities: CityOrder[]; /** City-states: gold given to them this turn */ gifts?: { to: number; gold: number }[]; /** City-states: the ones this realm goes to war with */ war?: number[]; /** Religion: the pantheon to take, or the religion to found, with its gift */ religion?: { pantheon?: Gift; found?: Gift; /** Religious units: bought with faith in a follower city */ buy?: { unit: 'missionary' | 'apostle'; city: number }[] }; /** Great people: the ones used this turn (an architect works in a city) */ greats?: { kind: GreatKind; city?: number }[]; ponder?: Topic; diplomacy?: DiploOrder[]; /** Science: the research goal ('' clears it) */ research?: string; /** Global Effects: spells cast this turn */ casts?: SpellCast[]; /** Dynasties of Holy, Death and Nature: which suitor (0 to 2) each unmarried ruler or heir marries, or -1 to turn all three down */ marry?: { person: number; pick: number }[]; /** Social policies: a policy (or 'branch:<id>') to adopt this turn */ policy?: string; /** Governments: a government to take, and/or the cards to sit in its slots */ government?: { id?: string; cards?: string[] }; /** Envoys: the city-states this realm sends an envoy to this turn (one each entry) */ envoys?: number[]; /** Governors: titles spent (appoint, promote) and governors sent to cities this turn */ governors?: { appoint?: string; promote?: string; assign?: { id: string; city: number } }[]; /** Civics: the options picked this turn */ civics?: { id: string; choice: 0 | 1 }[]; /** Trees: the topic to ponder or the research goal in each tree besides Knowledge, by tree id */ lanes?: Record<string, { ponder?: Topic; research?: string }> }

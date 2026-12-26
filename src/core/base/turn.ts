@@ -29,6 +29,7 @@ import { lanePower, lanesOf, topicUseful, treeOf, withLane } from '../mech/lanes
 import { monsterOrders } from '../mech/monsters';
 import { populationOn } from '../mech/population';
 import { promoteUnit, promotionsOn } from '../mech/promotions';
+import { levelChoiceOn, levelUp } from '../mech/levels';
 import { cityRange, rangedOn, shotTargets, unitRange } from '../mech/ranged';
 import { realtimeOn } from '../mech/realtime';
 import { breedMonsters, checkVictory } from '../mech/ruins';
@@ -203,6 +204,8 @@ export function act(state: GameState, byPlayer: Map<number, Orders>) {
     const p = state.players[pid];
     // Promotions: taken before anything else
     if (promotionsOn(state)) for (const uo of o.units ?? []) if (uo.promote) promoteUnit(state, pid, uo.unit, uo.promote);
+    // Unit levels: a level's gain picked, taken before anything else too
+    if (levelChoiceOn(state)) for (const uo of o.units ?? []) if (typeof uo.levelPick === 'number') levelUp(state, pid, uo.unit, uo.levelPick);
     if (o.ponder && canPonder(state, p, o.ponder)) p.ponderTopic = o.ponder;
     if (scienceOn(state) && o.research !== undefined && (o.research === '' || researchPath(state, p, o.research))) (p.research ??= { target: '', progress: 0 }).target = o.research;
     // Trees: the same, in every other tree in play
@@ -462,7 +465,7 @@ defineMechanic({
         for (const u of Object.values(state.units)) { u.tempMove = 0; u.startTile = u.tile; u.startCarrier = u.carriedBy; }
         for (const u of Object.values(state.units).sort((a, b) => a.id - b.id)) {
           // upkeep: strong units eat their own resource; unfed they slow down
-          for (const a of passives(state, u.type, 'upkeep')) {
+          for (const a of passives(state, u, 'upkeep')) {
             if (a.kind !== 'upkeep') continue;
             const p = state.players[u.owner];
             const res = Object.keys(state.content.units[u.type].resources)[0];

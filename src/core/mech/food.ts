@@ -5,7 +5,7 @@ import { event, gridOf, unitAt } from '../base/helpers';
 import { atWar } from '../base/movement';
 import { withRng } from '../base/random';
 import { citiesOf, cityTiles, passives, territory, unitsOf } from '../base/world';
-import { rulerOf } from '../mech/characters';
+import { charactersOn, rulerOf } from '../mech/characters';
 import { civFoodOn } from '../mech/civFood';
 import { cityExtras, extraOf, neighbourhoodOn, worksOn } from '../mech/works';
 import { defineMechanic } from '../rules';
@@ -42,7 +42,7 @@ export function cityFood(state: GameState, c: City, terr = territory(state)): { 
   for (const n of gridOf(state).neighbors(c.tile)) {
     const u = unitAt(state, n);
     if (!u || !atWar(state, u.owner, c.owner)) continue;
-    for (const a of passives(state, u.type, 'siege')) if (a.kind === 'siege') siege += a.amount;
+    for (const a of passives(state, u, 'siege')) if (a.kind === 'siege') siege += a.amount;
   }
   // works and neighbourhood bonuses
   const nearby = worksOn(state) || neighbourhoodOn(state) ? extraOf(cityExtras(state, c, cityTiles(state, c, terr)), 'food') : 0;
@@ -65,12 +65,12 @@ export function foodBreakdown(state: GameState, pid: number, terr = territory(st
   const group = new Map<string, number>();
   const addG = (label: string, n: number) => { if (n) group.set(label, (group.get(label) ?? 0) + n); };
   const byType = new Map<string, number>();
-  for (const u of unitsOf(state, pid)) for (const a of passives(state, u.type, 'harvest')) if (a.kind === 'harvest') byType.set(u.type, (byType.get(u.type) ?? 0) + a.amount);
+  for (const u of unitsOf(state, pid)) for (const a of passives(state, u, 'harvest')) if (a.kind === 'harvest') byType.set(u.type, (byType.get(u.type) ?? 0) + a.amount);
   for (const [t, n] of [...byType].sort()) addG(c.units[t].name, n);
   for (const e of FOOD_PASSIVE(state, p.globalEffects, 'harvest')) if (e.action.kind === 'harvest') addG(e.name, e.action.amount);
   bonusFood(state, p, addG);
   for (const m of p.foodMods ?? []) if (m.until === 0 || m.until >= state.turn) addG(m.until ? `${m.source} (until turn ${m.until})` : m.source, m.amount);
-  const ruler = rulerOf(state, p);
+  const ruler = charactersOn(state) ? rulerOf(state, p) : undefined;
   if (ruler) addG(`${ruler.name}'s Stewardship`, Math.floor(ruler.stats[3] / 3));
   for (const [label, amount] of group) parts.push({ label, amount });
   return { cap: Math.max(0, parts.reduce((s, x) => s + x.amount, 0)), parts };
@@ -83,7 +83,7 @@ export function typeFood(state: GameState, typeId: string): number {
 /** Food this unit eats right now. Summoned units are free; foragers eat nothing outside your territory. */
 export function unitFood(state: GameState, u: Unit, terr = territory(state)): number {
   if (u.expires !== undefined) return 0;
-  if (passives(state, u.type, 'forage').length) {
+  if (passives(state, u, 'forage').length) {
     const cid = terr[u.tile];
     if (cid < 0 || state.cities[cid]?.owner !== u.owner) return 0;
   }

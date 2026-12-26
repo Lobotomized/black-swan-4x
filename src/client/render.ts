@@ -45,10 +45,16 @@ import { drawLandNames, namedLands, type NamedLand } from './namedLands';
 import { drawDistrict, drawRuin } from './districtArt';
 import { drawWildlife, wildSites, type WildSites } from './wildlife';
 import { drawWake, makeWake, MAX_WAKES, wakeEnd, type Wake } from './wakes';
+import { bodyOf, ghostly, unitSchool } from './unitKinds';
+import { drawHoverShadow, drawIdleTouches, hovers, idlePose } from './unitLife';
+import { drawSceneAir, drawSceneGround, MAX_SCENES, type Scene, sceneDone, scenePose } from './scenes';
+import { addRemain, drawIslandShape, drawRemain, emptyRemains, liveRemains, remainOf, remainsKey, type RemainsMemory } from './remains';
+import { blessedUnits, cursed, drawBlessing, drawCurseMark } from './auraMarks';
+import { type CityDress, cityDress, drawCityDress, dressed } from './schoolWalls';
 /** A phone-width screen (as `narrowScreen` in phone.ts, kept here so the renderer does not import the page's state). */
 const narrowScreen = () => typeof window !== 'undefined' && window.innerWidth <= 760;
 import { drawSplatter, splatterSites, type SplatterSites } from './inkSplatter';
-import { drawFx, type Fx, fxDone, type FxHook, MAX_FX, resolveFx, unitFx } from './spellFx';
+import { drawFx, type Fx, fxDone, type FxHook, MAX_FX, resolveFx, SCHOOL_FX, unitFx } from './spellFx';
 import type { FxRecipe } from '../core/types';
 import { drawWonderMarks } from './wonderArt';
 import { ageStage, bridgeTiles, drawRivers, drawWashes, newWashes, paintAging, type River, riversFor, type Wash } from './chartLooks';
@@ -174,6 +180,16 @@ export class MapRenderer {
   private splatterCache?: { key: string; sites: SplatterSites };
   /** Spell effects playing now. */
   private fx: Fx[] = [];
+  /** Island rising, Raising the dead and Arrival from the sky: scenes playing now. */
+  private scenes: Scene[] = [];
+  /** Island shapes, grave mounds and fitting deaths: what this browser has watched happen in this match, for this seat. */
+  private remains: { key: string; mem: RemainsMemory } | null = null;
+  /** Fitting deaths: when the feathers of a fallen flier began to drift down (tile → start) */
+  private falling = new Map<number, number>();
+  /** School walls: each city's dress, worked out again only when its buildings change. */
+  private dressCache = new Map<number, { key: string; dress: CityDress }>();
+  /** Blessings and curses: who is blessed, worked out again only when the view or the units' places change. */
+  private blessCache?: { view: PlayerView; blessed: Map<number, string> };
   /** Seasonal map: the season's layer over the terrain, and the last season's while it fades out (start: when the new one began). */
   private seasonLayer: { key: string; season: SeasonName; canvas: HTMLCanvasElement } | null = null;
   private seasonFade: { canvas: HTMLCanvasElement; start: number } | null = null;
@@ -209,7 +225,7 @@ export class MapRenderer {
     if (freshSession || prev?.me !== v.me) {
       this.dice = []; this.floats = []; this.ghosts = []; this.anims.clear();
       this.walks.clear(); this.lunges.clear(); this.shakes.clear(); this.shotsFlying = []; this.impacts = []; this.puffs = []; this.claims = [];
-      this.ripples = []; this.fx = []; this.washes = []; this.wakes = [];
+      this.ripples = []; this.fx = []; this.washes = []; this.wakes = []; this.scenes = []; this.falling.clear();
     }
     if (!this.grid || this.grid.shape !== v.grid.shape || this.grid.width !== v.grid.width || this.grid.height !== v.grid.height || this.grid.planes !== (v.grid.planes ?? 1)) {
       this.grid = new Grid(v.grid);
@@ -218,6 +234,7 @@ export class MapRenderer {
     }
     const now = performance.now();
     const lively = this.lively(v);
+    this.loadRemains(v, freshSession);
     if (animate && prev && prev.me === v.me) {
       const g = this.grid;
       const newIds = new Set(v.units.map(u => u.id));
@@ -247,6 +264,8 @@ export class MapRenderer {
           this.ghosts.push({ unit: old, at: g.center(old.tile), start: now, color: v.players[old.owner].color });
           // Spell effects: a fallen unit of a school (or with a look of its own) leaves in its school's way
           if (mapLookOn('spellFx', v.seed)) this.addFx('death', old.tile, unitFx(v.unitTypes[old.type] ?? prev.unitTypes[old.type]), now);
+          // Fitting deaths: it leaves something of itself on the tile, by what it was
+          if (mapLookOn('fittingDeaths', v.seed)) this.leaveRemains(old, v, prev, now);
         }
       }
     }
@@ -255,6 +274,7 @@ export class MapRenderer {
       const spellFx = mapLookOn('spellFx', v.seed);
       for (const e of fresh) {
         if (spellFx) this.eventFx(e, v, prev.me === v.me ? prev : undefined, now);
+        this.sceneFor(e, v, prev.me === v.me ? prev : undefined, now, lively);
         if (e.tile === undefined) continue;
         if (e.kind === 'combat' || e.kind === 'siege') {
           // Animations On: the attacker lunges (or its shot flies) and the blow lands before the dice settle
@@ -323,6 +343,71 @@ export class MapRenderer {
     if (rememberFights(this.wear.mem, fresh, v)) { try { localStorage.setItem(key, JSON.stringify(this.wear.mem)); } catch { /* storage full: kept for this page */ } }
   }
 
+  /** Island shapes, grave mounds and fitting deaths: load what this browser remembers of this match, for this seat. */
+  private loadRemains(v: PlayerView, freshSession: boolean) {
+    if (!mapLookOn('fittingDeaths', v.seed) && !mapLookOn('islandRising', v.seed) && !mapLookOn('raisedDead', v.seed)) return;
+    const key = remainsKey(v.seed, v.me);
+    if (this.remains?.key !== key) {
+      let mem = emptyRemains();
+      try { const saved = JSON.parse(localStorage.getItem(key) ?? 'null'); if (saved && Array.isArray(saved.islands) && Array.isArray(saved.remains)) mem = saved; } catch { /* start afresh */ }
+      this.remains = { key, mem };
+    }
+    if (freshSession && v.turn <= 1) this.remains.mem = emptyRemains();
+  }
+  private saveRemains() {
+    if (!this.remains) return;
+    try { localStorage.setItem(this.remains.key, JSON.stringify(this.remains.mem)); } catch { /* storage full: kept for this page */ }
+  }
+
+  /** Fitting deaths: a unit that fell in sight leaves something of itself on its tile, by what it was. */
+  private leaveRemains(old: ViewUnit, v: PlayerView, prev: PlayerView, now: number) {
+    const t = v.unitTypes[old.type] ?? prev.unitTypes[old.type];
+    if (!t || !this.remains || old.carriedBy !== undefined) return;
+    // a unit that simply stepped out of sight, or boarded a ship, is not dead: only one with a fight or a spell on its tile this turn
+    const fought = v.events.some(e => (e.kind === 'combat' || e.kind === 'siege' || e.kind === 'spell') && (e.tile === old.tile || (e.data as { b?: number; a?: number } | undefined)?.b === old.id || (e.data as { a?: number } | undefined)?.a === old.id));
+    if (!fought) return;
+    const kind = remainOf(bodyOf(t));
+    if (!kind) return;
+    const rng = seeded(old.id * 31 + v.turn);
+    addRemain(this.remains.mem, { tile: old.tile, kind, turn: v.turn, dx: (rng.next() - 0.5) * 0.5, dy: (rng.next() - 0.5) * 0.2, ...(kind === 'shield' ? { color: v.players[old.owner]?.color } : {}) }, v.turn);
+    if (kind === 'feathers') this.falling.set(old.tile, now);
+    this.saveRemains();
+  }
+
+  /** Island rising, Raising the dead and Arrival from the sky: the scene (and what it leaves) for a game event. */
+  private sceneFor(e: PlayerView['events'][number], v: PlayerView, prev: PlayerView | undefined, now: number, lively: boolean) {
+    const g = this.grid;
+    if (!g || e.tile === undefined) return;
+    const d = e.data as { island?: boolean; unit?: number; reward?: string; trap?: boolean } | undefined;
+    const play = (kind: Scene['kind'], tile: number, unit?: number, school?: Scene['school']) => {
+      if (!lively || !v.visible[tile] || this.scenes.length >= MAX_SCENES) return;
+      this.scenes.push({ kind, tile, at: g.center(tile), poly: g.polygon(tile), start: now, seed: tile * 131 + Math.floor(now), ...(unit !== undefined ? { unit } : {}), ...(school ? { school } : {}) });
+    };
+    const typeOf = (id?: number) => { const u = id === undefined ? undefined : v.units.find(x => x.id === id) ?? prev?.units.find(x => x.id === id); return u ? v.unitTypes[u.type] ?? prev?.unitTypes[u.type] : undefined; };
+    if (e.kind === 'unit' && d?.island && mapLookOn('islandRising', v.seed)) {
+      // the island keeps the shape of what it was: a swimmer's head and flippers (facing the open sea), else plain land
+      const t = typeOf(d.unit), water = g.neighbors(e.tile).filter(n => v.terrain[n] === 'water');
+      const toward = water.length ? g.center(water[Math.floor(water.length / 2)]) : { x: g.center(e.tile).x + 1, y: g.center(e.tile).y };
+      const c = g.center(e.tile), facing = Math.atan2(toward.y - c.y, toward.x - c.x);
+      if (this.remains && !this.remains.mem.islands.some(m => m.tile === e.tile)) {
+        this.remains.mem.islands.push({ tile: e.tile, shape: t && bodyOf(t) === 'swimmer' ? 'turtle' : 'plain', facing });
+        this.saveRemains();
+      }
+      play('island', e.tile, undefined, t ? unitSchool(t) : undefined);
+    } else if (e.kind === 'summon' && mapLookOn('raisedDead', v.seed)) {
+      const u = v.units.find(x => x.tile === e.tile && x.carriedBy === undefined && !prev?.units.some(o => o.id === x.id)) ?? v.units.find(x => x.tile === e.tile);
+      const t = u ? v.unitTypes[u.type] : undefined, school = t ? unitSchool(t) : undefined;
+      if (school === 'death' && this.remains) { addRemain(this.remains.mem, { tile: e.tile, kind: 'grave', turn: v.turn, dx: 0.3, dy: 0.05 }, v.turn); this.saveRemains(); }
+      play('rise', e.tile, u?.id, school);
+    } else if (mapLookOn('skyArrivals', v.seed) && ((e.kind === 'unit' && d?.reward) || (e.kind === 'ruin' && d?.trap === false && /survivors/i.test(e.text)))) {
+      // a discovery's gift lands where it was placed; survivors from ruins on the new unit beside the ruin
+      const u = d?.unit !== undefined ? v.units.find(x => x.id === d.unit) : v.units.find(x => x.mine && !prev?.units.some(o => o.id === x.id) && g.distance(x.tile, e.tile!) <= 1);
+      if (!u) return;
+      const t = v.unitTypes[u.type];
+      play('descend', u.tile, u.id, t ? unitSchool(t) : undefined);
+    }
+  }
+
   /** Spell effects: start one on a tile the player can see. */
   private addFx(hook: FxHook, tile: number | undefined, recipe: FxRecipe | undefined, start: number, from?: number) {
     const v = this.view ?? undefined, g = this.grid;
@@ -338,17 +423,20 @@ export class MapRenderer {
   private eventFx(e: PlayerView['events'][number], v: PlayerView, prev: PlayerView | undefined, now: number) {
     if (e.kind === 'spell') {
       const sp = v.spells?.find(s => e.text.endsWith(`cast ${s.name}.`));
-      const recipe = resolveFx(sp?.fx);
+      // (Holy, Death and Nature: a spell looks like its school, whoever casts it)
+      const inSchool = v.spellSchools?.find(b => b.spells.some(s => e.text.endsWith(`cast ${s.name}.`)));
+      const target = sp?.target ?? inSchool?.spells.find(s => e.text.endsWith(`cast ${s.name}.`))?.target;
+      const recipe = resolveFx(sp?.fx, inSchool ? SCHOOL_FX[inSchool.id] : undefined);
       if (e.tile !== undefined) {
         this.addFx('cast', e.tile, recipe, now);
         const u = v.units.find(x => x.tile === e.tile && x.carriedBy === undefined);
-        if (u && this.lively(v) && sp?.target === 'foeUnit') this.shakes.set(u.id, now + 200);
+        if (u && this.lively(v) && target === 'foeUnit') this.shakes.set(u.id, now + 200);
       } else if (e.players.length === 0 || e.players.includes(v.me)) {
         // a mass spell: on every unit of the caster's in sight (an army spell), or over its capital
         const caster = v.players.findIndex(p => e.text.startsWith(`${p.name} cast`));
-        if (sp?.target === 'army' || !sp) for (const u of v.units.filter(x => x.owner === caster && x.carriedBy === undefined).slice(0, 12)) this.addFx('buff', u.tile, recipe, now + Math.random() * 200);
+        if (target === 'army' || !target) for (const u of v.units.filter(x => x.owner === caster && x.carriedBy === undefined).slice(0, 12)) this.addFx('buff', u.tile, recipe, now + Math.random() * 200);
         const cap = v.cities.find(c => c.owner === caster && c.capital);
-        if (cap && sp?.target !== 'army') this.addFx('cast', cap.tile, recipe, now);
+        if (cap && target !== 'army') this.addFx('cast', cap.tile, recipe, now);
       }
     } else if (e.kind === 'summon' && e.tile !== undefined) {
       const u = v.units.find(x => x.tile === e.tile);
@@ -968,6 +1056,8 @@ export class MapRenderer {
       const seen = (t: number) => !!v.visible[t] && v.terrain[t] === 'water', still = !!this.stillMotion?.matches || !lively;
       for (const w of this.wakes) drawWake(ctx, w, now, 0.36 * unitScale, px, seen, still, mapLook(this.mapStyle, v.seed) === 'inked');
     }
+    // Island rising: an island that was a sea turtle keeps its head and flippers at the shore (not while it is still rising)
+    if (this.remains && mapLookOn('islandRising', v.seed)) for (const m of this.remains.mem.islands) if (v.terrain[m.tile] && !this.scenes.some(sc => sc.kind === 'island' && sc.tile === m.tile)) drawIslandShape(ctx, g, m, px);
     // cities (Water reflections: their mirror image in the sea below first)
     const inkedTowns = cityLook(this.cityStyle, v.seed) === 'inked';
     if (this.looks('reflections', v)) this.drawReflections(now, px, unitScale, inkedTowns);
@@ -980,7 +1070,12 @@ export class MapRenderer {
     // Golden ages and hard times: a gilt glow under your cities in a golden age
     const fortunes = mapLookOn('cityFortunes', v.seed) ? v.cities.map(c => fortuneOf(v, c)) : null;
     if (fortunes) v.cities.forEach((c, i) => { if (fortunes[i] === 'golden') drawGoldenGlow(ctx, g, c, now, !lively); });
-    for (const c of v.cities) this.drawCity(c, v.players[c.owner].color, unitScale, px, c.id === this.selectedCity, inkedTowns, inks ? this.armsFor(v, c.owner) : undefined, waving ? now / 1000 * 2.4 + c.id * 1.7 : undefined);
+    const walls = mapLookOn('schoolWalls', v.seed);
+    for (const c of v.cities) {
+      // School walls: the city's school buildings dressed over its drawing (the label is drawn again over them)
+      const dress = walls ? this.dressOf(v, c) : null;
+      this.drawCity(c, v.players[c.owner].color, unitScale, px, c.id === this.selectedCity, inkedTowns, inks ? this.armsFor(v, c.owner) : undefined, waving ? now / 1000 * 2.4 + c.id * 1.7 : undefined, dress && dressed(dress) ? dress : undefined, now, !lively);
+    }
     // Golden ages and hard times: bunting over golden cities; grey and thin smoke over cities in hard times
     if (fortunes) v.cities.forEach((c, i) => { if (fortunes[i] === 'golden') drawBunting(ctx, g, c, now, px, !lively); else if (fortunes[i] === 'hard') drawHardTimes(ctx, g, c, now, px, !lively); });
     // Building scaffolds: scaffolding and a crane beside your cities while they build
@@ -1087,6 +1182,25 @@ export class MapRenderer {
       for (const p of this.puffs) drawPuff(ctx, p, now, 0.36 * unitScale);
     }
 
+    // Fitting deaths and Raising the dead: what fallen units left, and grave mounds, under the units (not on a city)
+    if (this.remains && (mapLookOn('fittingDeaths', v.seed) || mapLookOn('raisedDead', v.seed))) {
+      const cityTiles = new Set(v.cities.map(c => c.tile)), deaths = mapLookOn('fittingDeaths', v.seed), graves = mapLookOn('raisedDead', v.seed);
+      for (const { r: rm, fade } of liveRemains(this.remains.mem, v.turn)) {
+        if (cityTiles.has(rm.tile) || !v.terrain[rm.tile] || (rm.kind === 'grave' ? !graves : !deaths)) continue;
+        const fell = this.falling.get(rm.tile), fresh = fell === undefined || !lively ? 1 : Math.min(1, (now - fell) / 1600);
+        if (fresh >= 1) this.falling.delete(rm.tile);
+        drawRemain(ctx, rm, g.center(rm.tile), 0.6 * unitScale, px, v.turn, fade, fresh);
+      }
+    }
+    // Island rising, Raising the dead, Arrival from the sky: what happens on the ground
+    if (this.scenes.length) {
+      this.scenes = this.scenes.filter(sc => !sceneDone(sc, now));
+      for (const sc of this.scenes) drawSceneGround(ctx, sc, now, 0.36 * unitScale, px);
+    }
+    // Blessings and curses: who a friendly aura covers (worked out once for each view)
+    const marksOn = mapLookOn('blessingsCurses', v.seed);
+    if (marksOn && this.blessCache?.view !== v) this.blessCache = { view: v, blessed: blessedUnits(g, v) };
+    const living = mapLookOn('livingUnits', v.seed), stillNow = !lively || !!this.stillMotion?.matches;
     // units (Unit wear: battered when wounded, scarred by fights, striped as veterans)
     const wearOn = mapLookOn('unitWear', v.seed), wearMem = this.wear?.key === wearKey(v.seed, v.me) ? this.wear.mem : null;
     for (const u of v.units) {
@@ -1110,6 +1224,17 @@ export class MapRenderer {
       const lg = this.lunges.get(u.id), sh = this.shakes.get(u.id);
       if (lg) { const o = lungeOffset(lg, at, now); at = { x: at.x + o.x, y: at.y + o.y }; if (now - lg.start >= LUNGE_MS) this.lunges.delete(u.id); }
       if (sh !== undefined) { const o = shakeOffset(sh, now, r); at = { x: at.x + o.x, y: at.y }; if (now - sh >= 300) this.shakes.delete(u.id); }
+      // Raising the dead and Arrival from the sky: a unit in its scene climbs out of the ground or comes down from above
+      const scene = this.scenes.find(sc => sc.unit === u.id && sc.kind !== 'island'), sp = scene ? scenePose(scene, now) : null;
+      // Blessings and curses: a soft glow under a unit a friendly aura covers
+      const bless = marksOn ? this.blessCache?.blessed.get(u.id) : undefined;
+      if (bless) drawBlessing(ctx, at, r, bless, now, u.id, stillNow);
+      // Living units: the selected piece stirs in the way of its body (not while it walks, lunges or is in a scene)
+      const body = living ? bodyOf(type) : null, ghost = living && ghostly(type);
+      // it stirs only while it is selected; otherwise it holds still
+      const idleStill = stillNow || u.id !== this.selectedUnit;
+      const pose = body && !lift && !wk && !an && !lg && !sp ? idlePose(body, u.id, now, idleStill, ghost) : null;
+      if (body && pose && hovers(body)) drawHoverShadow(ctx, at, r, -pose.dy);
       if (lift) {
         // a hop: a shadow stays on the ground while the seal rises
         ctx.beginPath(); ctx.ellipse(at.x, at.y + r * 0.75, r * (0.8 - lift * 0.25), r * 0.2, 0, 0, Math.PI * 2);
@@ -1128,7 +1253,21 @@ export class MapRenderer {
         ctx.closePath(); ctx.fillStyle = '#7a2e1c'; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
       }
       if (light && !lift) softShadow(ctx, at.x + r * 0.22, at.y + r * 0.2, r * 1.15, r * 0.95, 0.9);
-      drawSigil(ctx, { x: at.x, y: at.y - r * 0.15 }, r, withToken(sigilSpec({ ...type, attack: u.attack, defense: u.defense, movement: u.movement }), type, tokens), v.players[u.owner].color);
+      if (pose || sp) {
+        ctx.save();
+        if (sp?.clipBelow !== undefined) { ctx.beginPath(); ctx.rect(at.x - r * 4, at.y - r * 8, r * 8, r * (8 + sp.clipBelow)); ctx.clip(); }
+        if (sp) { ctx.globalAlpha = sp.alpha; ctx.translate(0, sp.dy * r); }
+        if (pose) {
+          ctx.globalAlpha *= pose.alpha;
+          ctx.translate(at.x + pose.dx * r, at.y + r * 0.6 + pose.dy * r); ctx.rotate(pose.rot); ctx.scale(1, pose.sy); ctx.translate(-at.x, -at.y - r * 0.6);
+        }
+        drawSigil(ctx, { x: at.x, y: at.y - r * 0.15 }, r, withToken(sigilSpec({ ...type, attack: u.attack, defense: u.defense, movement: u.movement }), type, tokens), v.players[u.owner].color);
+        ctx.restore();
+        if (body && pose) drawIdleTouches(ctx, body, unitSchool(type), ghost, u.id, { x: at.x, y: at.y + pose.dy * r }, r, now, px, idleStill);
+        // a unit still in its scene gets its marks once it has arrived
+        if (sp) continue;
+      } else drawSigil(ctx, { x: at.x, y: at.y - r * 0.15 }, r, withToken(sigilSpec({ ...type, attack: u.attack, defense: u.defense, movement: u.movement }), type, tokens), v.players[u.owner].color);
+      if (marksOn && cursed(u, type.base ?? type)) drawCurseMark(ctx, at, r, now, u.id, stillNow, px);
       // Realm inks and banners: a small pennant at the seal's top right, once the seal is big enough on screen to read it
       if (inks && r * this.cam.scale >= 13) drawBanner(ctx, at.x + r * 0.78, at.y - r * 0.62, r * 0.62, this.armsFor(v, u.owner), px);
       if (wearOn) { const w = wearOf(u, wearMem); if (worn(w)) drawWear(ctx, { x: at.x, y: at.y - r * 0.15 }, r, w, u.id, px, PAPER_LIGHT); }
@@ -1246,6 +1385,8 @@ export class MapRenderer {
       ctx.strokeStyle = '#8c2b1e'; ctx.lineWidth = 3 * px; ctx.globalAlpha = 1 - t; ctx.stroke(); ctx.globalAlpha = 1;
     }
 
+    // Island rising, Raising the dead, Arrival from the sky: light, spray and dust over the units
+    for (const sc of this.scenes) drawSceneAir(ctx, sc, now, 0.36 * unitScale, px);
     // Spell effects
     if (this.fx.length) {
       this.fx = this.fx.filter(f => !fxDone(f, now));
@@ -1462,7 +1603,7 @@ export class MapRenderer {
   private drawReflections(now: number, px: number, unitScale: number, inkedTowns: boolean) {
     const v = this.view!, g = this.grid!, ctx = this.ctx, rect = this.viewRect(), still = !!this.stillMotion?.matches;
     const inked = mapLook(this.mapStyle, v.seed) === 'inked';
-    const water = inked ? '#a9bfc4' : '#c9d3c6';
+    const water = inked ? '#a9bfc4' : '#c9d3c6', ghosts = mapLookOn('livingUnits', v.seed);
     const clipTo = (tile: number) => { ctx.beginPath(); polyPath(ctx, g.polygon(tile)); ctx.clip(); };
     const near = (p: Point) => p.x > rect.x0 - unitScale && p.x < rect.x1 + unitScale && p.y > rect.y0 - unitScale && p.y < rect.y1 + unitScale;
     for (const c of v.cities) {
@@ -1500,6 +1641,8 @@ export class MapRenderer {
     }
     for (const u of v.units) {
       if (u.domain !== 'water' || u.carriedBy !== undefined || !v.visible[u.tile] || v.terrain[u.tile] !== 'water' || this.walks.has(u.id) || this.anims.has(u.id)) continue;
+      // Living units: a ghost of a ship casts no reflection
+      if (ghosts && v.unitTypes[u.type] && ghostly(v.unitTypes[u.type])) continue;
       const type = v.unitTypes[u.type];
       if (!type) continue;
       const at = g.center(u.tile);
@@ -1532,12 +1675,13 @@ export class MapRenderer {
   get animating(): boolean {
     return [...this.inkNames.values()].some(t => t > 0) || this.anims.size > 0 || this.ghosts.length > 0 || this.floats.length > 0 || this.dice.length > 0
       || this.walks.size > 0 || this.lunges.size > 0 || this.shakes.size > 0 || this.shotsFlying.length > 0 || this.impacts.length > 0 || this.puffs.length > 0 || this.claims.length > 0
-      || this.seasonFade !== null || this.wakes.length > 0;
+      || this.seasonFade !== null || this.wakes.length > 0 || this.scenes.length > 0 || this.falling.size > 0;
   }
 
-  private drawCity(c: PlayerView['cities'][number], color: string, sc: number, px: number, selected: boolean, inked = false, arms?: Arms, wave?: number) {
+  private drawCity(c: PlayerView['cities'][number], color: string, sc: number, px: number, selected: boolean, inked = false, arms?: Arms, wave?: number, dress?: CityDress, now = 0, still = true) {
     const p = this.grid!.center(c.tile);
     const r = this.drawCityBody(c, color, sc, px, inked, this.cityBlend(c.tile));
+    if (dress) drawCityDress(this.ctx, dress, p, Math.max(r, sc * 0.3), px, now, still, c.id);
     // Realm inks and banners: the realm's banner flies over the city, on a staff at its right
     if (arms) drawBanner(this.ctx, p.x + Math.max(r, sc * 0.3) * 0.82, p.y - Math.max(r, sc * 0.3) * 0.2, Math.max(r, sc * 0.3) * 0.78, arms, px, wave, true, narrowScreen() ? 6 : 10);
     // Inked: the health bar, selection ring and name scroll as in Classic, placed by the town's size
@@ -1553,6 +1697,15 @@ export class MapRenderer {
     // Inked: a small town that grows with its buildings; Classic: a round walled city with a few cottages inside
     if (inked) return drawInkedTown(ctx, p, sc, px, c, color, blend);
     return drawClassicCity(ctx, p, sc, px, c, color, blend);
+  }
+
+  /** School walls: a city's dress, kept until its buildings change. */
+  private dressOf(v: PlayerView, c: PlayerView['cities'][number]): CityDress {
+    const key = c.buildings.join(','), hit = this.dressCache.get(c.id);
+    if (hit?.key === key) return hit.dress;
+    const dress = cityDress(v, c.buildings);
+    this.dressCache.set(c.id, { key, dress });
+    return dress;
   }
 
   /** Blended cities: the tile a city stands on (its kind of land, its size, the map style); undefined when cities sit on top. */

@@ -31,11 +31,20 @@ export const MECHANIC_RULES: Partial<Record<MechanicId, MechanicRule>> = {
   civTree: { requires: ['civTech'] },
   starterTree: { requires: ['science'], excludedBy: ['civTech'] },
   diceClassBonus: { requires: ['starterTree'], excludedBy: ['civCombat'] },
+  // high ground works on the dice: not with Strength battles
+  highGround: { excludedBy: ['civCombat'] },
+  // unit levels: the choice and shared experience only mean something with levels
+  levelChoice: { requires: ['unitLevels'] },
+  levelShared: { requires: ['unitLevels'] },
   schoolTrees: { requires: ['science'], excludedBy: ['civTech', 'starterTree'] },
   // map resources that feed the Holy, Death and Nature trees
   altarNature: { requires: ['schoolTrees'] },
   altarDeath: { requires: ['schoolTrees'] },
   altarHoly: { requires: ['schoolTrees'] },
+  // shrines: mana for those trees' spells
+  shrineNature: { requires: ['schoolTrees', 'spells'] },
+  shrineDeath: { requires: ['schoolTrees', 'spells'] },
+  shrineHoly: { requires: ['schoolTrees', 'spells'] },
   // a unit of the Nature tree
   civTechYields: { requires: ['civTree'] },
   civEmbark: { requires: ['civTree'] },
@@ -63,6 +72,8 @@ export const MECHANIC_RULES: Partial<Record<MechanicId, MechanicRule>> = {
   civWonders: { requires: ['wonders'] },
   civUpkeep: { requires: ['gold'] },
   civDeficit: { requires: ['gold'] },
+  // Dynasties of Holy, Death and Nature: its numbers are those schools' power and mana; one ruling family at a time
+  schoolDynasty: { requires: ['schoolTrees', 'spells'], excludedBy: ['characters'] },
   // ways to win
   winFood: { requires: ['food'] },
   winCulture: { requires: ['policies'] },

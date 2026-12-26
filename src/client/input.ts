@@ -117,6 +117,7 @@ export function clearTargetTip() {
 function tipAt(text: string, x: number, y: number) {
   depositTip.textContent = text;
   depositTip.style.whiteSpace = 'pre-line';
+  depositTip.classList.remove('legend-tip');
   depositTip.hidden = false;
   depositTip.style.left = `${Math.max(4, Math.min(x + 12, innerWidth - depositTip.offsetWidth - 6))}px`;
   depositTip.style.top = `${Math.max(4, y - depositTip.offsetHeight - 16)}px`;
@@ -174,6 +175,7 @@ export function showLegendTip(x: number, y: number, touch = false): boolean {
   const lines = legendNote(v, e);
   depositTip.style.whiteSpace = '';
   depositTip.innerHTML = `<b>${esc(e.label)}</b>${lines.map(l => `<br>${esc(l)}`).join('')}`;
+  depositTip.classList.add('legend-tip'); // the map legend's tip: larger type, easy to read
   depositTip.hidden = false;
   const w = depositTip.offsetWidth, ht = depositTip.offsetHeight;
   depositTip.style.left = `${Math.max(4, Math.min(x + 14, window.innerWidth - w - 8))}px`;
@@ -227,6 +229,7 @@ export function showDepositTip(tile: number | null, x: number, y: number) {
   if (nw) html = `✺ <b>${esc(nw.name)}</b>, a natural wonder<br><span class="muted">${nw.foundBy !== null ? `Found by ${esc(v.players[nw.foundBy]?.name ?? 'a realm')}` : `The first to come near gains: ${esc(nw.find)}`}. Cities beside it gain: ${nw.gift.map(esc).join(' ')}</span>${html ? '<hr>' + html : ''}`;
   if (land) html = `<i>${esc(landTitle(land))}</i><hr>${html}`;
   depositTip.innerHTML = targetText ? `${esc(targetText).replace(/\n/g, '<br>')}<hr>${html}` : html;
+  depositTip.classList.remove('legend-tip');
   depositTip.hidden = false;
   const w = depositTip.offsetWidth, ht = depositTip.offsetHeight;
   depositTip.style.left = `${Math.min(x + 14, window.innerWidth - w - 8)}px`;

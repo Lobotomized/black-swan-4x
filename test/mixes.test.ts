@@ -42,12 +42,14 @@ const played = (s: GameState) => hash(JSON.stringify({ ...s, settings: undefined
 const QUIET = new Set<MechanicId>([
   'winConquest', 'winStock', 'winScience', 'winCulture', 'winReligion', 'cityCap', 'razeCities',
   'realtime', 'instantMoves', 'shootAfterMove', 'openTree',
-  'civCombat', 'civ6Combat', 'terrainDefense', 'flanking', 'promotions',
+  'civCombat', 'civ6Combat', 'terrainDefense', 'highGround', 'flanking', 'promotions',
   'civTechYields', 'civEmbark', 'civRoads', 'civWorkerActions', 'civDeficit', 'builderCharges', 'grievances', 'emergencies', 'corps', 'diceClassBonus',
   // Unit vision only matters for unit types that set a vision of their own; the generated roster sets none
   'unitVision',
   // Name your cities only changes the names a human player types; AI matches play and name their cities the same
   'cityNames',
+  // Level-up choice and Experience from need Unit levels: alone they are switched off
+  'levelChoice', 'levelShared',
 ]);
 
 describe('every option on its own', () => {

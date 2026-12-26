@@ -1,5 +1,5 @@
 // Map resources: things that lie on land tiles and help whoever's territory holds them (Stone, the Altars of Nature,
-// Death and Holiness). Each is an optional mechanic of its own (On / Off / Random) with an amount on the start menu.
+// Death and Holiness, the Nature, Death and Holy Shrines). Each is an optional mechanic of its own (On / Off / Random) with an amount on the start menu.
 //
 // To add one: an entry in MAP_RESOURCES below, its flag in `Mechanics` and `DEFAULT_MECHANICS` and its amount in
 // `ExpansionSettings` and `DEFAULT_EXPANSION` (src/core/types.ts), and its mark in MAP_RESOURCE_LOOKS
@@ -11,7 +11,7 @@ import { citiesOf, territory } from '../base/world';
 import { defineMechanic } from '../rules';
 import type { GameState, PlayerState } from '../types';
 
-export type MapResourceId = 'stone' | 'altarNature' | 'altarDeath' | 'altarHoly';
+export type MapResourceId = 'stone' | 'altarNature' | 'altarDeath' | 'altarHoly' | 'shrineNature' | 'shrineDeath' | 'shrineHoly';
 export interface MapResourceDef {
   /** its mechanic flag, its amount's key in ExpansionSettings and its start-menu key */
   id: MapResourceId;
@@ -19,8 +19,8 @@ export interface MapResourceDef {
   plural: string;
   /** at ×1, one for this many land tiles */
   per: number;
-  /** what each one gives: production to the city whose territory holds it, or a skill tree's power to that city's realm */
-  gives: { production: number } | { tree: string; power: number };
+  /** what each one gives: production to the city whose territory holds it, a skill tree's power to that city's realm, or mana of a school to that realm (shrines.ts) */
+  gives: { production: number } | { tree: string; power: number } | { mana: string; amount: number };
   /** how it looks on the map, for the start menu's help */
   look: string;
   /** the mechanics it needs to mean anything (for the start menu's help) */
@@ -32,6 +32,9 @@ export const MAP_RESOURCES: MapResourceDef[] = [
   { id: 'altarNature', name: 'Altar of Nature', plural: 'Altars of Nature', per: 24, gives: { tree: 'nature', power: 1 }, look: 'a stone altar under a green leaf', needs: 'Holy, Death and Nature' },
   { id: 'altarDeath', name: 'Altar of Death', plural: 'Altars of Death', per: 24, gives: { tree: 'death', power: 1 }, look: 'a stone altar under a dark skull', needs: 'Holy, Death and Nature' },
   { id: 'altarHoly', name: 'Altar of Holiness', plural: 'Altars of Holiness', per: 24, gives: { tree: 'holy', power: 1 }, look: 'a stone altar under a golden cross', needs: 'Holy, Death and Nature' },
+  { id: 'shrineNature', name: 'Nature Shrine', plural: 'Nature Shrines', per: 24, gives: { mana: 'nature', amount: 2 }, look: 'a small green-roofed temple with a leaf in its doorway', needs: 'Holy, Death and Nature and Magic (spellbook)' },
+  { id: 'shrineDeath', name: 'Death Shrine', plural: 'Death Shrines', per: 24, gives: { mana: 'death', amount: 2 }, look: 'a small purple-roofed temple with a skull in its doorway', needs: 'Holy, Death and Nature and Magic (spellbook)' },
+  { id: 'shrineHoly', name: 'Holy Shrine', plural: 'Holy Shrines', per: 24, gives: { mana: 'holy', amount: 2 }, look: 'a small golden-roofed temple with a cross in its doorway', needs: 'Holy, Death and Nature and Magic (spellbook)' },
 ];
 export const MAP_RESOURCE_IDS = MAP_RESOURCES.map(r => r.id);
 export const mapResourceDef = (id: string) => MAP_RESOURCES.find(r => r.id === id);
@@ -48,21 +51,28 @@ export function mapResourcesIn(state: GameState, id: MapResourceId, tiles: numbe
   const at = new Set(resourceTiles(state, id));
   return tiles.filter(t => at.has(t)).length;
 }
-/** What one gives a turn: how much of what (production, or a tree's power by its name). */
+/** What one gives a turn: how much of what (production, a tree's power by its name, or a school's mana). */
 export function mapResourceEach(state: GameState, r: MapResourceDef): { amount: number; of: string } {
-  const g = r.gives;
-  return 'tree' in g ? { amount: g.power, of: state.settings.trees?.find(t => t.id === g.tree)?.name ?? g.tree } : { amount: g.production, of: 'production' };
+  const g = r.gives, treeName = (id: string) => state.settings.trees?.find(t => t.id === id)?.name ?? id;
+  if ('mana' in g) return { amount: g.amount, of: `${treeName(g.mana)} mana` };
+  return 'tree' in g ? { amount: g.power, of: treeName(g.tree) } : { amount: g.production, of: 'production' };
 }
 /** What one gives, in words (for the tile tooltip and the Chronicle). */
 export function mapResourceGives(state: GameState, r: MapResourceDef): string {
   const e = mapResourceEach(state, r);
-  return `+${e.amount} ${e.of} a turn to the ${'tree' in r.gives ? 'realm' : 'city'} whose territory holds it`;
+  return `+${e.amount} ${e.of} a turn to the ${'production' in r.gives ? 'city' : 'realm'} whose territory holds it`;
 }
 /** The production a city gets from the resources in its land (Stone). */
 export function mapResourceProduction(state: GameState, tiles: number[]): number {
   let n = 0;
   for (const r of MAP_RESOURCES) if ('production' in r.gives) n += mapResourcesIn(state, r.id, tiles) * r.gives.production;
   return n;
+}
+/** How many of it lie in the land of a realm's cities (0 when its option is off). */
+export function mapResourceHeld(state: GameState, p: PlayerState, id: MapResourceId): number {
+  if (!mapResourceOn(state, id)) return 0;
+  const terr = territory(state), mine = new Set(citiesOf(state, p.id).map(c => c.id));
+  return resourceTiles(state, id)!.filter(t => terr[t] >= 0 && mine.has(terr[t])).length;
 }
 /** A skill tree's power a realm gets from the resources in its cities' land (the Altars), by resource. */
 export function mapResourcePower(state: GameState, p: PlayerState, tree: string, add: (label: string, n: number) => void) {
@@ -75,4 +85,4 @@ export function mapResourcePower(state: GameState, p: PlayerState, tree: string,
   }
 }
 
-for (const r of MAP_RESOURCES) if (r.id !== 'stone') defineMechanic({ id: r.id, on: state => mapResourceOn(state, r.id) });
+for (const r of MAP_RESOURCES) if (r.id !== 'stone' && !('mana' in r.gives)) defineMechanic({ id: r.id, on: state => mapResourceOn(state, r.id) });

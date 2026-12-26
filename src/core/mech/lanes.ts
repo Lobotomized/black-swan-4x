@@ -1,5 +1,6 @@
 // A mechanic: lanes. Split from engine.ts; engine.ts re-exports everything.
 import { mapResourcePower } from './mapResources';
+import { rulerKnowledge } from './schoolDynasty';
 import { FOOD_PASSIVE } from '../base/effects';
 import { mechanicOn, setTreeRules } from '../base/helpers';
 import { TIER_COST } from '../base/pondering';
@@ -89,6 +90,8 @@ export function powerBreakdown(state: GameState, p: PlayerState, kind: Action['k
   if (kind === 'treePower' && tree) bonusTreePower(state, p, tree.id, addG);
   // a skill tree's power from map resources in the realm's land (Holy, Death and Nature: the Altars)
   if (kind === 'treePower' && tree) mapResourcePower(state, p, tree.id, addG);
+  // a skill tree's power from the ruler (Dynasties of Holy, Death and Nature)
+  if (kind === 'treePower' && tree) rulerKnowledge(state, p, tree.id, addG);
   for (const [label, amount] of group) parts.push({ label, amount });
   return { total: Math.max(0, parts.reduce((s, x) => s + x.amount, 0)), parts };
 }

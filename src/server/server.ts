@@ -20,6 +20,7 @@ const choiceOf = (c: unknown): SettingChoice | undefined => (isChoice(c) ? c : u
 import { viewFor } from '../core/view';
 import { cleanTreeSetups, createGame, PLAYER_NAMES } from '../gen/game';
 import { checkCustomSet, parseCustomSet, type CustomSet } from '../gen/custom';
+import { parseMap, type PaintedMap } from '../gen/paintedMap';
 import { MAP_TYPES, type MapType } from '../gen/map';
 /** a custom set sent by the host, if it is one and nothing in it is broken */
 function customOf(raw: unknown): CustomSet | undefined {
@@ -56,6 +57,8 @@ interface Room {
   trees?: SkillTreeSetup[];
   /** a custom content set from the editor (its content and rules) */
   custom?: CustomSet;
+  /** a painted map from the version editor */
+  map?: PaintedMap;
   /** real time: drafts (orders as they stand) and the turn clock */
   drafts?: Map<number, Orders>;
   timer?: ReturnType<typeof setTimeout>;
@@ -137,6 +140,9 @@ function resolveNow(room: Room) {
   schedule(room);
   sendViews(room);
 }
+function cleanCasts(casts: Orders['casts']): Orders['casts'] {
+  return Array.isArray(casts) ? casts.slice(0, 8).filter(c => c && typeof c.spell === 'string' && (c.tile === undefined || Number.isInteger(c.tile))).map(c => ({ spell: c.spell, ...(c.tile !== undefined ? { tile: c.tile } : {}) })) : undefined;
+}
 function cleanOrders(seat: number, o: Orders): Orders {
   return { player: seat, units: Array.isArray(o.units) ? o.units : [], cities: Array.isArray(o.cities) ? o.cities : [], ponder: typeof o.ponder === 'string' ? o.ponder : undefined, diplomacy: cleanDiplomacy(o.diplomacy),
     research: typeof o.research === 'string' ? o.research : undefined,
@@ -156,13 +162,14 @@ function cleanOrders(seat: number, o: Orders): Orders {
       ...(typeof o.lanes![l]!.ponder === 'string' ? { ponder: o.lanes![l]!.ponder } : {}),
       ...(typeof o.lanes![l]!.research === 'string' ? { research: o.lanes![l]!.research } : {}),
     }])) : undefined,
-    casts: Array.isArray(o.casts) ? o.casts.slice(0, 8).filter(c => c && typeof c.spell === 'string' && (c.tile === undefined || Number.isInteger(c.tile))).map(c => ({ spell: c.spell, ...(c.tile !== undefined ? { tile: c.tile } : {}) })) : undefined };
+    casts: cleanCasts(o.casts),
+    marry: Array.isArray(o.marry) ? o.marry.slice(0, 4).filter(m => m && Number.isInteger(m.person) && Number.isInteger(m.pick)).map(m => ({ person: m.person, pick: m.pick })) : undefined };
 }
 
 function maybeStart(room: Room) {
   if (room.state) return;
   if (room.seats.some(s => !s.isAI && !s.token)) { broadcastLobby(room); return; }
-  room.state = createGame({ seed: room.seed, shape: room.shape, shapes: room.shapes, tree: room.tree, food: room.food, tick: room.tick, victory: room.victory, monsters: room.monsters, expansion: room.expansion, rules: room.rules, seasons: room.seasons, mapSize: room.mapSize, mapType: room.mapType, draftCards: room.draftCards, prebuilt: room.prebuilt, trees: room.trees, mechanics: room.mechanics, custom: room.custom, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
+  room.state = createGame({ seed: room.seed, map: room.map, shape: room.shape, shapes: room.shapes, tree: room.tree, food: room.food, tick: room.tick, victory: room.victory, monsters: room.monsters, expansion: room.expansion, rules: room.rules, seasons: room.seasons, mapSize: room.mapSize, mapType: room.mapType, draftCards: room.draftCards, prebuilt: room.prebuilt, trees: room.trees, mechanics: room.mechanics, custom: room.custom, players: room.seats.map(s => ({ name: s.name, isAI: s.isAI })) });
   // turn by turn: AIs ahead of the first human take their turns now
   if (sequentialOn(room.state) && room.state.players[activePlayer(room.state)].isAI) playTurn(room.state, [], decideOrders);
   saveRoom(room);
@@ -210,7 +217,7 @@ function onMessage(ws: WebSocket, raw: string) {
       draftCards: choiceOf(msg.draftCards),
       prebuilt: [...SKILL_CHOICES(), 'random', 'any'].includes(String(msg.prebuilt)) ? String(msg.prebuilt) : undefined,
       trees: cleanTreeSetups(msg.trees),
-      custom: customOf(msg.custom),
+      custom: customOf(msg.custom), map: parseMap(msg.map),
       monsters: Object.fromEntries((['density', 'strength'] as const).map(k => [k, choiceOf((msg.monsters as Record<string, unknown> | undefined)?.[k])]).filter(([, v]) => v !== undefined)),
       expansion: Object.fromEntries((Object.keys(DEFAULT_EXPANSION) as (keyof ExpansionSettings)[]).map(k => [k, choiceOf((msg.expansion as Record<string, unknown> | undefined)?.[k])]).filter(([, v]) => v !== undefined)),
       rules: Object.fromEntries(RULE_KEYS.map(k => [k, choiceOf((msg.rules as Record<string, unknown> | undefined)?.[k])]).filter(([, v]) => v !== undefined)),
@@ -269,7 +276,7 @@ function onMessage(ws: WebSocket, raw: string) {
     // Gold: a tile bought for a city, and (Ranged attacks) a walled city's shot, also at once
     const cities = (Array.isArray(o.cities) ? o.cities : []).slice(0, 50).filter(c => c && Number.isInteger(c.city) && (Number.isInteger(c.buyTile) || Number.isInteger(c.shoot)))
       .map(c => Number.isInteger(c.shoot) ? { city: c.city, shoot: c.shoot } : { city: c.city, buyTile: c.buyTile });
-    if (!moveNow(room.state, { player: s.seat, units, cities })) return;
+    if (!moveNow(room.state, { player: s.seat, units, cities, casts: cleanCasts(o.casts) })) return;
     saveRoom(room);
     return sendViews(room);
   }

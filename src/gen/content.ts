@@ -470,7 +470,7 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
   const spellbook = (sr: Rng, depth: number, breadth: number, ok: (k: Action['kind']) => boolean, tree?: string, P = '') => {
     spells ??= {};
     const sctx = baseCtx();
-    const VERBS: Record<SpellTarget, Action['kind'][]> = {
+    const VERBS: Record<Exclude<SpellTarget, 'ownCity'>, Action['kind'][]> = {
       foeUnit: ['smite', 'smite', 'curseFace', 'removeHighestFace', 'crushDie', 'blind'],
       ownUnit: ['improveFace', 'addFace', 'shield', 'movement', 'heal', 'growDie'],
       army: ['shield', 'improveFace', 'movement', 'heal'],
@@ -478,7 +478,7 @@ function generateRaw(seed: number, treeShape?: Partial<TreeShape>, mech: Partial
       foeCity: ['blight', 'tribute', 'stealThought', 'spoil'],
       realm: ['produce', 'harvest', 'ponderBoost', 'acclaim', 'eureka'],
     };
-    const targets = sr.shuffle(Object.keys(VERBS) as SpellTarget[]);
+    const targets = sr.shuffle(Object.keys(VERBS) as (keyof typeof VERBS)[]);
     const n = Math.max(3, Math.round(depth * 1.5 * breadth));
     let sN = 0;
     const own = tree ? { tree } : {};

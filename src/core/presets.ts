@@ -68,7 +68,24 @@ export interface PresetLooks {
   shipWakes?: 'off' | 'on' | 'random';
   inkedDistricts?: 'off' | 'on' | 'random';
   wildlife?: 'off' | 'on' | 'random';
+  /** living units, island rising, raising the dead, arrival from the sky, blessings and curses, school walls and fitting deaths (src/client/mapLooks.ts) */
+  livingUnits?: 'off' | 'on' | 'random';
+  islandRising?: 'off' | 'on' | 'random';
+  raisedDead?: 'off' | 'on' | 'random';
+  skyArrivals?: 'off' | 'on' | 'random';
+  blessingsCurses?: 'off' | 'on' | 'random';
+  schoolWalls?: 'off' | 'on' | 'random';
+  fittingDeaths?: 'off' | 'on' | 'random';
 }
+
+/** Holy, Death and Nature: what the mode sets, shared with its spellbook version. */
+const SCHOOLS: Pick<Preset, 'mechanics' | 'settings' | 'tree' | 'looks' | 'shapes'> = {
+  mechanics: { ranged: true, sequential: true,shootAfterMove:true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true, settlerStart: true, stone: true, altarNature: true, altarDeath: true, altarHoly: true, cityNames: true, highGround: true },
+  settings: { mapSize: 1, food:2, foodPerCity: 0, foodPerDeposit: 2, stone: 1, altarNature:0.5,altarDeath:0.5,altarHoly:0.5 },
+  tree: 'schools',
+  looks: { fogStyle: 'sketch', mapStyle: 'inked', cityStyle: 'inked', cityPlacement: 'blended', motion: 'on', ambient: 'on', surface: { blend: 'on', schoolMarks: 'on', roads: 'on', weather: 'on', reflections: 'on', dayTint: 'on', scars: 'on', rivers: 'on', fogWash: 'on', aging: 'on' }, screens: { panels: 'on', dice: 'bone', flourish: 'on', turnSweep: 'ink', victory: 'on', charter: 'on', menuCharter: 'on', treeInk: 'on', citySheet: 'on', diploSeals: 'on', battleScene: 'on', slips: 'on', typePalette: 'on', panelMotion: 'unfurl', unitPortraits: 'on', eventPages: 'on', wonderArt: 'on', vignettes: 'on', chronicle: 'on', rulerPortraits: 'on', treeProgress: 'on' }, unitTokens: 'on', inkedPieces: 'on', mapFrame: 'on', mapLegend: 'on', zoomDetail: 'on', quill: 'on', minimap: 'on', photoMode: 'on', unitWear: 'on', livingBorders: 'on', cityLights: 'on', inkSplatter: 'on', spellFx: 'on', mapLight: 'on', seasonalMap: 'on', realmInks: 'on', livingWater: 'on', bannerWave: 'on', caravans: 'on', namedLands: 'on', siegeCamps: 'on', cityFortunes: 'on', scaffolds: 'on', shipWakes: 'on', inkedDistricts: 'on', wildlife: 'on', livingUnits: 'on', islandRising: 'on', raisedDead: 'on', skyArrivals: 'on', blessingsCurses: 'on', schoolWalls: 'on', fittingDeaths: 'on' },
+  shapes: ['square', 'hex', 'pent', 'hept', 'oct'],
+};
 
 export const PRESETS: Preset[] = [
   {
@@ -80,12 +97,18 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 'schools', name: 'Holy, Death and Nature',
-    blurb: 'The Starter game with the knowledge tree taken away: three hand-made trees instead, Holy, Death and Nature, each researched with its own power on the visible tree. Cities make none of it and defend with a 3-4-5-6 die; any city can build the Schools of Holy, Death and Nature from the start (each +2 of its own power) and the Settler, and coastal cities the Ship (a 1-6 die, carries one unit). Every realm starts with a single settler and founds its capital itself, and you name every city you found. Abundant stone on the map (+1 production to the city whose land holds it), and Altars of Nature, Death and Holiness (each +1 a turn of its own power to the realm whose land holds it). Turn by turn with moves at once, Food and fog of war, simple dice battles with ranged attacks, and Conquest the way to win.',
-    mechanics: { ranged: true, sequential: true,shootAfterMove:true, instantMoves: true, food: true, fog: true, openTree: true, science: true, strictOrder: true, winConquest: true, schoolTrees: true, settlerStart: true, stone: true, altarNature: true, altarDeath: true, altarHoly: true, cityNames: true },
-    settings: { mapSize: 1, food:2, foodPerCity: 0, foodPerDeposit: 2, stone: 1, altarNature:0.5,altarDeath:0.5,altarHoly:0.5 },
-    tree: 'schools',
-    looks: { fogStyle: 'sketch', mapStyle: 'inked', cityStyle: 'inked', cityPlacement: 'blended', motion: 'on', ambient: 'on', surface: { blend: 'on', schoolMarks: 'on', roads: 'on', weather: 'on', reflections: 'on', dayTint: 'on', scars: 'on', rivers: 'on', fogWash: 'on', aging: 'on' }, screens: { panels: 'on', dice: 'bone', flourish: 'on', turnSweep: 'ink', victory: 'on', charter: 'on', menuCharter: 'on', treeInk: 'on', citySheet: 'on', diploSeals: 'on', battleScene: 'on', slips: 'on', typePalette: 'on', panelMotion: 'unfurl', unitPortraits: 'on', eventPages: 'on', wonderArt: 'on', vignettes: 'on', chronicle: 'on', rulerPortraits: 'on' }, unitTokens: 'on', inkedPieces: 'on', mapFrame: 'on', mapLegend: 'on', zoomDetail: 'on', quill: 'on', minimap: 'on', photoMode: 'on', unitWear: 'on', livingBorders: 'on', cityLights: 'on', inkSplatter: 'on', spellFx: 'on', mapLight: 'on', seasonalMap: 'on', realmInks: 'on', livingWater: 'on', bannerWave: 'on', caravans: 'on', namedLands: 'on', siegeCamps: 'on', cityFortunes: 'on', scaffolds: 'on', shipWakes: 'on', inkedDistricts: 'on', wildlife: 'on' },
-    shapes: ['square', 'hex', 'pent', 'hept', 'oct'],
+    blurb: 'The Starter game with the knowledge tree taken away: three hand-made trees instead, Holy, Death and Nature, each researched with its own power on the visible tree. Cities make none of it and defend with a 3-4-5-6 die; any city can build the Schools of Holy, Death and Nature from the start (each +2 of its own power) and the Settler, and coastal cities the Ship (a 1-6 die, carries one unit). Every realm starts with a single settler and founds its capital itself, and you name every city you found. Abundant stone on the map (+1 production to the city whose land holds it), and Altars of Nature, Death and Holiness (each +1 a turn of its own power to the realm whose land holds it). Turn by turn with moves at once, Food and fog of war, simple dice battles with ranged attacks (a unit defending on a hill drops its weakest face, on a mountain also +1 to its roll), and Conquest the way to win.',
+    ...SCHOOLS,
+  },
+  {
+    id: 'schoolspells', name: 'Holy, Death and Nature: Spellbook',
+    blurb: 'The same game with a spellbook. Each of the three trees also teaches spells: Holy feeds, sharpens and blesses (5 loaves of bread and 2 fish, Holy crusade, Blessing by the angels), Death destroys Food, weakens every enemy and kills outright (Plague, Hell on earth, Death), Nature calls beasts out of the forests and guards cities (Life out of nothing, Wall of Thorns, Nature militant). Learn a spell on its tree, then cast it from the Spells button on your turn; it works at once. A cast costs mana of the spell\'s own school, and each spell can be cast once a turn. The three manas come from Holy, Death and Nature Shrines scattered over the map: each one in your cities\' land gives you +2 mana of its kind a turn. Everything else is as in Holy, Death and Nature.',
+    ...SCHOOLS, mechanics: { ...SCHOOLS.mechanics, spells: true, shrineNature: true, shrineDeath: true, shrineHoly: true },
+  },
+  {
+    id: 'schooldynasty', name: 'Holy, Death and Nature: Dynasties',
+    blurb: 'The spellbook game, ruled by families. Your realm has a king or a queen with seven numbers: Faith, Dread and Wildness bring knowledge of Holy, Death and Nature, Grace, Malice and Bloom bring their mana, and Industry brings production in your capital. Each also has two traits from birth, such as Martyr, Gravecaller or Beastfriend, or a flaw. One turn is a year: pick a husband or wife from three suitors, raise children who take after both parents, and leave the throne to the eldest. Only whoever reigns counts, so marry with the next ruler in mind.',
+    ...SCHOOLS, mechanics: { ...SCHOOLS.mechanics, spells: true, shrineNature: true, shrineDeath: true, shrineHoly: true, schoolDynasty: true },
   },
   {
     id: 'classic', name: 'Classic',

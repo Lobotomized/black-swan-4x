@@ -6,7 +6,7 @@ import { resourceSVG } from './ink';
 import { battleMath, isWaiting, lastBattle, waitUnit, wakeUnit } from './fieldNotes';
 import { clearTargetTip, drawIdle, focusTile, reachableFrom, showRoute } from './input';
 import { discoveryCities, importantEvents, settlementPreview } from './turnHelp';
-import { type Selection, canOrder, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, found, foundName, goals, instant, laneV, lanesHere, paths, pendingCivics, promoOrder, joinOrder, faithOrder, setLane, shots, workOrder } from './orders';
+import { type Selection, canOrder, cityBuild, cityBuy, cityBuyTile, cityFocus, cityShots, found, foundName, goals, instant, laneV, lanesHere, paths, pendingCivics, promoOrder, levelOrder, joinOrder, faithOrder, setLane, shots, workOrder } from './orders';
 import { moodSection } from './panels/amenities';
 import { minorsPanel } from './panels/cityStates';
 import { civicsPanel } from './panels/civics';
@@ -20,7 +20,7 @@ import { greatsPanel } from './panels/greatPeople';
 import { policyPanel } from './panels/policies';
 import { popSection } from './panels/population';
 import { faithPanel } from './panels/religion';
-import { spellPanel, wireSpells } from './panels/spells';
+import { sizeBook, spellPanel, wireSpells } from './panels/spells';
 import { victoryPanel } from './panels/victory';
 import { askCityName, namingCities } from './cityName';
 import { routeTo, specialStep, turnWord, turnsFor } from './pathing';
@@ -42,7 +42,7 @@ export function openCard(key: string) {
 }
 function mapMode(): { hint: string; exit: () => void; preview?: boolean } | undefined {
   if (ui.sitePreview) return { hint: 'Highlighted tiles show the proposed city territory. Tap another tile to compare; no city is founded.', preview: true, exit: () => { ui.sitePreview = null; } };
-  if (ui.aiming) return { hint: `Choose a target for ${ui.view?.spells?.find(s => s.id === ui.aiming)?.name ?? 'the spell'}. It will be cast at turn end.`, exit: () => { ui.aiming = null; ui.selection = { kind: 'spells' }; } };
+  if (ui.aiming) return { hint: `Choose a target for ${ui.view?.spells?.find(s => s.id === ui.aiming)?.name ?? 'the spell'}. It will be cast ${instant() ? 'at once' : 'at turn end'}.`, exit: () => { ui.aiming = null; ui.selection = { kind: 'spells' }; } };
   if (ui.placing) {
     const { city, next } = ui.placing;
     return { hint: `Tap a highlighted site for the ${next ? 'queued' : 'current'} project.`, exit: () => { ui.placing = null; ui.selection = { kind: 'city', id: city }; } };
@@ -95,6 +95,8 @@ export function renderPanel() {
     const sc = ui.view?.cities.find(x => x.id === (ui.selection as { id: number }).id);
     if (sc?.pop) renderer.sites = new Set(sc.pop.plans[cityFocus.get(sc.id) ?? sc.pop.focus].worked);
   }
+  panel.classList.toggle('spellbook', !!ui.view && ui.selection?.kind === 'spells');
+  sizeBook();
   if (!ui.view || !ui.selection) {
     const idle = ui.view && !ui.submitted && !ui.openScreen && !ui.placing && !ui.buyingTile && !ui.aiming && !ui.marching && ui.view.winner === null;
     const hint = idle && lanesHere().includes(ui.uiLane) && currentTopic() ? incomeNotice() : '';
@@ -261,6 +263,12 @@ export function unitPanel(u: ViewUnit): string {
     const picked = promoOrder.get(u.id);
     h += `</div><p class="muted">${picked ? `Will take ${esc(u.promoChoices.find(x => x.id === picked)?.name ?? picked)} when the turn ends (tap it again to undo).` : 'A promotion is ready: pick one.'}</p><div class="opts">` + u.promoChoices.map(c => `<div class="opt ${picked === c.id ? 'sel' : ''}"><button class="pick" data-promo="${esc(c.id)}"><span class="nm">★ ${esc(c.name)}</span><span class="why">${esc(c.text)}</span></button></div>`).join('') + `</div><div class="row">`;
   }
+  // Unit levels: pick the gain of a waiting level (Level-up choice)
+  if (u.level?.choices?.length) {
+    h += `<p class="small">Level gains take effect ${instant() ? 'now' : 'at turn end'}.</p>`;
+    const picked = levelOrder.get(u.id);
+    h += `</div><p class="muted">${picked !== undefined ? `Will take ${esc(u.level.choices.find(x => x.i === picked)?.text ?? '')} when the turn ends (tap it again to undo).` : `Level ${u.level.level + 1} is waiting: pick what it gains.`}</p><div class="opts">` + u.level.choices.map(c => `<div class="opt ${picked === c.i ? 'sel' : ''}"><button class="pick" data-level-pick="${c.i}"><span class="nm">⬆ ${esc(c.text)}</span></button></div>`).join('') + `</div><div class="row">`;
+  }
   // Religious units: spread the religion to a city next to it, or challenge a foe's religious unit
   if (u.religious?.spread?.length || u.religious?.debate?.length) {
     h += '<p class="small">Religious orders resolve at turn end.</p>';
@@ -304,6 +312,7 @@ export function cityPanel(c: ViewCity): string {
   let h = sheet ? `<div class="cs-head" style="--realm:${owner.color}"><div class="cs-ribbon"><h2>${esc(c.name)}</h2></div>${meta}</div>` : `<h2 style="color:${owner.color}">${esc(c.name)}</h2>${meta}`;
   if (c.maxHp) h += hpBar(c.hp ?? c.maxHp, c.maxHp);
   h += sheet ? `<div class="cs-box"><h3>Walls</h3>${diceRow(v, c.defense)}</div>` : `<h3>Walls</h3>${diceRow(v, c.defense)}`;
+  for (const w of c.wards ?? []) h += `<p class="muted">${esc(w.name)}: +${w.amount} on every face until turn ${w.until}.</p>`;
   h += c.coastalDefense ? `<p class="muted">+${c.coastalDefense} against attacks from the water.</p>` : '';
   if (c.range) {
     const st = cityShots.get(c.id);
@@ -577,6 +586,15 @@ export function wirePanel() {
   const faithLater = document.getElementById('faith-later');
   if (faithLater) faithLater.onclick = () => { ui.faithLater = ui.view?.turn ?? 0; drawTop(); renderPanel(); };
   if (ui.selection?.kind === 'dynasty') {
+    // Dynasties: an answer to the suitors, which can change until the turn ends (tap it again to take it back)
+    panel.querySelectorAll<HTMLButtonElement>('[data-marry]').forEach(b => { b.onclick = () => {
+      const [person, pick] = b.dataset.marry!.split(':').map(Number);
+      if (ui.pendingMarry.get(person) === pick) ui.pendingMarry.delete(person); else ui.pendingMarry.set(person, pick);
+      const at = panel.scrollTop;
+      drawTop(); renderPanel(); panel.scrollTop = at;
+    }; });
+    const wait = document.getElementById('marry-later');
+    if (wait) wait.onclick = () => { ui.marryLater = ui.view?.turn ?? 0; ui.selection = null; drawTop(); renderPanel(); };
     const wrap = panel.querySelector<HTMLElement>('.ft-wrap');
     // keep the tree where it was after a tap; otherwise open it on the ruler
     if (wrap) {
@@ -688,6 +706,13 @@ export function wirePanel() {
     // moves at once: a promotion is taken at once too
     if (instant()) { ui.session!.move!({ player: ui.view!.me, units: [{ unit: id, promote: pr }], cities: [] }); return; }
     if (promoOrder.get(id) === pr) promoOrder.delete(id); else promoOrder.set(id, pr);
+    renderPanel();
+  }; }); }
+  if (ui.selection?.kind === 'unit') { const id = ui.selection.id; panel.querySelectorAll<HTMLButtonElement>('[data-level-pick]').forEach(b => { b.onclick = () => {
+    const i = Number(b.dataset.levelPick);
+    // moves at once: a level's gain is taken at once too
+    if (instant()) { ui.session!.move!({ player: ui.view!.me, units: [{ unit: id, levelPick: i }], cities: [] }); return; }
+    if (levelOrder.get(id) === i) levelOrder.delete(id); else levelOrder.set(id, i);
     renderPanel();
   }; }); }
   if (ui.selection?.kind === 'unit') { const id = ui.selection.id; panel.querySelectorAll<HTMLButtonElement>('[data-join]').forEach(b => { b.onclick = () => {

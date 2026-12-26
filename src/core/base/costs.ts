@@ -1,6 +1,7 @@
 // The core game: costs. Split from engine.ts; engine.ts re-exports everything.
 import { citiesOf } from '../base/world';
 import { districtCost } from '../mech/districts';
+import { rulerUnitDiscount } from '../mech/schoolDynasty';
 import { tradeCost } from '../mech/tradeRoutes';
 import type { City, GameState } from '../types';
 
@@ -27,7 +28,9 @@ export function unitCost(state: GameState, c: City | undefined, typeId: string):
     const disc = Math.max(0, ...c.buildings.map(b => state.content.buildings[b].navalDiscount ?? 0));
     cost = Math.round(cost * (1 - disc));
   }
-  return cost;
+  // Dynasties of Holy, Death and Nature: a ruler's trait makes some units cheaper
+  const less = c ? rulerUnitDiscount(state, c.owner, typeId) : 0;
+  return less ? Math.max(1, cost - less) : cost;
 }
 export function buildCost(state: GameState, c: City | undefined, build: string): number {
   const [kind, id] = build.split(':');

@@ -104,6 +104,9 @@ export const ui = {
   dragged: false,
   pinchDist: 0,
   downAt: { x: 0, y: 0 },
+  /** Dynasties: the answers to the suitors this turn (by who marries: which of the three, or -1 to turn all down), and the turn they were left to wait */
+  pendingMarry: new Map<number, number>(),
+  marryLater: 0,
   dynastyPick: null as number | null,
   dynastyScroll: null as [number, number] | null,
   victorySeen: false,
@@ -125,4 +128,6 @@ export const ui = {
   prebuilt: (() => { const s = localStorage.getItem(PREBUILT_KEY) ?? 'generated'; return [...TREE_CHOICES(), 'random'].includes(s) ? s : 'generated'; })() as string,
   // Custom content (the editor): '' = none (the standard game), a set's name, or 'random' (any saved set, from the seed)
   customChoice: localStorage.getItem(CUSTOM_KEY) ?? '' as string,
+  /** a painted map of the chosen version: its name, '' (generated) or 'random' */
+  paintedMap: '',
 };

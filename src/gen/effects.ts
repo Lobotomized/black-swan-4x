@@ -68,7 +68,7 @@ export const COMBOS: Record<Host, Combo[]> = {
 const UNIT_TRIGGERS: Trigger[] = ['passive', 'turnStart', 'enterTile', 'combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
 const ONE_SHOT: Trigger[] = ['buildingBuilt', 'cityFounded', 'cityCaptured'];
 /** Verbs the generator never rolls at random: only hand-made content (the Great Library, custom sets) carries them. */
-export const NEVER_ROLLED: ActionKind[] = ['winMatch', 'shiftFaces', 'rollAura', 'trimLowest', 'buildingSlots', 'unload', 'island', 'raise'];
+export const NEVER_ROLLED: ActionKind[] = ['winMatch', 'shiftFaces', 'cityWard', 'blessAll', 'curseFoes', 'spoilFood', 'slay', 'rollAura', 'trimLowest', 'buildingSlots', 'unload', 'island', 'raise'];
 /** Verbs that make the unit they touch stronger, and ones that make it weaker: the first never aim at a foe, the second only at one. */
 export const HELPS: ActionKind[] = ['removeLowestFace', 'trimLowest', 'shrinkDie', 'improveFace', 'addFace', 'growDie', 'shield', 'heal', 'movement', 'explode'];
 export const HURTS: ActionKind[] = ['removeHighestFace', 'crushDie', 'curseFace', 'blind'];
@@ -133,6 +133,7 @@ export function actionValue(a: Action): number {
     case 'swap': return 1;
     case 'phase': return 2;
     case 'razeTerrain': return 0.3;
+    case 'cityWard': case 'blessAll': case 'curseFoes': case 'spoilFood': case 'slay': return 0; // spells only (hand-made)
     case 'flood': return 0.5;
     case 'drain': return 0.8;
     case 'fog': return 0.3 * a.turns;
@@ -255,6 +256,8 @@ export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number
     case 'forget': return { kind, turns: rng.range(2, 4) };
     case 'inspire': return { kind, turns: rng.range(1, 3) };
     case 'razeTerrain': return { kind, to: rng.pick(LAND_TERRAINS) as Terrain };
+    case 'spoilFood': case 'slay': return { kind };
+    case 'cityWard': case 'blessAll': case 'curseFoes': return { kind, amount: 1, turns: 2 }; // never rolled: no list of verbs holds it
     case 'fog': return { kind, turns: rng.range(2, 3), radius: 1 };
     case 'sight': return { kind, amount: rng.chance(0.75) ? 1 : 2 };
     case 'blind': return { kind, turns: rng.range(1, 3) };
@@ -476,7 +479,7 @@ export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   monstersLand: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], monstersWater: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], monstersAmphibious: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'],
   openTree: [], science: ['eureka', 'mentor'], spells: ['smite', 'blight', 'attune', 'channel', 'empower'],
   works: ['fortify', 'industry'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['culture', 'zeal'], seasons: ['hasten', 'perennial'], wonders: [], production: ['amplify'], cultureTree: ['culture', 'zeal'], magicTree: ['mana'], population: ['grow'], ruins: ['delve'], actionPoints: ['command'], twoWorlds: ['bane', 'tame', 'ward', 'beckon', 'rouse', 'bounty'], draft: [], ranged: ['ranged'], governments: ['charter'], gold: ['coin', 'plunder'], housing: ['shelter'], amenities: ['delight'], naturalWonders: ['marvel'], support: ['aid'], civics: ['sway'], characters: ['tutor'], siegeEngines: ['breach'],
-  cityCap: [], settlerCost: [], startUnits: [], basicUnits: [], wideCost: [], settlerStart: [], winScience: [], winCulture: [], winDiplo: [], evenEras: [], strategic: [], bundles: [], happiness: [], tradeRoutes: [], workers: [], greatPeople: [], religion: [], cityStates: [], worldCongress: [], civGrowth: [], borderGrowth: [], civTerrain: [], civCombat: [], civUnits: [], civTech: [], civBuildings: [], civWorks: [], civDomination: [], civWonders: [], civPace: [], civFood: [], civTree: [], civTechYields: [], civEmbark: [], civRoads: [], civWorkerActions: [], civPacts: [], civUpkeep: [], civDeficit: [], starterTree: [], winWonder: ['winMatch'], schoolTrees: ['shiftFaces'], botPersonalities: [], stone: [], altarNature: [], altarDeath: [], altarHoly: [], cityNames: [],
+  cityCap: [], settlerCost: [], startUnits: [], basicUnits: [], wideCost: [], settlerStart: [], winScience: [], winCulture: [], winDiplo: [], evenEras: [], strategic: [], bundles: [], happiness: [], tradeRoutes: [], workers: [], greatPeople: [], religion: [], cityStates: [], worldCongress: [], civGrowth: [], borderGrowth: [], civTerrain: [], civCombat: [], civUnits: [], civTech: [], civBuildings: [], civWorks: [], civDomination: [], civWonders: [], civPace: [], civFood: [], civTree: [], civTechYields: [], civEmbark: [], civRoads: [], civWorkerActions: [], civPacts: [], civUpkeep: [], civDeficit: [], starterTree: [], winWonder: ['winMatch'], schoolTrees: ['shiftFaces'], botPersonalities: [], stone: [], altarNature: [], altarDeath: [], altarHoly: [], shrineNature: [], shrineDeath: [], shrineHoly: [], schoolDynasty: [], cityNames: [],
   civ6Tree: [],
   civ6Units: [],
   civ6Combat: [],
@@ -503,6 +506,8 @@ export const MECHANIC_VERBS: Record<keyof Mechanics, ActionKind[]> = {
   climate: [],
   civilians: [],
   diceClassBonus: [],
+  highGround: [],
+  unitMana: [], unitLevels: [], levelChoice: [], levelShared: [],
 };
 /** Grammar conditions that belong to an optional mechanic. */
 export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> = {
@@ -520,7 +525,7 @@ export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> =
   monstersLand: ['nearMonster'], monstersWater: ['nearMonster'], monstersAmphibious: ['nearMonster'],
   openTree: [], science: [], spells: [],
   works: ['nearWork'], neighbourhood: [], razeCities: [], strictOrder: [], policies: ['policiesAtLeast'], seasons: ['season'], wonders: [], production: [], cultureTree: [], magicTree: [], population: [], ruins: [], actionPoints: [], twoWorlds: ['nearMonster'], draft: [], ranged: [], governments: [], gold: [], housing: [], amenities: [], naturalWonders: [], support: [], civics: [], characters: [], siegeEngines: [],
-  cityCap: [], settlerCost: [], startUnits: [], basicUnits: [], wideCost: [], settlerStart: [], winScience: [], winCulture: [], winDiplo: [], evenEras: [], strategic: [], bundles: [], happiness: [], tradeRoutes: [], workers: [], greatPeople: [], religion: [], cityStates: [], worldCongress: [], civGrowth: [], borderGrowth: [], civTerrain: [], civCombat: [], civUnits: [], civTech: [], civBuildings: [], civWorks: [], civDomination: [], civWonders: [], civPace: [], civFood: [], civTree: [], civTechYields: [], civEmbark: [], civRoads: [], civWorkerActions: [], civPacts: [], civUpkeep: [], civDeficit: [], starterTree: [], winWonder: [], schoolTrees: [], botPersonalities: [], stone: [], altarNature: [], altarDeath: [], altarHoly: [], cityNames: [],
+  cityCap: [], settlerCost: [], startUnits: [], basicUnits: [], wideCost: [], settlerStart: [], winScience: [], winCulture: [], winDiplo: [], evenEras: [], strategic: [], bundles: [], happiness: [], tradeRoutes: [], workers: [], greatPeople: [], religion: [], cityStates: [], worldCongress: [], civGrowth: [], borderGrowth: [], civTerrain: [], civCombat: [], civUnits: [], civTech: [], civBuildings: [], civWorks: [], civDomination: [], civWonders: [], civPace: [], civFood: [], civTree: [], civTechYields: [], civEmbark: [], civRoads: [], civWorkerActions: [], civPacts: [], civUpkeep: [], civDeficit: [], starterTree: [], winWonder: [], schoolTrees: [], botPersonalities: [], stone: [], altarNature: [], altarDeath: [], altarHoly: [], shrineNature: [], shrineDeath: [], shrineHoly: [], schoolDynasty: [], cityNames: [],
   civ6Tree: [],
   civ6Units: [],
   civ6Combat: [],
@@ -547,6 +552,8 @@ export const MECHANIC_CONDITIONS: Record<keyof Mechanics, Condition['kind'][]> =
   climate: [],
   civilians: [],
   diceClassBonus: [],
+  highGround: [],
+  unitMana: [], unitLevels: [], levelChoice: [], levelShared: [],
 };
 export function mechanicAllows(m: Mechanics | undefined, k: ActionKind): boolean {
   if (!m) return true;
@@ -715,6 +722,11 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'swap': return `${tgt} trades places with an adjacent friend, who fights instead`;
     case 'phase': return `${tgt} slips past the foe to the tile beyond`;
     case 'razeTerrain': return `the land beneath ${tgt} becomes ${a.to}`;
+    case 'slay': return `${tgt} is destroyed`;
+    case 'spoilFood': return 'the Food resource there is destroyed';
+    case 'curseFoes': return `every enemy unit gets -${a.amount} on every face of its Defense die for ${a.turns} turns`;
+    case 'blessAll': return `all your units and cities get +${a.amount} on every face of their dice for ${a.turns} turns`;
+    case 'cityWard': return `that city gets +${a.amount} on every face of its defence die for ${a.turns} turns`;
     case 'flood': return `a tile next to ${tgt} sinks into water`;
     case 'drain': return `a water tile next to ${tgt} is drained into plains`;
     case 'fog': return `a fog hides the land around ${tgt} from foes for ${a.turns} turns`;
@@ -728,7 +740,7 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'regenerate': return `it mends ${a.amount} health every round, wherever it stands`;
     case 'acclaim': return `${tgt === 'you' ? 'your' : tgt + "'s"} score rises by ${a.amount} for good`;
     case 'winMatch': return `${tgt === 'you' ? 'you win' : tgt + ' wins'} the match`;
-    case 'shiftFaces': return `every face of ${tgt === 'you' ? 'your units\'' : tgt + '\'s'} Attack and Defense dice ${a.amount < 0 ? `drops by ${-a.amount}` : `rises by ${a.amount}`}, for good`;
+    case 'shiftFaces': return `every face of ${tgt === 'you' ? 'your units\'' : tgt + '\'s'} ${a.die ? `${a.die === 'attack' ? 'Attack' : 'Defense'} die` : 'Attack and Defense dice'} ${a.amount < 0 ? `drops by ${-a.amount}` : `rises by ${a.amount}`}${a.turns ? ` for ${a.turns} turns` : ', for good'}`;
     case 'bane': return `${tgt === 'you' ? 'your units roll' : tgt + ' rolls'} ${a.amount} higher against monsters`;
     case 'tame': return 'a monster it beats is tamed and joins you';
     case 'eureka': return `a eureka: your current research step is learned at once if it is tier ${a.tier} or lower (otherwise it gains a tier-${a.tier} step's worth)`;

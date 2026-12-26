@@ -10,7 +10,7 @@ export const rangedOn = (state: GameState) => mechanicOn(state, 'ranged');
 /** How far a unit shoots (0: it can't). */
 export function unitRange(state: GameState, u: { type: string }): number {
   if (!rangedOn(state)) return 0;
-  return Math.max(0, ...passives(state, u.type, 'ranged').map(a => (a.kind === 'ranged' ? a.range : 0)));
+  return Math.max(0, ...passives(state, u, 'ranged').map(a => (a.kind === 'ranged' ? a.range : 0)));
 }
 /** How far a city shoots: 2 tiles once it has walls (a building that adds wall faces), else 0. */
 export function cityRange(state: GameState, c: City): number {

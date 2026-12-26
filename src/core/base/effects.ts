@@ -1,4 +1,5 @@
 // The core game: effects. Split from engine.ts; engine.ts re-exports everything.
+import { soulTaken } from '../mech/schoolDynasty';
 import { killUnit, roll } from '../base/combat';
 import { event, gridOf, isWater, mechanicOn, unitAt } from '../base/helpers';
 import { revealAround, revealFaces } from '../base/knowledge';
@@ -13,6 +14,8 @@ import { cityAt, elementPenalty, isCoastal, isNaval, passives } from '../base/wo
 import { diploOn } from '../mech/diplomacy';
 import { foodSpare } from '../mech/food';
 import { cityHp, cityMaxHp, healUnit, healthOn, maxHp, scaleDmg, unitHp, wound } from '../mech/health';
+import { canPayMana, payMana } from '../mech/mana';
+import { levelsOn } from '../mech/levels';
 import { beckon } from '../mech/monsters';
 import { adoptedCount, policiesOn } from '../mech/policies';
 import { currentSeason, seasonsOn } from '../mech/seasons';
@@ -63,6 +66,8 @@ export function effectsForCtx(state: GameState, ctx: Ctx, trigger?: Trigger): Ef
     : ctx.unit ? UNIT_SCOPE : ctx.city ? new Set([...CITY_SCOPE, 'owner', 'allCities']) : PLAYER_SCOPE;
   for (const id of p.globalEffects) { const e = c.effects[id]; if (e && scope.has(e.target)) out.push(e); }
   if (ctx.unit) for (const id of c.units[ctx.unit.type].effects) out.push(c.effects[id]);
+  // Unit levels: the abilities its levels taught it
+  if (ctx.unit?.skills?.length && levelsOn(state)) for (const id of ctx.unit.skills) if (c.effects[id]) out.push(c.effects[id]);
   if (ctx.unit && supportOn(state)) for (const e of escortsOf(state, ctx.unit)) for (const id of c.units[e.type].effects) if (c.effects[id]?.trigger !== 'passive') out.push(c.effects[id]);
   if (ctx.city) for (const b of ctx.city.buildings) for (const id of c.buildings[b].effects) out.push(c.effects[id]);
   return out;
@@ -99,7 +104,7 @@ export function checkCondition(state: GameState, ctx: Ctx, cond: Condition): boo
     }
     case 'nearCentre': return state.centreTile !== undefined && winOn(state, 'winCentre') && tile !== undefined && gridOf(state).distance(tile, state.centreTile) <= 1;
     case 'nearWork': return tile !== undefined && worksOn(state) && [tile, ...grid.neighbors(tile)].some(n => !!workAt(state, n) && landCity(state, n)?.owner === p.id);
-    case 'season': return seasonsOn(state) && (currentSeason(state) === cond.season || (!!ctx.unit && passives(state, ctx.unit.type, 'perennial').length > 0));
+    case 'season': return seasonsOn(state) && (currentSeason(state) === cond.season || (!!ctx.unit && passives(state, ctx.unit, 'perennial').length > 0));
     case 'policiesAtLeast': return policiesOn(state) && adoptedCount(p) >= cond.amount;
     case 'nearMonster': return tile !== undefined && state.wild !== undefined && Object.values(state.units).some(u => u.owner === state.wild && grid.distance(u.tile, tile) <= 2);
     case 'atPeace': return diploOn(state, 'peace') && Object.values(p.truces).some(t => t > state.turn);
@@ -123,7 +128,10 @@ export function fire(state: GameState, trigger: Trigger, ctx: Ctx, only?: Effect
   for (const eff of list) {
     if (eff.trigger !== trigger) continue;
     if (!eff.conditions.every(c => checkCondition(state, ctx, c))) continue;
+    // Mana: a unit without the mana for it can't use the ability; it pays only when the ability works
+    if (!canPayMana(state, ctx.unit, eff)) continue;
     if (eff.chance < 1 && !withRng(state, r => r.chance(eff.chance))) continue;
+    payMana(state, ctx.unit, eff);
     applyEffect(state, eff, { ...ctx, trigger });
   }
 }
@@ -144,7 +152,7 @@ export const MAX_FACE = 12;
 export function improveFace(die: Die, amount: number) {
   let lo = 0;
   for (let i = 1; i < die.length; i++) if (die[i].value < die[lo].value) lo = i;
-  die[lo].value = Math.min(MAX_FACE, die[lo].value + amount);
+  die[lo].value = Math.max(die[lo].value, Math.min(MAX_FACE, die[lo].value + amount));
 }
 export function removeHighest(die: Die) {
   if (die.length <= 2) return;
@@ -197,7 +205,11 @@ export function applyToUnitDice(state: GameState, u: Unit, a: Action, ctx: Ctx) 
       break;
     }
     case 'curseFace': addFace(dieOfKind(u, dieKind(state, a.die)), { value: 1, until: a.turns > 0 ? state.turn + a.turns : undefined }); break;
-    case 'shiftFaces': for (const d of [u.attack, u.defense]) for (const f of d) f.value = Math.max(0, Math.min(MAX_FACE, f.value + a.amount)); break;
+    case 'shiftFaces':
+      // Holy crusade (`die`) raises its one die with no ceiling, so it stacks; nothing else lifts a face past the ceiling, or lowers one already past it
+      if (a.die) { for (const f of dieOfKind(u, dieKind(state, a.die))) f.value = Math.max(0, f.value + a.amount); break; }
+      for (const d of [u.attack, u.defense]) for (const f of d) f.value = a.amount > 0 ? Math.max(f.value, Math.min(MAX_FACE, f.value + a.amount)) : Math.max(0, f.value + a.amount);
+      break;
     case 'growDie': {
       const d = dieOfKind(u, dieKind(state, a.die));
       const mid = [...d].sort((x, y) => x.value - y.value)[Math.floor(d.length / 2)].value;
@@ -222,6 +234,7 @@ export function applyToUnitDice(state: GameState, u: Unit, a: Action, ctx: Ctx) 
     case 'split': ctx.combat?.split.add(u.id); break;
     case 'sacrifice': ctx.combat?.sacrifice.add(u.id); break;
     case 'summon': summonNear(state, u.owner, u.tile, a.turns); break;
+    case 'slay': event(state, 'slain', `${state.content.units[u.type].name} (${state.players[u.owner].name}) was destroyed.`, [ctx.player, u.owner], u.tile); killUnit(state, u); soulTaken(state, ctx.player, u); break;
     case 'smite': {
       // a bolt from a caster (ctx.player): 1..power against the unit's defense
       const bolt = withRng(state, r => 1 + r.int(Math.max(1, a.power)));
@@ -229,8 +242,8 @@ export function applyToUnitDice(state: GameState, u: Unit, a: Action, ctx: Ctx) 
       const who = `${state.content.units[u.type].name} (${state.players[u.owner].name})`;
       if (bolt <= def) { event(state, 'spell', `A bolt struck ${who}: ${bolt} vs ${def}, it held.`, [ctx.player, u.owner], u.tile); break; }
       if (u.shield > 0) { u.shield--; event(state, 'spell', `A bolt struck ${who}: ${bolt} vs ${def}; a ward saved it.`, [ctx.player, u.owner], u.tile); break; }
-      if (healthOn(state)) { const n = scaleDmg(state, bolt - def); if (wound(state, u, n)) killUnit(state, u); event(state, 'spell', `A bolt struck ${who} for ${n}.`, [ctx.player, u.owner], u.tile); }
-      else { killUnit(state, u); event(state, 'spell', `A bolt struck ${who}: ${bolt} vs ${def}. It was destroyed.`, [ctx.player, u.owner], u.tile); }
+      if (healthOn(state)) { const n = scaleDmg(state, bolt - def); if (wound(state, u, n)) { killUnit(state, u); soulTaken(state, ctx.player, u); } event(state, 'spell', `A bolt struck ${who} for ${n}.`, [ctx.player, u.owner], u.tile); }
+      else { killUnit(state, u); soulTaken(state, ctx.player, u); event(state, 'spell', `A bolt struck ${who}: ${bolt} vs ${def}. It was destroyed.`, [ctx.player, u.owner], u.tile); }
       break;
     }
     case 'plague':

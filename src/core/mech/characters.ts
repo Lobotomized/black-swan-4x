@@ -15,8 +15,9 @@ export const charactersOn = (state: GameState) => mechanicOn(state, 'characters'
 export const characterAge = (state: GameState, c: Character) => (c.died ?? state.turn) - c.born;
 export const alive = (c: Character | undefined): c is Character => !!c && c.died === undefined;
 export function rulerOf(state: GameState, p: PlayerState): Character | undefined {
-  if (!charactersOn(state) || p.ruler === undefined) return undefined;
-  return state.characters![p.ruler];
+  // (Dynasties of Holy, Death and Nature keep their families here too)
+  if (!(charactersOn(state) || mechanicOn(state, 'schoolDynasty')) || !state.characters || p.ruler === undefined) return undefined;
+  return state.characters[p.ruler];
 }
 /** A stat of the realm's ruler (0 with the option off or no ruler). */
 export const rulerStat = (state: GameState, p: PlayerState, stat: number) => rulerOf(state, p)?.stats[stat] ?? 0;

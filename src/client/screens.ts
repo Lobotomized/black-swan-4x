@@ -40,7 +40,7 @@ export function renderScreen() {
   if (ui.openScreen === 'tree' && L.atlas && ui.treeTab === 'atlas') {
     const goal = L.research ? currentTopic() : '';
     const path = L.research ? goalPath(goal) : [];
-    main.innerHTML = `${treeTabs()}<div class="tree-box" id="tree-box">${atlasSVG({ ...v, atlas: L.atlas, research: L.research, ponder: L.ponder }, goal, path, treeInk(false))}</div>`;
+    main.innerHTML = `${treeTabs()}<div class="tree-box" id="tree-box">${atlasSVG({ ...v, atlas: L.atlas, research: L.research, ponder: L.ponder }, goal, path, { ...treeInk(false), ...(L.research && lookOn('treeProgress', v) ? { bars: true } : {}) })}</div>`;
     wireTreeTabs();
     const box = $('tree-box');
     const pz = enablePanZoom(box, box.querySelector('svg')!);
