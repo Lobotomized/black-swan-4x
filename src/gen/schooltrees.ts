@@ -38,6 +38,8 @@ export interface SchoolUnit {
   flying?: boolean;
   /** Unit vision: how many tiles around it the unit sees (absent: the standard sight radius) */
   vision?: number;
+  /** the raise skill, once for each type: instead of moving, it summons a unit of that type on an empty land tile next to it (`label` names the skill's button) */
+  raises?: { unit: string; label: string }[];
   /** Mana (with the Mana option only): the most mana it holds (0: none) and what it regains each turn; absent: rolled from the start menu's Mana settings */
   mana?: number; manaRegen?: number;
   /** Unit levels (with the Unit levels option only): its level progression (one step a level, the gains to pick from); absent: rolled from the start menu's Unit levels settings, []: no levels */
@@ -74,7 +76,7 @@ export const SCHOOL_UNITS: SchoolUnit[] = [
   { id: 'hdnCerberos', name: 'Cerberos', attack: [3,4,5, 5, 5,  10], defense: [5, 6, 7, 8], mv: 3, cost: 12, food: 3 },
   { id: 'hdnReaper', name: 'Reaper', flying: true, attack: [6, 6, 6, 6, 6, 6, 999999999], defense: [2, 3, 4], mv: 3, cost: 30, food: 0 },
   { id: 'hdnGolem', name: 'Golem', attack: [5,6,7], defense: [5,6,7], mv: 1, cost: 12, food: 0, vision:1 },
-  { id: 'hdnNecromancer', name: 'Necromancer', attack: [4,5,6,7,8], defense: [4,5,6,7,8], mv: 2, cost: 24, food: 2 },
+  { id: 'hdnNecromancer', name: 'Necromancer', attack: [4,5,6,7,8], defense: [4,5,6,7,8], mv: 2, cost: 24, food: 2, raises: [{ unit: 'hdnSkeleton', label: 'Summon a skeleton' }, { unit: 'hdnSkelArcher', label: 'Summon a skeleton archer' }] },
   { id: 'hdnGhostShip', name: 'Ghost Ship', domain: 'water',  attack: [4,5,6,7], defense: [4,5,6,7], mv: 3, cost: 12, food: 0 },
 
   
@@ -165,7 +167,7 @@ export const SCHOOL_SKILLS: SchoolSkill[] = [
   { id: 'hdnBoneFactoryK', name: 'Bone Factory', tree: 'death', level: 2, row: 0, cost: 18, from: ['hdnSkeletonK', 'hdnSkelArcherK'], building: 'hdnBoneFactory', text: 'Lets your cities build the Bone Factory: +2 production a turn in its city.' },
   { id: 'hdnPlagueK', name: 'Plague Doctor', tree: 'death', level: 2, row: 2, cost: 30, from: ['hdnNecromancy'], unit: 'hdnPlague', text: 'Lets your cities train the Plague Doctor: if it dies in battle, every face of the dice of the foe that killed it drops by 2.' },
   { id: 'hdnCerberosK', name: 'Cerberos', tree: 'death', level: 2, row: 3, cost: 48, from: ['hdnNecromancy'], unit: 'hdnCerberos', text: 'Lets your cities train Cerberos.' },
-  { id: 'hdnNecromancerK', name: 'Necromancer', tree: 'death', level: 3, row: 3, cost: 48, from: ['hdnPlagueK'], unit: 'hdnNecromancer', text: 'Lets your cities train Necromancers. Instead of moving, a Necromancer can summon a Skeleton or Skeleton Archer on an empty adjacent land tile.' },
+  { id: 'hdnNecromancerK', name: 'Necromancer', tree: 'death', level: 3, row: 3, cost: 48, from: ['hdnPlagueK'], unit: 'hdnNecromancer', text: 'Lets your cities train Necromancers.' },
   { id: 'hdnReaperK', name: 'Reaper', tree: 'death', level: 3, row: 0, cost: 90, from: ['hdnBoneFactoryK'], unit: 'hdnReaper', text: 'Lets your cities train the Reaper.' },
   { id: 'hdnBoneFortressK', name: 'Bone Fortress', tree: 'death', level: 3, row: 1,from: ['hdnBoneFactoryK'], cost: 30, building: 'hdnBoneFortress', text: 'Lets your cities build the Bone Fortress: +2 on every face of the city\'s defence die.' },
   
@@ -220,11 +222,11 @@ const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / Math.max(1, xs.le
 const TREE_NAME: Record<SchoolTree, string> = { holy: 'Holy', death: 'Death', nature: 'Nature' };
 
 const TERRAIN_WORD: Record<Terrain, string> = { plains: 'on the plains', forest: 'in a forest', hills: 'on the hills', mountains: 'in the mountains', desert: 'in the desert', water: 'on the water' };
-/** Shared by new matches and older Schools saves, which embed the unit and discovery separately: the abilities added after those saves (Blessing, home ground). */
+/** Shared by new matches and older Schools saves, which embed the unit and discovery separately: the abilities added after those saves (Blessing, home ground, the raise skills). */
 export function syncSchoolAbilities(c: Content): void {
   for (const spec of SCHOOL_UNITS) {
     const unit = c.units[spec.id];
-    if ((!spec.rollAura && !spec.homeGround) || !unit) continue;
+    if ((!spec.rollAura && !spec.homeGround && !spec.raises) || !unit) continue;
     if (spec.rollAura) {
       const id = `hdnRollAura${spec.rollAura}`;
       const effect = c.effects[id] ??= {
@@ -241,6 +243,13 @@ export function syncSchoolAbilities(c: Content): void {
         id, name: 'Home Ground', trigger: 'combatStart', target: 'self', conditions: [{ kind: 'terrain', terrain }], chance: 1, cost: 1.2 * faces,
         action: { kind: 'trimLowest', amount: faces }, text: `Fighting ${TERRAIN_WORD[terrain]}, it loses ${face} from its Attack and Defense dice for that fight.`,
       };
+      if (!unit.effects.includes(id)) unit.effects.push(id);
+    }
+    for (const r of spec.raises ?? []) {
+      const id = `hdnRaise_${r.unit}`;
+      const effect: Effect = { id, name: r.label, trigger: 'passive', target: 'self', conditions: [], chance: 1, cost: 2, action: { kind: 'raise', unit: r.unit }, text: '' };
+      effect.text = describeEffect(effect, namerOf(c));
+      c.effects[id] = effect;
       if (!unit.effects.includes(id)) unit.effects.push(id);
     }
     const skill = SCHOOL_SKILLS.find(s => s.unit === unit.id);

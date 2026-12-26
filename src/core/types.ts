@@ -99,6 +99,8 @@ export type Action =
   | { kind: 'unload' }
   /** passive, ships: a skill that turns the unit into an island where it stands on the water, with a city of its realm on it (picked like founding a city) */
   | { kind: 'island' }
+  /** The raise skill (the Necromancer): it summons a unit of this type on an empty land tile next to it, using all its movement (`UnitOrder.raise`) */
+  | { kind: 'raise'; unit: string }
   | { kind: 'canAttackWater' } // passive, land units: may strike adjacent water tiles
   | { kind: 'ranged'; range: number } // passive, units: shoots at foes up to this many tiles away; the target cannot strike back (Ranged attacks)
   | { kind: 'waterMovement'; amount: number } // passive: extra movement while on water

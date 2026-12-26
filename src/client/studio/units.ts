@@ -48,7 +48,7 @@ function detail(st: Studio, u: UnitTypeDef): string {
       <section class="st-box">${dieHTML('attack', 'Attack die', u.attack, 0, u.attack.length ? '' : 'With no Attack die it never attacks.')}${dieHTML('defense', 'Defence die', u.defense)}
         <div class="st-row"><span>Shoots from afar</span>${r ? `${stepper('unit', 'range', r, 1, 9, 'Range')}<span>${r === 1 ? 'tile' : 'tiles'} away</span>${btn('range:0', 'Stop shooting', 'small')}` : btn('range:2', 'Let it shoot', 'small')}</div>
         ${r ? dieHTML('shot', 'Ranged die', u.shot ?? u.attack) : ''}</section>
-      ${settler ? '' : `<section class="st-box"><h4>Abilities</h4>${abilities ? `<ul class="st-list">${abilities}</ul>` : '<p class="st-note">None yet.</p>'}${btn('addAbility', '+ Add an ability', 'small')}${u.id === 'hdnNecromancer' ? '<p class="st-note">It also raises skeletons next to it instead of moving. That belongs to this unit alone: a copy of it cannot.</p>' : ''}</section>${sourceHTML(st, 'unit', u.id)}`}
+      ${settler ? '' : `<section class="st-box"><h4>Abilities</h4>${abilities ? `<ul class="st-list">${abilities}</ul>` : '<p class="st-note">None yet.</p>'}${btn('addAbility', '+ Add an ability', 'small')}</section>${sourceHTML(st, 'unit', u.id)}`}
     </div></div>`;
 }
 

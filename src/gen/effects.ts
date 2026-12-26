@@ -28,7 +28,7 @@ const UNIT_COMBAT: Combo[] = [
 
 export const COMBOS: Record<Host, Combo[]> = {
   unit: [
-    { trigger: 'passive', target: 'self', actions: ['carry', 'unload', 'island', 'canAttackWater', 'ranged', 'aid', 'breach', 'waterMovement', 'explode', 'convert', 'upkeep', 'ambush', 'forage', 'siege', 'sight', 'veil', 'toughness', 'pierce', 'regenerate', 'bane', 'tame', 'perennial', 'delve', 'bounty'] },
+    { trigger: 'passive', target: 'self', actions: ['carry', 'unload', 'island', 'raise', 'canAttackWater', 'ranged', 'aid', 'breach', 'waterMovement', 'explode', 'convert', 'upkeep', 'ambush', 'forage', 'siege', 'sight', 'veil', 'toughness', 'pierce', 'regenerate', 'bane', 'tame', 'perennial', 'delve', 'bounty'] },
     { trigger: 'passive', target: 'owner', actions: ['harvest', 'treePower'] },
     { trigger: 'passive', target: 'adjacentFriendly', actions: ['rollAura'] },
     { trigger: 'turnStart', target: 'self', actions: ['movement', 'ponderBoost', 'shield', 'fog', 'summon', 'decoy', 'plague', 'heal', 'beckon'] },
@@ -68,7 +68,7 @@ export const COMBOS: Record<Host, Combo[]> = {
 const UNIT_TRIGGERS: Trigger[] = ['passive', 'turnStart', 'enterTile', 'combatStart', 'faceRolled', 'combatWin', 'combatLose', 'combatTie'];
 const ONE_SHOT: Trigger[] = ['buildingBuilt', 'cityFounded', 'cityCaptured'];
 /** Verbs the generator never rolls at random: only hand-made content (the Great Library, custom sets) carries them. */
-export const NEVER_ROLLED: ActionKind[] = ['winMatch', 'shiftFaces', 'cityWard', 'blessAll', 'curseFoes', 'spoilFood', 'slay', 'rollAura', 'trimLowest', 'buildingSlots', 'unload', 'island'];
+export const NEVER_ROLLED: ActionKind[] = ['winMatch', 'shiftFaces', 'cityWard', 'blessAll', 'curseFoes', 'spoilFood', 'slay', 'rollAura', 'trimLowest', 'buildingSlots', 'unload', 'island', 'raise'];
 /** Verbs that make the unit they touch stronger, and ones that make it weaker: the first never aim at a foe, the second only at one. */
 export const HELPS: ActionKind[] = ['removeLowestFace', 'trimLowest', 'shrinkDie', 'improveFace', 'addFace', 'growDie', 'shield', 'heal', 'movement', 'explode'];
 export const HURTS: ActionKind[] = ['removeHighestFace', 'crushDie', 'curseFace', 'blind'];
@@ -109,6 +109,7 @@ export function actionValue(a: Action): number {
     case 'carry': return 2 * a.amount;
     case 'unload': return 0.5;
     case 'island': return 4;
+    case 'raise': return 2;
     case 'canAttackWater': return 1.5;
     // a strong bonus, less the price of never fighting in the field
     case 'breach': return Math.max(0.3, 0.5 * a.amount - 1.2);
@@ -241,6 +242,7 @@ export function makeAction(rng: Rng, kind: ActionKind, ctx: GenCtx, tier: number
     case 'carry': return { kind, amount: rng.chance(0.7) ? 1 : 2 };
     case 'unload': return { kind };
     case 'island': return { kind };
+    case 'raise': return { kind, unit: '' }; // never rolled: set by hand-made content
     case 'waterMovement': return { kind, amount: 1 };
     case 'coastalDefense': return { kind, amount: rng.range(1, 1 + Math.ceil(tier / 2)) };
     case 'reroll': return { kind, keep: 'best' }; // set from the target once the combo is known
@@ -430,6 +432,7 @@ export function validateEffect(e: Effect, host: Host, domain?: Domain): string[]
   if (a.kind === 'carry' && domain !== 'water') errs.push('only ships carry');
   if (a.kind === 'unload' && (e.trigger !== 'passive' || host !== 'unit' || domain !== 'water')) errs.push('only a ship sets its cargo down');
   if (a.kind === 'island' && (e.trigger !== 'passive' || host !== 'unit' || domain !== 'water')) errs.push('only a unit of the water turns into an island');
+  if (a.kind === 'raise' && (e.trigger !== 'passive' || host !== 'unit' || !a.unit)) errs.push('a unit summons a named unit type beside it');
   if (a.kind === 'canAttackWater' && domain !== 'land') errs.push('only land units need a shore strike');
   if (a.kind === 'breach' && domain !== 'land') errs.push('only land units are siege engines');
   if (host === 'unit' && domain === 'land' && kinds.includes('onWater')) errs.push('a land unit is never on water');
@@ -694,6 +697,7 @@ export function actionText(a: Action, tgt: string, n: Namer): string {
     case 'grantAmphibious': return `${tgt} can enter water`;
     case 'carry': return `${tgt} carries ${a.amount} land unit${a.amount > 1 ? 's' : ''}`;
     case 'unload': return `${tgt} can set a unit it carries down on land next to it (the Unload skill)`;
+    case 'raise': return `${tgt} can summon a ${n.unit(a.unit)} on an empty land tile next to it, using all its movement (it must not have moved)`;
     case 'island': return `${tgt} can turn into an island where it stands on the water, and a city of yours rises on it (the Turn to island skill)`;
     case 'canAttackWater': return `${tgt} can strike units on adjacent water`;
     case 'breach': return `${tgt} can attack only cities (and the units in them), never units in the field; +${a.amount} against cities`;
